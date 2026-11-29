@@ -1,0 +1,62 @@
+Code,CTQ,ParameterName,Model,Station,SpecType,LSL,Nominal,USL,Unit,TargetCpk
+MAG_HT1,Yes,Magnet height 1,X4152,Rotor assembly,two-sided,3.53,3.59,3.65,mm,1.33
+MAG_HT2,Yes,Magnet height 2,X4152,Rotor assembly,two-sided,3.53,3.59,3.65,mm,1.33
+MAG_HT3,Yes,Magnet height 3,X4152,Rotor assembly,two-sided,3.53,3.59,3.65,mm,1.33
+MAG_PAR,Yes,Magnet parallelism,X4152,Rotor assembly,one-sided,,0,0.06,mm,1
+ARRO_A,Yes,RRO Axial Probe A,X4152,Rotor assembly,one-sided,,0,15,um,1
+NRRO_A,Yes,NRRO Axial Probe A,X4152,Rotor assembly,one-sided,,0,0.5,um,1.33
+ARRO_B,Yes,RRO Axial Probe B,X4152,Rotor assembly,one-sided,,0,15,um,1
+NRRO_B,Yes,NRRO Axial Probe B,X4152,Rotor assembly,one-sided,,0,0.5,um,1.33
+FLY_HT,Yes,Fly height,X4152,Rotor assembly,two-sided,1.5,7.5,13.5,um,1.33
+IMB_BF,Yes,Imbalance before correction,X4152,Rotor assembly,one-sided,,0,7.21,mgcm,0.8
+IMB_AF,Yes,Imbalance after correction,X4152,Rotor assembly,one-sided,,0,7.21,mgcm,1
+STA_HTA,Yes,Stack height Avg,X4152,Pillow stator assembly,two-sided,3.46,3.58,3.74,mm,1.33
+STA_HT1,Yes,Stack height 1,X4152,Pillow stator assembly,two-sided,3.46,3.58,3.74,mm,1.33
+STA_HT2,Yes,Stack height 2,X4152,Pillow stator assembly,two-sided,3.46,3.58,3.74,mm,1.33
+STA_HT3,Yes,Stack height 3,X4152,Pillow stator assembly,two-sided,3.46,3.58,3.74,mm,1.33
+STA_PAR,Yes,Stack parallelism,X4152,Pillow stator assembly,one-sided,,0,0.1,mm,1
+SOL_HT1,Yes,Solder Height 1,X4152,Pillow stator assembly,one-sided,,0,1.45,mm,1
+SOL_HT2,Yes,Solder Height 2,X4152,Pillow stator assembly,one-sided,,0,1.45,mm,1
+SOL_HT3,Yes,Solder Height 3,X4152,Pillow stator assembly,one-sided,,0,1.45,mm,1
+DYN_Z1,Yes,Impeller height Z1,X4152,Motor Assembly,two-sided,4.64,4.79,4.87,mm,1.33
+DYN_Z2,Yes,Impeller height Z2,X4152,Motor Assembly,two-sided,4.64,4.79,4.87,mm,1.33
+DYN_Z3,Yes,Impeller height Z3,X4152,Motor Assembly,two-sided,4.64,4.79,4.87,mm,1.33
+DYN_ZAVG,Yes,Impeller height Zavg,X4152,Motor Assembly,two-sided,4.64,4.79,4.87,mm,1.33
+DYN_ZMIN,Yes,Zmin,X4152,Motor Assembly,two-sided,4.55,4.79,4.96,mm,1.33
+DYN_ZMAX,Yes,Zmax,X4152,Motor Assembly,two-sided,4.55,4.79,4.96,mm,1.33
+DYN_ZPARA,Yes,Zpara,X4152,Motor Assembly,one-sided,,0,0.2,mm,1.33
+DYN_TIR,Yes,TIR,X4152,Motor Assembly,one-sided,,0,0.25,mm,1.33
+DYN_W+T,Yes,W+T,X4152,Motor Assembly,one-sided,,0,0.34,um,1.33
+RC20DC,Yes,Run current @ 20% duty cycle,X4152,Fan test accessory,two-sided,0.04,0.055,0.07,A,1.33
+RPM20DC,Yes,Speed @ 20% duty cycle,X4152,Fan test accessory,two-sided,1800,2350,2900,rpm,1.33
+RC100DC,Yes,Run current @ 100% duty cycle,X4152,Fan test accessory,two-sided,0.33,0.37,0.41,A,1.33
+RPM100DC,Yes,Speed @ 100% duty cycle,X4152,Fan test accessory,two-sided,4300,5300,6300,rpm,1.33
+SCW_HT1,Yes,Screw Height 1,X4152,Cover screw assembly,two-sided,-0.33,-0.23,-0.03,mm,1.33
+SCW_HT2,Yes,Screw Height 2,X4152,Cover screw assembly,two-sided,-0.33,-0.23,-0.03,mm,1.33
+SCW_HT3,Yes,Screw Height 3,X4152,Cover screw assembly,two-sided,-0.33,-0.23,-0.03,mm,1.33
+SCW_HT4,Yes,Screw Height 4,X4152,Cover screw assembly,two-sided,-0.33,-0.23,-0.03,mm,1.33
+COV_INT1,Yes,Cover height inlet1,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT2,Yes,Cover height inlet2,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT3,Yes,Cover height inlet3,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT4,Yes,Cover height inlet4,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT5,Yes,Cover height inlet5,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT6,Yes,Cover height inlet6,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT7,Yes,Cover height inlet7,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT8,Yes,Cover height inlet8,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT9,Yes,Cover height inlet9,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT10,Yes,Cover height inlet10,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT11,Yes,Cover height inlet11,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_INT12,Yes,Cover height inlet12,X4152,Cover screw assembly,two-sided,5.623,5.723,5.973,mm,1.33
+COV_OUT1,Yes,Cover height outlet1,X4152,Cover screw assembly,two-sided,6.709,6.859,7.159,mm,1.33
+COV_OUT2,Yes,Cover height outlet2,X4152,Cover screw assembly,two-sided,6.709,6.859,7.159,mm,1.33
+COV_OUT3,Yes,Cover height outlet3,X4152,Cover screw assembly,two-sided,6.709,6.859,7.159,mm,1.33
+COV_MOU,Yes,Cover Height (Mounting),X4152,Cover screw assembly,two-sided,7.16,7.26,7.51,mm,1.33
+STHUB_HT1,Yes,Static Hub Height 1,X4152,Cover screw assembly,two-sided,5.141,5.391,5.641,mm,1.33
+STHUB_HT2,Yes,Static Hub Height 2,X4152,Cover screw assembly,two-sided,5.141,5.391,5.641,mm,1.33
+STHUB_HT3,Yes,Static Hub Height 3,X4152,Cover screw assembly,two-sided,5.141,5.391,5.641,mm,1.33
+FLAT_WT,Yes,Flatness,X4152,Cover screw assembly,two-sided,,0,0.2,mm,1.33
+FLAT_WOT,Yes,Flatness,X4152,Cover screw assembly,two-sided,,0,0.2,mm,1.33
+HTCON,Yes,Concentricity,X4152,Fan test accessory,two-sided,,,0.2,mm,1.33
+GAP_COV,Yes,Cover-impeller,X4152,Fan test accessory,two-sided,0.2,,,mm,1.33
+GAP_PIL,Yes,Pillow-impeller,X4152,Fan test accessory,two-sided,0.18,,,mm,1.33
+SEAL_DIST,Yes,Seal tape distance,X4152,Fan test accessory,two-sided,8.59,8.89,9.19,mm,1.33

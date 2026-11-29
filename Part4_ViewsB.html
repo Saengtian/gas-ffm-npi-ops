@@ -1,0 +1,4000 @@
+<script type="text/babel" data-presets="react">
+// ============================================================================
+// INTERACTIVE PROCESS CAPABILITY (CPK) CHART MODAL & MASTER SPEC MODAL
+// ============================================================================
+
+// ============================================================================
+// CPK DISTRIBUTION COMPARISON — one Variable x Spec across every
+// Stage x Config x Side build context (box plot + density + summary)
+// ============================================================================
+
+const CPK_CHART_COLORS = {
+  green: { fill: '#34d399', stroke: '#047857' },
+  yellow: { fill: '#fbbf24', stroke: '#b45309' },
+  orange: { fill: '#f59e0b', stroke: '#b45309' },
+  provisional: { fill: '#cbd5e1', stroke: '#64748b' }
+};
+
+function CpkDistributionCompareModal({ spec, groups, onClose }) {
+  useModalA11y(onClose);
+  if (!spec || !Array.isArray(groups) || groups.length === 0) return null;
+  // The chart draws the limits of the newest reading; each row's Cpk still uses
+  // the revision that was in force when that reading was taken.
+  const newest = groups.reduce(
+    (best, g) => (String(g.record?.date || '') > String(best.record?.date || '') ? g : best),
+    groups[0]
+  );
+  const limitSpec = effectiveSpecForRecord(spec, newest.record) || spec;
+  const lsl =
+    limitSpec.specType !== 'upper' && limitSpec.lsl !== null && limitSpec.lsl !== ''
+      ? Number(limitSpec.lsl)
+      : null;
+  const usl =
+    limitSpec.specType !== 'lower' && limitSpec.usl !== null && limitSpec.usl !== ''
+      ? Number(limitSpec.usl)
+      : null;
+  const specLimits = [
+    { label: 'LSL', value: lsl },
+    { label: 'USL', value: usl }
+  ].filter((limit) => limit.value !== null);
+  const provisionalLimits = hasProvisionalLimits(limitSpec);
+
+  let limitsDrift = false;
+  // Past this many points per context the dots overlap into a smear, so draw an
+  // evenly spaced subset instead.
+  const MAX_POINTS = 160;
+  const rows = groups.map((g) => {
+    const limits = effectiveSpecForRecord(spec, g.record) || spec;
+    if ((limits.effectiveFrom || '') !== (limitSpec.effectiveFrom || '')) limitsDrift = true;
+    const stats = computeCapabilityStats(g.record, limits);
+    const rowProvisional = hasProvisionalLimits(limits);
+    const box = cpkBoxSummary(g.record);
+    // A raw box exposes the parsed, sorted readings its quartiles came from, so the
+    // points are exactly those samples; a summary-only row has none.
+    const samples = box.values || [];
+    const step = Math.ceil(samples.length / MAX_POINTS) || 1;
+    // Keep each drawn point's index in the sorted set: jitter keys on it, so a
+    // point holds its x offset between renders instead of dancing.
+    const points = samples
+      .map((value, index) => ({ value, index }))
+      .filter((point) => point.index % step === 0);
+    return {
+      ...g,
+      stats,
+      box,
+      tone: rowProvisional ? getProvisionalLimitTone() : getCpkTone(stats.cpk),
+      samples,
+      points
+    };
+  });
+  const rawCount = rows.filter((r) => r.box.basis === 'raw').length;
+
+  // Individual points can sit beyond the 1.5 × IQR whiskers, so the axis covers
+  // the samples too, not just each box's own extremes.
+  const lows = rows.flatMap((r) => [...r.samples, r.box.low]);
+  const highs = rows.flatMap((r) => [...r.samples, r.box.high]);
+  if (lsl !== null) lows.push(lsl);
+  if (usl !== null) highs.push(usl);
+  const rawLow = Math.min(...lows);
+  const rawHigh = Math.max(...highs);
+  const pad = Math.max(1e-9, (rawHigh - rawLow) * 0.06);
+  const minX = rawLow - pad;
+  const maxX = Math.max(rawLow + 1e-9, rawHigh + pad);
+  const spanX = Math.max(1e-9, maxX - minX);
+  const fmt = (value) => formatSpecNum(value, spec);
+
+  // --- Box plot -------------------------------------------------------------
+  const boxW = 820;
+  const boxH = 300;
+  const boxPadL = 58;
+  const boxPadR = 20;
+  const boxPadT = 22;
+  const boxPadB = 78;
+  const boxPlotW = boxW - boxPadL - boxPadR;
+  const boxPlotH = boxH - boxPadT - boxPadB;
+  const yTo = (value) => boxPadT + (1 - (value - minX) / spanX) * boxPlotH;
+  const slotW = boxPlotW / rows.length;
+  const boxWidth = Math.max(14, Math.min(54, slotW * 0.5));
+  const ticks = Array.from({ length: 5 }, (_, i) => minX + (i / 4) * spanX);
+  // Deterministic jitter keyed on a sample's position in the sorted set, so it
+  // keeps the same x offset on every render.
+  const jitterAt = (i) => {
+    const seed = Math.sin((i + 1) * 12.9898) * 43758.5453;
+    return (seed - Math.floor(seed) - 0.5) * boxWidth * 0.72;
+  };
+
+  // --- Distribution ridges --------------------------------------------------
+  const labelW = 152;
+  const distPlotL = labelW + 8;
+  const distPlotR = boxW - 20;
+  const ridgeH = 46;
+  const distTop = 26;
+  const distH = distTop + rows.length * ridgeH + 34;
+  const xTo = (value) => distPlotL + ((value - minX) / spanX) * (distPlotR - distPlotL);
+  const pdfAt = (mean, sd) => (x) => Math.exp(-0.5 * Math.pow((x - mean) / sd, 2));
+  const curveFor = (mean, sd, baseY) =>
+    Array.from({ length: 73 }, (_, i) => {
+      const x = minX + (i / 72) * spanX;
+      const y = baseY - pdfAt(mean, sd)(x) * (ridgeH * 0.78);
+      return `${xTo(x).toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Distribution comparison · ${spec.name}`}
+        className="w-full max-w-5xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Distribution comparison · {spec.name} ({spec.code})
+              </h3>
+              <span className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                {rows.length} build context{rows.length === 1 ? '' : 's'}
+              </span>
+              {provisionalLimits && (
+                <span className="px-2 py-0.5 rounded-md border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                  Provisional limits
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {spec.station} · {lsl !== null ? `LSL ${fmt(lsl)}` : 'no LSL'} /{' '}
+              {usl !== null ? `USL ${fmt(usl)}` : 'no USL'} {spec.unit} · target Cpk ≥{' '}
+              {Number(spec.cpkTarget || 1.33).toFixed(2)} · {spec.metrology}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close distribution comparison"
+            className="p-1.5 -m-1.5 shrink-0 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {provisionalLimits && (
+            <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100">
+              <strong>Provisional limits.</strong> These are draft values, not the released specification.
+              Cpk is shown for reference only and does not count as valid capability until the real limits
+              are entered and confirmed.
+            </div>
+          )}
+          {/* Box plot */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
+              <span className="font-bold text-slate-700 dark:text-slate-300">
+                Spread by stage · config · side ({spec.unit})
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {rawCount === rows.length
+                  ? 'Box = P25–P75 of the measured samples · whiskers = 1.5 × IQR · points = individual measurements'
+                  : rawCount > 0
+                  ? 'Boxes with samples = P25–P75 + 1.5 × IQR (points shown) · others = mean ± 1σ / mean ± 3σ'
+                  : 'Box = mean ± 1σ · whiskers = mean ± 3σ (summary upload, no raw samples)'}
+              </span>
+            </div>
+            <svg
+              viewBox={`0 0 ${boxW} ${boxH}`}
+              className="w-full h-auto bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800"
+            >
+              {ticks.map((tick, idx) => (
+                <g key={`tick-${idx}`}>
+                  <line
+                    x1={boxPadL}
+                    y1={yTo(tick)}
+                    x2={boxW - boxPadR}
+                    y2={yTo(tick)}
+                    stroke="currentColor"
+                    className="text-slate-200 dark:text-slate-700"
+                    strokeWidth="1"
+                  />
+                  <text x={boxPadL - 8} y={yTo(tick) + 3} textAnchor="end" fontSize="9" fill="#64748b">
+                    {fmt(tick)}
+                  </text>
+                </g>
+              ))}
+
+              {specLimits.map((limit) => (
+                <g key={limit.label}>
+                  <line
+                    x1={boxPadL}
+                    y1={yTo(limit.value)}
+                    x2={boxW - boxPadR}
+                    y2={yTo(limit.value)}
+                    stroke="#e11d48"
+                    strokeDasharray="5 4"
+                    strokeWidth="1.4"
+                  />
+                  <text x={boxPadL + 4} y={yTo(limit.value) - 4} fontSize="9" fontWeight="700" fill="#be123c">
+                    {limit.label} {fmt(limit.value)}
+                  </text>
+                </g>
+              ))}
+
+              {rows.map((row, idx) => {
+                const cx = boxPadL + slotW * idx + slotW / 2;
+                const color = CPK_CHART_COLORS[row.tone.key];
+                const stroke = color.stroke;
+                const yLow = yTo(row.box.low);
+                const yHigh = yTo(row.box.high);
+                const yQ1 = yTo(row.box.q1);
+                const yQ3 = yTo(row.box.q3);
+                const yMed = yTo(row.box.median);
+                return (
+                  <g key={row.key}>
+                    <title>{`${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}: Cpk ${row.stats.cpk.toFixed(
+                      2
+                    )}, mean ${fmt(row.record.mean)}, σ ${fmt(row.record.stdDev)}, n ${row.record.sampleSize}`}</title>
+                    <line x1={cx} y1={yLow} x2={cx} y2={yHigh} stroke={stroke} strokeWidth="1.2" />
+                    <line
+                      x1={cx - boxWidth / 2.6}
+                      y1={yLow}
+                      x2={cx + boxWidth / 2.6}
+                      y2={yLow}
+                      stroke={stroke}
+                      strokeWidth="1.6"
+                    />
+                    <line
+                      x1={cx - boxWidth / 2.6}
+                      y1={yHigh}
+                      x2={cx + boxWidth / 2.6}
+                      y2={yHigh}
+                      stroke={stroke}
+                      strokeWidth="1.6"
+                    />
+                    <rect
+                      x={cx - boxWidth / 2}
+                      y={Math.min(yQ1, yQ3)}
+                      width={boxWidth}
+                      height={Math.max(2, Math.abs(yQ1 - yQ3))}
+                      rx="3"
+                      fill={color.fill}
+                      fillOpacity="0.45"
+                      stroke={stroke}
+                      strokeWidth="1.4"
+                    />
+                    <line
+                      x1={cx - boxWidth / 2}
+                      y1={yMed}
+                      x2={cx + boxWidth / 2}
+                      y2={yMed}
+                      stroke={stroke}
+                      strokeWidth="2.4"
+                    />
+                    {row.points.map((point) => (
+                      <circle
+                        key={point.index}
+                        cx={cx + jitterAt(point.index)}
+                        cy={yTo(point.value)}
+                        r="2"
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth="1"
+                        opacity="0.85"
+                      />
+                    ))}
+                    {[row.model, `${phaseLabel(row.phase)} · ${row.config}`, row.side].map((text, i) => (
+                      <text
+                        key={i}
+                        x={cx}
+                        y={boxPadT + boxPlotH + 16 + i * 12}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight={i === 0 ? 700 : 400}
+                        fill={i === 0 ? '#334155' : '#64748b'}
+                      >
+                        {text}
+                      </text>
+                    ))}
+                    <text
+                      x={cx}
+                      y={boxPadT + boxPlotH + 54}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="800"
+                      fill={stroke}
+                    >
+                      {row.stats.cpk.toFixed(2)}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          {/* Distribution ridges */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] mb-3">
+              <span className="font-bold text-slate-700 dark:text-slate-300">
+                Distribution vs specification ({spec.unit})
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                Normal density from each context's mean and σ · shaded red = outside the spec
+              </span>
+            </div>
+            <svg
+              viewBox={`0 0 ${boxW} ${distH}`}
+              className="w-full h-auto bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800"
+            >
+              {lsl !== null && (
+                <rect
+                  x={distPlotL}
+                  y={distTop}
+                  width={Math.max(0, xTo(lsl) - distPlotL)}
+                  height={rows.length * ridgeH}
+                  fill="#f43f5e"
+                  fillOpacity="0.08"
+                />
+              )}
+              {usl !== null && (
+                <rect
+                  x={xTo(usl)}
+                  y={distTop}
+                  width={Math.max(0, distPlotR - xTo(usl))}
+                  height={rows.length * ridgeH}
+                  fill="#f43f5e"
+                  fillOpacity="0.08"
+                />
+              )}
+
+              {rows.map((row, idx) => {
+                const baseY = distTop + (idx + 1) * ridgeH - 10;
+                const color = CPK_CHART_COLORS[row.tone.key];
+                const stroke = color.stroke;
+                const path = curveFor(row.record.mean, Math.max(0.00001, row.record.stdDev), baseY);
+                return (
+                  <g key={row.key}>
+                    <title>{`${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}: mean ${fmt(
+                      row.record.mean
+                    )}, σ ${fmt(row.record.stdDev)}, Cpk ${row.stats.cpk.toFixed(2)}`}</title>
+                    <line
+                      x1={distPlotL}
+                      y1={baseY}
+                      x2={distPlotR}
+                      y2={baseY}
+                      stroke="currentColor"
+                      className="text-slate-200 dark:text-slate-700"
+                      strokeWidth="1"
+                    />
+                    <polyline
+                      points={`${xTo(minX)},${baseY} ${path} ${xTo(maxX)},${baseY}`}
+                      fill={color.fill}
+                      fillOpacity="0.16"
+                      stroke="none"
+                    />
+                    <polyline points={path} fill="none" stroke={stroke} strokeWidth="1.6" />
+                    <line
+                      x1={xTo(row.record.mean)}
+                      y1={baseY}
+                      x2={xTo(row.record.mean)}
+                      y2={baseY - ridgeH * 0.78}
+                      stroke={stroke}
+                      strokeWidth="1"
+                      strokeDasharray="2 2"
+                    />
+                    <text x={6} y={baseY - 12} fontSize="9" fontWeight="700" fill="#334155">
+                      {row.model} {phaseLabel(row.phase)}
+                    </text>
+                    <text x={6} y={baseY - 1} fontSize="8.5" fill="#64748b">
+                      {row.config} · {row.side} · Cpk {row.stats.cpk.toFixed(2)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {specLimits.map((limit) => (
+                <g key={limit.label}>
+                  <line
+                    x1={xTo(limit.value)}
+                    y1={distTop}
+                    x2={xTo(limit.value)}
+                    y2={distTop + rows.length * ridgeH}
+                    stroke="#e11d48"
+                    strokeDasharray="5 4"
+                    strokeWidth="1.3"
+                  />
+                  <text
+                    x={xTo(limit.value)}
+                    y={distTop - 6}
+                    textAnchor="middle"
+                    fontSize="9"
+                    fontWeight="700"
+                    fill="#be123c"
+                  >
+                    {limit.label} {fmt(limit.value)}
+                  </text>
+                </g>
+              ))}
+
+              {ticks.map((tick, idx) => (
+                <text
+                  key={`axis-${idx}`}
+                  x={xTo(tick)}
+                  y={distTop + rows.length * ridgeH + 16}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fill="#64748b"
+                >
+                  {fmt(tick)}
+                </text>
+              ))}
+              <text
+                x={boxW / 2}
+                y={distTop + rows.length * ridgeH + 30}
+                textAnchor="middle"
+                fontSize="9"
+                fill="#94a3b8"
+              >
+                {spec.unit} · LSL/USL from limits R{limitSpec.revisionNumber || 1} (
+                {limitSpec.effectiveFrom || 'baseline'})
+                {provisionalLimits ? ' · provisional' : ''}
+              </text>
+            </svg>
+          </div>
+
+          {/* Summary */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <table className="table-freeze-first w-full text-left border-collapse text-[11px] tabular-nums">
+              <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="py-2 px-3">Stage · Config · Side</th>
+                  <th className="py-2 px-2 text-right">n</th>
+                  <th className="py-2 px-2 text-right">Mean</th>
+                  <th className="py-2 px-2 text-right">σ</th>
+                  <th className="py-2 px-2 text-right">Cpk</th>
+                  <th className="py-2 px-2 text-right">OOS PPM</th>
+                  <th className="py-2 px-3">Verdict</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {rows.map((row) => (
+                  <tr key={`sum-${row.key}`}>
+                    <td className="py-1.5 px-3 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      {row.model} {phaseLabel(row.phase)} · {row.config} · {row.side}
+                    </td>
+                    <td className="py-1.5 px-2 text-right text-slate-600 dark:text-slate-400">
+                      {row.record.sampleSize}
+                    </td>
+                    <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
+                      {fmt(row.record.mean)}
+                    </td>
+                    <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
+                      {fmt(row.record.stdDev)}
+                    </td>
+                    <td className="py-1.5 px-2 text-right font-bold text-slate-900 dark:text-slate-100">
+                      {row.stats.cpk.toFixed(2)}
+                      {row.tone.key === 'provisional' && <span className="align-super text-[11px]">*</span>}
+                    </td>
+                    <td
+                      className={`py-1.5 px-2 text-right font-semibold ${
+                        row.stats.ppm > 1350
+                          ? 'text-orange-700 dark:text-orange-300'
+                          : 'text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {row.stats.ppm.toLocaleString()}
+                    </td>
+                    <td className="py-1.5 px-3">
+                      <span className={`px-1.5 py-0.5 rounded border font-bold ${row.tone.badgeClass}`}>
+                        {row.tone.label}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
+            A cell in the matrix is one context's latest reading for this spec.
+            {limitsDrift &&
+              ' Limits changed between these readings, so each Cpk is judged by the revision in force on its date; the charts draw the newest revision.'}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProcessCapabilityChartModal({
+  record,
+  spec,
+  onClose,
+  onUpdateMeasurement,
+  onEditMasterSpec
+}) {
+  useModalA11y(onClose);
+  useModalA11y(onClose);
+  const [meanInput, setMeanInput] = useState(record.mean);
+  const [stdInput, setStdInput] = useState(record.stdDev);
+  const [nInput, setNInput] = useState(record.sampleSize);
+  const [hoveredBin, setHoveredBin] = useState(null);
+
+  if (!spec) return null;
+
+  // The limits in force on the measurement date, not the ones in force today.
+  const specInForce = effectiveSpecForRecord(spec, record) || spec;
+
+  const liveRec = {
+    ...record,
+    mean: Number(meanInput) || 0,
+    stdDev: Math.max(0.0001, Number(stdInput) || 0.0001),
+    sampleSize: Math.max(5, Number(nInput) || 32)
+  };
+
+  const stats = computeCapabilityStats(liveRec, specInForce);
+  const provisionalLimits = hasProvisionalLimits(specInForce);
+  const tone = provisionalLimits ? getProvisionalLimitTone() : getCpkTone(stats.cpk);
+
+  // Compute SVG chart coordinate domain covering both ±4σ and LSL/USL
+  const mean = liveRec.mean;
+  const sd = liveRec.stdDev;
+  const hasLsl = specInForce.specType !== 'upper' && specInForce.lsl !== null && specInForce.lsl !== '';
+  const hasUsl = specInForce.specType !== 'lower' && specInForce.usl !== null && specInForce.usl !== '';
+  const lslVal = hasLsl ? Number(specInForce.lsl) : 0;
+  const uslVal = hasUsl ? Number(specInForce.usl) : mean + 4 * sd;
+
+  const domainCandidatesMin = [mean - 4 * sd];
+  const domainCandidatesMax = [mean + 4 * sd];
+  if (hasLsl || specInForce.specType === 'upper') domainCandidatesMin.push(lslVal - 0.5 * sd);
+  if (hasUsl) domainCandidatesMax.push(uslVal + 0.5 * sd);
+
+  const minX = Math.min(...domainCandidatesMin);
+  const maxX = Math.max(...domainCandidatesMax);
+  const spanX = Math.max(1e-6, maxX - minX);
+
+  const svgW = 640;
+  const svgH = 220;
+  const padL = 32;
+  const padR = 32;
+  const padT = 26;
+  const padB = 34;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+  const xToPx = (val) => padL + ((val - minX) / spanX) * plotW;
+
+  // Build 18 histogram bins (from actual uploaded rawValues when available, else normal model)
+  const binCount = 18;
+  const binWidth = spanX / binCount;
+  const pdfAt = (x) =>
+    (1 / (sd * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - mean) / sd, 2));
+  const peakPdf = pdfAt(mean);
+
+  const hasUploadedRaw = Array.isArray(record.rawValues) && record.rawValues.length >= 2 &&
+    Number(meanInput) === record.mean && Number(stdInput) === record.stdDev;
+
+  const bins = Array.from({ length: binCount }, (_, idx) => {
+    const start = minX + idx * binWidth;
+    const end = start + binWidth;
+    const mid = (start + end) / 2;
+    let count = 0;
+
+    if (hasUploadedRaw) {
+      count = record.rawValues.filter((v) =>
+        idx === binCount - 1 ? v >= start && v <= end : v >= start && v < end
+      ).length;
+    } else {
+      const expectedProb = Math.max(0, normalCdf((end - mean) / sd) - normalCdf((start - mean) / sd));
+      const jitter = 0.88 + (((idx * 37 + Math.round(liveRec.sampleSize)) % 25) / 100);
+      count = Math.round(expectedProb * liveRec.sampleSize * jitter);
+    }
+
+    const outOfSpec =
+      (hasLsl && mid < lslVal) || (hasUsl && mid > uslVal) || (specInForce.specType === 'upper' && mid < 0);
+    return { idx, start, end, mid, count, outOfSpec };
+  });
+
+  const maxBinCount = Math.max(1, ...bins.map((b) => b.count));
+
+  const curvePoints = Array.from({ length: 80 }, (_, i) => {
+    const xVal = minX + (i / 79) * spanX;
+    const yNorm = pdfAt(xVal) / (peakPdf || 1);
+    const px = xToPx(xVal);
+    const py = padT + plotH - yNorm * (plotH * 0.92);
+    return `${px.toFixed(1)},${py.toFixed(1)}`;
+  }).join(' ');
+
+  const isDirty =
+    Number(meanInput) !== record.mean ||
+    Number(stdInput) !== record.stdDev ||
+    Number(nInput) !== record.sampleSize;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
+      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Process Capability Chart · {spec.name} ({spec.code})
+              </h3>
+              <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${tone.badgeClass}`}>
+                Cpk {stats.cpk.toFixed(2)} · {tone.label}
+              </span>
+              <span
+                title={`Limits of revision ${specInForce.revisionNumber || 1} of ${
+                  specInForce.revisionCount || 1
+                }, in force from ${specInForce.effectiveFrom || 'the recorded baseline'}${
+                  provisionalLimits ? ' — PROVISIONAL, not the released specification' : ''
+                }`}
+                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums ${
+                  provisionalLimits
+                    ? 'border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Limits R{specInForce.revisionNumber || 1} · {specInForce.effectiveFrom || 'baseline'}
+                {provisionalLimits ? ' · provisional' : ''}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {record.model} {phaseLabel(record.phase)} ({record.side} · {record.config}) · {spec.station} ·{' '}
+              {spec.metrology} · {spec.docRef}
+              {specInForce.predatesFirstRevision && (
+                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 font-semibold">
+                  Measured before the first recorded limit revision
+                </span>
+              )}
+              {record.sourceFile && (
+                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold">
+                  Source: {record.sourceFile} ({hasUploadedRaw ? 'Raw Data' : 'Summary'})
+                </span>
+              )}
+            </p>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {provisionalLimits && (
+            <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Provisional limits.</strong> These values are placeholders, so this Cpk is not valid
+                capability and is excluded from the matrix share. Enter the confirmed limits to enable it.
+              </span>
+              <button
+                type="button"
+                onClick={() => onEditMasterSpec(spec)}
+                className="px-2 py-1 rounded-md border border-amber-400 dark:border-amber-600 bg-white/70 dark:bg-amber-900/40 hover:bg-white dark:hover:bg-amber-900 text-[11px] font-bold whitespace-nowrap"
+              >
+                Enter real limits →
+              </button>
+            </div>
+          )}
+          {/* Statistical Summary Strip */}
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 tabular-nums text-center">
+            <div className={`p-2.5 rounded-lg border ${tone.badgeClass}`}>
+              <div className="text-[11px] opacity-80">Cpk</div>
+              <div className="text-base font-extrabold">{stats.cpk.toFixed(2)}</div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Cp</div>
+              <div className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {stats.cp !== null ? stats.cp.toFixed(2) : '—'}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Cpl / Cpu</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1">
+                {stats.cpl !== null ? stats.cpl.toFixed(2) : '—'} /{' '}
+                {stats.cpu !== null ? stats.cpu.toFixed(2) : '—'}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Mean (x̄)</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                {formatSpecNum(liveRec.mean, spec)}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">StdDev (σ)</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                {formatSpecNum(liveRec.stdDev, spec)}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Est. OOS PPM</div>
+              <div
+                className={`text-sm font-bold mt-0.5 ${
+                  stats.ppm > 1350 ? 'text-orange-700 dark:text-orange-300' : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {stats.ppm.toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive SVG Process Capability Histogram + Normal Curve */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
+              <span className="font-bold text-slate-700 dark:text-slate-300">
+                Normal Distribution &amp; Specification Limits ({spec.unit})
+              </span>
+              <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                {hoveredBin
+                  ? `Bin [${formatSpecNum(hoveredBin.start, spec)} – ${formatSpecNum(
+                      hoveredBin.end,
+                      spec
+                    )} ${spec.unit}]: ${hoveredBin.count} pcs`
+                  : `Hover bars to inspect bin counts · n = ${liveRec.sampleSize} pcs`}
+              </span>
+            </div>
+
+            <svg
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              className="w-full h-auto bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800"
+            >
+              {/* Baseline Axis */}
+              <line
+                x1={padL}
+                y1={padT + plotH}
+                x2={svgW - padR}
+                y2={padT + plotH}
+                className="text-slate-300 dark:text-slate-600"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+
+              {/* Histogram Bars */}
+              {bins.map((b) => {
+                const bx = xToPx(b.start);
+                const bw = Math.max(2, xToPx(b.end) - bx - 2);
+                const bh = (b.count / maxBinCount) * (plotH * 0.88);
+                const by = padT + plotH - bh;
+                const isHovered = hoveredBin?.idx === b.idx;
+                return (
+                  <rect
+                    key={b.idx}
+                    x={bx + 1}
+                    y={by}
+                    width={bw}
+                    height={bh}
+                    rx="2"
+                    fill={
+                      b.outOfSpec
+                        ? isHovered
+                          ? '#ea580c'
+                          : '#fb923c'
+                        : stats.cpk > 1.33
+                        ? isHovered
+                          ? '#059669'
+                          : '#34d399'
+                        : stats.cpk >= 1.0
+                        ? isHovered
+                          ? '#ca8a04'
+                          : '#facc15'
+                        : isHovered
+                        ? '#ea580c'
+                        : '#fdba74'
+                    }
+                    fillOpacity="0.72"
+                    className="cursor-pointer transition-colors"
+                    onMouseEnter={() => setHoveredBin(b)}
+                    onMouseLeave={() => setHoveredBin(null)}
+                  />
+                );
+              })}
+
+              {/* Gaussian Normal Bell Curve */}
+              <polyline
+                className="text-slate-900 dark:text-slate-100"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                points={curvePoints}
+                pointerEvents="none"
+              />
+
+              {/* LSL Line */}
+              {hasLsl && (
+                <g>
+                  <line
+                    x1={xToPx(lslVal)}
+                    y1={padT - 6}
+                    x2={xToPx(lslVal)}
+                    y2={padT + plotH}
+                    stroke="#dc2626"
+                    strokeWidth="1.75"
+                    strokeDasharray="4 3"
+                  />
+                  <text
+                    x={xToPx(lslVal)}
+                    y={14}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="700"
+                    fill="#dc2626"
+                  >
+                    LSL {formatSpecNum(lslVal, spec)}
+                  </text>
+                </g>
+              )}
+
+              {/* USL Line */}
+              {hasUsl && (
+                <g>
+                  <line
+                    x1={xToPx(uslVal)}
+                    y1={padT - 6}
+                    x2={xToPx(uslVal)}
+                    y2={padT + plotH}
+                    stroke="#dc2626"
+                    strokeWidth="1.75"
+                    strokeDasharray="4 3"
+                  />
+                  <text
+                    x={xToPx(uslVal)}
+                    y={14}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="700"
+                    fill="#dc2626"
+                  >
+                    USL {formatSpecNum(uslVal, spec)}
+                  </text>
+                </g>
+              )}
+
+              {/* Nominal Target Line */}
+              <g>
+                <line
+                  x1={xToPx(Number(specInForce.nominal))}
+                  y1={padT}
+                  x2={xToPx(Number(specInForce.nominal))}
+                  y2={padT + plotH}
+                  stroke="#2563eb"
+                  strokeWidth="1.25"
+                  strokeDasharray="2 3"
+                />
+                <text
+                  x={xToPx(Number(specInForce.nominal))}
+                  y={svgH - 8}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="600"
+                  fill="#2563eb"
+                >
+                  Nom {formatSpecNum(specInForce.nominal, specInForce)}
+                </text>
+              </g>
+
+              {/* Sample Mean Line */}
+              <g>
+                <line
+                  x1={xToPx(mean)}
+                  y1={padT}
+                  x2={xToPx(mean)}
+                  y2={padT + plotH}
+                  className="text-slate-900 dark:text-slate-100"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <text
+                  x={xToPx(mean)}
+                  y={svgH - 20}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="700"
+                  className="text-slate-900 dark:text-slate-100"
+                  fill="currentColor"
+                >
+                  x̄ {formatSpecNum(mean, spec)}
+                </text>
+              </g>
+            </svg>
+          </div>
+
+          {/* Master Specification & Interactive Telemetry Simulator */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    Master Specification
+                  </span>
+                  {provisionalLimits && (
+                    <span className="px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                      Provisional
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onEditMasterSpec(spec)}
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Edit Master Spec →
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 block">LSL</span>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {specInForce.specType === 'upper' ? '0 (1-sided)' : `${specInForce.lsl} ${spec.unit}`}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 block">Nominal</span>
+                  <strong className="text-blue-700 dark:text-blue-300">
+                    {specInForce.nominal} {spec.unit}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 block">USL</span>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {specInForce.specType === 'lower' ? '—' : `${specInForce.usl} ${spec.unit}`}
+                  </strong>
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between">
+                <span>Sampling: {spec.samplingPlan}</span>
+                <span>Target Cpk ≥ {Number(specInForce.cpkTarget).toFixed(2)}</span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Limits in force on {record.date || 'the measurement date'} · revision{' '}
+                {specInForce.revisionNumber || 1} of {specInForce.revisionCount || 1}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  Update Measurement Telemetry
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Live Cpk recalculation</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                    Mean ({spec.unit})
+                  </label>
+                  <input aria-label="Mean"
+                    type="number"
+                    step="any"
+                    value={meanInput}
+                    onChange={(e) => setMeanInput(e.target.value)}
+                    className="w-full px-2 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                    StdDev (σ)
+                  </label>
+                  <input aria-label="StdDev (σ)"
+                    type="number"
+                    step="any"
+                    min="0.0001"
+                    value={stdInput}
+                    onChange={(e) => setStdInput(e.target.value)}
+                    className="w-full px-2 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                    Sample (n)
+                  </label>
+                  <input aria-label="Sample (n)"
+                    type="number"
+                    min="5"
+                    value={nInput}
+                    onChange={(e) => setNInput(e.target.value)}
+                    className="w-full px-2 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Close
+          </button>
+          {isDirty && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateMeasurement(record.id, {
+                  mean: meanInput,
+                  stdDev: stdInput,
+                  sampleSize: nInput
+                })
+              }
+              className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+            >
+              Save Telemetry Update
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions = [] }) {
+  useModalA11y(onClose);
+  const isEditing = Boolean(initialSpec);
+  const [form, setForm] = useState(() =>
+    initialSpec
+      ? {
+          code: initialSpec.code,
+          name: initialSpec.name,
+          model: initialSpec.model || '',
+          station: initialSpec.station,
+          unit: initialSpec.unit,
+          specType: initialSpec.specType || 'two-sided',
+          lsl: initialSpec.lsl ?? 0,
+          nominal: initialSpec.nominal ?? 0,
+          usl: initialSpec.usl ?? 1,
+          ctq: initialSpec.ctq !== false,
+          limitsConfirmed: initialSpec.limitsProvisional !== true,
+          limitsOwner: initialSpec.limitsOwner || '',
+          limitsDueDate: initialSpec.limitsDueDate || '',
+          cpkTarget: initialSpec.cpkTarget ?? 1.33,
+          metrology: initialSpec.metrology || '',
+          docRef: initialSpec.docRef || '',
+          samplingPlan: initialSpec.samplingPlan || ''
+        }
+      : {
+          code: 'COV_HT',
+          name: 'Cover Height Outlet',
+          model: '',
+          station: 'Final Inspection (OQC)',
+          unit: 'mm',
+          specType: 'two-sided',
+          lsl: 9.7,
+          nominal: 10.0,
+          usl: 10.36,
+          ctq: true,
+          limitsConfirmed: true,
+          limitsOwner: '',
+          limitsDueDate: '',
+          cpkTarget: 1.33,
+          metrology: 'Height Gauge / OMM',
+          docRef: 'SPC-OQC-02 Rev.A',
+          samplingPlan: '32 pcs / Lot'
+        }
+  );
+
+  // New and edited limits take effect on a date the planner chooses, so the
+  // revision history stays truthful instead of rewriting past capability.
+  const [effectiveFrom, setEffectiveFrom] = useState(() => todayIso());
+  const revisionHistory = initialSpec ? getSpecRevisions(initialSpec).slice().reverse() : [];
+  const describeRevisionLimits = (rev) => {
+    const unit = form.unit ? ` ${form.unit}` : '';
+    if (rev.specType === 'upper') return `≤ ${rev.usl}${unit}`;
+    if (rev.specType === 'lower') return `≥ ${rev.lsl}${unit}`;
+    return `${rev.lsl}–${rev.usl}${unit}`;
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.code.trim() || !form.name.trim()) return;
+    onSubmit({ ...form, effectiveFrom });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {isEditing ? 'Edit Master Specification' : 'Add Parameter Master Specification'}
+          </h3>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          {isEditing && initialSpec.limitsProvisional === true && (
+            <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] text-amber-900 dark:text-amber-100">
+              <strong>Provisional limits.</strong> These values are placeholders, so Cpk on this parameter is
+              excluded from the matrix share and is not valid capability. Enter the confirmed specification
+              and tick “Limits confirmed” below.
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Param Code *</label>
+              <input aria-label="Param Code"
+                required
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono uppercase"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Parameter Name *</label>
+              <input aria-label="Parameter Name"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Model</label>
+            <input aria-label="Model"
+              list="master-spec-model-options"
+              value={form.model}
+              onChange={(e) => setForm({ ...form, model: e.target.value })}
+              placeholder="All models (leave blank)"
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+            <datalist id="master-spec-model-options">
+              {modelOptions.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Leave blank to apply this specification to every model.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Station / Process</label>
+              <select
+                value={form.station}
+                onChange={(e) => setForm({ ...form, station: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {PRODUCTION_STATIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Unit</label>
+              <input aria-label="Unit"
+                value={form.unit}
+                onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Spec Type</label>
+              <select
+                value={form.specType}
+                onChange={(e) => setForm({ ...form, specType: e.target.value })}
+                className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value="two-sided">Two-Sided</option>
+                <option value="upper">Upper Only</option>
+                <option value="lower">Lower Only</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">LSL</label>
+              <input aria-label="LSL"
+                type="number"
+                step="any"
+                disabled={form.specType === 'upper'}
+                value={form.lsl}
+                onChange={(e) => setForm({ ...form, lsl: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums disabled:bg-slate-100 dark:disabled:bg-slate-800 dark:dark:disabled:bg-slate-600"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Nominal</label>
+              <input aria-label="Nominal"
+                type="number"
+                step="any"
+                value={form.nominal}
+                onChange={(e) => setForm({ ...form, nominal: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">USL</label>
+              <input aria-label="USL"
+                type="number"
+                step="any"
+                disabled={form.specType === 'lower'}
+                value={form.usl}
+                onChange={(e) => setForm({ ...form, usl: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums disabled:bg-slate-100 dark:disabled:bg-slate-800 dark:dark:disabled:bg-slate-600"
+              />
+            </div>
+          </div>
+
+          {/* Effective dating: a limit change becomes a revision, not an overwrite. */}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">
+                  Limits effective from *
+                </label>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Applies to LSL / Nominal / USL / Target Cpk. Cpk measured before this date keeps the
+                  limits that were in force then.
+                </p>
+              </div>
+              <input
+                type="date"
+                required
+                value={effectiveFrom}
+                onChange={(e) => setEffectiveFrom(e.target.value)}
+                className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 tabular-nums"
+              />
+            </div>
+
+            {revisionHistory.length > 0 && (
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-2 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Limit revisions ({revisionHistory.length})
+                </div>
+                {revisionHistory.slice(0, 4).map((rev, idx) => (
+                  <div
+                    key={rev.id || rev.effectiveFrom}
+                    className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400 tabular-nums"
+                  >
+                    <span className="font-semibold">
+                      {rev.effectiveFrom} · R{revisionHistory.length - idx}
+                      {rev.baseline ? ' (baseline)' : ''}
+                      {rev.limitsProvisional === true ? ' · provisional' : ''}
+                    </span>
+                    <span className="font-mono">{describeRevisionLimits(rev)}</span>
+                  </div>
+                ))}
+                {revisionHistory.length > 4 && (
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    +{revisionHistory.length - 4} earlier revision(s)
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.limitsConfirmed}
+              onChange={(e) => setForm({ ...form, limitsConfirmed: e.target.checked })}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-semibold text-slate-800 dark:text-slate-200 block">
+                Limits confirmed — count capability
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed block">
+                Leave unticked while the values are placeholders. Cpk against unconfirmed limits is shown for
+                reference only and excluded from the Cpk ≥ 1.33 share and family rollups.
+              </span>
+            </span>
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">CTQ Parameter</label>
+              <select
+                value={form.ctq ? 'yes' : 'no'}
+                onChange={(e) => setForm({ ...form, ctq: e.target.value === 'yes' })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 font-semibold"
+              >
+                <option value="yes">Yes — monitor in Cpk Matrix</option>
+                <option value="no">No — hide from Cpk Matrix</option>
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Only parameters defined as CTQ appear in the Station × Variable matrix.
+              </p>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Target Cpk</label>
+              <input aria-label="Target Cpk"
+                type="number"
+                step="0.01"
+                value={form.cpkTarget}
+                onChange={(e) => setForm({ ...form, cpkTarget: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Metrology / Gage</label>
+              <input aria-label="Metrology / Gage"
+                value={form.metrology}
+                onChange={(e) => setForm({ ...form, metrology: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Control Plan Doc</label>
+              <input aria-label="Control Plan Doc"
+                value={form.docRef}
+                onChange={(e) => setForm({ ...form, docRef: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Limit owner</label>
+              <input aria-label="Limit owner"
+                value={form.limitsOwner}
+                onChange={(e) => setForm({ ...form, limitsOwner: e.target.value })}
+                placeholder="Who is confirming this limit"
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Confirm by</label>
+              <input aria-label="Confirm by"
+                type="date"
+                value={form.limitsDueDate}
+                onChange={(e) => setForm({ ...form, limitsDueDate: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 tabular-nums"
+              />
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Recorded on the spec so the confirmation carries an owner and a date until the limit is released.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            {isEditing ? 'Update Spec' : 'Save Master Spec'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================================
+// DRAWERS & MODALS
+// ============================================================================
+
+function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpdateCategory, onAddNote, onJumpToGate }) {
+  const [note, setNote] = useState('');
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">{task.id}</span>
+            <StatusBadge status={task.priority} />
+          </div>
+          <button aria-label="Close dialog"
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 dark:dark:hover:bg-slate-600"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">{task.title}</h3>
+            <p className="text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">{task.description}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block">Program</span>
+              <strong className="text-slate-800 dark:text-slate-200">
+                {project?.model} {project?.phase}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block">Linked NPI Gate</span>
+              <button
+                type="button"
+                onClick={onJumpToGate}
+                className="font-bold text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                {gate?.code} {gate?.short} →
+              </button>
+            </div>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block">Process Step</span>
+              <strong className="text-slate-800 dark:text-slate-200">{task.processStep}</strong>
+            </div>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block">Category (AIL)</span>
+              <select
+                value={TASK_CATEGORY_STYLES[task.category] ? task.category : TASK_UNCATEGORISED}
+                onChange={(e) => onUpdateCategory(e.target.value)}
+                aria-label="Task category"
+                className="mt-1 w-full px-2 py-1 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+              >
+                {TASK_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value={TASK_UNCATEGORISED}>{TASK_UNCATEGORISED}</option>
+              </select>
+            </div>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block">DRI / Due Date</span>
+              <strong className="text-slate-800 dark:text-slate-200">
+                {task.owner} · {task.dueDate}
+              </strong>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="font-semibold text-slate-700 dark:text-slate-300">Update Task Status</label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {['To Do', 'In Progress', 'Blocked', 'Done'].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => onUpdateStatus(st)}
+                  className={`py-1.5 px-2 rounded-lg border font-semibold transition-colors ${
+                    task.status === st
+                      ? 'bg-slate-900 dark:bg-slate-700 text-white border-slate-900'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="font-semibold text-slate-800 dark:text-slate-200">Engineering Activity Log</div>
+            <div className="flex gap-2">
+              <input aria-label="Log OMM result, FACA progress, or containment note..."
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Log OMM result, FACA progress, or containment note..."
+                className="flex-1 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onAddNote(note);
+                  setNote('');
+                }}
+                className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 text-white font-semibold hover:bg-slate-800 dark:hover:bg-slate-600"
+              >
+                Post
+              </button>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              {task.updates.map((u, i) => (
+                <div key={i} className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800/80 space-y-1">
+                  <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <strong className="text-slate-700 dark:text-slate-300">{u.author}</strong>
+                    <span>{u.time}</span>
+                  </div>
+                  <p className="text-slate-700 dark:text-slate-300">{u.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
+  const [form, setForm] = useState({
+    model: ACTIVE_NPI_MODELS[0],
+    familyGroup: 'MB14"',
+    family: 'MB 14" FDB Fan Module',
+    phase: 'EVT',
+    side: 'RHS & LHS',
+    moRange: 'SPP0880–SPP0885',
+    customer: 'QSMC',
+    leader: 'Saengtian N.',
+    owner: 'Patcharapong J.',
+    etdDate: '2027-03-25',
+    mihDate: '2027-03-29'
+  });
+  const activeNpi = isActiveNpiModel(form.model);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.model.trim()) return;
+    onSubmit(form);
+  };
+
+  const body = (
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Initialize NPI Program (PEN-81-0002)</h3>
+
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Model Code *</label>
+              <input aria-label="Model Code"
+                required
+                value={form.model}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    model: e.target.value,
+                    phase: canonicalProgramPhase(e.target.value, prev.phase)
+                  }))
+                }
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Build Phase</label>
+              <select
+                value={form.phase}
+                onChange={(e) => setForm({ ...form, phase: e.target.value })}
+                disabled={!activeNpi}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 disabled:opacity-60"
+              >
+                {PHASE_ORDER.filter((ph) => activeNpi || ph === 'MP').map((ph) => (
+                  <option key={ph} value={ph}>
+                    {phaseLabel(ph)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+            Active NPI models: {ACTIVE_NPI_MODELS.join(' · ')}. Any other model is saved as MP.
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Product Family</label>
+              <select
+                value={form.familyGroup}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    familyGroup: e.target.value,
+                    family: `${e.target.value} FDB Fan Module`
+                  })
+                }
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value='MB14"'>MB14&quot;</option>
+                <option value='MB16"'>MB16&quot;</option>
+                <option value="iMac">iMac</option>
+                <option value="MacMini">MacMini</option>
+                <option value="Display">Display</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Fan Side</label>
+              <select
+                value={form.side}
+                onChange={(e) => setForm({ ...form, side: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value="RHS & LHS">RHS &amp; LHS</option>
+                <option value="LHS">LHS Only</option>
+                <option value="RHS">RHS Only</option>
+                <option value="Single">Single</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MO (SPP Range)</label>
+              <input aria-label="MO (SPP Range)"
+                value={form.moRange}
+                onChange={(e) => setForm({ ...form, moRange: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Customer / FATP</label>
+              <input aria-label="Customer / FATP"
+                value={form.customer}
+                onChange={(e) => setForm({ ...form, customer: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Program Leader</label>
+              <input aria-label="Program Leader"
+                value={form.leader}
+                onChange={(e) => setForm({ ...form, leader: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Lead Engineer</label>
+              <input aria-label="Lead Engineer"
+                value={form.owner}
+                onChange={(e) => setForm({ ...form, owner: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            Initialize Program
+          </button>
+        </div>
+      </form>
+  );
+  return body;
+}
+
+/**
+ * Program header editor. It owns the identity panel only: the build matrix, gate
+ * dossiers and schedule stay with their own CRUD paths, so saving here cannot
+ * change a line or lose a signature.
+ */
+function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const [form, setForm] = useState({
+    model: project?.model || '',
+    phase: canonicalProgramPhase(project?.model, project?.phase),
+    status: project?.status || 'On Track',
+    familyGroup: project?.familyGroup || PROGRAM_FAMILY_GROUPS[0],
+    family: project?.family || '',
+    customer: project?.customer || '',
+    moRange: project?.moRange || '',
+    etdDate: project?.etdDate || '',
+    mihDate: project?.mihDate || '',
+    pm: project?.pm || '',
+    leader: project?.leader || '',
+    owner: project?.owner || '',
+    spec: project?.spec || '',
+    lineSpec: project?.lineSpec || ''
+  });
+
+  const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
+  const activeNpi = isActiveNpiModel(form.model);
+  const inputClass =
+    'w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900';
+  const labelClass = 'font-semibold text-slate-700 dark:text-slate-300 block mb-1';
+  const groups = [...familyGroups];
+  if (form.familyGroup && !groups.some((g) => g.toLowerCase() === form.familyGroup.toLowerCase())) {
+    groups.unshift(form.familyGroup);
+  }
+  const statuses = PROGRAM_STATUS_OPTIONS.includes(form.status)
+    ? PROGRAM_STATUS_OPTIONS
+    : [form.status, ...PROGRAM_STATUS_OPTIONS];
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.model.trim()) return;
+    onSubmit(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Program Settings</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {project?.id} · changes save with the workspace; the record id and build matrix stay as they are.
+            </p>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5 max-h-[70vh] overflow-y-auto">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Model Code *</label>
+              <input aria-label="Model Code"
+                required
+                value={form.model}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    model: e.target.value,
+                    phase: canonicalProgramPhase(e.target.value, prev.phase)
+                  }))
+                }
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Build Phase</label>
+              <select
+                value={form.phase}
+                onChange={set('phase')}
+                disabled={!activeNpi}
+                className={`${inputClass} disabled:opacity-60`}
+              >
+                {PHASE_ORDER.filter((ph) => activeNpi || ph === 'MP').map((ph) => (
+                  <option key={ph} value={ph}>
+                    {phaseLabel(ph)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+            Active NPI models: {ACTIVE_NPI_MODELS.join(' · ')}. Any other model is saved as MP.
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Program Status</label>
+              <select value={form.status} onChange={set('status')} className={inputClass}>
+                {statuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Product Family</label>
+              <select value={form.familyGroup} onChange={set('familyGroup')} className={inputClass}>
+                {groups.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>Family / Product Name</label>
+            <input aria-label="Family / Product Name" value={form.family} onChange={set('family')} className={inputClass} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>MO (SPP Range)</label>
+              <input aria-label="MO (SPP Range)" value={form.moRange} onChange={set('moRange')} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Customer / FATP</label>
+              <input aria-label="Customer / FATP" value={form.customer} onChange={set('customer')} className={inputClass} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Customer ETD</label>
+              <input aria-label="Customer ETD" type="date" value={form.etdDate} onChange={set('etdDate')} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>FATP MIH</label>
+              <input aria-label="FATP MIH" type="date" value={form.mihDate} onChange={set('mihDate')} className={inputClass} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className={labelClass}>Program Manager</label>
+              <input aria-label="Program Manager" value={form.pm} onChange={set('pm')} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Program Leader</label>
+              <input aria-label="Program Leader" value={form.leader} onChange={set('leader')} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Lead Engineer</label>
+              <input aria-label="Lead Engineer" value={form.owner} onChange={set('owner')} className={inputClass} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Spec</label>
+              <input aria-label="Spec" value={form.spec} onChange={set('spec')} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Line Spec</label>
+              <input aria-label="Line Spec" value={form.lineSpec} onChange={set('lineSpec')} className={inputClass} />
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            Save Program
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * Confirms a program deletion with the exact number of working records that go
+ * with it, so removing a program is never a surprise for the gate board.
+ */
+function DeleteProjectModal({ project, impact, onClose, onConfirm }) {
+  useModalA11y(onClose);
+  const counts = impact || { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0 };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete NPI Program</h3>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3">
+          <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+            Remove the program and everything it owns in the workspace? This cannot be undone from the app — restore one of
+            the last five saved revisions to bring it back.
+          </p>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1">
+            <div className="font-bold text-slate-900 dark:text-slate-100">
+              {project?.model} · {project?.phase}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {project?.familyGroup} · {project?.customer} · MIH {project?.mihDate || '—'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/40 p-3 space-y-1">
+            <div className="font-bold text-rose-800 dark:text-rose-200">Deleted with the program</div>
+            <ul className="list-disc pl-4 text-[11px] text-rose-700 dark:text-rose-300 space-y-0.5 tabular-nums">
+              <li>{counts.lines} Config × Side line(s)</li>
+              <li>{counts.dossiers} gate dossier(s) across 9 gates</li>
+              <li>{counts.tasks} task(s) linked to this program</li>
+              <li>{counts.scheduleOverrides} Gantt schedule override(s)</li>
+            </ul>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
+            Production records, cost-saving items and the append-only SignOffLog stay on file.
+          </p>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
+          >
+            Delete Program
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Next unused ME## config for a project line. Deriving it from the row count
+ * reused a deleted line's config, and a config+side pair is the row's identity.
+ */
+function nextBuildMatrixConfig(project) {
+  const side = getSideList(project?.side || 'RHS & LHS')[0] || 'RHS';
+  const usedKeys = new Set(
+    (project?.buildMatrix || []).map(
+      (row) => `${String(row.config || '').toUpperCase()}-${row.side || 'RHS'}`
+    )
+  );
+  let configNo = 11 + (project?.buildMatrix?.length || 0);
+  while (usedKeys.has(`ME${configNo}-${side}`)) configNo += 1;
+  return `ME${configNo}`;
+}
+
+function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const isEditing = Boolean(initialRow);
+  const availableSides = getSideList(project?.side || 'RHS & LHS');
+  const [form, setForm] = useState(() =>
+    initialRow
+      ? {
+          config: initialRow.config,
+          side: initialRow.side || availableSides[0] || 'RHS',
+          apnRev: initialRow.apnRev || '',
+          code7E: initialRow.code7E || '',
+          vendors: initialRow.vendors || '',
+          fbu: initialRow.fbu ?? 0,
+          main: initialRow.main ?? 0,
+          rel: initialRow.rel ?? 0,
+          mbo: initialRow.mbo ?? 0,
+          iqc: initialRow.iqc ?? 0,
+          oqc: initialRow.oqc ?? 0,
+          doe: initialRow.doe ?? 0,
+          estYieldLoss: initialRow.estYieldLoss ?? 0,
+          fatpMih: initialRow.fatpMih || project?.mihDate || ''
+        }
+      : {
+          config: nextBuildMatrixConfig(project),
+          side: availableSides[0] || 'RHS',
+          apnRev: '610-00873-03 / Rev.02',
+          code7E: `7E-${project?.model || 'X4151'}R-15`,
+          vendors: 'POR Baseline Vendor Split',
+          fbu: 100,
+          main: 400,
+          rel: 57,
+          mbo: 30,
+          iqc: 15,
+          oqc: 15,
+          doe: 20,
+          estYieldLoss: 25,
+          fatpMih: project?.mihDate?.split('/')[0]?.trim() || '2027-01-15'
+        }
+  );
+
+  const preview = computeBuildMatrixRow(form);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.config.trim()) return;
+    onSubmit(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {isEditing ? 'Edit Build Matrix Line' : 'Add Build Matrix Config × Side'} · {project?.model}{' '}
+              {project?.phase}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Total Production = Shipment Req. (FBU + Main + REL) + Additional Req. (MBO + IQC + OQC + DOE + Est. Loss)
+            </p>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Config *</label>
+              <input aria-label="Config"
+                required
+                value={form.config}
+                onChange={(e) => setForm({ ...form, config: e.target.value })}
+                placeholder="ME11"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold uppercase"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Side *</label>
+              <select
+                value={form.side}
+                onChange={(e) => setForm({ ...form, side: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 font-semibold"
+              >
+                {availableSides.map((sd) => (
+                  <option key={sd} value={sd}>
+                    {sd}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">APN / Rev</label>
+              <input aria-label="APN / Rev"
+                value={form.apnRev}
+                onChange={(e) => setForm({ ...form, apnRev: e.target.value })}
+                placeholder="610-00873-03 / Rev.02"
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">7E Code</label>
+              <input aria-label="7E Code"
+                value={form.code7E}
+                onChange={(e) => setForm({ ...form, code7E: e.target.value })}
+                placeholder="7E-4151R-11"
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Vendor Split / DOE Notes</label>
+              <input aria-label="Vendor Split / DOE Notes"
+                value={form.vendors}
+                onChange={(e) => setForm({ ...form, vendors: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">FATP MIH Target</label>
+              <input aria-label="FATP MIH Target"
+                type="date"
+                value={form.fatpMih}
+                onChange={(e) => setForm({ ...form, fatpMih: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          {/* Shipment Requirement */}
+          <div className="p-3.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/80 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-200">
+              <span>Shipment Requirement</span>
+              <span className="tabular-nums">Subtotal: {preview.shipmentReq.toLocaleString()}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">FBU</label>
+                <input aria-label="FBU"
+                  type="number"
+                  min="0"
+                  value={form.fbu}
+                  onChange={(e) => setForm({ ...form, fbu: e.target.value })}
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Main</label>
+                <input aria-label="Main"
+                  type="number"
+                  min="0"
+                  value={form.main}
+                  onChange={(e) => setForm({ ...form, main: e.target.value })}
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">REL</label>
+                <input aria-label="REL"
+                  type="number"
+                  min="0"
+                  value={form.rel}
+                  onChange={(e) => setForm({ ...form, rel: e.target.value })}
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Additional Requirement */}
+          <div className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/80 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-200">
+              <span>Additional Requirement</span>
+              <span className="tabular-nums">Subtotal: {preview.additionalReq.toLocaleString()}</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {[
+                { key: 'mbo', label: 'MBO Qty' },
+                { key: 'iqc', label: 'IQC' },
+                { key: 'oqc', label: 'OQC' },
+                { key: 'doe', label: 'DOE' },
+                { key: 'estYieldLoss', label: 'Est. Yield Loss' }
+              ].map((field) => (
+                <div key={field.key}>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{field.label}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form[field.key]}
+                    onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Total Production Bar */}
+          <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white tabular-nums text-center">
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Shipment Req.</div>
+              <div className="text-sm font-bold text-blue-300 dark:text-blue-300">
+                {preview.shipmentReq.toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Additional Req.</div>
+              <div className="text-sm font-bold text-amber-300 dark:text-amber-300">
+                {preview.additionalReq.toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Total Production</div>
+              <div className="text-sm font-bold text-emerald-400 dark:text-emerald-400">
+                {preview.totalProduction.toLocaleString()}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            {isEditing ? 'Update Line' : 'Add Config / Side'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DeleteBuildMatrixRowModal({ project, row, onClose, onConfirm }) {
+  useModalA11y(onClose);
+  const c = computeBuildMatrixRow(row);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Build Matrix Line</h3>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3">
+          <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+            Remove this Config × Side line from the build matrix and its linked gate sign-off workstream?
+          </p>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1 tabular-nums">
+            <div className="font-bold text-slate-900 dark:text-slate-100">
+              {project?.model} · {project?.phase} ({row?.config} {row?.side || 'RHS'})
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {row?.code7E || '—'} · Total Prod {c.totalProduction.toLocaleString()} pcs · MIH{' '}
+              {row?.fatpMih || '—'}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
+          >
+            Delete Line
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const [form, setForm] = useState(() => {
+    const owner = 'Patcharapong J.';
+    return {
+      projectId: projects[0]?.id || 'PRJ-X4151',
+      gateId: projects[0]?.currentGateId || 'mbo',
+      processStep: PROCESS_STEPS[0],
+      category: TASK_CATEGORIES[0],
+      title: '',
+      owner,
+      // Preselect the seed name's roster entry, so a new task is personal without
+      // anyone having to notice the picker.
+      ownerId: teamMemberForOwner('', owner, members)?.id || '',
+      priority: 'High',
+      dueDate: '2026-12-05',
+      description: ''
+    };
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    onSubmit(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Create Tasks &amp; AIL Item</h3>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">NPI Program</label>
+              <select
+                value={form.projectId}
+                onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.model} · {phaseLabel(p.phase)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Linked NPI Gate</label>
+              <select
+                value={form.gateId}
+                onChange={(e) => setForm({ ...form, gateId: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {NPI_GATES.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.code} {g.short}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Process Step</label>
+              <select
+                value={form.processStep}
+                onChange={(e) => setForm({ ...form, processStep: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {PROCESS_STEPS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Category (AIL)</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {TASK_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Task Title *</label>
+            <input aria-label="Task Title"
+              required
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="e.g., Verify 100% OMM flatness gate on Ka Shui cover lot"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">DRI Owner</label>
+              <select
+                value={form.ownerId}
+                onChange={(e) => {
+                  const linked = members.find((member) => member.id === e.target.value) || null;
+                  setForm({
+                    ...form,
+                    ownerId: linked ? linked.id : '',
+                    owner: linked ? linked.name : form.owner
+                  });
+                }}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value="">Not on the roster</option>
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name} · {member.role}
+                  </option>
+                ))}
+              </select>
+              {!form.ownerId && (
+                <input aria-label="e.g. Kanya R."
+                  value={form.owner}
+                  onChange={(e) => setForm({ ...form, owner: e.target.value })}
+                  placeholder="e.g. Kanya R."
+                  className="w-full mt-1 px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              )}
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Priority</label>
+              <select
+                value={form.priority}
+                onChange={(e) => setForm({ ...form, priority: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Due Date</label>
+              <input aria-label="Due Date"
+                type="date"
+                value={form.dueDate}
+                onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Details / Action Notes (AIL)</label>
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            Create Task
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function NewProductionRecordModal({ initialRecord = null, existingRecords = [], onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const isEditing = Boolean(initialRecord);
+  const [form, setForm] = useState(() =>
+    initialRecord
+      ? {
+          model: initialRecord.model,
+          familyGroup: initialRecord.familyGroup || 'MB14"',
+          phase: initialRecord.phase,
+          station: initialRecord.station || PRODUCTION_STATIONS[3],
+          config: initialRecord.config,
+          side: initialRecord.side,
+          input: initialRecord.input,
+          plannedTimeHr: initialRecord.plannedTimeHr,
+          date: initialRecord.date || todayIso(),
+          defectItems: (initialRecord.defectItems || []).map((d) => ({ ...d })),
+          downtimeEvents: (initialRecord.downtimeEvents || []).map((e) => ({ ...e }))
+        }
+      : {
+          model: 'X4151',
+          familyGroup: 'MB14"',
+          phase: 'EVT',
+          station: PRODUCTION_STATIONS[3],
+          config: 'ME11',
+          side: 'RHS',
+          input: 500,
+          plannedTimeHr: 1.5,
+          date: todayIso(),
+          defectItems: [
+            { id: `d-${Date.now()}`, mode: 'Z Para OOS', falloutQty: 12, salvageQty: 8 }
+          ],
+          downtimeEvents: [
+            {
+              id: `dt-${Date.now()}`,
+              category: DOWNTIME_CATEGORIES[0],
+              reason: 'Fixture alignment check',
+              durationMin: 8
+            }
+          ]
+        }
+  );
+
+  const preview = computeProductionMetrics(form);
+
+  // The form, the CSV / hydration loader and the save handler all judge a row with
+  // this one rule set, so what the modal accepts is exactly what the store keeps.
+  const issues = productionRecordIssues(
+    {
+      id: initialRecord ? initialRecord.id : null,
+      model: form.model,
+      date: form.date,
+      config: form.config,
+      side: form.side,
+      station: form.station,
+      input: form.input,
+      plannedTimeHr: form.plannedTimeHr,
+      defectItems: form.defectItems,
+      downtimeEvents: form.downtimeEvents
+    },
+    existingRecords,
+    initialRecord ? initialRecord.id : null
+  );
+  const blockingIssues = issues.filter((issue) => issue.severity !== 'clamp');
+  const issueFields = new Set(blockingIssues.map((issue) => issue.field));
+  const fieldClass = (field, base) =>
+    `${base} ${
+      issueFields.has(field)
+        ? 'border-rose-400 dark:border-rose-600 bg-rose-50/50 dark:bg-rose-950/30'
+        : 'border-slate-200 dark:border-slate-800'
+    }`;
+
+  const addDefectRow = () => {
+    setForm((prev) => ({
+      ...prev,
+      defectItems: [
+        ...prev.defectItems,
+        { id: `d-${Date.now()}-${prev.defectItems.length}`, mode: '', falloutQty: 0, salvageQty: 0 }
+      ]
+    }));
+  };
+
+  const updateDefectRow = (idx, field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      defectItems: prev.defectItems.map((item, i) =>
+        i === idx ? { ...item, [field]: value } : item
+      )
+    }));
+  };
+
+  const removeDefectRow = (idx) => {
+    setForm((prev) => ({
+      ...prev,
+      defectItems: prev.defectItems.filter((_, i) => i !== idx)
+    }));
+  };
+
+  const addDowntimeRow = () => {
+    setForm((prev) => ({
+      ...prev,
+      downtimeEvents: [
+        ...prev.downtimeEvents,
+        {
+          id: `dt-${Date.now()}-${prev.downtimeEvents.length}`,
+          category: DOWNTIME_CATEGORIES[0],
+          reason: '',
+          durationMin: 0
+        }
+      ]
+    }));
+  };
+
+  const updateDowntimeRow = (idx, field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      downtimeEvents: prev.downtimeEvents.map((ev, i) =>
+        i === idx ? { ...ev, [field]: value } : ev
+      )
+    }));
+  };
+
+  const removeDowntimeRow = (idx) => {
+    setForm((prev) => ({
+      ...prev,
+      downtimeEvents: prev.downtimeEvents.filter((_, i) => i !== idx)
+    }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.model.trim()) return;
+    if (blockingIssues.length > 0) return;
+    onSubmit(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {isEditing ? 'Edit Production Record' : 'Log Production Record'}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              FPY = (Input − Fallout) / Input · FY = (Input − Fallout + Salvage) / Input
+            </p>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Product *</label>
+              <input aria-label="Product"
+                required
+                value={form.model}
+                onChange={(e) => setForm({ ...form, model: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold uppercase"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Family</label>
+              <select
+                value={form.familyGroup}
+                onChange={(e) => setForm({ ...form, familyGroup: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value='MB14"'>MB14&quot;</option>
+                <option value='MB16"'>MB16&quot;</option>
+                <option value="iMac">iMac</option>
+                <option value="MacMini">MacMini</option>
+                <option value="Display">Display</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Phase</label>
+              <select
+                value={form.phase}
+                onChange={(e) => setForm({ ...form, phase: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {PHASE_ORDER.map((ph) => (
+                  <option key={ph} value={ph}>
+                    {phaseLabel(ph)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Date</label>
+              <input aria-label="Date"
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="col-span-2">
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Station / Process</label>
+              <select
+                value={form.station}
+                onChange={(e) => setForm({ ...form, station: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {PRODUCTION_STATIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Config</label>
+              <input aria-label="Config"
+                value={form.config}
+                onChange={(e) => setForm({ ...form, config: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg uppercase"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Side</label>
+              <select
+                value={form.side}
+                onChange={(e) => setForm({ ...form, side: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                <option value="RHS">RHS</option>
+                <option value="LHS">LHS</option>
+                <option value="Single">Single</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Input Qty</label>
+              <input aria-label="Input Qty"
+                type="number"
+                min="1"
+                value={form.input}
+                onChange={(e) => setForm({ ...form, input: e.target.value })}
+                aria-invalid={issueFields.has('input')}
+                className={fieldClass('input', 'w-full px-2.5 py-2 border rounded-lg text-right tabular-nums')}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Planned Time (hr)</label>
+              <input aria-label="Planned Time (hr)"
+                type="number"
+                min="0.05"
+                step="0.05"
+                value={form.plannedTimeHr}
+                onChange={(e) => setForm({ ...form, plannedTimeHr: e.target.value })}
+                aria-invalid={issueFields.has('plannedTimeHr')}
+                className={fieldClass('plannedTimeHr', 'w-full px-2.5 py-2 border rounded-lg text-right tabular-nums')}
+              />
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex flex-col justify-center">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Auto-Summed Downtime</span>
+              <strong className="text-slate-800 dark:text-slate-200 tabular-nums">
+                {preview.downtimeMin.toFixed(0)} min ({preview.downtimeHr.toFixed(2)} hr)
+              </strong>
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex flex-col justify-center">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Net Run Time</span>
+              <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{preview.runTimeHr.toFixed(2)} hr</strong>
+            </div>
+          </div>
+
+          {/* Table-Style Defects Breakdown Editor */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Defects Breakdown (1 Row per Defect)
+              </span>
+              <button
+                type="button"
+                onClick={addDefectRow}
+                className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Defect</span>
+              </button>
+            </div>
+            <table className="table-freeze-first w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="py-2 px-3">Defect Mode</th>
+                  <th className="py-2 px-2 text-right text-rose-700 dark:text-rose-300 w-24">Fallout (Initial)</th>
+                  <th className="py-2 px-2 text-right text-emerald-700 dark:text-emerald-300 w-24">Salvage (Recov.)</th>
+                  <th className="py-2 px-2 text-right w-20">Net Reject</th>
+                  <th className="py-2 px-2 w-8" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {form.defectItems.map((d, idx) => {
+                  const fQty = Math.max(0, Number(d.falloutQty) || 0);
+                  const sQty = Math.min(fQty, Math.max(0, Number(d.salvageQty) || 0));
+                  return (
+                    <tr key={d.id || idx}>
+                      <td className="p-2">
+                        <input aria-label="e.g., Z Para OOS"
+                          value={d.mode}
+                          onChange={(e) => updateDefectRow(idx, 'mode', e.target.value)}
+                          placeholder="e.g., Z Para OOS"
+                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-800 rounded"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="number"
+                          min="0"
+                          value={d.falloutQty}
+                          onChange={(e) => updateDefectRow(idx, 'falloutQty', e.target.value)}
+                          className="w-full px-2 py-1 border border-rose-200 dark:border-rose-800 rounded text-right tabular-nums text-rose-700 dark:text-rose-300 font-semibold"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="number"
+                          min="0"
+                          value={d.salvageQty}
+                          onChange={(e) => updateDefectRow(idx, 'salvageQty', e.target.value)}
+                          className="w-full px-2 py-1 border border-emerald-200 dark:border-emerald-800 rounded text-right tabular-nums text-emerald-700 dark:text-emerald-300 font-semibold"
+                        />
+                      </td>
+                      <td className="p-2 text-right font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                        {fQty - sQty}
+                      </td>
+                      <td className="p-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => removeDefectRow(idx)}
+                          className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Multi-Event Downtime Editor */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Downtime Events ({form.downtimeEvents.length})
+              </span>
+              <button
+                type="button"
+                onClick={addDowntimeRow}
+                className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Event</span>
+              </button>
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {form.downtimeEvents.map((ev, idx) => (
+                <div key={ev.id || idx} className="p-2 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  <select
+                    value={ev.category}
+                    onChange={(e) => updateDowntimeRow(idx, 'category', e.target.value)}
+                    className="px-2 py-1 border border-slate-200 dark:border-slate-800 rounded bg-white dark:bg-slate-900 text-[11px] w-40 shrink-0"
+                  >
+                    {DOWNTIME_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <input aria-label="Downtime cause / stop description"
+                    value={ev.reason}
+                    onChange={(e) => updateDowntimeRow(idx, 'reason', e.target.value)}
+                    placeholder="Downtime cause / stop description"
+                    className="flex-1 min-w-[140px] px-2 py-1 border border-slate-200 dark:border-slate-800 rounded"
+                  />
+                  <div className="flex items-center gap-1 shrink-0">
+                    <input
+                      type="number"
+                      min="0"
+                      value={ev.durationMin}
+                      onChange={(e) => updateDowntimeRow(idx, 'durationMin', e.target.value)}
+                      className="w-16 px-2 py-1 border border-slate-200 dark:border-slate-800 rounded text-right tabular-nums"
+                    />
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">min</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeDowntimeRow(idx)}
+                    className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Calculated Preview Bar */}
+          <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white tabular-nums text-center">
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. FPY</div>
+              <div className="text-sm font-bold text-blue-300 dark:text-blue-300">{preview.fpy.toFixed(2)}%</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. FY</div>
+              <div className="text-sm font-bold text-emerald-400 dark:text-emerald-400">{preview.fy.toFixed(2)}%</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. UPH</div>
+              <div className="text-sm font-bold text-white">{preview.uph.toFixed(1)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. Eff.</div>
+              <div className="text-sm font-bold text-amber-300 dark:text-amber-300">{preview.efficiency.toFixed(1)}%</div>
+            </div>
+          </div>
+
+          {issues.length > 0 && (
+            <div
+              role="alert"
+              aria-live="polite"
+              className={`rounded-xl border px-3.5 py-2.5 space-y-1 ${
+                blockingIssues.length > 0
+                  ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+                  : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                {blockingIssues.length > 0 ? 'Cannot save this record' : 'Repaired on save'}
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5 text-[11px] leading-relaxed">
+                {issues.map((issue) => (
+                  <li key={issue.code}>{issue.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={blockingIssues.length > 0}
+            title={blockingIssues.length > 0 ? blockingIssues[0].message : undefined}
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-900 dark:disabled:hover:bg-slate-700"
+          >
+            {isEditing ? 'Update Record' : 'Save Record'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DeleteProductionRecordModal({ record, onClose, onConfirm }) {
+  useModalA11y(onClose);
+  const m = computeProductionMetrics(record);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Production Record</h3>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3">
+          <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+            Permanently remove this production record from the ledger? Weighted FPY, FY, UPH, and Efficiency totals will recalculate immediately.
+          </p>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1 tabular-nums">
+            <div className="font-bold text-slate-900 dark:text-slate-100">
+              {record.model} · {phaseLabel(record.phase)} ({record.config} {record.side})
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {record.station || 'Fan Assembly'} · Input {record.input.toLocaleString()} · FY {m.fy.toFixed(2)}%
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
+          >
+            Delete Record
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EditScheduleModal({ target, onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const [form, setForm] = useState({ ...target.schedule });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSubmit(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              Edit Build Timeline · {target.project.model} {target.project.phase}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Scope: {target.label} ({target.rowKeys.length}{' '}
+              {target.rowKeys.length === 1 ? 'line' : 'lines'})
+            </p>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Prep / BBR Start</label>
+              <input aria-label="Prep / BBR Start"
+                type="date"
+                required
+                value={form.prepStart}
+                onChange={(e) => setForm({ ...form, prepStart: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">BRR End</label>
+              <input aria-label="BRR End"
+                type="date"
+                required
+                value={form.brrEnd}
+                onChange={(e) => setForm({ ...form, brrEnd: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MBO &amp; OK2B Start</label>
+              <input aria-label="MBO & OK2B Start"
+                type="date"
+                required
+                value={form.mboStart}
+                onChange={(e) => setForm({ ...form, mboStart: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MBO &amp; OK2B End</label>
+              <input aria-label="MBO & OK2B End"
+                type="date"
+                required
+                value={form.mboEnd}
+                onChange={(e) => setForm({ ...form, mboEnd: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Main Build Start</label>
+              <input aria-label="Main Build Start"
+                type="date"
+                required
+                value={form.mainStart}
+                onChange={(e) => setForm({ ...form, mainStart: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Main Build End</label>
+              <input aria-label="Main Build End"
+                type="date"
+                required
+                value={form.mainEnd}
+                onChange={(e) => setForm({ ...form, mainEnd: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Final OQC Start</label>
+              <input aria-label="Final OQC Start"
+                type="date"
+                required
+                value={form.oqcStart}
+                onChange={(e) => setForm({ ...form, oqcStart: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Final OQC End</label>
+              <input aria-label="Final OQC End"
+                type="date"
+                required
+                value={form.oqcEnd}
+                onChange={(e) => setForm({ ...form, oqcEnd: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div>
+              <label className="font-semibold text-cyan-800 dark:text-cyan-200 block mb-1">ETD Shipment</label>
+              <input aria-label="ETD Shipment"
+                type="date"
+                required
+                value={form.etd}
+                onChange={(e) => setForm({ ...form, etd: e.target.value })}
+                className="w-full px-2.5 py-2 border border-cyan-200 dark:border-cyan-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-emerald-800 dark:text-emerald-200 block mb-1">FATP MIH</label>
+              <input aria-label="FATP MIH"
+                type="date"
+                required
+                value={form.mih}
+                onChange={(e) => setForm({ ...form, mih: e.target.value })}
+                className="w-full px-2.5 py-2 border border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/40 rounded-lg font-semibold"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">PBR Target</label>
+              <input aria-label="PBR Target"
+                type="date"
+                required
+                value={form.pbr}
+                onChange={(e) => setForm({ ...form, pbr: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            Save Timeline
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ApproverSignOffModal({
+  project,
+  selectedLineKeys,
+  allLineVariants,
+  gate,
+  approver,
+  signerEmail,
+  onClose,
+  onSubmit
+}) {
+  useModalA11y(onClose);
+  // A sign-off is append-only. Nothing is chosen until the signer chooses it.
+  const [decision, setDecision] = useState('');
+  const [remark, setRemark] = useState(approver?.remark || '');
+  const [targetKeys, setTargetKeys] = useState(selectedLineKeys || []);
+  const [selectAllConfirm, setSelectAllConfirm] = useState(false);
+
+  const toggleKey = (key) => {
+    setTargetKeys((prev) => {
+      if (prev.includes(key)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((k) => k !== key);
+      }
+      return [...prev, key];
+    });
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!decision || targetKeys.length === 0 || !signerEmail) return;
+    onSubmit(decision, remark, targetKeys, signerEmail);
+  };
+
+  const decisionNoun =
+    decision === 'Approved'
+      ? 'approval'
+      : decision === 'Conditional'
+      ? 'conditional approval'
+      : decision === 'Rejected'
+      ? 'rejection'
+      : '';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        onSubmit={handleSubmit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ffm-signoff-title"
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 id="ffm-signoff-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              Functional Gate Sign-Off · {approver?.role}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {project?.model} {project?.phase} · {gate?.code} ({gate?.label})
+            </p>
+          </div>
+          <button
+            aria-label="Close sign-off dialog"
+            type="button"
+            onClick={onClose}
+            style={{ minHeight: 44, minWidth: 44 }}
+            className="inline-flex items-center justify-center -my-2 text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* Signer identity is taken from the Google session, never a typed name */}
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Signing as</label>
+            <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60">
+              <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                {signerEmail || 'Google identity unavailable'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {approver?.role} · recorded from your Google Workspace session
+              </div>
+            </div>
+            {!signerEmail && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
+                Reload and grant access to your email address before signing off.
+              </p>
+            )}
+          </div>
+
+          {/* Decision Selector — nothing is preselected; the record is permanent. */}
+          <div>
+            <div className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Sign-Off Decision</div>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Sign-Off Decision">
+              {[
+                { id: 'Approved', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                { id: 'Conditional', activeCls: 'bg-amber-600 text-white border-amber-600' },
+                { id: 'Rejected', activeCls: 'bg-rose-600 text-white border-rose-600' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={decision === opt.id}
+                  onClick={() => setDecision(opt.id)}
+                  style={{ minHeight: 44 }}
+                  className={`py-2 px-3 rounded-lg border font-bold transition-colors ${
+                    decision === opt.id
+                      ? opt.activeCls
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {opt.id}
+                </button>
+              ))}
+            </div>
+            <p
+              aria-live="polite"
+              className={`mt-1.5 text-[11px] ${decision ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300'}`}
+            >
+              {decision
+                ? `${decision} will be appended to the gate record and cannot be undone.`
+                : 'Choose a decision. Sign-offs are appended to the gate record and cannot be undone.'}
+            </p>
+          </div>
+
+          {/* Multi-Config x Side Target Selection */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <div className="font-semibold text-slate-700 dark:text-slate-300">
+                Apply to Config × Side Lines ({targetKeys.length} selected)
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (targetKeys.length > 0 && targetKeys.length < allLineVariants.length) {
+                    setSelectAllConfirm(true);
+                  } else {
+                    setTargetKeys(allLineVariants.map((v) => v.key));
+                  }
+                }}
+                style={{ minHeight: 44 }}
+                className="px-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:underline"
+              >
+                Select All ({allLineVariants.length})
+              </button>
+            </div>
+            {selectAllConfirm && (
+              <div
+                role="alert"
+                className="mb-2 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
+              >
+                <p className="font-semibold">
+                  Apply this decision to all {allLineVariants.length} lines, not just {targetKeys.length}?
+                </p>
+                <p className="mt-0.5">Each line gets its own permanent, identity-stamped record.</p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetKeys(allLineVariants.map((v) => v.key));
+                      setSelectAllConfirm(false);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-amber-900 text-white font-semibold"
+                  >
+                    Apply to all {allLineVariants.length} lines
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectAllConfirm(false)}
+                    className="px-2.5 py-1 rounded-md border border-amber-400 font-semibold"
+                  >
+                    Keep {targetKeys.length} line{targetKeys.length === 1 ? '' : 's'}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1.5 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 max-h-32 overflow-y-auto">
+              {allLineVariants.map((v) => {
+                const active = targetKeys.includes(v.key);
+                return (
+                  <button
+                    key={v.key}
+                    type="button"
+                    onClick={() => toggleKey(v.key)}
+                    aria-pressed={active}
+                    style={{ minHeight: 44 }}
+                    className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-slate-900 dark:bg-slate-700 text-white border-slate-900'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {active ? '✓ ' : ''}
+                    {v.config} · {v.side}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Engineering Remark */}
+          <div>
+            <label htmlFor="ffm-signoff-remark" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+              Sign-Off Remarks / Conditions
+            </label>
+            <textarea
+              id="ffm-signoff-remark"
+              rows={2}
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+              placeholder="Enter verification evidence, Cpk note, or hold condition..."
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!decision || !signerEmail || targetKeys.length === 0}
+            style={{ minHeight: 44 }}
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {decision
+              ? `Record ${decisionNoun} · ${targetKeys.length} line${targetKeys.length === 1 ? '' : 's'} (append-only)`
+              : 'Choose a decision to record'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function CpkImportPipelineModal({
+  masterSpecs,
+  defaultModel,
+  defaultPhase,
+  defaultSide,
+  onClose,
+  onImport
+}) {
+  useModalA11y(onClose);
+  useModalA11y(onClose);
+  const [defaults, setDefaults] = useState({
+    model: defaultModel || 'X4151',
+    phase: defaultPhase || 'EVT',
+    side: defaultSide || 'RHS',
+    config: 'ME11'
+  });
+  const [importMode, setImportMode] = useState('upsert'); // 'upsert' | 'replace'
+  const [isDragging, setIsDragging] = useState(false);
+  const [isParsing, setIsParsing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [parsedPayload, setParsedPayload] = useState(null);
+  const [autoGenDrafts, setAutoGenDrafts] = useState({});
+
+  const specMap = useMemo(() => {
+    const m = {};
+    masterSpecs.forEach((s) => {
+      m[s.id] = s;
+    });
+    return m;
+  }, [masterSpecs]);
+
+  const runAnalysis = (headers, rows, fileName, nextDefaults = defaults, extraSpecs = []) => {
+    const combinedSpecs = [...masterSpecs, ...extraSpecs];
+    const analysis = analyzeUploadedCpkRows(headers, rows, combinedSpecs, nextDefaults, fileName);
+    setParsedPayload({
+      fileName,
+      headers,
+      rows,
+      extraSpecs,
+      ...analysis
+    });
+
+    // Prepare editable Auto-Generate Master Spec drafts for any unmapped numeric columns
+    const drafts = {};
+    (analysis.unmappedColumns || []).forEach((col) => {
+      drafts[col.header] = {
+        enabled: true,
+        code: col.suggestedCode,
+        name: col.suggestedName,
+        lsl: col.suggestedLsl,
+        nominal: col.suggestedNominal,
+        usl: col.suggestedUsl,
+        unit: col.unit || 'mm'
+      };
+    });
+    setAutoGenDrafts(drafts);
+  };
+
+  const handleGenerateSpecsFromUnmapped = () => {
+    if (!parsedPayload) return;
+    const newSpecs = Object.entries(autoGenDrafts)
+      .filter(([, d]) => d.enabled && d.code.trim())
+      .map(([header, d], idx) => {
+        const id = `SPEC-AUTO-${d.code.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${Date.now().toString().slice(-3)}-${idx}`;
+        const limits = {
+          specType: 'two-sided',
+          lsl: Number(d.lsl),
+          nominal: Number(d.nominal),
+          usl: Number(d.usl),
+          cpkTarget: 1.33,
+          // Suggested from the uploaded distribution, not a released limit.
+          limitsProvisional: true
+        };
+        // Generated now from this upload's distribution: effective today.
+        const effectiveFrom = todayIso();
+        return {
+          id,
+          code: d.code.toUpperCase().trim(),
+          name: d.name.trim() || header,
+          station: 'Final Inspection (OQC)',
+          unit: d.unit.trim() || 'mm',
+          ...limits,
+          effectiveFrom,
+          revisions: [
+            { id: `${id}-R1`, effectiveFrom, ...limits, updatedAt: new Date().toISOString(), updatedBy: '' }
+          ],
+          metrology: 'Uploaded OMM / Tester',
+          docRef: `AUTO-${parsedPayload.fileName.slice(0, 14)}`,
+          samplingPlan: 'Uploaded Lot',
+          ctq: true
+        };
+      });
+
+    if (newSpecs.length === 0) return;
+    const mergedExtra = [...(parsedPayload.extraSpecs || []), ...newSpecs];
+    runAnalysis(parsedPayload.headers, parsedPayload.rows, parsedPayload.fileName, defaults, mergedExtra);
+  };
+
+  const handleFileSelected = async (file) => {
+    if (!file) return;
+    setErrorMsg('');
+    setIsParsing(true);
+    try {
+      const { headers, rows } = await parseUploadedTabularFile(file);
+      if (!rows || rows.length === 0) {
+        setErrorMsg('No data rows detected in the uploaded file.');
+        setParsedPayload(null);
+      } else {
+        runAnalysis(headers, rows, file.name);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to parse file.');
+      setParsedPayload(null);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
+  const handleLoadSample = (mode) => {
+    setErrorMsg('');
+    const csv = buildSampleCpkCsv(mode);
+    const { headers, rows } = parseCsvText(csv);
+    const fileName =
+      mode === 'wide' ? 'X4151_EVT_OMM_Raw_Sample.csv' : 'X4151_EVT_Cpk_Summary_Sample.csv';
+    runAnalysis(headers, rows, fileName);
+  };
+
+  const handleDefaultChange = (key, value) => {
+    const next = { ...defaults, [key]: value };
+    setDefaults(next);
+    if (parsedPayload) {
+      runAnalysis(parsedPayload.headers, parsedPayload.rows, parsedPayload.fileName, next);
+    }
+  };
+
+  const handleCommit = () => {
+    if (!parsedPayload || parsedPayload.records.length === 0) return;
+    onImport(parsedPayload.records, {
+      fileName: parsedPayload.fileName,
+      format: parsedPayload.format,
+      rawRowCount: parsedPayload.rows.length,
+      importMode,
+      newSpecs: parsedPayload.extraSpecs || []
+    });
+  };
+
+  const effectiveSpecMap = useMemo(() => {
+    const m = { ...specMap };
+    (parsedPayload?.extraSpecs || []).forEach((s) => {
+      m[s.id] = s;
+    });
+    return m;
+  }, [specMap, parsedPayload]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
+      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+              <FileSpreadsheet className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Process Capability (Cpk) Data Pipeline — Excel / CSV Upload
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
+                Upload raw OMM / Dynamic Tester measurements (.xlsx, .xls, .csv) or pre-aggregated Mean/StdDev sheets
+              </p>
+            </div>
+          </div>
+          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {/* Default Fallback Scope (Used when uploaded file omits Model / Phase / Side / Config columns) */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+            <div>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
+                Default Model
+              </label>
+              <input aria-label="Default Model"
+                value={defaults.model}
+                onChange={(e) => handleDefaultChange('model', e.target.value.toUpperCase())}
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-bold uppercase"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
+                Default Phase
+              </label>
+              <select
+                value={defaults.phase}
+                onChange={(e) => handleDefaultChange('phase', e.target.value)}
+                className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
+              >
+                {PHASE_ORDER.map((ph) => (
+                  <option key={ph} value={ph}>
+                    {phaseLabel(ph)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
+                Default Side
+              </label>
+              <select
+                value={defaults.side}
+                onChange={(e) => handleDefaultChange('side', e.target.value)}
+                className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
+              >
+                <option value="RHS">RHS</option>
+                <option value="LHS">LHS</option>
+                <option value="Single">Single</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
+                Default Config
+              </label>
+              <input aria-label="Default Config"
+                value={defaults.config}
+                onChange={(e) => handleDefaultChange('config', e.target.value.toUpperCase())}
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold uppercase"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
+                Pipeline Mode
+              </label>
+              <select
+                value={importMode}
+                onChange={(e) => setImportMode(e.target.value)}
+                className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
+              >
+                <option value="upsert">Merge / Upsert</option>
+                <option value="replace">Replace Model×Phase</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Drag-and-Drop Upload Zone */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) handleFileSelected(file);
+            }}
+            className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+              isDragging
+                ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/70'
+                : 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60 hover:border-slate-400 dark:hover:border-slate-600'
+            }`}
+          >
+            <Upload className="w-7 h-7 text-slate-500 dark:text-slate-400 mx-auto mb-2" />
+            <div className="text-sm font-bold text-slate-800 dark:text-slate-200">
+              {isParsing
+                ? 'Parsing workbook & calculating Process Capability...'
+                : 'Drag & drop Excel (.xlsx, .xls) or CSV file here'}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 max-w-xl mx-auto">
+              Auto-maps columns to Master Spec codes:{' '}
+              <span className="font-mono text-slate-700 dark:text-slate-300">
+                {Array.from(new Set(masterSpecs.map((s) => s.code))).join(', ')}
+              </span>
+            </p>
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <label className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Browse Excel / CSV</span>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv,.tsv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFileSelected(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => handleLoadSample('wide')}
+                className="px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold inline-flex items-center gap-1.5"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Load Sample OMM Raw CSV (64 pcs)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  triggerCsvDownload('FFM_Cpk_Raw_Template.csv', buildSampleCpkCsv('wide'))
+                }
+                className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Raw CSV Template</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  triggerCsvDownload('FFM_Cpk_Summary_Template.csv', buildSampleCpkCsv('summary'))
+                }
+                className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Summary Template</span>
+              </button>
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-medium flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* Parsed Validation & Live Cpk Preview Table */}
+          {parsedPayload && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-900 dark:bg-slate-700 text-white">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-400 shrink-0" />
+                  <span className="font-bold">{parsedPayload.fileName}</span>
+                  <span className="text-slate-500 dark:text-slate-400">·</span>
+                  <span className="text-slate-300 dark:text-slate-300">{parsedPayload.format}</span>
+                </div>
+                <div className="text-[11px] text-emerald-300 dark:text-emerald-300 font-semibold tabular-nums">
+                  {parsedPayload.records.length} Cpk parameter groups ready
+                </div>
+              </div>
+
+              {parsedPayload.warnings.length > 0 && (
+                <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100 space-y-1">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Pipeline Notices ({parsedPayload.warnings.length})</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
+                    {parsedPayload.warnings.slice(0, 4).map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Auto-Generate Master Specifications for Unmapped Uploaded Columns */}
+              {parsedPayload.unmappedColumns && parsedPayload.unmappedColumns.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-blue-950 dark:text-blue-100">
+                        Unmapped Numeric Columns Detected ({parsedPayload.unmappedColumns.length})
+                      </div>
+                      <p className="text-[11px] text-blue-800/80 dark:text-blue-200/80">
+                        Auto-generate Master Specifications from uploaded columns to match &amp; include them in the Cpk Dashboard:
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleGenerateSpecsFromUnmapped}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Generate &amp; Match Selected Specs</span>
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-lg border border-blue-200/80 dark:border-blue-800/80">
+                    <table className="table-freeze-first-two w-full text-left border-collapse text-[11px]">
+                      <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 dark:text-slate-400">
+                        <tr>
+                          <th className="py-1.5 px-2.5 w-8">Use</th>
+                          <th className="py-1.5 px-2">Uploaded Column</th>
+                          <th className="py-1.5 px-2">Spec Code</th>
+                          <th className="py-1.5 px-2 text-right">LSL</th>
+                          <th className="py-1.5 px-2 text-right">Nominal</th>
+                          <th className="py-1.5 px-2 text-right">USL</th>
+                          <th className="py-1.5 px-2 w-16">Unit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {parsedPayload.unmappedColumns.map((col) => {
+                          const d = autoGenDrafts[col.header];
+                          if (!d) return null;
+                          return (
+                            <tr key={col.header}>
+                              <td className="py-1.5 px-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={d.enabled}
+                                  onChange={(e) =>
+                                    setAutoGenDrafts((prev) => ({
+                                      ...prev,
+                                      [col.header]: { ...prev[col.header], enabled: e.target.checked }
+                                    }))
+                                  }
+                                />
+                              </td>
+                              <td className="py-1.5 px-2 font-mono font-semibold text-slate-800 dark:text-slate-200">
+                                {col.header} <span className="text-slate-500 dark:text-slate-400">(n={col.count})</span>
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <input
+                                  value={d.code}
+                                  onChange={(e) =>
+                                    setAutoGenDrafts((prev) => ({
+                                      ...prev,
+                                      [col.header]: { ...prev[col.header], code: e.target.value }
+                                    }))
+                                  }
+                                  className="w-28 px-1.5 py-1 border border-slate-200 dark:border-slate-800 rounded font-mono uppercase"
+                                />
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={d.lsl}
+                                  onChange={(e) =>
+                                    setAutoGenDrafts((prev) => ({
+                                      ...prev,
+                                      [col.header]: { ...prev[col.header], lsl: e.target.value }
+                                    }))
+                                  }
+                                  className="w-20 px-1.5 py-1 border border-slate-200 dark:border-slate-800 rounded text-right tabular-nums"
+                                />
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={d.nominal}
+                                  onChange={(e) =>
+                                    setAutoGenDrafts((prev) => ({
+                                      ...prev,
+                                      [col.header]: { ...prev[col.header], nominal: e.target.value }
+                                    }))
+                                  }
+                                  className="w-20 px-1.5 py-1 border border-slate-200 dark:border-slate-800 rounded text-right tabular-nums"
+                                />
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={d.usl}
+                                  onChange={(e) =>
+                                    setAutoGenDrafts((prev) => ({
+                                      ...prev,
+                                      [col.header]: { ...prev[col.header], usl: e.target.value }
+                                    }))
+                                  }
+                                  className="w-20 px-1.5 py-1 border border-slate-200 dark:border-slate-800 rounded text-right tabular-nums"
+                                />
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <input
+                                  value={d.unit}
+                                  onChange={(e) =>
+                                    setAutoGenDrafts((prev) => ({
+                                      ...prev,
+                                      [col.header]: { ...prev[col.header], unit: e.target.value }
+                                    }))
+                                  }
+                                  className="w-14 px-1.5 py-1 border border-slate-200 dark:border-slate-800 rounded"
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {parsedPayload.records.length > 0 && (
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                  <div className="overflow-x-auto max-h-64">
+                    <table className="table-freeze-first w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 sticky top-0">
+                        <tr>
+                          <th className="py-2 px-3">Model · Phase · Side · Config</th>
+                          <th className="py-2 px-3">Parameter (Master Spec)</th>
+                          <th className="py-2 px-2.5 text-right">n</th>
+                          <th className="py-2 px-2.5 text-right">Mean (x̄)</th>
+                          <th className="py-2 px-2.5 text-right">StdDev (σ)</th>
+                          <th className="py-2 px-2.5 text-right">Est. PPM</th>
+                          <th className="py-2 px-3 text-center">Calc. Cpk</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+                        {parsedPayload.records.map((rec) => {
+                          const spec = effectiveSpecMap[rec.specId];
+                          const stats = computeCapabilityStats(rec, effectiveSpecForRecord(spec, rec));
+                          const tone = getCpkTone(stats.cpk);
+                          return (
+                            <tr key={rec.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
+                              <td className="py-2 px-3 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">
+                                {rec.model} · {rec.phase} · {rec.side} ({rec.config})
+                              </td>
+                              <td className="py-2 px-3 whitespace-nowrap">
+                                <span className="font-bold text-slate-900 dark:text-slate-100">{spec?.name}</span>{' '}
+                                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                  ({spec?.code})
+                                </span>
+                                <span
+                                  className={
+                                    spec?.model
+                                      ? 'ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300'
+                                      : 'ml-1.5 text-[11px] text-slate-500 dark:text-slate-400'
+                                  }
+                                  title={
+                                    spec?.model
+                                      ? `Resolved to the ${spec.model} specification`
+                                      : 'Resolved to the all-models specification'
+                                  }
+                                >
+                                  {spec?.model || 'all models'}
+                                </span>
+                              </td>
+                              <td className="py-2 px-2.5 text-right text-slate-600 dark:text-slate-400">
+                                {rec.sampleSize}
+                              </td>
+                              <td className="py-2 px-2.5 text-right text-slate-800 dark:text-slate-200">
+                                {formatSpecNum(rec.mean, spec)}
+                              </td>
+                              <td className="py-2 px-2.5 text-right text-slate-600 dark:text-slate-400">
+                                {formatSpecNum(rec.stdDev, spec)}
+                              </td>
+                              <td className="py-2 px-2.5 text-right text-slate-600 dark:text-slate-400">
+                                {stats.ppm.toLocaleString()}
+                              </td>
+                              <td className="py-2 px-3 text-center">
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded border font-bold ${tone.badgeClass}`}
+                                >
+                                  {stats.cpk.toFixed(2)}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Uploaded raw datasets automatically power the interactive histogram in the Process Capability Chart.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!parsedPayload || parsedPayload.records.length === 0}
+              onClick={handleCommit}
+              className="px-4 py-2 rounded-lg font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition-colors"
+            >
+              Update Cpk Dashboard ({parsedPayload?.records?.length || 0} Matched)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+</script>

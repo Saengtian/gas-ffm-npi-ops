@@ -1,0 +1,2896 @@
+/**
+ * ============================================================================
+ * FFM NPI Ops — Google Apps Script Backend (v2.1.0 GAS Cloud Edition)
+ * ============================================================================
+ * GAS Script ID : 1r6-i8qZFFKzkmaTTYK9j1Yg2ESGK1Wib7KUb3vXPT6uwv8Fz-Lm8mSWj
+ * Google Sheet  : 1ViH2Iu-8xzqezh2Pl0KExNt4fINu0j2GgIkU3MNxawA
+ * Web App URL   : https://script.google.com/a/macros/minebea.co.th/s/AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ/exec
+ *
+ * Persistence Architecture:
+ *  - Primary lossless state store: `_FFM_STATE_STORE` (auto-chunked at 40,000
+ *    chars/cell to safely bypass Google Sheets' 50,000-char cell limit).
+ *  - Human-readable mirror tabs (Projects, Tasks, ProductionRecords,
+ *    MasterSpecs, CpkRecords, CostProjects, CustomerFeedback) are DERIVED
+ *    reports: rebuilt from the store on demand (Sheet menu, or an explicit
+ *    manual save), never on the debounced autosave path. The revision and
+ *    timestamp of the last rebuild are kept in script properties and shown
+ *    in the menu, so a stale mirror is visible rather than silent.
+ *  - AuditLog is appended on every committed save.
+ *  - SignOffLog keeps append-only gate decision rows: one immutable row per
+ *    changed gate decision (program, line, gate, approver, decision, timestamp,
+ *    signed-in email), written inside the same save lock and before the mutable
+ *    store commits. A SaveAttemptID and CommittedAt marker distinguish a row
+ *    left by a failed state write from a committed decision.
+ *  - Concurrency safe via LockService.getScriptLock().
+ *  - Runs as the accessing user (executeAs USER_ACCESSING), so the AuditLog can
+ *    attribute every save and sign-off to the signed-in Google account. Saves
+ *    without an identity fail closed rather than being attributed to nobody.
+ */
+
+const CONFIG = {
+  SPREADSHEET_ID: '1ViH2Iu-8xzqezh2Pl0KExNt4fINu0j2GgIkU3MNxawA',
+  GAS_SCRIPT_ID: '1r6-i8qZFFKzkmaTTYK9j1Yg2ESGK1Wib7KUb3vXPT6uwv8Fz-Lm8mSWj',
+  WEB_APP_URL: 'https://script.google.com/a/macros/minebea.co.th/s/AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ/exec',
+  APP_TITLE: 'FFM NPI Ops — NMB-Minebea Thai Ltd.',
+  // Fallback owner email for shared drives, where ss.getOwner() returns null.
+  // Leave empty to fall back to the script property FFM_OWNER_EMAIL, then to
+  // "no owner detectable" (first-seed allowed for anyone).
+  OWNER_EMAIL: '',
+  STATE_SHEET: '_FFM_STATE_STORE',
+  STATE_HISTORY_SHEET: '_FFM_STATE_HISTORY',
+  AUDIT_SHEET: 'AuditLog',
+  SIGN_OFF_SHEET: 'SignOffLog',
+  CHUNK_SIZE: 40000,
+  // How many replaced copies of the state store to keep, oldest dropped first.
+  HISTORY_LIMIT: 5,
+  // Named limits (avoid magic numbers scattered through the code).
+  LOCK_TIMEOUT_MS: 15000,
+  RESTORE_SNAPSHOT_MAX_BYTES: 4 * 1024 * 1024,
+  SAVE_ATTEMPT_ID_MAX_LENGTH: 80,
+  MIRROR_REVISION_PROP: 'FFM_MIRROR_REVISION',
+  MIRROR_REFRESHED_PROP: 'FFM_MIRROR_REFRESHED_AT',
+  // Rows the SignOffLog should hold once every committed decision is in it.
+  // New saves write the ledger before committing, so this counter mainly makes
+  // the legacy-gap reconcile cheap; a mismatch is the signal to inspect history.
+  SIGN_OFF_LEDGER_COUNT_PROP: 'FFM_SIGN_OFF_LEDGER_ROWS',
+  // Daily state backup: one dated JSON file per run in this Drive folder, and
+  // only the newest BACKUP_KEEP survive, so the folder cannot grow without limit.
+  BACKUP_FOLDER_NAME: 'FFM NPI Ops State Backups',
+  BACKUP_PREFIX: 'FFM_NPI_Ops_state_',
+  BACKUP_KEEP: 30,
+  BACKUP_HOUR: 1,
+  BACKUP_MINUTE: 30,
+  // Pre-restore snapshots live in the same folder but keep their own count:
+  // a burst of restores must not evict the daily copies, and vice versa.
+  RESTORE_SNAPSHOT_PREFIX: 'FFM_NPI_Ops_pre_restore_',
+  RESTORE_SNAPSHOT_KEEP: 10
+};
+
+/** Handler name the daily trigger calls. Must stay a top-level function name. */
+const BACKUP_HANDLER = 'exportStateBackup';
+
+const SIGN_OFF_LEDGER_HEADERS = [
+  'Timestamp', 'Revision', 'ProgramID', 'Program', 'Line', 'Gate',
+  'Approver', 'Role', 'Decision', 'Remark', 'SignedInEmail',
+  'SaveAttemptID', 'CommittedAt'
+];
+
+// Gate names for the ledger only. The web app keeps its own NPI_GATES constant,
+// which the server cannot read, so the same nine ids are repeated here to write a
+// readable gate instead of a bare id.
+const GATE_LEDGER_LABELS = {
+  prep: 'G1 Preparing',
+  bbr: 'G2 BBR',
+  brr: 'G3 BRR',
+  mbo: 'G4 MBO & OK2B',
+  main: 'G5 Main Build',
+  oqc: 'G6 Final Insp.',
+  ship: 'G7 Shipment',
+  mih: 'G8 FATP MIH',
+  pbr: 'G9 PBR'
+};
+
+const PERSISTED_SLICES = [
+  'projects',
+  'tasks',
+  'gateRecords',
+  'productionRecords',
+  'masterSpecs',
+  'cpkRecords',
+  'costProjects',
+  'customerFeedback',
+  'scheduleOverrides',
+  'teamMembers',
+  'products',
+  'settings'
+];
+
+const STATE_STORE_HEADERS = ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt', 'PayloadChunk'];
+
+/**
+ * Web App Entry Point
+ */
+function doGet(e) {
+  // Fail closed: without a Google identity nothing can be attributed, so the app
+  // is not loaded at all. Users outside the deploying domain, or users who deny
+  // the email scope on the consent screen, land here.
+  const userEmail = getActiveUserEmail_();
+  if (!userEmail) {
+    return HtmlService.createHtmlOutput(
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>' + CONFIG.APP_TITLE + '</title></head>' +
+      '<body style="margin:0;padding:24px;background:#0f172a;font-family:system-ui,-apple-system,Segoe UI,sans-serif;">' +
+      '<div style="max-width:560px;margin:48px auto;background:#fff;color:#0f172a;border-radius:12px;padding:24px;">' +
+      '<h2 style="margin:0 0 8px;font-size:16px;">Sign-in required</h2>' +
+      '<p style="margin:0 0 12px;font-size:13px;line-height:1.5;">FFM NPI Ops records who saves and approves, so it needs your Google Workspace identity. ' +
+      'Google did not provide an email address for this session &mdash; usually because the account is outside the Minebea domain, or because access to your email address was not granted on the permission screen.</p>' +
+      '<p style="margin:0 0 12px;font-size:13px;line-height:1.5;">Sign in with your <strong>@minebea.co.th</strong> account, grant the requested permissions, then reload.</p>' +
+      '<a href="' + CONFIG.WEB_APP_URL + '" style="display:inline-block;padding:8px 14px;background:#0f172a;color:#fff;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">Reload FFM NPI Ops</a>' +
+      '</div></body></html>'
+    ).setTitle(CONFIG.APP_TITLE);
+  }
+
+  const template = HtmlService.createTemplateFromFile('Index');
+  template.serverConfigJson = JSON.stringify({
+    spreadsheetId: CONFIG.SPREADSHEET_ID,
+    sheetUrl: 'https://docs.google.com/spreadsheets/d/' + CONFIG.SPREADSHEET_ID + '/edit',
+    webAppUrl: CONFIG.WEB_APP_URL,
+    userEmail: userEmail
+  });
+  return template
+    .evaluate()
+    .setTitle(CONFIG.APP_TITLE)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+/**
+ * HTML Template Include Helper for modular GAS files
+ */
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+/**
+ * Custom Spreadsheet Menu when opening the backing Google Sheet directly
+ */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('FFM NPI Ops')
+      .addItem('Open Web Application', 'openWebAppDialog_')
+      .addItem('Refresh Mirror Tabs…', 'refreshMirrorSheetsFromMenu_')
+      .addItem('Verify / Setup Database Tabs', 'ensureAllTabs_')
+      .addItem('Protect Managed Tabs (owner)', 'protectManagedTabsFromMenu_')
+      .addSubMenu(
+        SpreadsheetApp.getUi()
+          .createMenu('Daily State Backup')
+          .addItem('Install / repair the daily trigger', 'installDailyBackupTriggerFromMenu_')
+          .addItem('Back up now', 'exportStateBackupFromMenu_')
+          .addItem('Backup status', 'showBackupStatusFromMenu_')
+      )
+      .addToUi();
+  } catch (err) {
+    // Ignore when triggered outside Sheet UI context
+  }
+}
+
+function openWebAppDialog_() {
+  const html = HtmlService.createHtmlOutput(
+    '<div style="font-family:system-ui,sans-serif;padding:12px;">' +
+    '<p style="margin:0 0 12px;font-size:13px;color:#334155;">Launch the FFM NPI Ops Web Application:</p>' +
+    '<a href="' + CONFIG.WEB_APP_URL + '" target="_blank" ' +
+    'style="display:inline-block;padding:8px 14px;background:#0f172a;color:#fff;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">' +
+    'Open FFM NPI Ops &rarr;</a></div>'
+  ).setWidth(320).setHeight(110);
+  SpreadsheetApp.getUi().showModalDialog(html, 'FFM NPI Ops Web App');
+}
+
+/**
+ * Email of the person using the web app, or '' when Google does not expose it
+ * (users outside the script owner's domain). This deliberately does NOT fall
+ * back to the effective user: that is the deployer, so the fallback would
+ * attribute every user's save to the deployer in the AuditLog.
+ */
+function getActiveUserEmail_() {
+  try {
+    return Session.getActiveUser().getEmail() || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/** Email the script actually executes as (normally the deployer), for diagnostics. */
+function getExecutorEmail_() {
+  try {
+    return Session.getEffectiveUser().getEmail() || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * Neutralizes spreadsheet formula injection: a text cell whose trimmed value
+ * starts with =, +, -, @, tab or CR would otherwise be evaluated as a formula
+ * when written with setValues/appendRow. Non-string values pass through so
+ * numbers stay numeric.
+ */
+function safeSheetText_(value) {
+  if (typeof value !== 'string') return value;
+  return /^[=+\-@\t\r]/.test(value.trim()) ? "'" + value : value;
+}
+
+function safeSheetRow_(row) {
+  return row.map(function(cell) { return safeSheetText_(cell); });
+}
+
+function getSpreadsheet_() {
+  try {
+    return SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  } catch (err) {
+    // Under USER_ACCESSING each user opens the Sheet with their own permissions.
+    throw new Error(
+      'FFM NPI Ops cannot open its Google Sheet as ' + (getActiveUserEmail_() || 'this account') +
+      '. Ask the owner to share the FFM NPI Ops spreadsheet with your account as an Editor, then reload. (' +
+      (err && err.message ? err.message : err) + ')'
+    );
+  }
+}
+
+function getOrCreateSheet_(ss, name) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
+  return sheet;
+}
+
+function ensureAllTabs_() {
+  const ss = getSpreadsheet_();
+  const stateSheet = getOrCreateSheet_(ss, CONFIG.STATE_SHEET);
+  if (stateSheet.getLastRow() === 0) {
+    stateSheet.getRange(1, 1, 1, STATE_STORE_HEADERS.length).setValues([STATE_STORE_HEADERS]);
+    stateSheet.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    stateSheet.setFrozenRows(1);
+  }
+  const auditSheet = getOrCreateSheet_(ss, CONFIG.AUDIT_SHEET);
+  if (auditSheet.getLastRow() === 0) {
+    auditSheet.getRange(1, 1, 1, 6).setValues([['Timestamp', 'UserEmail', 'Revision', 'Action', 'Summary', 'Executor']]);
+    auditSheet.getRange(1, 1, 1, 6).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    auditSheet.setFrozenRows(1);
+  } else if (String(auditSheet.getRange(1, 6).getValue() || '') !== 'Executor') {
+    // Migrate an older 5-column AuditLog in place; existing rows keep their values.
+    auditSheet.getRange(1, 6).setValue('Executor').setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+  }
+  const ledgerSheet = getOrCreateSheet_(ss, CONFIG.SIGN_OFF_SHEET);
+  if (ledgerSheet.getLastRow() === 0) {
+    ledgerSheet.getRange(1, 1, 1, SIGN_OFF_LEDGER_HEADERS.length).setValues([SIGN_OFF_LEDGER_HEADERS]);
+    ledgerSheet.getRange(1, 1, 1, SIGN_OFF_LEDGER_HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    ledgerSheet.setFrozenRows(1);
+  } else {
+    // Migrate an older 11-column SignOffLog in place: existing decision rows keep
+    // their values and are treated as committed legacy rows (blank attempt id).
+    if (typeof ledgerSheet.getMaxColumns === 'function' &&
+        ledgerSheet.getMaxColumns() < SIGN_OFF_LEDGER_HEADERS.length) {
+      ledgerSheet.insertColumnsAfter(
+        ledgerSheet.getMaxColumns(),
+        SIGN_OFF_LEDGER_HEADERS.length - ledgerSheet.getMaxColumns()
+      );
+    }
+    const ledgerHeader = ledgerSheet.getRange(1, 1, 1, SIGN_OFF_LEDGER_HEADERS.length).getValues()[0] || [];
+    if (String(ledgerHeader[11] || '') !== SIGN_OFF_LEDGER_HEADERS[11] ||
+        String(ledgerHeader[12] || '') !== SIGN_OFF_LEDGER_HEADERS[12]) {
+      ledgerSheet.getRange(1, 12, 1, 2).setValues([[SIGN_OFF_LEDGER_HEADERS[11], SIGN_OFF_LEDGER_HEADERS[12]]]);
+      ledgerSheet.getRange(1, 12, 1, 2).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    }
+  }
+  const historySheet = getOrCreateSheet_(ss, CONFIG.STATE_HISTORY_SHEET);
+  if (historySheet.getLastRow() === 0) {
+    historySheet.getRange(1, 1, 1, 7).setValues([['SliceKey', 'Revision', 'ChunkIndex', 'ChunkCount', 'SavedAt', 'PayloadChunk', 'SavedBy']]);
+    historySheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    historySheet.setFrozenRows(1);
+  }
+  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'CpkRecords', 'CostProjects', 'CustomerFeedback'].forEach(function(tab) {
+    getOrCreateSheet_(ss, tab);
+  });
+  protectManagedTabs_(ss);
+  return { ok: true };
+}
+
+/**
+ * Marks the app-owned tabs so a human editing them in the Sheet UI gets a warning.
+ *
+ * A blocking protection is deliberately not used: the web app now runs as the
+ * signed-in user (executeAs USER_ACCESSING), so a protection that excludes users
+ * would also block the app's own writes. Warning-only keeps the app working while
+ * making hand-editing of the store and audit trail an explicit act.
+ */
+function protectManagedTabs_(ss, force) {
+  protectManagedTab_(ss, CONFIG.STATE_SHEET,
+    'FFM NPI Ops — authoritative state store. Do not edit by hand; the web app rewrites this tab on every save.', force);
+  protectManagedTab_(ss, CONFIG.AUDIT_SHEET,
+    'FFM NPI Ops — append-only audit trail. Do not edit by hand.', force);
+  protectManagedTab_(ss, CONFIG.SIGN_OFF_SHEET,
+    'FFM NPI Ops — append-only gate sign-off decisions; the app stamps their commit marker after a successful save. Do not edit by hand.', force);
+}
+
+function protectManagedTab_(ss, tabName, description, force) {
+  const sheet = ss.getSheetByName(tabName);
+  if (!sheet) return;
+
+  const existing = sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+  if (existing.length > 0) {
+    existing.forEach(function(protection) {
+      try {
+        if (!protection.getDescription()) protection.setDescription(description);
+        if (!protection.isWarningOnly()) protection.setWarningOnly(true);
+      } catch (e) {
+        // Only the protection's owner can relax it; leave it alone otherwise.
+      }
+    });
+    return;
+  }
+
+  // Creating a protection as a non-owner would restrict every other user, so only
+  // the file owner sets one up — and always as a warning, never a hard block.
+  let ownerEmail = '';
+  try {
+    ownerEmail = (ss.getOwner() && ss.getOwner().getEmail()) || '';
+  } catch (e) {}
+  if (!force && (!ownerEmail || ownerEmail.toLowerCase() !== getActiveUserEmail_().toLowerCase())) return;
+  try {
+    sheet.protect().setDescription(description).setWarningOnly(true);
+  } catch (e) {}
+}
+
+function protectManagedTabsFromMenu_() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const ss = getSpreadsheet_();
+    protectManagedTabs_(ss, true);
+    ui.alert('Protect Managed Tabs',
+      'AuditLog and ' + CONFIG.STATE_SHEET + ' now warn before manual edits.\n\n' +
+      'A blocking protection is not applied: the web app writes these tabs as the signed-in user, ' +
+      'so excluding users would also block the app itself.', ui.ButtonSet.OK);
+  } catch (err) {
+    ui.alert('Protect Managed Tabs', 'Failed: ' + (err && err.message ? err.message : err), ui.ButtonSet.OK);
+  }
+}
+
+/**
+ * Read-only view of the gate decision ledger (`SignOffLog`).
+ *
+ * A save appends the ledger before the state store commits, so a committed
+ * signature always has its audit row. This returns the tab as plain objects so
+ * the app can show it and reconcile it against the saved gate records, including
+ * gaps left by older revisions or a hand edit. It never writes: no locks, no
+ * sheet creation, no repairs.
+ */
+function getSignOffLedger() {
+  const userEmail = getActiveUserEmail_();
+  if (!userEmail) {
+    return { ok: false, error: 'Sign-in required: the ledger is only readable by the accessing domain account.' };
+  }
+
+  let ss;
+  let sheet;
+  try {
+    ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+    sheet = ss.getSheetByName(CONFIG.SIGN_OFF_SHEET);
+  } catch (err) {
+    return { ok: false, error: 'SignOffLog could not be opened: ' + errorMessage_(err) };
+  }
+
+  const readAt = new Date().toISOString();
+  const sheetUrl = ss.getUrl() + (sheet ? '#gid=' + sheet.getSheetId() : '');
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { ok: true, rows: [], sheetUrl: sheetUrl, readAt: readAt, userEmail: userEmail };
+  }
+
+  return { ok: true, rows: readSignOffLedgerRows_(ss), sheetUrl: sheetUrl, readAt: readAt, userEmail: userEmail };
+}
+
+/** The ledger tab including attempt metadata. Internal: the public view stays 11 columns. */
+function readSignOffLedgerRecords_(ss) {
+  const sheet = ss.getSheetByName(CONFIG.SIGN_OFF_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const values = sheet
+    .getRange(2, 1, sheet.getLastRow() - 1, SIGN_OFF_LEDGER_HEADERS.length)
+    .getValues();
+  const rows = [];
+  for (let i = 0; i < values.length; i++) {
+    const row = values[i];
+    const cell = function(index) {
+      const value = row[index];
+      if (value instanceof Date) return value.toISOString();
+      return String(value === null || value === undefined ? '' : value);
+    };
+    // A cleared or trailing blank row is not a decision.
+    if (!cell(0).trim() && !cell(6).trim()) continue;
+    rows.push({
+      timestamp: cell(0),
+      revision: cell(1),
+      programId: cell(2),
+      program: cell(3),
+      line: cell(4),
+      gate: cell(5),
+      approver: cell(6),
+      role: cell(7),
+      decision: cell(8),
+      remark: cell(9),
+      signedInEmail: cell(10),
+      attemptId: cell(11),
+      committedAt: cell(12)
+    });
+  }
+  return rows;
+}
+
+/** The ledger tab as plain decision objects. Read-only: never creates the tab or a lock. */
+function readSignOffLedgerRows_(ss) {
+  return readSignOffLedgerRecords_(ss).map(function(row) {
+    return {
+      timestamp: row.timestamp,
+      revision: row.revision,
+      programId: row.programId,
+      program: row.program,
+      line: row.line,
+      gate: row.gate,
+      approver: row.approver,
+      role: row.role,
+      decision: row.decision,
+      remark: row.remark,
+      signedInEmail: row.signedInEmail
+    };
+  });
+}
+
+/** Rows the ledger holds, header excluded. */
+function ledgerRowCount_(ss) {
+  const sheet = ss.getSheetByName(CONFIG.SIGN_OFF_SHEET);
+  return sheet && sheet.getLastRow() > 1 ? sheet.getLastRow() - 1 : 0;
+}
+
+function readLedgerExpectation_() {
+  try {
+    return Number(PropertiesService.getScriptProperties().getProperty(CONFIG.SIGN_OFF_LEDGER_COUNT_PROP)) || 0;
+  } catch (err) {
+    return 0;
+  }
+}
+
+function markLedgerExpectation_(count) {
+  try {
+    const value = String(Math.max(0, Number(count) || 0));
+    const patch = {};
+    patch[CONFIG.SIGN_OFF_LEDGER_COUNT_PROP] = value;
+    PropertiesService.getScriptProperties().setProperties(patch);
+  } catch (err) {
+    // Losing the counter only costs a cheaper reconcile path, never the ledger.
+  }
+}
+
+/**
+ * Returns basic server & user metadata
+ */
+function getServerInfo() {
+  return {
+    spreadsheetId: CONFIG.SPREADSHEET_ID,
+    sheetUrl: 'https://docs.google.com/spreadsheets/d/' + CONFIG.SPREADSHEET_ID + '/edit',
+    webAppUrl: CONFIG.WEB_APP_URL,
+    userEmail: getActiveUserEmail_()
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Daily state backup
+//
+// `_FFM_STATE_HISTORY` keeps five replaced revisions inside the sheet: enough to
+// undo a bad save, useless against a deleted sheet, a broken chunk, or a mistake
+// nobody noticed for a month. This is the outer ring. A time-driven trigger
+// writes the whole store to a dated JSON file in Drive and prunes the oldest, so
+// the folder holds a rolling month of daily copies and nothing else.
+//
+// The file has the same shape as Sidebar → Backup, so restoring one is:
+// open the Drive folder, download the file, Sidebar → Restore. See docs/SOP.md §9.
+// ---------------------------------------------------------------------------
+
+/** `2026-11-27_0130` in the script's time zone: names sort chronologically. */
+function backupStamp_(date, timeZone) {
+  return Utilities.formatDate(date, timeZone || Session.getScriptTimeZone(), 'yyyy-MM-dd_HHmm');
+}
+
+function backupFileName_(date, timeZone) {
+  return CONFIG.BACKUP_PREFIX + backupStamp_(date, timeZone) + '.json';
+}
+
+/**
+ * The backup file names to drop, oldest first, keeping the newest `keep`.
+ * Anything this job did not create is left alone — a hand-downloaded JSON backup,
+ * a notes file, or a folder someone else is using.
+ */
+function backupFilesToDelete_(fileNames, keep, prefix) {
+  // A keep of zero or nonsense is not "delete everything": fall back to the
+  // configured limit rather than leaving the folder with one lonely file.
+  const asked = Number(keep);
+  const limit = asked > 0 ? Math.floor(asked) : CONFIG.BACKUP_KEEP;
+  const wanted = prefix || CONFIG.BACKUP_PREFIX;
+  const mine = (fileNames || [])
+    .map(function(name) { return String(name || ''); })
+    .filter(function(name) {
+      return name.indexOf(wanted) === 0 && /\.json$/.test(name);
+    })
+    .sort();
+  return mine.slice(0, Math.max(0, mine.length - limit));
+}
+
+/**
+ * The file the trigger writes. Same keys as the sidebar's export, so Restore
+ * accepts it unchanged; `revision` says which state it holds.
+ */
+function buildStateBackup_(snapshot, exportedAt) {
+  const meta = (snapshot && snapshot.meta) || {};
+  return {
+    app: 'FFM NPI Ops',
+    version: 'v2.1.0-GAS',
+    exportedAt: exportedAt || new Date().toISOString(),
+    revision: Number(meta.revision) || 0,
+    lastSavedAt: meta.lastSavedAt || null,
+    lastSavedBy: meta.lastSavedBy || null,
+    data: (snapshot && snapshot.data) || {}
+  };
+}
+
+/** The backup triggers already installed, so installing twice leaves exactly one. */
+function backupTriggers_(triggers) {
+  return (triggers || []).filter(function(trigger) {
+    try {
+      return trigger.getHandlerFunction() === BACKUP_HANDLER;
+    } catch (err) {
+      return false;
+    }
+  });
+}
+
+function backupFolder_() {
+  const folders = DriveApp.getFoldersByName(CONFIG.BACKUP_FOLDER_NAME);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(CONFIG.BACKUP_FOLDER_NAME);
+}
+
+/** Trashes files with `prefix` beyond the newest `keep`. Returns how many went. */
+function pruneSnapshotFiles_(folder, prefix, keep) {
+  const byName = {};
+  const iterator = folder.getFiles();
+  while (iterator.hasNext()) {
+    const file = iterator.next();
+    const name = String(file.getName() || '');
+    if (name && !byName[name]) byName[name] = file;
+  }
+  const doomed = backupFilesToDelete_(Object.keys(byName), keep, prefix);
+  doomed.forEach(function(name) {
+    try {
+      byName[name].setTrashed(true);
+    } catch (err) {
+      // One stubborn file must not lose the batch it is part of: the next run
+      // tries again, and the folder simply holds one extra copy meanwhile.
+      console.error('Could not prune backup ' + name + ': ' + errorMessage_(err));
+    }
+  });
+  return doomed.length;
+}
+
+/** Trashes every daily backup beyond the newest CONFIG.BACKUP_KEEP. */
+function pruneStateBackups_(folder) {
+  return pruneSnapshotFiles_(folder, CONFIG.BACKUP_PREFIX, CONFIG.BACKUP_KEEP);
+}
+
+/** Reads the store without the sidebar's consent to be signed in: the trigger runs as the owner. */
+function stateSnapshot_() {
+  const state = loadWorkspaceState();
+  if (!state || state.initialized !== true) {
+    return {
+      ok: false,
+      error: (state && state.error) || 'The state store has not been seeded yet, so there is nothing to back up.'
+    };
+  }
+  return {
+    ok: true,
+    meta: {
+      revision: state.revision,
+      lastSavedAt: state.lastSavedAt,
+      lastSavedBy: state.lastSavedBy
+    },
+    data: state.data
+  };
+}
+
+/**
+ * Writes today's backup file and prunes the oldest. This is the trigger handler
+ * and the "Back up now" menu action; it never throws, so a failed run is reported
+ * instead of leaving a silent gap in the folder.
+ */
+function exportStateBackup() {
+  try {
+    const snapshot = stateSnapshot_();
+    if (!snapshot.ok) {
+      // A trigger's return value is discarded, so an unseeded or unreadable store
+      // has to reach the execution log to be noticed at all.
+      console.error('Daily state backup skipped: ' + snapshot.error);
+      return { ok: false, error: snapshot.error };
+    }
+
+    const now = new Date();
+    const payload = buildStateBackup_(snapshot, now.toISOString());
+    const json = JSON.stringify(payload, null, 2);
+    const folder = backupFolder_();
+    const fileName = backupFileName_(now);
+    const file = folder.createFile(fileName, json, MimeType.PLAIN_TEXT);
+
+    const deleted = pruneStateBackups_(folder);
+    return {
+      ok: true,
+      fileId: file.getId(),
+      fileName: fileName,
+      folderName: folder.getName(),
+      folderUrl: folder.getUrl(),
+      bytes: json.length,
+      revision: payload.revision,
+      deleted: deleted,
+      kept: CONFIG.BACKUP_KEEP
+    };
+  } catch (err) {
+    console.error('Daily state backup failed: ' + errorMessage_(err));
+    return { ok: false, error: errorMessage_(err) };
+  }
+}
+
+/** `2026-11-27_193045`: seconds keep two restores in one minute from sharing a name. */
+function restoreSnapshotStamp_(date, timeZone) {
+  return Utilities.formatDate(date, timeZone || Session.getScriptTimeZone(), 'yyyy-MM-dd_HHmmss');
+}
+
+function restoreSnapshotFileName_(date, timeZone) {
+  return CONFIG.RESTORE_SNAPSHOT_PREFIX + restoreSnapshotStamp_(date, timeZone) + '.json';
+}
+
+/**
+ * Writes the workspace the user is about to replace into the Drive backup folder.
+ * The Restore dialog calls this before it hydrates anything, and only applies the
+ * backup when this returns ok: a failed snapshot stops the restore.
+ */
+function exportRestoreSnapshot(payloadJson, sourceName) {
+  try {
+    const userEmail = getActiveUserEmail_();
+    if (!userEmail) {
+      return {
+        ok: false,
+        error:
+          'Restore stopped: FFM NPI Ops could not read your Google Workspace identity, so no Drive snapshot ' +
+          'could be written. Sign in again and retry.'
+      };
+    }
+    const text = String(payloadJson || '');
+    if (!text) {
+      return { ok: false, error: 'Restore stopped: the current workspace could not be read for its Drive snapshot.' };
+    }
+    if (text.length > CONFIG.RESTORE_SNAPSHOT_MAX_BYTES) {
+      return { ok: false, error: 'Restore stopped: the current workspace is too large for a Drive snapshot (over 4 MB).' };
+    }
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object' || !Array.isArray(data.projects)) {
+      return { ok: false, error: 'Restore stopped: the current workspace is not a valid workspace payload.' };
+    }
+
+    const now = new Date();
+    const payload = buildStateBackup_(
+      { meta: { revision: 0, lastSavedAt: now.toISOString(), lastSavedBy: userEmail }, data: data },
+      now.toISOString()
+    );
+    payload.reason = 'Before restoring ' + String(sourceName || 'a JSON backup').slice(0, 120);
+    const json = JSON.stringify(payload, null, 2);
+    const folder = backupFolder_();
+    const fileName = restoreSnapshotFileName_(now);
+    const file = folder.createFile(fileName, json, MimeType.PLAIN_TEXT);
+    const deleted = pruneSnapshotFiles_(folder, CONFIG.RESTORE_SNAPSHOT_PREFIX, CONFIG.RESTORE_SNAPSHOT_KEEP);
+    return {
+      ok: true,
+      fileId: file.getId(),
+      fileName: fileName,
+      folderName: folder.getName(),
+      folderUrl: folder.getUrl(),
+      bytes: json.length,
+      deleted: deleted,
+      kept: CONFIG.RESTORE_SNAPSHOT_KEEP
+    };
+  } catch (err) {
+    console.error('Restore snapshot failed: ' + errorMessage_(err));
+    return {
+      ok: false,
+      error: 'Restore stopped: the Drive snapshot failed (' + errorMessage_(err) + '). Nothing was changed.'
+    };
+  }
+}
+
+/**
+ * Returns the SheetJS source to the browser on the first Excel import. Keeping
+ * the library in its own HTML file means Index.html does not download or parse
+ * the ~486 KB parser at startup; CSV imports never call this.
+ */
+function getSheetJsSource() {
+  try {
+    return { ok: true, source: HtmlService.createHtmlOutputFromFile('SheetJs').getContent() };
+  } catch (err) {
+    console.error('SheetJS source unavailable: ' + errorMessage_(err));
+    return {
+      ok: false,
+      error: 'Excel parser could not be loaded. Upload a .csv file instead.'
+    };
+  }
+}
+
+/** Installs (or repairs) the daily trigger. Idempotent: a second call replaces the first. */
+function installDailyBackupTrigger() {
+  try {
+    const existing = backupTriggers_(ScriptApp.getProjectTriggers());
+    existing.forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
+    ScriptApp.newTrigger(BACKUP_HANDLER)
+      .timeBased()
+      .everyDays(1)
+      .atHour(CONFIG.BACKUP_HOUR)
+      .nearMinute(CONFIG.BACKUP_MINUTE)
+      .create();
+    return {
+      ok: true,
+      replaced: existing.length,
+      hour: CONFIG.BACKUP_HOUR,
+      minute: CONFIG.BACKUP_MINUTE,
+      timeZone: Session.getScriptTimeZone(),
+      folderName: CONFIG.BACKUP_FOLDER_NAME,
+      keep: CONFIG.BACKUP_KEEP
+    };
+  } catch (err) {
+    return { ok: false, error: errorMessage_(err) };
+  }
+}
+
+function pad2_(value) {
+  return (Number(value) < 10 ? '0' : '') + Number(value);
+}
+
+function installDailyBackupTriggerFromMenu_() {
+  const ui = SpreadsheetApp.getUi();
+  const result = installDailyBackupTrigger();
+  if (!result.ok) {
+    ui.alert('Daily State Backup', 'Could not install the trigger: ' + result.error, ui.ButtonSet.OK);
+    return;
+  }
+  ui.alert(
+    'Daily State Backup',
+    'Backs up every day at ' + pad2_(result.hour) + ':' + pad2_(result.minute) +
+      ' (' + result.timeZone + ')' +
+      (result.replaced ? ', replacing ' + result.replaced + ' earlier trigger(s)' : '') + '.\n\n' +
+      'Files go to the Drive folder "' + result.folderName + '"; the newest ' + result.keep +
+      ' are kept and older ones are moved to the trash.',
+    ui.ButtonSet.OK
+  );
+}
+
+function exportStateBackupFromMenu_() {
+  const ui = SpreadsheetApp.getUi();
+  const result = exportStateBackup();
+  if (!result.ok) {
+    ui.alert('Daily State Backup', 'Backup failed: ' + result.error, ui.ButtonSet.OK);
+    return;
+  }
+  ui.alert(
+    'Daily State Backup',
+    'Wrote ' + result.fileName + ' (Rev #' + result.revision + ', ' +
+      Math.max(1, Math.round(result.bytes / 1024)) + ' KB)' +
+      (result.deleted ? ' and pruned ' + result.deleted + ' old cop' + (result.deleted === 1 ? 'y' : 'ies') : '') +
+      '.\n\nTo restore one: open the folder, download the file, then Sidebar → Restore in the app.',
+    ui.ButtonSet.OK
+  );
+}
+
+function showBackupStatusFromMenu_() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const triggers = backupTriggers_(ScriptApp.getProjectTriggers());
+    const folders = DriveApp.getFoldersByName(CONFIG.BACKUP_FOLDER_NAME);
+    let lines = [
+      triggers.length
+        ? 'Daily trigger installed (' + triggers.length + ').'
+        : 'No daily trigger yet — use "Install / repair the daily trigger".',
+      'Keeps the newest ' + CONFIG.BACKUP_KEEP + ' backups.'
+    ];
+    if (folders.hasNext()) {
+      const folder = folders.next();
+      const names = [];
+      const iterator = folder.getFiles();
+      while (iterator.hasNext()) {
+        const name = String(iterator.next().getName() || '');
+        if (name.indexOf(CONFIG.BACKUP_PREFIX) === 0 && /\.json$/.test(name)) names.push(name);
+      }
+      // Folder iteration order is not a promise; the names carry the date, so the
+      // newest five are the last five once sorted.
+      const newest = names.sort().slice(-5).reverse();
+      lines.push('');
+      lines.push('Folder: ' + folder.getUrl());
+      lines.push(newest.length ? 'Newest files:\n' + newest.join('\n') : 'No backup files yet.');
+    } else {
+      lines.push('');
+      lines.push('Folder "' + CONFIG.BACKUP_FOLDER_NAME + '" does not exist yet — the first backup creates it.');
+    }
+    ui.alert('Daily State Backup', lines.join('\n'), ui.ButtonSet.OK);
+  } catch (err) {
+    ui.alert('Daily State Backup', 'Status failed: ' + errorMessage_(err), ui.ButtonSet.OK);
+  }
+}
+
+/**
+ * Loads the complete workspace state from `_FFM_STATE_STORE`.
+ * Returns { initialized: false } if the Sheet has not been seeded yet.
+ */
+/**
+ * Reassembles one slice from its stored chunks.
+ *
+ * `missing` distinguishes "this slice was never stored" from "the stored chunks
+ * are incomplete or invalid": only the latter means the copy must not be used.
+ */
+function parseChunkGroup_(chunks) {
+  if (!chunks || !chunks.length) return { ok: false, missing: true };
+  chunks.sort(function(a, b) { return a.idx - b.idx; });
+  const declared = chunks[0].count;
+  if (!declared || chunks.length !== declared ||
+      chunks.some(function(c, i) { return c.count !== declared || c.idx !== i; })) {
+    return { ok: false, missing: false };
+  }
+  try {
+    return { ok: true, value: JSON.parse(chunks.map(function(c) { return c.text; }).join('')) };
+  } catch (e) {
+    return { ok: false, missing: false };
+  }
+}
+
+function loadWorkspaceState() {
+  try {
+  const ss = getSpreadsheet_();
+  const stateSheet = ss.getSheetByName(CONFIG.STATE_SHEET);
+  const userEmail = getActiveUserEmail_();
+  const sheetUrl = 'https://docs.google.com/spreadsheets/d/' + CONFIG.SPREADSHEET_ID + '/edit';
+
+  if (!stateSheet || stateSheet.getLastRow() < 2) {
+    return {
+      initialized: false,
+      userEmail: userEmail,
+      isOwner: isSpreadsheetOwner_(ss, userEmail),
+      sheetUrl: sheetUrl,
+      revision: 0,
+      lastSavedAt: null,
+      lastSavedBy: null,
+      data: null
+    };
+  }
+
+  const values = stateSheet.getDataRange().getValues();
+  const grouped = {};
+  let corrupted = false;
+  for (let i = 1; i < values.length; i++) {
+    const key = String(values[i][0] || '').trim();
+    if (!key) continue;
+    const chunkIdx = Number(values[i][1]) || 0;
+    const chunkCount = Number(values[i][2]) || 0;
+    const payloadChunk = String(values[i][4] || '');
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push({ idx: chunkIdx, count: chunkCount, text: payloadChunk });
+  }
+
+  if (!grouped['__META__']) {
+    return {
+      initialized: false,
+      userEmail: userEmail,
+      isOwner: isSpreadsheetOwner_(ss, userEmail),
+      sheetUrl: sheetUrl,
+      revision: 0,
+      lastSavedAt: null,
+      lastSavedBy: null,
+      data: null
+    };
+  }
+
+  const parseKey = function(key) {
+    const result = parseChunkGroup_(grouped[key]);
+    if (!result.ok && !result.missing) corrupted = true;
+    return result.ok ? result.value : undefined;
+  };
+
+  const meta = parseKey('__META__') || {};
+  // Newer saves carry a slice manifest; older saves are tolerated as-is.
+  if (Array.isArray(meta.slices)) {
+    meta.slices.forEach(function(slice) {
+      if (!grouped[slice]) {
+        corrupted = true;
+      }
+    });
+  }
+  const data = {};
+  PERSISTED_SLICES.forEach(function(slice) {
+    const parsed = parseKey(slice);
+    if (parsed !== undefined) {
+      data[slice] = parsed;
+    }
+  });
+
+  if (corrupted) {
+    return {
+      initialized: false,
+      corrupted: true,
+      error: 'Stored workspace data is incomplete or invalid. Sync paused to protect existing data.',
+      userEmail: userEmail,
+      isOwner: isSpreadsheetOwner_(ss, userEmail),
+      sheetUrl: sheetUrl,
+      revision: 0,
+      lastSavedAt: null,
+      lastSavedBy: null,
+      data: null
+    };
+  }
+
+  return {
+    initialized: true,
+    userEmail: userEmail,
+    isOwner: isSpreadsheetOwner_(ss, userEmail),
+    sheetUrl: sheetUrl,
+    revision: Number(meta.revision) || 1,
+    lastSavedAt: meta.lastSavedAt || null,
+    lastSavedBy: meta.lastSavedBy || null,
+    data: data
+  };
+  } catch (err) {
+    const userEmail = getActiveUserEmail_();
+    return {
+      initialized: false,
+      corrupted: false,
+      userEmail: userEmail,
+      isOwner: false,
+      sheetUrl: 'https://docs.google.com/spreadsheets/d/' + CONFIG.SPREADSHEET_ID + '/edit',
+      revision: 0,
+      lastSavedAt: null,
+      lastSavedBy: null,
+      data: null,
+      error: (err && err.message) ? err.message : String(err || 'the saved copy could not be read')
+    };
+  }
+}
+
+/**
+ * Seeds the Google Sheet for the first time (or forces re-seed).
+ * Seeding is an explicit one-off, so the reporting tabs are built once here.
+ */
+function initializeDatabase(payloadJson) {
+  return saveWorkspaceState(payloadJson, 'Initial database seed from FFM NPI Ops', undefined, true);
+}
+
+// ---------------------------------------------------------------------------
+// Server-side permissions
+//
+// A save carries the whole workspace, so "may this person change that program?"
+// can only be answered by comparing the payload with the store as it stands.
+// Two rules are enforced here, before a single row is written:
+//
+//   1. a program may only be added, rewritten or removed by someone the roster
+//      gives it to — a member's `products` / `externalProducts` name the
+//      programs they own, and a program is identified by its model;
+//   2. a signature is personal: a gate decision this save records or erases must
+//      carry the signed-in user's own roster name, never a colleague's.
+//
+// The roster is the persisted `teamMembers` slice: it already holds each
+// member's email, role and owned products, so it decides the rules and is
+// protected by them. Only the spreadsheet owner may change it — otherwise rule 1
+// could be undone in a single save by granting yourself every product.
+// ---------------------------------------------------------------------------
+
+/** Comparison key for a person or a product: no case, no padding. */
+function identityKey_(value) {
+  return String(value == null ? '' : value).trim().toLowerCase();
+}
+
+/** Stable JSON, so two copies with the same content compare equal whatever their key order. */
+function canonicalValue_(value) {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalValue_).join(',') + ']';
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map(function(key) {
+    return JSON.stringify(key) + ':' + canonicalValue_(value[key]);
+  }).join(',') + '}';
+}
+
+/** The roster entry whose email is this person, or null when they are not on it. */
+function rosterMemberFor_(members, email) {
+  const key = identityKey_(email);
+  if (!key) return null;
+  const list = Array.isArray(members) ? members : [];
+  for (let i = 0; i < list.length; i++) {
+    if (identityKey_(list[i] && list[i].email) === key) return list[i];
+  }
+  return null;
+}
+
+/** The program models a roster member owns, as a lookup. */
+function ownedModels_(member) {
+  const owned = {};
+  if (!member) return owned;
+  [member.products, member.externalProducts].forEach(function(list) {
+    (Array.isArray(list) ? list : []).forEach(function(product) {
+      const key = identityKey_(product);
+      if (key) owned[key] = true;
+    });
+  });
+  return owned;
+}
+
+/**
+ * The models the product master assigns, as model key -> roster ids. A row whose
+ * ids no longer name anybody on the roster is ignored, so deleting a member
+ * cannot leave a model nobody may touch: the roster assignment is the fallback.
+ */
+function productOwnersByModel_(products, members) {
+  const known = {};
+  (Array.isArray(members) ? members : []).forEach(function(member) {
+    const id = String((member && member.id) || '').trim();
+    if (id) known[id] = true;
+  });
+  const owners = {};
+  (Array.isArray(products) ? products : []).forEach(function(product) {
+    const key = identityKey_(product && product.model);
+    if (!key || owners[key]) return;
+    const ids = [product.pl, product.pe]
+      .map(function(id) { return String(id == null ? '' : id).trim(); })
+      .filter(function(id) { return id && known[id]; });
+    if (ids.length > 0) owners[key] = ids;
+  });
+  return owners;
+}
+
+/**
+ * A product's PL / PE decide who may change that model's programs. A model the
+ * product master does not assign — or assigns only to people who are no longer
+ * on the roster — falls back to the roster's product assignment.
+ */
+function ownsModel_(member, model, productOwners) {
+  if (!member) return false;
+  const key = identityKey_(model);
+  if (!key) return false;
+  const owners = productOwners && productOwners[key];
+  if (owners && owners.length > 0) {
+    return owners.indexOf(String(member.id || '').trim()) !== -1;
+  }
+  return ownedModels_(member)[key] === true;
+}
+
+/** Who the workspace assigns a refused model to, and which record says so. */
+function describeOwnership_(productOwners, refusedChanges, members) {
+  const people = {};
+  (Array.isArray(members) ? members : []).forEach(function(member) {
+    const id = String((member && member.id) || '').trim();
+    if (id) people[id] = String((member && member.name) || id).trim();
+  });
+
+  const seen = {};
+  const notes = [];
+  refusedChanges.forEach(function(change) {
+    (change.models || []).forEach(function(model) {
+      const key = identityKey_(model);
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      const label = String(model).trim();
+      const owners = productOwners && productOwners[key];
+      if (owners && owners.length > 0) {
+        notes.push(label + ' is assigned to ' +
+          owners.map(function(id) { return people[id] || id; }).join(' / ') +
+          ' in the product master');
+        return;
+      }
+      const rosterOwners = (Array.isArray(members) ? members : []).filter(function(member) {
+        return ownsModel_(member, model);
+      });
+      notes.push(label + ' is assigned to ' +
+        (rosterOwners.length > 0
+          ? rosterOwners.map(function(member) { return String(member.name || member.id).trim(); }).join(' / ')
+          : 'nobody') +
+        ' on the team roster');
+    });
+  });
+
+  const shown = notes.slice(0, 2).join('; ');
+  return shown + (notes.length > 2 ? '; and ' + (notes.length - 2) + ' more model(s)' : '') + '.';
+}
+
+/** The product registry entries this save adds, rewrites or removes. */
+function changedProductEntries_(previousProducts, nextProducts) {
+  // A store written before the registry existed has nothing to protect yet.
+  if (!Array.isArray(previousProducts)) return [];
+  // An omitted `products` slice removes every product, so treat it as an empty
+  // array rather than "no changes" — otherwise a non-owner could wipe the
+  // registry (and its PL/PE owners) by omitting the slice.
+  const safeNext = Array.isArray(nextProducts) ? nextProducts : [];
+  const before = {};
+  const after = {};
+  previousProducts.forEach(function(product, index) {
+    before[String((product && product.id) || '#' + index)] = product;
+  });
+  safeNext.forEach(function(product, index) {
+    after[String((product && product.id) || '#' + index)] = product;
+  });
+
+  const changes = [];
+  Object.keys(after).forEach(function(id) {
+    const label = String((after[id] && after[id].model) || id);
+    if (!before[id]) changes.push({ id: id, kind: 'create', label: label });
+    else if (canonicalValue_(before[id]) !== canonicalValue_(after[id])) {
+      changes.push({ id: id, kind: 'update', label: label });
+    }
+  });
+  Object.keys(before).forEach(function(id) {
+    if (after[id]) return;
+    changes.push({ id: id, kind: 'delete', label: String((before[id] && before[id].model) || id) });
+  });
+  return changes;
+}
+
+/**
+ * Programs a save adds, rewrites or removes, with the model(s) each change needs
+ * permission for. A program carried forward unchanged is not a change. An
+ * omitted `projects` slice removes every program, so it is judged as a removal of
+ * each one rather than as "no changes".
+ */
+function changedProjects_(previousProjects, nextProjects) {
+  const before = {};
+  const after = {};
+  (Array.isArray(previousProjects) ? previousProjects : []).forEach(function(project) {
+    if (project && project.id) before[String(project.id)] = project;
+  });
+  (Array.isArray(nextProjects) ? nextProjects : []).forEach(function(project) {
+    if (project && project.id) after[String(project.id)] = project;
+  });
+
+  const changes = [];
+  Object.keys(after).forEach(function(id) {
+    const next = after[id];
+    const previous = before[id];
+    if (!previous) {
+      changes.push({ id: id, kind: 'create', models: [next.model] });
+      return;
+    }
+    if (canonicalValue_(previous) !== canonicalValue_(next)) {
+      // Renaming the model is two claims: the old program and the new one.
+      changes.push({ id: id, kind: 'update', models: [previous.model, next.model] });
+    }
+  });
+  Object.keys(before).forEach(function(id) {
+    if (after[id]) return;
+    changes.push({ id: id, kind: 'delete', models: [before[id].model] });
+  });
+  return changes;
+}
+
+/** Roster entries a save adds, rewrites or removes. */
+function changedRosterEntries_(previousMembers, nextMembers) {
+  const before = {};
+  const after = {};
+  (Array.isArray(previousMembers) ? previousMembers : []).forEach(function(member, index) {
+    before[String((member && member.id) || '#' + index)] = member;
+  });
+  (Array.isArray(nextMembers) ? nextMembers : []).forEach(function(member, index) {
+    after[String((member && member.id) || '#' + index)] = member;
+  });
+
+  const changes = [];
+  Object.keys(after).forEach(function(id) {
+    const label = String((after[id] && after[id].name) || id);
+    if (!before[id]) changes.push({ id: id, kind: 'create', label: label });
+    else if (canonicalValue_(before[id]) !== canonicalValue_(after[id])) {
+      changes.push({ id: id, kind: 'update', label: label });
+    }
+  });
+  Object.keys(before).forEach(function(id) {
+    if (after[id]) return;
+    changes.push({ id: id, kind: 'delete', label: String((before[id] && before[id].name) || id) });
+  });
+  return changes;
+}
+
+/** Email of the spreadsheet owner, or '' when the file cannot say (shared drive, no access). */
+function spreadsheetOwnerEmail_(ss) {
+  try {
+    const owner = ss.getOwner();
+    const email = owner ? String(owner.getEmail() || '') : '';
+    if (email) return email;
+  } catch (err) {}
+  // Shared drives often expose no owner. Fall back to configured/script-property
+  // owner so deployments there can still gate first seed and owner-only changes.
+  if (CONFIG.OWNER_EMAIL) return String(CONFIG.OWNER_EMAIL);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const fromProp = props ? String(props.getProperty('FFM_OWNER_EMAIL') || '') : '';
+    if (fromProp) return fromProp;
+  } catch (e) {}
+  return '';
+}
+
+/** The file's owner: the only account that may change the roster or work outside its own programs. */
+function isSpreadsheetOwner_(ss, email) {
+  const owner = identityKey_(spreadsheetOwnerEmail_(ss));
+  return !!owner && owner === identityKey_(email);
+}
+
+/** One program change, named the way the person reading the refusal knows it. */
+function describeProgramChange_(change) {
+  const verb = change.kind === 'create' ? 'add ' : change.kind === 'delete' ? 'remove ' : 'change ';
+  const seen = {};
+  const models = [];
+  (change.models || []).forEach(function(model) {
+    const key = identityKey_(model);
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    models.push(String(model).trim());
+  });
+  const model = models.length ? models.join(' → ') : 'a program with no model';
+  return verb + change.id + ' (' + model + ')';
+}
+
+/** The program models a member owns, spelled as the roster spells them. */
+function ownedModelNames_(member) {
+  const seen = {};
+  const names = [];
+  if (!member) return names;
+  [member.products, member.externalProducts].forEach(function(list) {
+    (Array.isArray(list) ? list : []).forEach(function(product) {
+      const key = identityKey_(product);
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      names.push(String(product).trim());
+    });
+  });
+  return names;
+}
+
+/** Settings named the way the refusal names them. */
+const SETTINGS_LABELS = {
+  defaultPortfolio: 'the default portfolio',
+  gateApprovers: 'the gate approval matrix'
+};
+
+/**
+ * The settings this save changes, spelled for the refusal. `settings` is shared
+ * workspace setup — the portfolio everyone opens on, and who must sign each gate
+ * — so it is owner data like the roster: a member who could rewrite it could
+ * appoint themselves to a gate, or empty the scope a reviewer depends on.
+ */
+function changedSettings_(previousSettings, nextSettings) {
+  // A store written before this slice existed has nothing shared to overwrite:
+  // whichever client saves first is establishing the settings, not changing them.
+  if (!previousSettings || typeof previousSettings !== 'object') return [];
+  // An omitted `settings` slice wipes every setting, so treat it as an empty
+  // object rather than "no changes".
+  const safeNext = (nextSettings && typeof nextSettings === 'object') ? nextSettings : {};
+  const before = previousSettings;
+  const keys = Array.from(new Set(Object.keys(before).concat(Object.keys(safeNext))));
+  return keys
+    .filter(function(key) {
+      return canonicalValue_(before[key] === undefined ? null : before[key]) !==
+        canonicalValue_(safeNext[key] === undefined ? null : safeNext[key]);
+    })
+    .map(function(key) { return SETTINGS_LABELS[key] || key; });
+}
+
+/**
+ * Whether `actorEmail` may save `payload` over `previous`.
+ * Returns { ok: true, isOwner, actorName, actorRole } or { ok: false, error }.
+ * `previous` is `{ projects, teamMembers, gateRecords }` from the store, or null
+ * when nothing has been saved yet.
+ */
+function authorizeWorkspaceSave_(previous, payload, actorEmail, isOwner, ownerEmail) {
+  const member = rosterMemberFor_(previous && previous.teamMembers, actorEmail);
+  const allowed = {
+    ok: true,
+    isOwner: !!isOwner,
+    actorName: String((member && member.name) || ''),
+    actorRole: String((member && member.role) || '')
+  };
+
+  // Nothing on file yet: this is the first seed, which establishes the roster it
+  // would otherwise have to be judged by. Gate it to the owner when an owner can
+  // be determined, so a non-owner cannot seed (or overwrite) an empty store.
+  if (!previous) {
+    const ownerKnown = !!ownerEmail;
+    if (ownerKnown && !isOwner) {
+      return {
+        ok: false,
+        error: 'this workspace has no saved state yet, and seeding it is restricted ' +
+          'to the spreadsheet owner. Ask the owner to open FFM NPI Ops and save once.'
+      };
+    }
+    return allowed;
+  }
+
+  // The file's owner can repair any program or roster entry, and needs no roster
+  // entry of their own to do it.
+  if (isOwner) return allowed;
+
+  // The roster is owner data: who is on it, their role, the address the app
+  // recognises them by, and the programs they own. A signed-in person is found by
+  // that address, and only the spreadsheet owner can write it.
+  const rosterChanges = changedRosterEntries_(previous.teamMembers, payload && payload.teamMembers);
+  if (rosterChanges.length > 0) {
+    return {
+      ok: false,
+      error: 'the team roster is owner data, and this save changes ' + rosterChanges.length +
+        ' roster entr' + (rosterChanges.length === 1 ? 'y' : 'ies') + ' (' +
+        rosterChanges.slice(0, 3).map(function(change) { return change.label; }).join(', ') +
+        '). Only the spreadsheet owner can change who is on the roster, their role, their email or the programs they own.'
+    };
+  }
+
+  const settingsChanges = changedSettings_(previous.settings, payload && payload.settings);
+  if (settingsChanges.length > 0) {
+    const named = settingsChanges.length === 1
+      ? settingsChanges[0]
+      : settingsChanges.slice(0, -1).join(', ') + ' and ' + settingsChanges[settingsChanges.length - 1];
+    return {
+      ok: false,
+      error: 'app settings are workspace-wide setup, and this save changes ' + named +
+        '. Only the spreadsheet owner can change them.'
+    };
+  }
+
+  const productChanges = changedProductEntries_(previous.products, payload && payload.products);
+  if (productChanges.length > 0) {
+    return {
+      ok: false,
+      error: 'the product master decides who owns a model, and this save changes ' +
+        productChanges.length + ' product' + (productChanges.length === 1 ? '' : 's') + ' (' +
+        productChanges.slice(0, 3).map(function(change) {
+          return change.kind + ' ' + change.label;
+        }).join(', ') +
+        '). Only the spreadsheet owner can change the product registry or its PL / PE owners.'
+    };
+  }
+
+  const changes = changedProjects_(previous.projects, payload && payload.projects);
+  if (changes.length === 0) return allowed;
+
+  if (!member) {
+    return {
+      ok: false,
+      error: 'your account (' + actorEmail + ') is not on the team roster, so it owns no program. ' +
+        'Ask the spreadsheet owner to add you in Team & Workload with the programs you own, then reload.'
+    };
+  }
+
+  const productOwners = productOwnersByModel_(previous.products, previous.teamMembers);
+  const refused = changes.filter(function(change) {
+    return !(change.models || []).every(function(model) {
+      return ownsModel_(member, model, productOwners);
+    });
+  });
+  if (refused.length === 0) return allowed;
+
+  // What this member actually holds: the roster's product list plus every model
+  // the product master assigns them as PL / PE.
+  const memberId = String(member.id || '').trim();
+  const registryModels = Object.keys(productOwners)
+    .filter(function(key) { return productOwners[key].indexOf(memberId) !== -1; })
+    .map(function(key) { return key.toUpperCase(); });
+  const owned = Array.from(new Set(ownedModelNames_(member).concat(registryModels)));
+  return {
+    ok: false,
+    error: 'you can only change programs you own: ' + refused.slice(0, 3).map(describeProgramChange_).join(', ') +
+      (refused.length > 3 ? ' and ' + (refused.length - 3) + ' more' : '') + '. ' +
+      describeOwnership_(productOwners, refused, previous.teamMembers) +
+      ' You are responsible for ' + (owned.length ? owned.join(', ') : 'no program') + ' today.'
+  };
+}
+
+/**
+ * Every signature this save records or erases, one entry per approver whose
+ * decision moved. A dossier this save created, or a gate it did not have before,
+ * produces nothing: seeding a dossier is not somebody approving. Likewise a
+ * decision carried forward unchanged is not a new signature.
+ */
+function signOffSignatureEdits_(previousGateRecords, nextGateRecords) {
+  // Nothing on file means nothing to remove or re-decide.
+  if (!previousGateRecords || typeof previousGateRecords !== 'object') return [];
+  const DECISIONS = { Approved: true, Conditional: true, Rejected: true };
+  const edits = [];
+  const safeNext = (nextGateRecords && typeof nextGateRecords === 'object') ? nextGateRecords : {};
+
+  // Walk the union of projects, lines and gates so that a gate present in
+  // `previous` but absent in `next` (including an entirely omitted
+  // `gateRecords` slice) is still inspected for removed signatures.
+  const projectIds = Array.from(new Set(
+    Object.keys(previousGateRecords).concat(Object.keys(safeNext))
+  ));
+  projectIds.forEach(function(projectId) {
+    const nextLines = (safeNext[projectId] && typeof safeNext[projectId] === 'object') ? safeNext[projectId] : {};
+    const previousLines = (previousGateRecords[projectId] && typeof previousGateRecords[projectId] === 'object') ? previousGateRecords[projectId] : {};
+    const lineKeys = Array.from(new Set(
+      Object.keys(nextLines).concat(Object.keys(previousLines))
+    ));
+    lineKeys.forEach(function(lineKey) {
+      const nextGates = (nextLines[lineKey] && typeof nextLines[lineKey] === 'object') ? nextLines[lineKey] : {};
+      const previousGates = (previousLines[lineKey] && typeof previousLines[lineKey] === 'object') ? previousLines[lineKey] : {};
+      const gateIds = Array.from(new Set(
+        Object.keys(nextGates).concat(Object.keys(previousGates))
+      ));
+      gateIds.forEach(function(gateId) {
+        const dossier = nextGates[gateId];
+        const before = previousGates[gateId];
+        if (!before || typeof before !== 'object') return;
+
+        // Gate removed entirely: every decided approver in `before` is a removal.
+        if (!dossier || typeof dossier !== 'object') {
+          (Array.isArray(before.approvers) ? before.approvers : []).forEach(function(approver) {
+            if (!approver) return;
+            const decision = String(approver.decision || '');
+            if (!DECISIONS[decision]) return;
+            edits.push({
+              kind: 'removal',
+              projectId: projectId,
+              line: lineKey,
+              gateId: gateId,
+              approver: String(approver.name || ''),
+              role: String(approver.role || ''),
+              decision: decision,
+              remark: ''
+            });
+          });
+          return;
+        }
+
+        // Approvers are matched by name: the name is what the signature carries.
+        const beforeDecisions = {};
+        (Array.isArray(before.approvers) ? before.approvers : []).forEach(function(approver) {
+          beforeDecisions[identityKey_(approver && approver.name)] = String((approver && approver.decision) || '');
+        });
+
+        const stillThere = {};
+        (Array.isArray(dossier.approvers) ? dossier.approvers : []).forEach(function(approver) {
+          if (!approver) return;
+          const nameKey = identityKey_(approver.name);
+          stillThere[nameKey] = true;
+          const decision = String(approver.decision || '');
+          if (!DECISIONS[decision]) return;
+          if (beforeDecisions[nameKey] === decision) return;
+          edits.push({
+            kind: 'decision',
+            projectId: projectId,
+            line: lineKey,
+            gateId: gateId,
+            approver: String(approver.name || ''),
+            role: String(approver.role || ''),
+            decision: decision,
+            remark: String(approver.remark || '')
+          });
+        });
+
+        // Erasing a colleague's decision is not a way around the rule above: a
+        // signature that disappears is still that person's signature.
+        (Array.isArray(before.approvers) ? before.approvers : []).forEach(function(approver) {
+          if (!approver) return;
+          const nameKey = identityKey_(approver.name);
+          const decision = String(approver.decision || '');
+          if (!DECISIONS[decision] || stillThere[nameKey]) return;
+          edits.push({
+            kind: 'removal',
+            projectId: projectId,
+            line: lineKey,
+            gateId: gateId,
+            approver: String(approver.name || ''),
+            role: String(approver.role || ''),
+            decision: decision,
+            remark: ''
+          });
+        });
+      });
+    });
+  });
+  return edits;
+}
+
+/**
+ * Signature edits that are not the actor's to make. A signature row names the
+ * person who signed it, so it may only carry the signed-in user's own identity.
+ * The app signs with the Workspace email (the modal states that), while older
+ * rows and the roster use the member's name, so both are the actor's own; an
+ * account with neither can record or erase nothing.
+ */
+function foreignSignOffEdits_(previousGateRecords, nextGateRecords, actorName, actorEmail) {
+  const own = {};
+  [actorName, actorEmail].forEach(function(value) {
+    const key = identityKey_(value);
+    if (key) own[key] = true;
+  });
+  return signOffSignatureEdits_(previousGateRecords, nextGateRecords).filter(function(edit) {
+    const signer = identityKey_(edit.approver);
+    return !signer || own[signer] !== true;
+  });
+}
+
+/** Safe, retry-stable identifier for one logical save. */
+function newSaveAttemptId_() {
+  try {
+    if (typeof Utilities !== 'undefined' && typeof Utilities.getUuid === 'function') {
+      return 'SA-' + Utilities.getUuid();
+    }
+  } catch (e) {}
+  return 'SA-' + new Date().getTime().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+/**
+ * Persists all workspace slices to `_FFM_STATE_STORE`, the single authoritative
+ * copy of the workspace. Mirror tabs are derived reports and are only rebuilt
+ * when `refreshMirrors` is true (explicit manual save or seed), which keeps the
+ * debounced autosave cheap.
+ */
+function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirrors, saveAttemptId) {
+  // Reject unauthenticated saves server-side: the web app runs as the accessing
+  // user, and a save with no identity could not be attributed or defended.
+  const userEmail = getActiveUserEmail_();
+  if (!userEmail) {
+    throw new Error(
+      'Save refused: FFM NPI Ops could not read your Google Workspace identity. ' +
+      'Sign in with your Minebea account, grant the requested permissions, and reload.'
+    );
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
+    throw new Error('Another user is currently saving to the Google Sheet. Please retry in a few seconds.');
+  }
+
+  try {
+    ensureAllTabs_();
+    const ss = getSpreadsheet_();
+    const stateSheet = getOrCreateSheet_(ss, CONFIG.STATE_SHEET);
+    const payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+    const nowIso = new Date().toISOString();
+    const actorLabel = userEmail;
+    const executorEmail = getExecutorEmail_();
+
+    // Read current revision, keeping the rows so the copy being replaced can
+    // be archived before the store is rewritten.
+    let prevRevision = 0;
+    let previousRows = [];
+    if (stateSheet.getLastRow() >= 2) {
+      const existing = stateSheet.getDataRange().getValues();
+      previousRows = existing.slice(1).filter(function(row) {
+        return String(row[0] || '').trim();
+      });
+      for (let i = 0; i < previousRows.length; i++) {
+        if (String(previousRows[i][0]) === '__META__') {
+          try {
+            const m = JSON.parse(String(previousRows[i][4] || '{}'));
+            prevRevision = Number(m.revision) || 0;
+          } catch (e) {}
+          break;
+        }
+      }
+    }
+
+    // The gate decisions already on file, so the ledger records only what this
+    // save actually changed — a save that carries dossiers forward writes nothing.
+    const previousGateRecords = previousRows.length > 0
+      ? previousSlice_(previousRows, 'gateRecords')
+      : null;
+
+    // Reject a stale client instead of silently overwriting another user's save.
+    if (expectedRevision !== undefined && expectedRevision !== null &&
+        Number(expectedRevision) !== prevRevision) {
+      return {
+        ok: false,
+        conflict: true,
+        revision: prevRevision
+      };
+    }
+
+    // Permissions are judged on the store as it stands, never on the payload:
+    // otherwise a save could grant itself the roster entry it needs to pass.
+    const permissions = authorizeWorkspaceSave_(
+      previousRows.length > 0
+        ? {
+            projects: previousSlice_(previousRows, 'projects'),
+            teamMembers: previousSlice_(previousRows, 'teamMembers'),
+            products: previousSlice_(previousRows, 'products'),
+            settings: previousSlice_(previousRows, 'settings'),
+            gateRecords: previousGateRecords
+          }
+        : null,
+      payload,
+      userEmail,
+      isSpreadsheetOwner_(ss, userEmail),
+      spreadsheetOwnerEmail_(ss)
+    );
+    if (!permissions.ok) {
+      throw new Error('Save refused: ' + permissions.error);
+    }
+
+    const foreignSignatures = foreignSignOffEdits_(
+      previousGateRecords,
+      payload.gateRecords,
+      permissions.actorName,
+      userEmail
+    );
+    if (foreignSignatures.length > 0) {
+      const first = foreignSignatures[0];
+      const where = (GATE_LEDGER_LABELS[first.gateId] || first.gateId) +
+        ' on ' + first.projectId + ' · ' + first.line;
+      throw new Error(
+        'Save refused: a signature can only name the signed-in user. This save ' +
+        (first.kind === 'removal' ? 'erases ' : 'records ') + first.decision +
+        ' by ' + (String(first.approver || '').trim() || 'an unnamed approver') + ' at ' + where +
+        (foreignSignatures.length > 1 ? ' (and ' + (foreignSignatures.length - 1) + ' other signature)' : '') +
+        '. ' + (permissions.actorName
+          ? 'You are on the roster as ' + permissions.actorName + ' (' + userEmail +
+            '), so only your own decisions can be saved.'
+          : 'Your account is not on the team roster, so it has no name to sign with.')
+      );
+    }
+
+    const nextRevision = prevRevision + 1;
+    const attemptId = (String(saveAttemptId || '').trim() || newSaveAttemptId_()).slice(0, CONFIG.SAVE_ATTEMPT_ID_MAX_LENGTH);
+    const metaObj = {
+      revision: nextRevision,
+      lastSavedAt: nowIso,
+      lastSavedBy: actorLabel,
+      appVersion: 'v2.1.0-GAS',
+      slices: PERSISTED_SLICES.filter(function(slice) { return payload[slice] !== undefined; })
+    };
+
+    const rows = [];
+    const appendChunked = function(key, obj) {
+      const str = JSON.stringify(obj === undefined ? null : obj);
+      const totalChunks = Math.max(1, Math.ceil(str.length / CONFIG.CHUNK_SIZE));
+      for (let c = 0; c < totalChunks; c++) {
+        const part = str.substring(c * CONFIG.CHUNK_SIZE, (c + 1) * CONFIG.CHUNK_SIZE);
+        rows.push([key, c, totalChunks, nowIso, part]);
+      }
+    };
+
+    appendChunked('__META__', metaObj);
+    PERSISTED_SLICES.forEach(function(slice) {
+      if (payload[slice] !== undefined) {
+        appendChunked(slice, payload[slice]);
+      }
+    });
+
+    // Build the ledger rows before the store is touched: building them is pure,
+    // so a malformed dossier fails the save while nothing has committed. The
+    // append follows before the store commit (see below).
+    let signOffRows = [];
+    if (previousGateRecords && payload.gateRecords && typeof payload.gateRecords === 'object') {
+      signOffRows = signOffLedgerRows(previousGateRecords, payload.gateRecords, payload.projects, {
+        timestamp: nowIso,
+        revision: nextRevision,
+        userEmail: userEmail,
+        actorRole: permissions.actorRole,
+        saveAttemptId: attemptId
+      });
+    }
+
+    // The ledger is the audit trail, so write it before the mutable store. If
+    // this append fails the save is refused while the old state is still intact:
+    // a signature can never be committed without its immutable ledger row. A row
+    // carries the save attempt id but starts without a commit marker; retrying
+    // the same attempt cannot duplicate it, and a failed state write leaves it
+    // visibly uncommitted. Keep any legacy count gap across this save so a later
+    // reconcile can still see it.
+    const ledgerBefore = ledgerRowCount_(ss);
+    const ledgerGap = Math.max(0, readLedgerExpectation_() - ledgerBefore);
+    let ledgerAppended = 0;
+    if (signOffRows.length > 0) {
+      try {
+        ledgerAppended = appendSignOffLedgerOnce_(ss, signOffRows);
+      } catch (err) {
+        throw new Error(
+          'Save refused: SignOffLog could not be written (' + errorMessage_(err) + '). ' +
+          'No workspace change was saved.'
+        );
+      }
+    }
+
+    // Keep the copy being replaced: every save is undoable from the history tab.
+    if (prevRevision > 0 && previousRows.length > 0) {
+      archiveStateRevision_(ss, prevRevision, previousRows);
+    }
+
+    // Write the header and rows in one setValues call, then put the pre-save
+    // rows back if that write fails. Without the restore, a failure after
+    // clearContents leaves the authoritative store empty or partial.
+    const writeStateRows = function(dataRows) {
+      const values = [STATE_STORE_HEADERS].concat(dataRows);
+      stateSheet.clearContents();
+      stateSheet.getRange(1, 1, values.length, STATE_STORE_HEADERS.length).setValues(values);
+    };
+    try {
+      writeStateRows(rows);
+    } catch (err) {
+      try {
+        writeStateRows(previousRows);
+      } catch (restoreErr) {
+        throw new Error(
+          'Save refused: _FFM_STATE_STORE could not be written (' + errorMessage_(err) + '). ' +
+          'The previous revision could not be restored automatically (' + errorMessage_(restoreErr) + '). ' +
+          (prevRevision > 0 ? 'Revision #' + prevRevision + ' is preserved in ' + CONFIG.STATE_HISTORY_SHEET + '.' : '')
+        );
+      }
+      throw new Error(
+        'Save refused: _FFM_STATE_STORE could not be written (' + errorMessage_(err) + '). ' +
+        (prevRevision > 0
+          ? 'The previous revision was restored; no workspace change was saved.'
+          : 'No workspace state had been committed yet; the store was reset.')
+      );
+    }
+
+    // State is committed. Stamp the attempt's ledger rows in one range so a
+    // retry that appended nothing is also marked. A marker failure is reported
+    // but cannot undo the commit; reconciliation will surface those rows.
+    let commitMarkerError = '';
+    if (signOffRows.length > 0) {
+      try {
+        markSignOffAttemptCommitted_(ss, attemptId, nowIso);
+      } catch (markerErr) {
+        commitMarkerError = errorMessage_(markerErr);
+        console.error('SignOffLog commit marker could not be set: ' + commitMarkerError);
+      }
+    }
+
+    // Mirror tabs are derived reports: rebuild them only on an explicit save.
+    if (refreshMirrors) {
+      syncMirrorSheets_(ss, payload);
+      markMirrorsRefreshed_(nextRevision, nowIso);
+    }
+
+    // Append AuditLog entry. Sanitize the whole row against formula injection,
+    // not just the free-text summary.
+    const auditSheet = getOrCreateSheet_(ss, CONFIG.AUDIT_SHEET);
+    auditSheet.appendRow(safeSheetRow_([
+      nowIso,
+      actorLabel,
+      nextRevision,
+      'SAVE',
+      summary || 'Workspace sync',
+      executorEmail
+    ]));
+
+    // The ledger row is already in place. Update the count only after the store
+    // commits; carrying the pre-existing gap forward keeps a legacy repair visible
+    // instead of hiding it behind this successful save.
+    markLedgerExpectation_(ledgerBefore + ledgerAppended + ledgerGap);
+
+    const warnings = [];
+    if (commitMarkerError) {
+      warnings.push(
+        'The signed-off decisions are saved, but their ledger commit marker could not be written (' +
+        commitMarkerError + '). They will be reported as uncommitted until the ledger can be repaired.'
+      );
+    }
+
+    return {
+      ok: true,
+      revision: nextRevision,
+      lastSavedAt: nowIso,
+      lastSavedBy: actorLabel,
+      userEmail: userEmail,
+      saveAttemptId: attemptId,
+      signOffLedger: { appended: ledgerAppended, error: commitMarkerError },
+      warnings: warnings
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Rows for the gate decisions this save changed. Only a change of decision is a
+ * new event: an unchanged dossier produces nothing, so replaying or retrying a
+ * save cannot duplicate history. A gate that did not exist before is skipped too
+ * — creating a program seeds sample decisions, which is not somebody approving.
+ * With no previous store (the very first seed) there is nothing to compare and
+ * nothing is written. Approval and rejection are recorded with the signed-in
+ * email of the person who saved, and with the approver named on the dossier.
+ */
+function signOffLedgerRows(previousGateRecords, nextGateRecords, projects, meta) {
+  if (!previousGateRecords || !nextGateRecords) return [];
+  const models = {};
+  (projects || []).forEach(function(project) {
+    if (project && project.id) models[project.id] = String(project.model || '');
+  });
+
+  // One row per decision, never per erasure: a removed signature has no decision
+  // of its own to record, and the ledger is append-only.
+  return signOffSignatureEdits_(previousGateRecords, nextGateRecords)
+    .filter(function(edit) { return edit.kind === 'decision'; })
+    .map(function(edit) {
+      return [
+        meta.timestamp,
+        meta.revision,
+        edit.projectId,
+        models[edit.projectId] || '',
+        edit.line,
+        GATE_LEDGER_LABELS[edit.gateId] || edit.gateId,
+        edit.approver,
+        // The signer's roster role when the save path resolved one: the roster is
+        // the authority on who signed, not the slot the client filled in.
+        String(meta.actorRole || edit.role || ''),
+        edit.decision,
+        edit.remark,
+        meta.userEmail,
+        String(meta.saveAttemptId || ''),
+        ''
+      ];
+    });
+}
+
+/** One slice of the store already on file, or null when it was never written. */
+function previousSlice_(rows, key) {
+  const chunks = [];
+  (rows || []).forEach(function(row) {
+    if (String(row[0] || '') !== key) return;
+    chunks.push({ idx: Number(row[1]) || 0, count: Number(row[2]) || 0, text: String(row[4] || '') });
+  });
+  const parsed = parseChunkGroup_(chunks);
+  return parsed.ok ? parsed.value : null;
+}
+
+/** Appends decision rows; their commit marker is stamped later, never their decision fields. */
+function appendSignOffLedger_(ss, rows) {
+  if (!rows || rows.length === 0) return 0;
+  const sheet = getOrCreateSheet_(ss, CONFIG.SIGN_OFF_SHEET);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, SIGN_OFF_LEDGER_HEADERS.length).setValues([SIGN_OFF_LEDGER_HEADERS]);
+    sheet.getRange(1, 1, 1, SIGN_OFF_LEDGER_HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+  }
+  sheet
+    .getRange(sheet.getLastRow() + 1, 1, rows.length, SIGN_OFF_LEDGER_HEADERS.length)
+    .setValues(rows.map(safeSheetRow_));
+  return rows.length;
+}
+
+/**
+ * Appends only the rows the tab does not already hold. A new decision is keyed
+ * by its save attempt plus the program, line, gate, approver and decision, so a
+ * retry after a failed state write reuses the same attempt id instead of
+ * duplicating the row. Legacy rows without an attempt id keep the revision-based
+ * key. The caller decides whether an append failure should fail the save; the
+ * save path writes this before the mutable store.
+ */
+function appendSignOffLedgerOnce_(ss, rows) {
+  if (!rows || rows.length === 0) return 0;
+  const known = {};
+  readSignOffLedgerRecords_(ss).forEach(function(row) {
+    const key = row.attemptId
+      ? ledgerAttemptRowKey_(row.attemptId, row.programId, row.line, row.gate, row.approver, row.decision)
+      : ledgerRowKey_(row.revision, row.programId, row.line, row.gate, row.approver, row.decision);
+    known[key] = true;
+  });
+  const fresh = [];
+  rows.forEach(function(row) {
+    const key = row[11]
+      ? ledgerAttemptRowKey_(row[11], row[2], row[4], row[5], row[6], row[8])
+      : ledgerRowKey_(row[1], row[2], row[4], row[5], row[6], row[8]);
+    if (known[key]) return;
+    known[key] = true;
+    fresh.push(row);
+  });
+  return appendSignOffLedger_(ss, fresh);
+}
+
+/**
+ * Stamps the commit timestamp on every ledger row written by one save attempt.
+ * The decision columns are never changed; this is the marker that says the state
+ * write for that attempt succeeded. A failure here is reported by the save but
+ * does not undo the state commit, and reconciliation will surface the rows.
+ */
+function markSignOffAttemptCommitted_(ss, attemptId, committedAt) {
+  if (!attemptId) return 0;
+  const sheet = ss.getSheetByName(CONFIG.SIGN_OFF_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  const values = sheet
+    .getRange(2, 1, sheet.getLastRow() - 1, SIGN_OFF_LEDGER_HEADERS.length)
+    .getValues();
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < values.length; i++) {
+    if (String(values[i][11] || '').trim() !== attemptId) continue;
+    if (first < 0) first = i;
+    last = i;
+  }
+  if (first < 0) return 0;
+  const markerColumn = SIGN_OFF_LEDGER_HEADERS.length; // CommittedAt is the last ledger column.
+  const markers = sheet.getRange(2 + first, markerColumn, last - first + 1, 1).getValues();
+  let marked = 0;
+  for (let i = first; i <= last; i++) {
+    if (String(values[i][11] || '').trim() !== attemptId) continue;
+    markers[i - first][0] = committedAt;
+    marked++;
+  }
+  if (marked > 0) {
+    sheet.getRange(2 + first, markerColumn, markers.length, 1).setValues(markers);
+  }
+  return marked;
+}
+
+/**
+ * Ledger identity of one decision: the revision that recorded it plus the four
+ * things the row names. Two epochs of the same approver on the same gate are two
+ * rows, so the revision is part of the key; without it a re-approval would look
+ * like a duplicate of the earlier one.
+ */
+function ledgerRowKey_(revision, programId, line, gate, approver, decision) {
+  return [
+    String(Number(revision) || 0),
+    String(programId || '').trim(),
+    String(line || '').trim(),
+    String(gate || '').trim(),
+    identityKey_(approver),
+    String(decision || '').trim()
+  ].join('\u0000');
+}
+
+/**
+ * Retry identity: a save attempt can revisit a decision without appending the
+ * same row again, even if a caller resends it with a different revision.
+ */
+function ledgerAttemptRowKey_(attemptId, programId, line, gate, approver, decision) {
+  return [
+    String(attemptId || '').trim(),
+    String(programId || '').trim(),
+    String(line || '').trim(),
+    String(gate || '').trim(),
+    identityKey_(approver),
+    String(decision || '').trim()
+  ].join('\u0000');
+}
+
+/**
+ * Every archived revision as a snapshot, oldest first, parsed like the live store.
+ * A snapshot whose chunks do not reassemble is dropped rather than guessed at.
+ */
+function historySnapshots_(rows) {
+  const byRevision = new Map();
+  (rows || []).forEach(function(row) {
+    const revision = Number(row[1]) || 0;
+    const key = String(row[0] || '').trim();
+    if (!revision || !key) return;
+    let snapshot = byRevision.get(revision);
+    if (!snapshot) {
+      snapshot = { revision: revision, savedAt: '', savedBy: '', chunks: {} };
+      byRevision.set(revision, snapshot);
+    }
+    if (!snapshot.chunks[key]) snapshot.chunks[key] = [];
+    snapshot.chunks[key].push({
+      idx: Number(row[2]) || 0,
+      count: Number(row[3]) || 0,
+      text: String(row[5] || '')
+    });
+    if (!snapshot.savedAt && row[4]) snapshot.savedAt = String(row[4]);
+    if (!snapshot.savedBy && row[6]) snapshot.savedBy = String(row[6]);
+  });
+
+  const snapshots = [];
+  byRevision.forEach(function(snapshot) {
+    const data = {};
+    let corrupted = false;
+    PERSISTED_SLICES.forEach(function(slice) {
+      const parsed = parseChunkGroup_(snapshot.chunks[slice]);
+      if (parsed.ok) data[slice] = parsed.value;
+      else if (!parsed.missing) corrupted = true;
+    });
+    if (corrupted) return;
+    const meta = parseChunkGroup_(snapshot.chunks['__META__']);
+    const metaValue = meta.ok && meta.value ? meta.value : {};
+    snapshots.push({
+      revision: snapshot.revision,
+      savedAt: String(metaValue.lastSavedAt || snapshot.savedAt || ''),
+      savedBy: String(metaValue.lastSavedBy || snapshot.savedBy || ''),
+      data: data
+    });
+  });
+  return snapshots.sort(function(a, b) {
+    return a.revision - b.revision;
+  });
+}
+
+/**
+ * Decisions a consecutive pair of snapshots recorded that the ledger does not
+ * hold. The first 11 columns match what the save would have written; the repair
+ * carries no save-attempt id and is stamped committed because the archived state
+ * proves the save committed. Only decisions are repaired.
+ */
+function missingSignOffLedgerRows_(snapshots, ledgerRows) {
+  const known = {};
+  (ledgerRows || []).forEach(function(row) {
+    if (row && row.decision) {
+      known[ledgerRowKey_(row.revision, row.programId, row.line, row.gate, row.approver, row.decision)] = true;
+    }
+  });
+
+  const out = [];
+  const seen = {};
+  for (let i = 1; i < (snapshots || []).length; i += 1) {
+    const previous = snapshots[i - 1];
+    const next = snapshots[i];
+    // Only adjacent revisions are a save. A gap means the history no longer holds
+    // the state that save replaced, and diffing across it would attribute one
+    // save's decisions to another revision.
+    if (next.revision !== previous.revision + 1) continue;
+
+    const models = {};
+    (next.data.projects || []).forEach(function(project) {
+      if (project && project.id) models[project.id] = String(project.model || '');
+    });
+    // The save recorded the signer's roster role and the saver's email; both are
+    // derived here from the same roster the save read.
+    const actor = rosterMemberFor_(next.data.teamMembers, next.savedBy);
+
+    signOffSignatureEdits_(previous.data.gateRecords, next.data.gateRecords)
+      .filter(function(edit) {
+        return edit.kind === 'decision';
+      })
+      .forEach(function(edit) {
+        const gate = GATE_LEDGER_LABELS[edit.gateId] || edit.gateId;
+        const key = ledgerRowKey_(next.revision, edit.projectId, edit.line, gate, edit.approver, edit.decision);
+        if (known[key] || seen[key]) return;
+        seen[key] = true;
+        out.push([
+          next.savedAt || new Date().toISOString(),
+          next.revision,
+          edit.projectId,
+          models[edit.projectId] || '',
+          edit.line,
+          gate,
+          edit.approver,
+          String((actor && actor.role) || edit.role || ''),
+          edit.decision,
+          edit.remark,
+          String(next.savedBy || ''),
+          '',
+          next.savedAt || new Date().toISOString()
+        ]);
+      });
+  }
+  return out;
+}
+
+/**
+ * Self-healing SignOffLog for legacy gaps.
+ *
+ * New saves write the ledger before the store commits, so a failed append refuses
+ * the save rather than leaving a committed signature without an audit row. This
+ * repair still covers rows lost by an older post-commit save or removed by a hand
+ * edit — on the next load, under the same lock a save takes, by replaying the
+ * archived revisions against the tab and appending only the decisions missing.
+ *
+ * The cheap checks come first: script properties remember how many rows the tab
+ * should hold, and the ledger is read to look for uncommitted attempt rows. A
+ * healthy store never touches the archived history; only a clean count mismatch
+ * pays for the replay.
+ */
+function reconcileSignOffLedger() {
+  const userEmail = getActiveUserEmail_();
+  if (!userEmail) {
+    return { ok: false, appended: 0, error: 'Sign-in required: the ledger is only readable by the accessing domain account.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
+    return { ok: false, appended: 0, locked: true, error: 'Another user is currently saving to the Google Sheet. Please retry in a few seconds.' };
+  }
+
+  try {
+    const ss = getSpreadsheet_();
+    const state = loadWorkspaceState();
+    if (!state.initialized) {
+      return {
+        ok: false,
+        appended: 0,
+        corrupted: Boolean(state.corrupted),
+        error: state.error || 'The workspace store has not been saved yet, so there is no ledger to reconcile.'
+      };
+    }
+
+    const actual = ledgerRowCount_(ss);
+    const expected = readLedgerExpectation_();
+    const ledgerRecords = readSignOffLedgerRecords_(ss);
+    const uncommittedRows = ledgerRecords.filter(function(row) {
+      return Boolean(String(row.attemptId || '').trim()) && !String(row.committedAt || '').trim();
+    });
+
+    // A row that was written before a failed state write is not a decision the
+    // workspace committed. Report it; never count it as a baseline or repair it
+    // silently. This is checked even when the stored count matches, because a
+    // failed marker write can leave the count misleadingly healthy.
+    if (uncommittedRows.length > 0) {
+      return {
+        ok: true,
+        appended: 0,
+        revision: state.revision,
+        inSync: false,
+        uncommittedCount: uncommittedRows.length,
+        uncommitted: uncommittedRows.map(function(row) {
+          return {
+            timestamp: row.timestamp,
+            revision: row.revision,
+            programId: row.programId,
+            program: row.program,
+            line: row.line,
+            gate: row.gate,
+            approver: row.approver,
+            decision: row.decision,
+            attemptId: row.attemptId
+          };
+        }),
+        reason:
+          uncommittedRows.length + ' SignOffLog decision row(s) belong to a save attempt whose state write did not commit. ' +
+          'The ledger was left untouched for review; retry the failed save or remove the row after checking it.'
+      };
+    }
+
+    if (actual === expected) {
+      return { ok: true, appended: 0, revision: state.revision, inSync: true };
+    }
+
+    const historySheet = ss.getSheetByName(CONFIG.STATE_HISTORY_SHEET);
+    const snapshots = historySheet && historySheet.getLastRow() >= 2
+      ? historySnapshots_(historySheet.getRange(2, 1, historySheet.getLastRow() - 1, 7).getValues())
+          .filter(function(snapshot) { return snapshot.revision < state.revision; })
+      : [];
+
+    // Nothing to replay against: the tab disagrees with the counter, but the state
+    // that would say what is missing is gone. Report it instead of inventing rows.
+    if (snapshots.length === 0) {
+      return {
+        ok: true,
+        appended: 0,
+        revision: state.revision,
+        inSync: false,
+        reason: 'No archived revision to compare against, so the ledger was left as it is.'
+      };
+    }
+
+    snapshots.push({
+      revision: state.revision,
+      savedAt: String(state.lastSavedAt || ''),
+      savedBy: String(state.lastSavedBy || ''),
+      data: state.data
+    });
+
+    const rows = missingSignOffLedgerRows_(snapshots, ledgerRecords);
+    if (rows.length === 0) {
+      // The gap was not a missing decision (a hand-added row, or an append that
+      // was written and then cleared). Re-baseline so the check stays cheap.
+      markLedgerExpectation_(actual);
+      return { ok: true, appended: 0, revision: state.revision, inSync: true, rebaselined: true };
+    }
+
+    const appended = appendSignOffLedgerOnce_(ss, rows);
+    markLedgerExpectation_(actual + appended);
+
+    try {
+      getOrCreateSheet_(ss, CONFIG.AUDIT_SHEET).appendRow(safeSheetRow_([
+        new Date().toISOString(),
+        userEmail,
+        state.revision,
+        'SIGN_OFF_LEDGER_RECONCILED',
+        appended + ' gate decision(s) restored to SignOffLog from the archived revisions',
+        getExecutorEmail_()
+      ]));
+    } catch (err) {
+      console.error('AuditLog could not record the ledger reconciliation: ' + errorMessage_(err));
+    }
+
+    return { ok: true, appended: appended, revision: state.revision, inSync: true };
+  } catch (err) {
+    return { ok: false, appended: 0, error: errorMessage_(err) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function errorMessage_(err) {
+  if (err && err.message) return String(err.message);
+  return String(err || 'unknown error');
+}
+
+/**
+ * Copies the state rows that are about to be overwritten into
+ * `_FFM_STATE_HISTORY`, so a save can be undone. Only the newest
+ * CONFIG.HISTORY_LIMIT revisions are kept.
+ */
+function archiveStateRevision_(ss, revision, rows) {
+  const sheet = getOrCreateSheet_(ss, CONFIG.STATE_HISTORY_SHEET);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, 7).setValues([['SliceKey', 'Revision', 'ChunkIndex', 'ChunkCount', 'SavedAt', 'PayloadChunk', 'SavedBy']]);
+    sheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+  }
+
+  let savedBy = '';
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]) === '__META__' && Number(rows[i][1]) === 0) {
+      try {
+        savedBy = String(JSON.parse(String(rows[i][4] || '{}')).lastSavedBy || '');
+      } catch (e) {}
+      break;
+    }
+  }
+
+  const out = rows.map(function(row) {
+    return [
+      String(row[0] || ''), revision, Number(row[1]) || 0, Number(row[2]) || 0,
+      String(row[3] || ''), String(row[4] || ''), savedBy
+    ];
+  });
+  if (out.length === 0) return;
+  sheet.getRange(sheet.getLastRow() + 1, 1, out.length, 7).setValues(out);
+  pruneStateHistory_(sheet, CONFIG.HISTORY_LIMIT);
+}
+
+/**
+ * Revision keys to delete when more than `keep` are stored. Snapshots are
+ * archived oldest first, so only the oldest block(s) are ever dropped.
+ */
+function historyRevisionsToDrop_(order, keep) {
+  const list = Array.isArray(order) ? order : [];
+  const excess = list.length - Math.max(1, Number(keep) || 1);
+  return excess > 0 ? list.slice(0, excess) : [];
+}
+
+function pruneStateHistory_(sheet, keep) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+  const count = lastRow - 1;
+  const revisions = sheet.getRange(2, 2, count, 1).getValues();
+  const order = [];
+  revisions.forEach(function(cell) {
+    const key = String(cell[0] || '');
+    if (key && order.indexOf(key) === -1) order.push(key);
+  });
+  const drop = historyRevisionsToDrop_(order, keep);
+  if (drop.length === 0) return;
+  const dropSet = {};
+  drop.forEach(function(key) { dropSet[String(key)] = true; });
+  // Delete by revision set (bottom-up so row indices stay valid), rather than
+  // assuming the dropped rows form an oldest-first prefix.
+  for (let i = count - 1; i >= 0; i--) {
+    if (dropSet[String(revisions[i][0] || '')]) {
+      sheet.deleteRow(i + 2);
+    }
+  }
+}
+
+/**
+ * Revision list for the History panel: the live revision plus the archived ones,
+ * newest first. Reads only the small metadata columns, never the payloads.
+ */
+function listStateRevisions() {
+  try {
+  const current = loadWorkspaceState();
+  const sheet = getSpreadsheet_().getSheetByName(CONFIG.STATE_HISTORY_SHEET);
+  const revisions = [];
+  if (sheet && sheet.getLastRow() >= 2) {
+    const count = sheet.getLastRow() - 1;
+    const keys = sheet.getRange(2, 2, count, 1).getValues();
+    const times = sheet.getRange(2, 5, count, 1).getValues();
+    const bys = sheet.getRange(2, 7, count, 1).getValues();
+    for (let i = 0; i < count; i++) {
+      const revision = Number(keys[i][0]) || 0;
+      if (!revision || revisions.some(function(r) { return r.revision === revision; })) continue;
+      revisions.push({
+        revision: revision,
+        lastSavedAt: times[i][0] ? String(times[i][0]) : null,
+        lastSavedBy: bys[i][0] ? String(bys[i][0]) : null
+      });
+    }
+  }
+  return {
+    ok: true,
+    limit: CONFIG.HISTORY_LIMIT,
+    current: current.initialized
+      ? { revision: current.revision, lastSavedAt: current.lastSavedAt, lastSavedBy: current.lastSavedBy }
+      : null,
+    revisions: revisions.sort(function(a, b) { return b.revision - a.revision; })
+  };
+  } catch (err) {
+    return {
+      ok: false,
+      error: (err && err.message) ? err.message : String(err || 'the revision list could not be read'),
+      limit: CONFIG.HISTORY_LIMIT,
+      current: null,
+      revisions: []
+    };
+  }
+}
+
+/**
+ * One archived revision, reassembled exactly like the live store. Read-only:
+ * restoring is a normal save of this payload, so it becomes a new revision and
+ * the state it replaces stays in history.
+ */
+function loadStateRevision(revision) {
+  try {
+  const target = Number(revision);
+  if (!target) return { ok: false, error: 'No revision number was supplied.' };
+  const sheet = getSpreadsheet_().getSheetByName(CONFIG.STATE_HISTORY_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { ok: false, error: 'No archived revisions yet.' };
+  }
+
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues();
+  const grouped = {};
+  let savedAt = null;
+  let savedBy = null;
+  values.forEach(function(row) {
+    if (Number(row[1]) !== target) return;
+    const key = String(row[0] || '').trim();
+    if (!key) return;
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push({ idx: Number(row[2]) || 0, count: Number(row[3]) || 0, text: String(row[5] || '') });
+    if (!savedAt && row[4]) savedAt = String(row[4]);
+    if (!savedBy && row[6]) savedBy = String(row[6]);
+  });
+
+  const data = {};
+  let corrupted = false;
+  PERSISTED_SLICES.forEach(function(slice) {
+    const result = parseChunkGroup_(grouped[slice]);
+    if (result.ok) data[slice] = result.value;
+    else if (!result.missing) corrupted = true;
+  });
+
+  if (Object.keys(data).length === 0) {
+    return { ok: false, error: 'Revision ' + target + ' is no longer in the history.' };
+  }
+  if (corrupted) {
+    return { ok: false, error: 'Revision ' + target + ' is stored incompletely and was not loaded.' };
+  }
+  return { ok: true, revision: target, lastSavedAt: savedAt, lastSavedBy: savedBy, data: data };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) ? err.message : String(err || 'the revision could not be read') };
+  }
+}
+
+/**
+ * Rebuilds the human-readable mirror tabs from the authoritative
+ * `_FFM_STATE_STORE` payload, never from a client payload. Takes the same
+ * script lock as a save, so it is safe to run while others are editing.
+ *
+ * An unreadable store is reported like `loadWorkspaceState` reports it
+ * (`corrupted`, `error`), so callers can share one message helper.
+ */
+function refreshMirrorSheets() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
+    throw new Error('Another user is currently saving to the Google Sheet. Please retry in a few seconds.');
+  }
+  try {
+    // syncMirrorSheets_ creates the tabs it writes, so ensureAllTabs_ is not needed here.
+    const state = loadWorkspaceState();
+    if (!state.initialized) {
+      return { ok: false, corrupted: Boolean(state.corrupted), error: state.error || null };
+    }
+    syncMirrorSheets_(getSpreadsheet_(), state.data);
+    const refreshedAt = new Date().toISOString();
+    markMirrorsRefreshed_(state.revision, refreshedAt);
+    return { ok: true, revision: state.revision, refreshedAt: refreshedAt };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Freshness stamp written by markMirrorsRefreshed_ and read by the menu. */
+function readMirrorStatus_() {
+  const props = PropertiesService.getScriptProperties();
+  return {
+    revision: Number(props.getProperty(CONFIG.MIRROR_REVISION_PROP)) || 0,
+    refreshedAt: props.getProperty(CONFIG.MIRROR_REFRESHED_PROP) || null
+  };
+}
+
+/** Honest wording: an unreadable store is not the same as an empty one. */
+function describeUninitializedStore_(state) {
+  if (state && state.corrupted) {
+    return 'The workspace store could not be read: ' +
+      (state.error || 'its stored chunks are incomplete or invalid') +
+      '\n\nNothing was rebuilt. Restore the store before refreshing the reporting tabs.';
+  }
+  return 'The workspace store is empty: no workspace has been saved to the Sheet yet, so there is nothing to rebuild.';
+}
+
+function refreshMirrorSheetsFromMenu_() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const state = loadWorkspaceState();
+    if (!state.initialized) {
+      ui.alert('Mirror Tabs', describeUninitializedStore_(state), ui.ButtonSet.OK);
+      return;
+    }
+
+    const status = readMirrorStatus_();
+    const freshness = status.refreshedAt && status.revision
+      ? 'Reporting tabs were last rebuilt from Rev #' + status.revision + ' at ' + status.refreshedAt + '.'
+      : 'The reporting tabs have never been rebuilt from the store.';
+    const prompt = freshness + '\nThe store is at Rev #' + state.revision + '.\n\nRebuild the reporting tabs now?';
+
+    if (ui.alert('Mirror Tabs', prompt, ui.ButtonSet.YES_NO) !== ui.Button.YES) {
+      return;
+    }
+
+    const res = refreshMirrorSheets();
+    // !ok here means the store stopped being readable between prompt and rebuild.
+    ui.alert('Mirror Tabs', res.ok
+      ? 'Reporting tabs rebuilt from stored state (Rev #' + res.revision + ') at ' + res.refreshedAt + '.'
+      : describeUninitializedStore_(res), ui.ButtonSet.OK);
+  } catch (err) {
+    ui.alert('Mirror Tabs', 'Refresh failed: ' + (err && err.message ? err.message : err), ui.ButtonSet.OK);
+  }
+}
+
+function markMirrorsRefreshed_(revision, refreshedAt) {
+  try {
+    PropertiesService.getScriptProperties().setProperties({
+      [CONFIG.MIRROR_REVISION_PROP]: String(revision),
+      [CONFIG.MIRROR_REFRESHED_PROP]: String(refreshedAt)
+    });
+  } catch (e) {}
+}
+
+/**
+ * Writes clean, filterable tabular snapshots to human-readable tabs
+ */
+function syncMirrorSheets_(ss, payload) {
+  const startedAt = Date.now();
+  const TIME_BUDGET_MS = 5 * 60 * 1000; // stay under the 6-min GAS execution limit
+  const ROW_BATCH = 2000;
+  const checkBudget = function() {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+      throw new Error('Mirror refresh aborted: it was taking too long. Try again, or refresh one tab at a time.');
+    }
+  };
+  const writeTable = function(tabName, headers, dataRows) {
+    checkBudget();
+    const sh = getOrCreateSheet_(ss, tabName);
+    sh.clearContents();
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#1e293b').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    if (dataRows.length === 0) return;
+    const safeRows = dataRows.map(safeSheetRow_);
+    // Write in batches so a single huge setValues call cannot blow past limits.
+    let offset = 0;
+    while (offset < safeRows.length) {
+      checkBudget();
+      const chunk = safeRows.slice(offset, offset + ROW_BATCH);
+      sh.getRange(offset + 2, 1, chunk.length, headers.length).setValues(chunk);
+      offset += chunk.length;
+    }
+  };
+
+  if (Array.isArray(payload.projects)) {
+    const rows = payload.projects.map(function(p) {
+      return [
+        p.id || '', p.family || '', p.model || '', p.phase || '', p.side || '',
+        p.status || '', p.currentGateId || '', p.leader || '',
+        p.pm || '', p.owner || '', (p.buildMatrix || []).length
+      ];
+    });
+    writeTable('Projects', ['ID', 'Family', 'Model', 'Phase', 'Side', 'Status', 'CurrentGate', 'Leader', 'Manager', 'PE', 'ConfigLines'], rows);
+  }
+
+  if (Array.isArray(payload.tasks)) {
+    const rows = payload.tasks.map(function(t) {
+      return [
+        t.id || '', t.projectId || '', t.gateId || '', t.processStep || '', t.category || '',
+        t.title || '', t.owner || '', t.priority || '', t.status || '', t.dueDate || ''
+      ];
+    });
+    writeTable('Tasks', ['ID', 'ProjectID', 'GateID', 'ProcessStep', 'Category', 'Title', 'Owner', 'Priority', 'Status', 'DueDate'], rows);
+  }
+
+  if (Array.isArray(payload.productionRecords)) {
+    const rows = payload.productionRecords.map(function(r) {
+      const defects = Array.isArray(r.defectItems) ? r.defectItems : [];
+      const fallout = defects.length
+        ? defects.reduce(function(s, d) { return s + (Number(d.falloutQty) || 0); }, 0)
+        : (Number(r.fallout) || 0);
+      const salvage = defects.length
+        ? defects.reduce(function(s, d) {
+            const f = Math.max(0, Number(d.falloutQty) || 0);
+            return s + Math.min(f, Math.max(0, Number(d.salvageQty) || 0));
+          }, 0)
+        : Math.min(fallout, Number(r.salvage) || 0);
+      const inp = Number(r.input) || 0;
+      const fpy = inp > 0 ? (((inp - fallout) / inp) * 100).toFixed(2) + '%' : '';
+      const fy = inp > 0 ? (((inp - fallout + salvage) / inp) * 100).toFixed(2) + '%' : '';
+      // Planned and downtime hours are mirror-only columns: without them the tab
+      // cannot be downloaded and re-imported, because UPH and efficiency divide
+      // by the planned time and the import refuses a row that has none.
+      const planned = Number(r.plannedTimeHr) || 0;
+      const downtimeMin = (Array.isArray(r.downtimeEvents) ? r.downtimeEvents : []).reduce(
+        function(s, e) { return s + Math.max(0, Number(e && e.durationMin) || 0); },
+        0
+      );
+      const downtimeHr = (downtimeMin / 60).toFixed(2);
+      return [
+        r.id || '', r.date || '', r.model || '', r.phase || '', r.side || '',
+        r.config || '', r.station || '', inp, planned, fallout, salvage, downtimeHr, fpy, fy
+      ];
+    });
+    writeTable(
+      'ProductionRecords',
+      ['ID', 'Date', 'Model', 'Phase', 'Side', 'Config', 'Station', 'InputQty', 'PlannedHr', 'Fallout', 'Salvage', 'DowntimeHr', 'FPY', 'FY'],
+      rows
+    );
+  }
+
+  if (Array.isArray(payload.masterSpecs)) {
+    const rows = payload.masterSpecs.map(function(s) {
+      const revisions = Array.isArray(s.revisions) ? s.revisions : [];
+      return [
+        s.id || '', s.code || '', s.name || '', s.unit || '',
+        s.lsl ?? '', s.nominal ?? '', s.usl ?? '', s.category || '', s.model || '',
+        s.effectiveFrom || '', revisions.length || 1
+      ];
+    });
+    writeTable('MasterSpecs', ['ID', 'ParamCode', 'Parameter', 'Unit', 'LSL', 'Nominal', 'USL', 'Category', 'Model', 'LimitsEffectiveFrom', 'LimitRevisions'], rows);
+  }
+
+  if (Array.isArray(payload.cpkRecords)) {
+    const rows = payload.cpkRecords.map(function(c) {
+      return [
+        c.id || '', c.model || '', c.phase || '', c.side || '', c.config || '',
+        c.specId || '', c.mean ?? '', c.stdDev ?? '', c.sampleSize ?? '', c.date || '',
+        c.lsl ?? '', c.usl ?? '', c.cpkTarget ?? '', c.specRevisionId || ''
+      ];
+    });
+    writeTable('CpkRecords', ['ID', 'Model', 'Phase', 'Side', 'Config', 'ParamCode', 'Mean', 'StdDev', 'SampleSize', 'MeasuredDate', 'LSL', 'USL', 'CpkTarget', 'SpecRevision'], rows);
+  }
+
+  if (Array.isArray(payload.costProjects)) {
+    const rows = payload.costProjects.map(function(c) {
+      return [
+        c.id || '', c.title || '', c.category || '', c.model || '',
+        c.feasibility || '', c.stage || '', c.hcReduction ?? 0,
+        c.annualMaterialSavingThb ?? 0, c.quotedCostThb ?? 0, c.owner || '',
+        // DueDate closes the loop with the sheet sync: a date typed in the app
+        // survives the download to the mirror and the read back from it.
+        c.dueDate || ''
+      ];
+    });
+    writeTable('CostProjects', ['ID', 'Title', 'Category', 'Model', 'Feasibility', 'Stage', 'HCReduction', 'AnnualMatSavingTHB', 'QuotedCostTHB', 'Owner', 'DueDate'], rows);
+  }
+
+  if (Array.isArray(payload.customerFeedback)) {
+    const rows = payload.customerFeedback.map(function(f) {
+      return [
+        f.id || '', f.facaNo || '', f.feedbackDate || '', f.location || '',
+        f.model || '', f.phase || '', f.issueCategory || '', f.issueItem || '',
+        f.ngQty ?? 0, f.nmbStatus || '', f.customerStatus || '', f.owner || ''
+      ];
+    });
+    writeTable('CustomerFeedback', ['ID', 'FACA#', 'Date', 'Location', 'Model', 'Phase', 'Category', 'IssueItem', 'NGQty', 'NMBStatus', 'CustomerStatus', 'Owner'], rows);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cost sheet sync — read-only preview
+//
+// The CostProjects tab is a mirror written from the state store, but the team
+// also keeps initiatives in a sheet and edits them there. This reads such a
+// sheet back by file id, maps its headers onto the fields the app stores, and
+// returns the mapping plus every row for the browser to show before anything is
+// written. Nothing here writes to the workspace: confirmed rows travel through
+// the normal save, with its revision guard and its permission rules.
+//
+// A row the sheet gives a stage or a date that this code cannot read is refused
+// rather than placed somewhere plausible. A blank date is not an error — "no
+// date on file" is a real answer — but a blank or unreadable stage is, because
+// a row with no stage cannot sit on the ten-step timeline.
+// ---------------------------------------------------------------------------
+
+const COST_SHEET_TAB = 'CostProjects';
+
+// The ten workstream stages, their short labels and the legacy wording. Code.js
+// cannot read Part1_Data.html, so the list is repeated here for the same reason
+// GATE_LEDGER_LABELS exists: a readable stage beats a guessed one.
+const COST_SHEET_STAGES = [
+  'Proposal',
+  'RFP',
+  'DFM',
+  'Quotation',
+  'Cost & ROI',
+  'OK2Tool',
+  'Making & Debug',
+  'Sample Build (FAT / SAT / MBO / Main Build)',
+  'Shipment',
+  'Qualification (MI / System)'
+];
+
+const COST_SHEET_STAGE_ALIASES = {
+  'Sample Build': 'Sample Build (FAT / SAT / MBO / Main Build)',
+  'Qualification': 'Qualification (MI / System)',
+  'RFP / Studying': 'RFP',
+  'DFM & Quotation': 'DFM',
+  'Pending KZW / NMB Approval': 'Cost & ROI',
+  'OK2Tool / Sample Prep': 'OK2Tool',
+  'P/O Issued / Setup': 'Making & Debug',
+  'PO Issued': 'Making & Debug',
+  'Trial Run': 'Sample Build (FAT / SAT / MBO / Main Build)',
+  'Completed / Qualified': 'Qualification (MI / System)',
+  'Mass Production': 'Qualification (MI / System)',
+  'Dropped / Over Budget': 'Cost & ROI'
+};
+
+// Header aliases are compared after every non-alphanumeric character is dropped,
+// so "Due Date *", "DUE_DATE" and "DueDate" all land on the same field.
+const COST_SHEET_COLUMNS = [
+  { field: 'id', label: 'ID', aliases: ['id', 'code', 'ref', 'initiativeid'] },
+  { field: 'title', label: 'Title', aliases: ['title', 'description', 'initiative', 'project', 'opportunity', 'process'] },
+  { field: 'category', label: 'Category', aliases: ['category'] },
+  { field: 'model', label: 'Model', aliases: ['model', 'platform', 'product'] },
+  { field: 'familyGroup', label: 'Product family', aliases: ['family', 'productfamily', 'line'] },
+  { field: 'phase', label: 'Phase', aliases: ['phase'] },
+  { field: 'side', label: 'Side', aliases: ['side'] },
+  { field: 'vendor', label: 'Vendor / AE', aliases: ['vendor', 'ae', 'supplier'] },
+  { field: 'hcReduction', label: 'HC reduction', aliases: ['hc', 'headcount', 'hcreduction'] },
+  { field: 'budgetThb', label: 'Target budget (THB)', aliases: ['budget', 'targetbudget', 'targetbudgetthb', 'budgetthb'] },
+  { field: 'quotedCostThb', label: 'Quoted cost (THB)', aliases: ['quoted', 'actual', 'quotedcost', 'quotedcostthb', 'quotedactual'] },
+  {
+    field: 'annualMaterialSavingThb',
+    label: 'Annual material saving (THB)',
+    aliases: ['annualmaterialsaving', 'annualmatsavingthb', 'annualmaterialsavingthb', 'materialsaving']
+  },
+  { field: 'feasibility', label: 'Feasibility', aliases: ['feasibility', 'decision'] },
+  { field: 'stage', label: 'Stage', aliases: ['stage', 'status', 'statusstage'] },
+  { field: 'fyTarget', label: 'Target FY', aliases: ['fy', 'fytarget', 'targetfy'] },
+  { field: 'dueDate', label: 'Due date', aliases: ['due', 'duedate'] },
+  { field: 'owner', label: 'Owner / DRI', aliases: ['owner', 'dri', 'ownerdri'] },
+  { field: 'notes', label: 'Notes', aliases: ['notes', 'note', 'remark', 'remarks'] }
+];
+
+function costSheetHeaderKey_(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** YYYY-MM-DD when the three parts are a real calendar day, otherwise ''. */
+function costSheetIso_(year, month, day) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  if (!(y >= 1900 && y <= 2200) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return '';
+  return y + '-' + pad2_(m) + '-' + pad2_(d);
+}
+
+function costSheetDate_(value) {
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return { ok: false, error: 'a date cell holds an invalid date' };
+    // A date-formatted cell arrives as a Date at midnight in the script's zone, so
+    // its local parts are the day the sheet shows.
+    const iso = costSheetIso_(value.getFullYear(), value.getMonth() + 1, value.getDate());
+    return iso ? { ok: true, iso: iso } : { ok: false, error: 'a date cell holds an invalid date' };
+  }
+  const text = String(value === null || value === undefined ? '' : value).trim();
+  if (!text) return { ok: true, iso: '' };
+  const yearFirst = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/);
+  const monthFirst = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  const iso = yearFirst
+    ? costSheetIso_(yearFirst[1], yearFirst[2], yearFirst[3])
+    : monthFirst
+      ? costSheetIso_(monthFirst[3], monthFirst[1], monthFirst[2])
+      : '';
+  if (iso) return { ok: true, iso: iso };
+  return { ok: false, error: 'date "' + text + '" could not be read (write YYYY-MM-DD or MM/DD/YYYY)' };
+}
+
+function costSheetStage_(value) {
+  const raw = String(value === null || value === undefined ? '' : value).trim();
+  if (!raw) return { ok: false, error: 'no stage in the row' };
+  const key = raw.toLowerCase();
+  const exact = COST_SHEET_STAGES.filter(function(stage) { return stage.toLowerCase() === key; })[0];
+  if (exact) return { ok: true, stage: exact };
+  const aliasKey = Object.keys(COST_SHEET_STAGE_ALIASES).filter(function(alias) {
+    return alias.toLowerCase() === key;
+  })[0];
+  if (aliasKey) return { ok: true, stage: COST_SHEET_STAGE_ALIASES[aliasKey] };
+  return { ok: false, error: 'stage "' + raw + '" is not one of the ten workstream stages' };
+}
+
+function costSheetNumber_(value) {
+  const text = String(value === null || value === undefined ? '' : value).replace(/[^0-9.\-]/g, '');
+  const number = Number(text);
+  return isFinite(number) ? number : 0;
+}
+
+/** One entry per header cell: the field it feeds, or why it feeds none. */
+function mapCostSheetHeaders_(headers) {
+  const used = {};
+  return (headers || []).map(function(header, index) {
+    const label = String(header === null || header === undefined ? '' : header).trim();
+    const key = costSheetHeaderKey_(label);
+    if (!key) return { index: index, header: label, field: '', used: false, note: 'blank header - ignored' };
+    const column = COST_SHEET_COLUMNS.filter(function(candidate) {
+      return candidate.aliases.indexOf(key) >= 0;
+    })[0];
+    if (!column) return { index: index, header: label, field: '', used: false, note: 'no field matches this header' };
+    if (used[column.field]) {
+      return { index: index, header: label, field: '', used: false, note: column.label + ' is already read from an earlier column' };
+    }
+    used[column.field] = true;
+    return { index: index, header: label, field: column.field, label: column.label, used: true, note: '' };
+  });
+}
+
+/** The fields one row states. A blank cell states nothing, so it changes nothing. */
+function mapCostSheetRow_(cells, columns) {
+  const provided = {};
+  const errors = [];
+  (columns || []).forEach(function(column) {
+    if (!column.used) return;
+    const raw = cells[column.index];
+    if (column.field === 'stage') {
+      const parsed = costSheetStage_(raw);
+      if (!parsed.ok) errors.push(parsed.error);
+      else provided.stage = parsed.stage;
+      return;
+    }
+    if (column.field === 'dueDate') {
+      const parsed = costSheetDate_(raw);
+      if (!parsed.ok) errors.push(parsed.error);
+      else if (parsed.iso) provided.dueDate = parsed.iso;
+      return;
+    }
+    const text = String(raw === null || raw === undefined ? '' : raw).trim();
+    if (!text) return;
+    if (['hcReduction', 'budgetThb', 'quotedCostThb', 'annualMaterialSavingThb'].indexOf(column.field) >= 0) {
+      provided[column.field] = Math.max(0, costSheetNumber_(raw));
+      return;
+    }
+    if (column.field === 'model') {
+      provided.model = text.toUpperCase();
+      return;
+    }
+    if (column.field === 'feasibility') {
+      const key = text.toLowerCase();
+      provided.feasibility = key.indexOf('no') >= 0 ? 'No-go' : key.indexOf('go') >= 0 ? 'Go' : 'Pending';
+      return;
+    }
+    provided[column.field] = text;
+  });
+  return { provided: provided, errors: errors };
+}
+
+/** The whole preview: header matches, accepted rows, and rows it refuses to read. */
+function buildCostSheetPreview_(values, sheetName) {
+  const rows = Array.isArray(values) ? values : [];
+  const headers = rows.length ? rows[0] : [];
+  const columns = mapCostSheetHeaders_(headers);
+  const fields = columns.filter(function(column) { return column.used; }).map(function(column) { return column.field; });
+  const missingFields = [
+    { field: 'title', label: 'Title' },
+    { field: 'stage', label: 'Stage' }
+  ]
+    .filter(function(entry) { return fields.indexOf(entry.field) < 0; })
+    .map(function(entry) { return entry.label; });
+  const accepted = [];
+  const refused = [];
+  const seenIds = {};
+  for (let i = 1; i < rows.length; i += 1) {
+    const cells = rows[i] || [];
+    const blank = cells.every(function(value) { return value === '' || value === null || value === undefined; });
+    if (blank) continue;
+    const rowNumber = i + 1;
+    const mapped = mapCostSheetRow_(cells, columns);
+    const title = mapped.provided.title || '';
+    if (!title) {
+      refused.push({ row: rowNumber, title: '', reason: 'no title in the row' });
+      continue;
+    }
+    if (mapped.errors.length) {
+      refused.push({ row: rowNumber, title: title, reason: mapped.errors.join(' · ') });
+      continue;
+    }
+    if (!mapped.provided.stage) {
+      refused.push({
+        row: rowNumber,
+        title: title,
+        reason: 'no stage in the row - the sheet needs a Stage column with a value in it'
+      });
+      continue;
+    }
+    const id = mapped.provided.id || '';
+    if (id && seenIds[id]) {
+      refused.push({ row: rowNumber, title: title, reason: 'ID ' + id + ' already appears on row ' + seenIds[id] });
+      continue;
+    }
+    if (id) seenIds[id] = rowNumber;
+    accepted.push({
+      row: rowNumber,
+      id: id,
+      title: title,
+      model: mapped.provided.model || '',
+      stage: mapped.provided.stage,
+      dueDate: mapped.provided.dueDate || '',
+      provided: mapped.provided
+    });
+  }
+  return {
+    sheetName: sheetName || '',
+    headers: headers.map(function(header) { return String(header === null || header === undefined ? '' : header).trim(); }),
+    columns: columns,
+    fields: fields,
+    missingFields: missingFields,
+    rows: accepted,
+    refused: refused,
+    acceptedCount: accepted.length,
+    refusedCount: refused.length,
+    readCount: accepted.length + refused.length
+  };
+}
+
+/** A bare file id or a spreadsheet URL, and nothing that is neither. */
+function costSheetFileId_(value) {
+  const text = String(value === null || value === undefined ? '' : value).trim();
+  if (!text) return '';
+  const fromUrl = text.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (fromUrl) return fromUrl[1];
+  return /^[a-zA-Z0-9_-]{20,}$/.test(text) ? text : '';
+}
+
+/**
+ * Reads the sheet and returns what it would import. Read-only: this function
+ * never touches the state store.
+ */
+function previewCostSheetSync(options) {
+  const actor = getActiveUserEmail_();
+  if (!actor) return { ok: false, error: 'Sign in with a Google account to read the sheet.' };
+  const opts = options && typeof options === 'object' ? options : {};
+  const fileId = costSheetFileId_(opts.fileId) || CONFIG.SPREADSHEET_ID;
+  const tab = String(opts.tab || COST_SHEET_TAB).trim() || COST_SHEET_TAB;
+  const url = 'https://docs.google.com/spreadsheets/d/' + fileId + '/edit';
+  let ss = null;
+  try {
+    ss = SpreadsheetApp.openById(fileId);
+  } catch (err) {
+    return { ok: false, error: 'Could not open sheet ' + fileId + ': ' + (err && err.message ? err.message : 'no access') };
+  }
+  let name = '';
+  try {
+    name = ss.getName();
+  } catch (err) {
+    name = '';
+  }
+  const spreadsheet = { id: fileId, name: name, url: url };
+  const sheet = ss.getSheetByName(tab);
+  if (!sheet) {
+    return { ok: false, spreadsheet: spreadsheet, tab: tab, error: 'That sheet has no tab named "' + tab + '".' };
+  }
+  const values = sheet.getDataRange().getValues();
+  if (!values.length || !values[0].length) {
+    return { ok: false, spreadsheet: spreadsheet, tab: tab, error: 'The "' + tab + '" tab is empty.' };
+  }
+  const preview = buildCostSheetPreview_(values, tab);
+  preview.ok = true;
+  preview.spreadsheet = spreadsheet;
+  preview.tab = tab;
+  preview.readBy = actor;
+  preview.readAt = new Date().toISOString();
+  return preview;
+}

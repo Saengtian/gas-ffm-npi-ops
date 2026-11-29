@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T00:00:00.000Z",
+  "title": "Design System: FFM NPI Ops",
+  "extensions": {
+    "colorMeta": {
+      "graphite-950": {
+        "role": "neutral",
+        "displayName": "Graphite 950",
+        "canonical": "#020617",
+        "tonalRamp": ["#020617", "#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1"]
+      },
+      "graphite-900": {
+        "role": "neutral",
+        "displayName": "Graphite 900",
+        "canonical": "#0f172a",
+        "tonalRamp": ["#020617", "#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1"]
+      },
+      "graphite-800": {
+        "role": "neutral",
+        "displayName": "Graphite 800",
+        "canonical": "#1e293b",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0"]
+      },
+      "graphite-600": {
+        "role": "neutral",
+        "displayName": "Graphite 600",
+        "canonical": "#475569",
+        "tonalRamp": ["#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9"]
+      },
+      "graphite-400": {
+        "role": "neutral",
+        "displayName": "Graphite 400",
+        "canonical": "#94a3b8",
+        "tonalRamp": ["#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc"]
+      },
+      "graphite-200": {
+        "role": "neutral",
+        "displayName": "Graphite 200",
+        "canonical": "#e2e8f0",
+        "tonalRamp": ["#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc", "#ffffff"]
+      },
+      "graphite-50": {
+        "role": "neutral",
+        "displayName": "Graphite 50",
+        "canonical": "#f8fafc",
+        "tonalRamp": ["#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc", "#fbfdff", "#ffffff"]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc", "#fbfdff", "#ffffff", "#ffffff"]
+      },
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#172554", "#1e3a8a", "#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe"]
+      },
+      "gate-green": {
+        "role": "secondary",
+        "displayName": "Gate Green",
+        "canonical": "#10b981",
+        "tonalRamp": ["#022c22", "#064e3b", "#047857", "#059669", "#10b981", "#34d399", "#6ee7b7", "#a7f3d0"]
+      },
+      "hold-amber": {
+        "role": "secondary",
+        "displayName": "Hold Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": ["#451a03", "#78350f", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fcd34d", "#fde68a"]
+      },
+      "blocked-red": {
+        "role": "secondary",
+        "displayName": "Blocked Red",
+        "canonical": "#f43f5e",
+        "tonalRamp": ["#4c0519", "#881337", "#be123c", "#e11d48", "#f43f5e", "#fb7185", "#fda4af", "#fecdd3"]
+      },
+      "sheet-sky": {
+        "role": "tertiary",
+        "displayName": "Sheet Sky",
+        "canonical": "#38bdf8",
+        "tonalRamp": ["#082f49", "#0c4a6e", "#0369a1", "#0284c7", "#0ea5e9", "#38bdf8", "#7dd3fc", "#bae6fd"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page totals and empty-state headlines. Rare. 32px." },
+      "headline": { "displayName": "Headline", "purpose": "Desktop view titles and report section openers. 24px." },
+      "view": { "displayName": "View", "purpose": "Mobile view title — the first heading a phone user reads. 20px." },
+      "title": { "displayName": "Title", "purpose": "Card and section headers, program names, table group labels. 16px." },
+      "body": { "displayName": "Body", "purpose": "Table cells, descriptions, form values. The default." },
+      "label": { "displayName": "Label", "purpose": "Buttons, filter labels, badge text." },
+      "micro": { "displayName": "Micro", "purpose": "Sidebar section headers, column group labels, counters. Uppercase." }
+    },
+    "shadows": [
+      { "name": "whisper", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "Filter chips, segmented controls, active nav pill." },
+      { "name": "overlay", "value": "0 25px 50px -12px rgb(0 0 0 / 0.25)", "purpose": "Modals, drawers, popovers only." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default easing for color and background transitions." },
+      { "name": "duration-fast", "value": "150ms", "purpose": "Hover and focus color changes." },
+      { "name": "duration-base", "value": "200ms", "purpose": "Sidebar collapse and panel transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1536px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one commit action per screen. Graphite 900, never blue.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>New Program</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;font-size:12px;font-weight:600;line-height:1;cursor:pointer;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-btn-primary:hover{background:#1e293b}.ds-btn-primary:active{background:#020617}.ds-btn-primary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Toolbar and filter actions. White fill, 1px border, graphite text.",
+      "html": "<button class=\"ds-btn-secondary\">New Task</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#334155;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;font-size:12px;font-weight:600;line-height:1;cursor:pointer;transition:background-color 150ms cubic-bezier(.4,0,.2,1),border-color 150ms}.ds-btn-secondary:hover{background:#f8fafc;border-color:#cbd5e1}.ds-btn-secondary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Sidebar row. Active state is Signal Blue; everything else is graphite on the dark rail.",
+      "html": "<div class=\"ds-rail\"><button class=\"ds-nav-item ds-nav-item--active\">Gate Board</button><button class=\"ds-nav-item\">Production</button></div>",
+      "css": ".ds-rail{width:264px;padding:10px;background:#020617;display:flex;flex-direction:column;gap:4px;border-radius:8px}.ds-nav-item{display:flex;align-items:center;justify-content:space-between;width:100%;height:40px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cbd5e1;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;font-size:12px;font-weight:500;text-align:left;cursor:pointer;transition:background-color 150ms,color 150ms}.ds-nav-item:hover{background:#0f172a;color:#fff}.ds-nav-item--active{background:#2563eb;color:#fff;box-shadow:0 1px 2px 0 rgb(0 0 0 / .05)}.ds-nav-item--active:hover{background:#1d4ed8}"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "The signature component: one of ~18 gate/task states. Color plus the word, always both.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge--ok\">Approved</span><span class=\"ds-badge ds-badge--warn\">In Review</span><span class=\"ds-badge ds-badge--bad\">Blocked</span><span class=\"ds-badge ds-badge--idle\">Pending</span></div>",
+      "css": ".ds-badges{display:flex;gap:6px;flex-wrap:wrap}.ds-badge{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid;border-radius:6px;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;font-size:11px;font-weight:600;line-height:1.45;white-space:nowrap}.ds-badge--ok{background:#ecfdf5;border-color:#a7f3d0;color:#047857}.ds-badge--warn{background:#fffbeb;border-color:#fde68a;color:#b45309}.ds-badge--bad{background:#fff1f2;border-color:#fecdd3;color:#be123c}.ds-badge--idle{background:#f1f5f9;border-color:#e2e8f0;color:#475569}"
+    },
+    {
+      "name": "Filter Segmented Control",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Portfolio / scope switch. Inactive segments sit in a graphite track; the selected one is blue.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Portfolio\"><button class=\"ds-seg-btn ds-seg-btn--on\" aria-pressed=\"true\">All</button><button class=\"ds-seg-btn\" aria-pressed=\"false\">NPI</button><button class=\"ds-seg-btn\" aria-pressed=\"false\">MP</button></div>",
+      "css": ".ds-seg{display:inline-flex;gap:2px;padding:2px;border-radius:6px;background:#f1f5f9}.ds-seg-btn{padding:2px 8px;border:0;border-radius:4px;background:transparent;color:#475569;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;font-size:11px;font-weight:700;line-height:1.45;cursor:pointer;transition:background-color 150ms,color 150ms}.ds-seg-btn:hover{background:#fff;color:#0f172a}.ds-seg-btn--on,.ds-seg-btn--on:hover{background:#2563eb;color:#fff;box-shadow:0 1px 2px 0 rgb(0 0 0 / .05)}.ds-seg-btn:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Data Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The workhorse container: white, 1px border, no shadow, 16px padding.",
+      "html": "<section class=\"ds-card\"><header class=\"ds-card-head\"><h3 class=\"ds-card-title\">Gate Progress</h3><span class=\"ds-card-meta\">Rev #12</span></header><p class=\"ds-card-body\">Nine gates tracked from concept to MP handover.</p></section>",
+      "css": ".ds-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:16px;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;color:#0f172a}.ds-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.ds-card-title{margin:0;font-size:14px;font-weight:600;line-height:1.43}.ds-card-meta{font-size:11px;font-weight:600;color:#64748b;font-variant-numeric:tabular-nums}.ds-card-body{margin:0;font-size:12px;line-height:1.5;color:#475569}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "32px field, 1px border, blue focus ring. Used throughout modals and filters.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Model</span><input class=\"ds-input\" type=\"text\" value=\"X4151\" /></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:4px;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif}.ds-field-label{font-size:11px;font-weight:600;color:#475569;letter-spacing:.02em}.ds-input{height:32px;padding:0 10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#0f172a;font-family:inherit;font-size:12px;line-height:1;transition:border-color 150ms,box-shadow 150ms}.ds-input:hover{border-color:#cbd5e1}.ds-input:focus{outline:none;border-color:#93c5fd;box-shadow:0 0 0 2px rgba(37,99,235,.25)}"
+    },
+    {
+      "name": "Modal",
+      "kind": "custom",
+      "description": "The only element allowed to float: 12px radius, overlay shadow, dimmed backdrop.",
+      "html": "<div class=\"ds-backdrop\"><div class=\"ds-modal\" role=\"dialog\" aria-modal=\"true\" aria-label=\"New Program\"><h2 class=\"ds-modal-title\">New Program</h2><p class=\"ds-modal-body\">Create a program and attach it to a model family.</p><div class=\"ds-modal-actions\"><button class=\"ds-modal-cancel\">Cancel</button><button class=\"ds-modal-save\">Create</button></div></div></div>",
+      "css": ".ds-backdrop{display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(2,6,23,.5);border-radius:12px}.ds-modal{width:420px;max-width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;box-shadow:0 25px 50px -12px rgb(0 0 0 / .25);font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif}.ds-modal-title{margin:0 0 6px;font-size:16px;font-weight:700;color:#0f172a}.ds-modal-body{margin:0 0 16px;font-size:12px;line-height:1.5;color:#475569}.ds-modal-actions{display:flex;justify-content:flex-end;gap:8px}.ds-modal-cancel{height:32px;padding:0 12px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#334155;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.ds-modal-cancel:hover{background:#f8fafc}.ds-modal-save{height:32px;padding:0 12px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.ds-modal-save:hover{background:#1e293b}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Andon Board",
+    "overview": "FFM NPI Ops is the andon board for fan-assembly NPI programs: a dark rail holding the line's name and its live signals, a light working surface carrying the tables, and a small vocabulary of signal lights that mean something. The board is read, not browsed. Density is the point — a gate board that fits on one screen beats a gate board that scrolls beautifully.\n\nThe system is built on two materials. Graphite (slate) is the structure: rail, borders, text, dividers. White and graphite-50 are the work surface; in dark mode the page steps to graphite-800 and surfaces to graphite-900. Everything else is a signal, and signals are rationed. Green, amber, and red are never decoration; they are only ever a report about state.\n\nDepth is tonal and near-flat. Borders do the separating, a 2xs shadow whispers under filter chips and segmented controls, and real shadow is reserved for overlays that float above the board. Nothing lifts at rest.",
+    "keyCharacteristics": [
+      "Permanently dark left rail in both themes; light workspace in light mode, graphite-800 in dark.",
+      "Signal colors (green / amber / red) used only for state, never for emphasis or branding.",
+      "10–11px labels and tabular numerals; the interface is dense by design.",
+      "Every surface token ships with its dark-mode counterpart.",
+      "8px corners on controls, 12px on overlays; no pills except counters and status dots."
+    ],
+    "rules": [
+      { "name": "The Andon Rule", "body": "A signal color appears only where a state is being reported. If removing the color would not remove information, the color does not belong.", "section": "colors" },
+      { "name": "The One Accent Rule", "body": "Signal Blue marks position and selection. Graphite 900 marks the one commit action per screen. No screen gets a second blue button competing with the active nav item.", "section": "colors" },
+      { "name": "The Paired Rule", "body": "Every surface, border, and text token ships with its dark counterpart in the same className. A token without a pair is a bug.", "section": "colors" },
+      { "name": "The Number Rule", "body": "Every numeric readout carries tabular-nums. Numbers that shift width are unreadable in a table.", "section": "typography" },
+      { "name": "The Two-Weight Rule", "body": "Emphasis comes from weight before size. A 12px semibold label outranks a 12px regular one; the named size steps are 12, 16, 20, 24 and 32px with 11px reserved for labels and micro-copy.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "If an element is in the page flow, it has a border, not a shadow. Shadow means above the board.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do pair every surface token with its dark-mode counterpart in the same className.",
+      "Do use tabular-nums on every numeric cell, KPI, and counter.",
+      "Do keep the rail dark in both themes; it is the board's frame.",
+      "Do carry state in the word as well as the color — a red badge still says Blocked.",
+      "Do use 1px borders for structure and reserve shadow for overlays.",
+      "Do keep one Signal Blue selection per region."
+    ],
+    "donts": [
+      "Don't use gradient text, glassmorphism, purple-to-pink accents, floating 3D shapes, or hero illustrations.",
+      "Don't use green, amber, or red for decoration, category identity, or emphasis.",
+      "Don't introduce a second font family or a monospace face for numbers.",
+      "Don't use rounded-full on buttons or cards.",
+      "Don't lift in-flow cards with shadows at rest.",
+      "Don't exceed 14px for body text in tables and dense panels."
+    ]
+  }
+}

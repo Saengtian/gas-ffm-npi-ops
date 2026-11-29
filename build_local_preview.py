@@ -1,0 +1,108 @@
+"""Build a standalone LocalPreview.html from Styles.html + Bundle.html.
+
+Index.html uses Google Apps Script server-side includes (<?!= include(...) ?>)
+that a plain browser cannot render. This script inlines the already-compiled
+Tailwind CSS (Styles.html) and the compiled React bundle (Bundle.html) into a
+single file that runs from any static file server.
+
+The app detects the absence of window.google.script.run and runs in
+"local preview" mode against the INITIAL_* fixtures in Part1_Data.html.
+"""
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def read(name):
+    with open(os.path.join(HERE, name), "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+styles = read("Styles.html")
+bundle = read("Bundle.html")
+
+# Styles.html is a <style> block; Bundle.html is a <script> block.
+html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FFM NPI Ops — LOCAL PREVIEW (not cloud)</title>
+  <script>
+    (function () {{
+      var dark = false;
+      try {{
+        var saved = localStorage.getItem('ffm-theme');
+        dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }} catch (e) {{}}
+      if (dark) document.documentElement.classList.add('dark');
+    }})();
+    // Local preview: no GAS backend. The app's own isGasEnv check falls back to
+    // LOCAL_PREVIEW config and the INITIAL_* fixtures.
+    window.__FFM_GAS_CONFIG__ = {{
+      spreadsheetId: 'LOCAL_PREVIEW',
+      sheetUrl: '',
+      webAppUrl: '',
+      userEmail: 'local-preview@minebea.co.th'
+    }};
+  </script>
+  {styles}
+  <style>
+    html, body, #root {{
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #f8fafc;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }}
+    html {{ color-scheme: light; }}
+    html.dark {{ color-scheme: dark; }}
+    html.dark, html.dark body, html.dark #root {{ background-color: #020617; }}
+    .ffm-splash {{
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; padding: 24px; background-color: #0f172a; color: #f8fafc; gap: 14px;
+    }}
+    .ffm-spinner {{
+      width: 36px; height: 36px; border: 3px solid rgba(148,163,184,.25);
+      border-top-color: #38bdf8; border-radius: 9999px; animation: ffm-spin .8s linear infinite;
+    }}
+    @keyframes ffm-spin {{ to {{ transform: rotate(360deg); }} }}
+    @media (prefers-reduced-motion: reduce) {{
+      .ffm-spinner {{ animation: none; }}
+      .animate-spin {{ animation: none; }}
+      .animate-pulse {{ animation: none; }}
+    }}
+    ::selection {{ background: #bfdbfe; color: #0f172a; }}
+    html.dark ::selection {{ background: #1e3a8a; color: #f8fafc; }}
+    /* Five responsive utilities are absent from the compiled Tailwind bundle. */
+    @media (min-width: 640px) {{
+      .sm\\:hidden {{ display: none; }}
+      .sm\\:inline-flex {{ display: inline-flex; }}
+    }}
+    @media (min-width: 1024px) {{
+      .lg\\:text-2xl {{ font-size: 24px; line-height: 1.33; }}
+    }}
+    @media (min-width: 1536px) {{
+      .2xl\\:block {{ display: block; }}
+      .2xl\\:grid-cols-6 {{ grid-template-columns: repeat(6, minmax(0, 1fr)); }}
+    }}
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div class="ffm-splash">
+      <div class="ffm-spinner"></div>
+      <div style="font-size:15px;font-weight:700;letter-spacing:.02em;">FFM NPI Ops</div>
+      <div style="font-size:12px;color:#94a3b8;">Local preview — not connected to Google Sheets.</div>
+    </div>
+  </div>
+  {bundle}
+</body>
+</html>
+"""
+
+out = os.path.join(HERE, "LocalPreview.html")
+with open(out, "w", encoding="utf-8") as fh:
+    fh.write(html)
+
+print("Wrote", out, "(%d bytes)" % os.path.getsize(out))
