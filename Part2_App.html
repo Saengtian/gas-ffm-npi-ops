@@ -2451,25 +2451,6 @@ function App() {
     showToast(`Generated ${toAdd.length} FFM Standard Master Specifications (${toAdd.map((s) => s.code).join(', ')})`);
   };
 
-  const handleUpdateCpkMeasurement = (recordId, updates) => {
-    // The edit re-dates the record to today, so it is judged by today's limits.
-    const measuredAt = todayIso();
-    const refreeze = (r) => {
-      const next = {
-        ...r,
-        mean: Number(updates.mean),
-        stdDev: Math.max(0.0001, Number(updates.stdDev)),
-        sampleSize: Math.max(5, Number(updates.sampleSize) || 32),
-        date: measuredAt
-      };
-      const spec = masterSpecs.find((s) => s.id === next.specId);
-      return spec ? withFrozenSpecLimits(next, spec) : next;
-    };
-    setCpkRecords((prev) => prev.map((r) => (r.id === recordId ? refreeze(r) : r)));
-    setActiveCpkChartRecord((prev) => (prev && prev.id === recordId ? refreeze(prev) : prev));
-    showToast('Updated process capability telemetry & recalculated Cpk');
-  };
-
   const handleImportCpkRecords = (importedRecords, meta) => {
     if (!importedRecords || importedRecords.length === 0) return;
 
@@ -4827,7 +4808,6 @@ function App() {
           record={activeCpkChartRecord}
           spec={masterSpecs.find((s) => s.id === activeCpkChartRecord.specId)}
           onClose={() => setActiveCpkChartRecord(null)}
-          onUpdateMeasurement={handleUpdateCpkMeasurement}
           onEditMasterSpec={(spec) => {
             setActiveCpkChartRecord(null);
             setEditingMasterSpec(spec);

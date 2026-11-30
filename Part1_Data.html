@@ -4575,13 +4575,60 @@ function getProvisionalLimitTone() {
   };
 }
 
+// A row whose distribution could not be identified gets no capability number and
+// no capability colour. It is reported apart from the buckets, never as one.
+function getCpkNoResultTone() {
+  return {
+    key: 'skipped',
+    label: 'Distribution not identified',
+    cellClass: 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 border-dashed hover:bg-slate-100 dark:hover:bg-slate-800',
+    badgeClass: 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+  };
+}
+
+// Short matrix/rollup wording for the explicit no-result statuses. The full
+// sentence stays on the identification result and in the cell tooltip.
+function cpkSkippedReason(identification) {
+  if (!identification || identification.status === 'ok') return '';
+  if (identification.status === 'needs_raw_data') return 'needs raw data';
+  if (identification.status === 'insufficient_data') return 'insufficient data';
+  if (identification.status === 'no_fit') return 'no acceptable fit';
+  return identification.reason || 'unidentified distribution';
+}
+
+function cpkSkippedReasons(identifications) {
+  const byStatus = new Map();
+  (Array.isArray(identifications) ? identifications : []).forEach((identification) => {
+    if (!identification || identification.status === 'ok') return;
+    const status = identification.status || 'unknown';
+    const reason = cpkSkippedReason(identification);
+    const existing = byStatus.get(status);
+    if (existing) existing.count += 1;
+    else byStatus.set(status, { status, reason, count: 1 });
+  });
+  const order = ['needs_raw_data', 'insufficient_data', 'no_fit'];
+  return Array.from(byStatus.values()).sort(
+    (a, b) =>
+      (order.indexOf(a.status) < 0 ? order.length : order.indexOf(a.status)) -
+        (order.indexOf(b.status) < 0 ? order.length : order.indexOf(b.status)) ||
+      a.reason.localeCompare(b.reason)
+  );
+}
+
+function formatCpkSkippedReasons(reasons) {
+  if (!Array.isArray(reasons) || reasons.length === 0) return '';
+  return reasons.map((entry) => `${entry.count} ${entry.reason}`).join(' · ');
+}
+
 /**
  * One number set for the landing page: how many readings are capable, marginal
  * and incapable, and what share clears Cpk 1.33. It counts the same cells the Cpk
  * matrix does — the latest reading per model · phase · config · side · CTQ — and
  * judges each with the limits frozen on that reading, so the Overview's one line
  * and the matrix's roll-up cannot drift apart. Provisional limits are counted
- * apart: an unconfirmed limit is not a capability claim in either place.
+ * apart: an unconfirmed limit is not a capability claim in either place. Rows
+ * whose distribution cannot be identified are skipped by both, and reported as
+ * a count and reasons rather than a fourth capability bucket.
  */
 function summarizeCpkCapability(records, specs) {
   const specMap = {};
@@ -4599,21 +4646,40 @@ function summarizeCpkCapability(records, specs) {
   });
 
   const counts = { green: 0, yellow: 0, orange: 0, provisional: 0 };
+  const skippedIdentifications = [];
   Object.keys(latest).forEach((key) => {
     const record = latest[key];
     const spec = specMap[record.specId];
     if (!spec) return;
     const limits = effectiveSpecForRecord(spec, record);
+    const identification = identifyCpkDistribution(record, limits);
+    // A missing/too-small/unfittable sample has no distribution even if the
+    // limits are provisional: it is skipped, not a provisional capability row.
+    if (identification.status !== 'ok') {
+      skippedIdentifications.push(identification);
+      return;
+    }
     if (hasProvisionalLimits(limits)) {
       counts.provisional += 1;
       return;
     }
-    const tone = getCpkTone(computeCapabilityStats(record, limits).cpk);
+    if (!identification.counted) {
+      skippedIdentifications.push(identification);
+      return;
+    }
+    const tone = getCpkTone(identification.cpk);
     if (counts[tone.key] !== undefined) counts[tone.key] += 1;
   });
 
   const total = counts.green + counts.yellow + counts.orange;
-  return { ...counts, total, passRate: total > 0 ? (counts.green / total) * 100 : 0 };
+  const skipped = skippedIdentifications.length;
+  return {
+    ...counts,
+    skipped,
+    skippedReasons: cpkSkippedReasons(skippedIdentifications),
+    total,
+    passRate: total > 0 ? (counts.green / total) * 100 : 0
+  };
 }
 
 function formatSpecNum(val, spec) {
@@ -4669,6 +4735,616 @@ function cpkBoxSummary(rec) {
     q3: mean + sd,
     high: mean + 3 * sd
   };
+}
+
+// ============================================================================
+// DISTRIBUTION IDENTIFICATION FOR CAPABILITY (PURE, NO STATE!)
+// ============================================================================
+//
+// Capability is only meaningful once the shape of the uploaded readings is
+// known. These helpers work on the raw readings of ONE record; nothing is
+// persisted and no summary-only mean/σ is ever used as a substitute for a
+// distribution. The result statuses let callers show an explicit reason
+// instead of inventing a Cpk number.
+
+const CPK_ALPHA = 0.05;
+const CPK_LOW_QUANTILE = 0.00135;
+const CPK_HIGH_QUANTILE = 0.99865;
+const CPK_SIGMA_FLOOR = 0.00001;
+
+// Abramowitz & Stegun 7.1.26 / Numerical Recipes erf: ~1.5e-7 absolute error,
+// enough for an AD decision and free of any dependency.
+function cpkErf(x) {
+  const sign = x < 0 ? -1 : 1;
+  const ax = Math.abs(x);
+  const t = 1 / (1 + 0.5 * ax);
+  const ans =
+    1 -
+    t *
+      Math.exp(
+        -ax * ax -
+          1.26551223 +
+          t *
+            (1.00002368 +
+              t *
+                (0.37409196 +
+                  t *
+                    (0.09678418 +
+                      t *
+                        (-0.18628806 +
+                          t *
+                            (0.27886807 +
+                              t *
+                                (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))
+      );
+  return sign * ans;
+}
+
+function cpkNormalPdf(z) {
+  return Math.exp((-0.5) * z * z) / Math.sqrt(2 * Math.PI);
+}
+
+function cpkNormalCdfValue(z) {
+  return 0.5 * (1 + cpkErf(z / Math.SQRT2));
+}
+
+// Tail-safe log CDF: the asymptotic Mills expansion avoids log(0) in the AD
+// sum when a reading is many standard deviations from the centre.
+function cpkNormalLogCdf(z) {
+  if (z < -8) {
+    const z2 = z * z;
+    const z4 = z2 * z2;
+    const series = 1 - 1 / z2 + 3 / z4 - 15 / (z4 * z2) + 105 / (z4 * z4);
+    return (
+      (-0.5) * z2 -
+      0.5 * Math.log(2 * Math.PI) -
+      Math.log(Math.abs(z)) +
+      Math.log(Math.max(series, 1e-12))
+    );
+  }
+  return Math.log(Math.max(cpkNormalCdfValue(z), 1e-300));
+}
+
+function cpkNormalLogSf(z) {
+  return cpkNormalLogCdf(-z);
+}
+
+// Acklam's rational approximation for the inverse normal CDF (no library).
+function cpkNormalQuantile(p) {
+  if (!(p > 0 && p < 1)) return p <= 0 ? -Infinity : Infinity;
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924];
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857];
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878];
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+  const cutoff = 0.02425;
+  if (p < cutoff) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > 1 - cutoff) {
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  const q = p - 0.5;
+  const r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+// Stephens' p-value approximation for the adjusted Anderson-Darling statistic
+// (normal, case 3: both parameters estimated). Cutoffs: <0.2, 0.2-0.34, 0.34-0.6, >=0.6.
+function cpkNormalADpValue(adjusted) {
+  if (!Number.isFinite(adjusted)) return null;
+  if (adjusted < 0.2) {
+    return Math.max(0, Math.min(1, 1 - Math.exp(-13.436 + 101.14 * adjusted - 223.73 * adjusted * adjusted)));
+  }
+  if (adjusted < 0.34) {
+    return Math.max(0, Math.min(1, 1 - Math.exp(-8.318 + 42.796 * adjusted - 59.938 * adjusted * adjusted)));
+  }
+  if (adjusted < 0.6) {
+    return Math.max(0, Math.min(1, Math.exp(0.9177 - 4.279 * adjusted - 1.38 * adjusted * adjusted)));
+  }
+  return Math.max(0, Math.min(1, Math.exp(1.2937 - 5.709 * adjusted + 0.0186 * adjusted * adjusted)));
+}
+
+function cpkAndersonDarlingNormal(values) {
+  const n = values.length;
+  const normality = (statistic, pValue, isNormal) => ({
+    test: 'Anderson-Darling',
+    statistic,
+    pValue,
+    alpha: CPK_ALPHA,
+    isNormal
+  });
+  if (n < 2) return normality(null, null, null);
+  const mean = values.reduce((a, b) => a + b, 0) / n;
+  const variance = values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1);
+  const sd = Math.sqrt(variance);
+  if (!Number.isFinite(sd) || sd <= CPK_SIGMA_FLOOR) {
+    return normality(null, null, null);
+  }
+  const z = values.map((v) => (v - mean) / sd).sort((a, b) => a - b);
+  let sum = 0;
+  for (let i = 0; i < n; i += 1) {
+    const weight = 2 * (i + 1) - 1;
+    sum += weight * (cpkNormalLogCdf(z[i]) + cpkNormalLogSf(z[n - 1 - i]));
+  }
+  const statistic = Math.max(0, -n - sum / n);
+  const adjusted = statistic * (1 + 0.75 / n + 2.25 / (n * n));
+  const pValue = cpkNormalADpValue(adjusted);
+  return normality(statistic, pValue, pValue !== null && pValue >= CPK_ALPHA);
+}
+
+function cpkAndersonDarlingFit(values, model, critical) {
+  const n = values.length;
+  const probabilities = values
+    .map((v) => Math.min(1 - 1e-12, Math.max(1e-12, model.cdf(v))))
+    .sort((a, b) => a - b);
+  if (probabilities.some((p) => !Number.isFinite(p))) {
+    return { statistic: null, passed: false };
+  }
+  let sum = 0;
+  for (let i = 0; i < n; i += 1) {
+    const weight = 2 * (i + 1) - 1;
+    sum += weight * (Math.log(probabilities[i]) + Math.log(1 - probabilities[n - 1 - i]));
+  }
+  const statistic = Math.max(0, -n - sum / n);
+  const adjusted = statistic * (1 + 0.75 / n + 2.25 / (n * n));
+  return { statistic, passed: adjusted <= critical };
+}
+
+function cpkFitLognormal(values) {
+  const logs = values.map((v) => Math.log(v));
+  const n = logs.length;
+  const mean = logs.reduce((a, b) => a + b, 0) / n;
+  const variance = logs.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, n - 1);
+  const sigma = Math.sqrt(variance);
+  if (!Number.isFinite(mean) || !Number.isFinite(sigma) || sigma <= CPK_SIGMA_FLOOR) return null;
+  const zOf = (x) => (Math.log(Math.max(Number(x), 1e-300)) - mean) / sigma;
+  return {
+    family: 'Lognormal',
+    params: { mu: mean, sigma },
+    cdf: (x) => (x > 0 ? cpkNormalCdfValue(zOf(x)) : 0),
+    quantile: (p) => Math.exp(mean + sigma * cpkNormalQuantile(p)),
+    pdf: (x) => (x > 0 ? cpkNormalPdf(zOf(x)) / (x * sigma) : 0)
+  };
+}
+
+// Two-parameter Weibull (location fixed at zero): median-rank regression for
+// the initial shape, then a bounded Newton solve of the shape MLE. The scale
+// is the closed-form MLE for that shape. Using x/max keeps powers finite.
+function cpkFitWeibull(values) {
+  const n = values.length;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const max = sorted.reduce((a, b) => Math.max(a, b), 0);
+  if (!(max > 0)) return null;
+  let sx = 0;
+  let sy = 0;
+  let sxx = 0;
+  let sxy = 0;
+  for (let i = 0; i < n; i += 1) {
+    const x = Math.log(Math.max(sorted[i], 1e-300));
+    const y = Math.log(-Math.log(1 - (i + 1 - 0.3) / (n + 0.6)));
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    sxy += x * y;
+  }
+  const denominator = n * sxx - sx * sx;
+  let shape = Math.abs(denominator) > 1e-12 ? (n * sxy - sx * sy) / denominator : 1.5;
+  if (!Number.isFinite(shape) || shape <= 0) shape = 1.5;
+  shape = Math.min(20, Math.max(0.1, shape));
+
+  const logMax = Math.log(max);
+  const ratios = values.map((v) => Math.max(v, 1e-300) / max);
+  const logValues = ratios.map((ratio) => Math.log(ratio) + logMax);
+  for (let iter = 0; iter < 40; iter += 1) {
+    let m = 0;
+    let mLog = 0;
+    let mLog2 = 0;
+    for (let i = 0; i < n; i += 1) {
+      const powered = Math.pow(ratios[i], shape);
+      m += powered;
+      mLog += powered * logValues[i];
+      mLog2 += powered * logValues[i] * logValues[i];
+    }
+    m /= n;
+    mLog /= n;
+    mLog2 /= n;
+    if (!(m > 0) || !Number.isFinite(mLog) || !Number.isFinite(mLog2)) break;
+    const gradient = n / shape + logValues.reduce((a, b) => a + b, 0) - (n * mLog) / m;
+    const curvature = (-n / (shape * shape)) - n * (mLog2 / m - (mLog / m) * (mLog / m));
+    if (!Number.isFinite(gradient) || !Number.isFinite(curvature) || Math.abs(curvature) < 1e-12) break;
+    const next = Math.min(20, Math.max(0.1, shape - gradient / curvature));
+    if (!Number.isFinite(next)) break;
+    if (Math.abs(next - shape) < 1e-10) {
+      shape = next;
+      break;
+    }
+    shape = next;
+  }
+  let meanPower = 0;
+  for (let i = 0; i < n; i += 1) meanPower += Math.pow(ratios[i], shape);
+  meanPower /= n;
+  const scale = max * Math.pow(meanPower, 1 / shape);
+  if (!Number.isFinite(scale) || scale <= 0) return null;
+  const cdf = (x) => {
+    if (!(x > 0)) return 0;
+    const powered = Math.pow(x / scale, shape);
+    return 1 - Math.exp(-powered);
+  };
+  return {
+    family: 'Weibull',
+    params: { shape, scale },
+    cdf,
+    quantile: (p) => scale * Math.pow(-Math.log(Math.max(1 - p, 1e-300)), 1 / shape),
+    pdf: (x) => {
+      if (!(x > 0)) return 0;
+      const ratio = x / scale;
+      return (shape / scale) * Math.pow(ratio, shape - 1) * Math.exp(-Math.pow(ratio, shape));
+    }
+  };
+}
+
+function cpkLogGamma(z) {
+  const coefficients = [
+    0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+    771.32342877765313, -176.61502916214059, 12.507343278686905,
+    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
+  ];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - cpkLogGamma(1 - z);
+  const shifted = z - 1;
+  let sum = coefficients[0];
+  for (let i = 1; i < 9; i += 1) sum += coefficients[i] / (shifted + i);
+  const t = shifted + 7.5;
+  return 0.5 * Math.log(2 * Math.PI) + (shifted + 0.5) * Math.log(t) - t + Math.log(sum);
+}
+
+function cpkDigamma(x) {
+  let value = 0;
+  let z = x;
+  while (z < 6) {
+    value -= 1 / z;
+    z += 1;
+  }
+  const inv = 1 / z;
+  return value + Math.log(z) - inv / 2 - (inv * inv) / 12 + Math.pow(inv, 4) / 120 - Math.pow(inv, 6) / 252;
+}
+
+function cpkTrigamma(x) {
+  // ψ'(x) = ψ'(x + n) + Σ 1/(x + k)², then the asymptotic tail at x + n ≥ 6.
+  let sum = 0;
+  let z = x;
+  while (z < 6) {
+    sum += 1 / (z * z);
+    z += 1;
+  }
+  const inv = 1 / z;
+  return sum + inv + (inv * inv) / 2 + Math.pow(inv, 3) / 6 - Math.pow(inv, 5) / 30 + Math.pow(inv, 7) / 42;
+}
+
+function cpkGammaLowerSeries(a, x) {
+  let term = 1 / a;
+  let sum = term;
+  for (let i = 1; i < 400; i += 1) {
+    term *= x / (a + i);
+    sum += term;
+    if (Math.abs(term) < Math.abs(sum) * 1e-14) break;
+  }
+  return sum * Math.exp(-x + a * Math.log(x) - cpkLogGamma(a));
+}
+
+function cpkGammaUpperContinuedFraction(a, x) {
+  const tiny = 1e-300;
+  let b = x + 1 - a;
+  let c = 1 / tiny;
+  let d = 1 / b;
+  let h = d;
+  for (let i = 1; i < 400; i += 1) {
+    const an = -i * (i - a);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < tiny) d = tiny;
+    c = b + an / c;
+    if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d;
+    const delta = d * c;
+    h *= delta;
+    if (Math.abs(delta - 1) < 1e-14) break;
+  }
+  return Math.exp(-x + a * Math.log(x) - cpkLogGamma(a)) * h;
+}
+
+function cpkGammaCdf(a, scale, x) {
+  if (!(x > 0)) return 0;
+  const scaled = x / scale;
+  const value = scaled < a + 1 ? cpkGammaLowerSeries(a, scaled) : 1 - cpkGammaUpperContinuedFraction(a, scaled);
+  return Math.min(1, Math.max(0, value));
+}
+
+function cpkFitGamma(values) {
+  const n = values.length;
+  const mean = values.reduce((a, b) => a + b, 0) / n;
+  if (!(mean > 0)) return null;
+  const variance = values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, n - 1);
+  if (!(variance > 0)) return null;
+  const logMean = values.reduce((a, b) => a + Math.log(Math.max(b, 1e-300)), 0) / n;
+  let shape = (mean * mean) / variance;
+  const delta = Math.log(mean) - logMean;
+  for (let iter = 0; iter < 40 && Number.isFinite(shape) && shape > 0; iter += 1) {
+    const gradient = Math.log(shape) - cpkDigamma(shape) - delta;
+    const curvature = 1 / shape - cpkTrigamma(shape);
+    if (!Number.isFinite(gradient) || !Number.isFinite(curvature) || Math.abs(curvature) < 1e-12) break;
+    const next = shape - gradient / curvature;
+    if (!Number.isFinite(next) || next <= 0 || next > 1e6) break;
+    if (Math.abs(next - shape) < 1e-10) {
+      shape = next;
+      break;
+    }
+    shape = next;
+  }
+  if (!Number.isFinite(shape) || shape <= 0) return null;
+  const scale = mean / shape;
+  const cdf = (x) => cpkGammaCdf(shape, scale, x);
+  return {
+    family: 'Gamma',
+    params: { shape, scale },
+    cdf,
+    quantile: (p) => {
+      if (!(p > 0 && p < 1)) return p <= 0 ? 0 : Infinity;
+      let high = scale * (shape + 10 * Math.sqrt(shape) + 10);
+      let guard = 0;
+      while (cdf(high) < p && guard < 60) {
+        high *= 2;
+        guard += 1;
+      }
+      let low = 0;
+      for (let i = 0; i < 90; i += 1) {
+        const mid = (low + high) / 2;
+        if (cdf(mid) < p) low = mid;
+        else high = mid;
+      }
+      return (low + high) / 2;
+    },
+    pdf: (x) => {
+      if (!(x > 0)) return 0;
+      return Math.exp((shape - 1) * Math.log(x) - x / scale - cpkLogGamma(shape) - shape * Math.log(scale));
+    }
+  };
+}
+
+function cpkFitExponential(values) {
+  const n = values.length;
+  const mean = values.reduce((a, b) => a + b, 0) / n;
+  if (!(mean > 0)) return null;
+  return {
+    family: 'Exponential',
+    params: { scale: mean },
+    cdf: (x) => (x > 0 ? 1 - Math.exp(-x / mean) : 0),
+    quantile: (p) => -mean * Math.log(Math.max(1 - p, 1e-300)),
+    pdf: (x) => (x > 0 ? Math.exp(-x / mean) / mean : 0)
+  };
+}
+
+function cpkIdentificationResult(overrides) {
+  return Object.assign(
+    {
+      status: 'no_fit',
+      reason: '',
+      method: null,
+      distribution: null,
+      normality: { test: 'Anderson-Darling', statistic: null, pValue: null, alpha: CPK_ALPHA, isNormal: null },
+      fit: { statistic: null, passed: false, candidates: [] },
+      cpk: null,
+      cp: null,
+      ppm: null,
+      mean: null,
+      stdDev: null,
+      sampleSize: 0,
+      values: [],
+      curve: null,
+      counted: false
+    },
+    overrides || {}
+  );
+}
+
+function cpkSpecLimitFlags(limits) {
+  const type = limits && limits.specType;
+  const hasLsl = type !== 'upper' && limits && limits.lsl !== null && limits.lsl !== '' && Number.isFinite(Number(limits.lsl));
+  const hasUsl = type !== 'lower' && limits && limits.usl !== null && limits.usl !== '' && Number.isFinite(Number(limits.usl));
+  return {
+    hasLsl: Boolean(hasLsl),
+    hasUsl: Boolean(hasUsl),
+    lsl: hasLsl ? Number(limits.lsl) : null,
+    usl: hasUsl ? Number(limits.usl) : null
+  };
+}
+
+// ISO 22514-3 percentile method: read the median and the 0.135%/99.865%
+// quantiles off the fitted distribution. The quantile distances are 3σ on a
+// normal, so the resulting index stays on the familiar Cpk scale.
+function cpkPercentileCapability(limits, model) {
+  const flagged = cpkSpecLimitFlags(limits);
+  const low = model.quantile(CPK_LOW_QUANTILE);
+  const median = model.quantile(0.5);
+  const high = model.quantile(CPK_HIGH_QUANTILE);
+  if (![low, median, high].every((v) => Number.isFinite(v))) return null;
+  const lowTail = median - low;
+  const highTail = high - median;
+  const totalTail = high - low;
+  if (!(lowTail > 0) || !(highTail > 0) || !(totalTail > 0)) return null;
+
+  const cpu = flagged.hasUsl ? (flagged.usl - median) / highTail : null;
+  const cpl = flagged.hasLsl ? (median - flagged.lsl) / lowTail : null;
+  const cp = flagged.hasLsl && flagged.hasUsl ? (flagged.usl - flagged.lsl) / totalTail : null;
+  let cpk = null;
+  if (cpu !== null && cpl !== null) cpk = Math.min(cpu, cpl);
+  else if (cpu !== null) cpk = cpu;
+  else if (cpl !== null) cpk = cpl;
+  if (cpk === null || !Number.isFinite(cpk)) return null;
+
+  const lowerFail = flagged.hasLsl ? model.cdf(flagged.lsl) : 0;
+  const upperFail = flagged.hasUsl ? 1 - model.cdf(flagged.usl) : 0;
+  const ppm = Math.max(0, Math.round((lowerFail + upperFail) * 1000000));
+  return {
+    cpk,
+    cp: cp !== null && Number.isFinite(cp) ? cp : null,
+    ppm: Number.isFinite(ppm) ? ppm : null
+  };
+}
+
+/**
+ * Identify the distribution of ONE record's uploaded readings, then report
+ * capability from that distribution only. No backend, state or save path is
+ * touched; the caller resolves the effective (frozen) spec limits first.
+ */
+function identifyCpkDistribution(record, spec) {
+  const raw = record && Array.isArray(record.rawValues) ? record.rawValues : [];
+  // null/empty cells are missing, not zero measurements; Number(null)===0 would
+  // fabricate a reading and can trip positive-support guards.
+  const values = raw
+    .filter((v) => v !== null && v !== '' && v !== undefined)
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v));
+  const sampleSize = values.length;
+  const limits = spec || record || {};
+  const provisional = hasProvisionalLimits(limits);
+
+  if (sampleSize === 0) {
+    return cpkIdentificationResult({
+      status: 'needs_raw_data',
+      reason: 'No raw measurements were uploaded for this record; mean/σ alone cannot identify a distribution.'
+    });
+  }
+  if (sampleSize < 30) {
+    return cpkIdentificationResult({
+      status: 'insufficient_data',
+      reason: `Only ${sampleSize} raw readings; at least 30 are required to identify a distribution.`,
+      sampleSize,
+      values
+    });
+  }
+
+  const mean = values.reduce((a, b) => a + b, 0) / sampleSize;
+  const variance = values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, sampleSize - 1);
+  const stdDev = Math.sqrt(variance);
+  if (!Number.isFinite(mean) || !Number.isFinite(stdDev) || stdDev <= CPK_SIGMA_FLOOR) {
+    return cpkIdentificationResult({
+      status: 'no_fit',
+      reason: 'The uploaded readings have no measurable variation.',
+      sampleSize,
+      values,
+      mean: Number.isFinite(mean) ? mean : null,
+      stdDev: Number.isFinite(stdDev) ? stdDev : null
+    });
+  }
+  const flagged = cpkSpecLimitFlags(limits);
+  if (!flagged.hasLsl && !flagged.hasUsl) {
+    return cpkIdentificationResult({
+      status: 'no_fit',
+      reason: 'No usable specification limit is available for this record.',
+      sampleSize,
+      values,
+      mean,
+      stdDev
+    });
+  }
+
+  const normality = cpkAndersonDarlingNormal(values);
+  const common = { sampleSize, values, mean, stdDev, normality };
+  const provisionalReason = 'Specification limits are provisional; capability is not counted.';
+
+  if (normality.isNormal === true) {
+    const normalizedLimits = { ...limits, lsl: flagged.lsl, usl: flagged.usl };
+    const stats = computeCapabilityStats({ mean, stdDev, sampleSize }, normalizedLimits);
+    const sd = Math.max(stdDev, CPK_SIGMA_FLOOR);
+    const hasCapability = stats.cpk !== null && Number.isFinite(stats.cpk);
+    return cpkIdentificationResult({
+      status: 'ok',
+      reason: provisional ? provisionalReason : 'Normal distribution accepted by Anderson-Darling at 5%.',
+      method: 'normal',
+      distribution: 'Normal',
+      normality,
+      fit: {
+        statistic: normality.statistic,
+        passed: true,
+        candidates: [{ family: 'Normal', statistic: normality.statistic, passed: true }]
+      },
+      cpk: provisional || !hasCapability ? null : stats.cpk,
+      cp: provisional || !hasCapability ? null : stats.cp,
+      ppm: provisional || !hasCapability ? null : stats.ppm,
+      curve: {
+        pdf: (x) => cpkNormalPdf(((Number(x) || 0) - mean) / sd) / sd
+      },
+      counted: !provisional && hasCapability,
+      ...common
+    });
+  }
+
+  // Positive-support families are only meaningful when every reading is > 0.
+  const positive = values.every((v) => v > 0);
+  const builders = positive
+    ? [
+        { family: 'Lognormal', critical: 0.787, build: cpkFitLognormal },
+        { family: 'Weibull', critical: 0.757, build: cpkFitWeibull },
+        { family: 'Gamma', critical: 0.787, build: cpkFitGamma },
+        { family: 'Exponential', critical: 1.249, build: cpkFitExponential }
+      ]
+    : [];
+  const candidates = [];
+  let best = null;
+  builders.forEach((builder) => {
+    const model = builder.family === 'Lognormal' ? cpkFitLognormal(values) : builder.build(values);
+    if (!model) {
+      candidates.push({ family: builder.family, statistic: null, passed: false });
+      return;
+    }
+    const checked = cpkAndersonDarlingFit(values, model, builder.critical);
+    candidates.push({ family: builder.family, statistic: checked.statistic, passed: checked.passed });
+    if (checked.passed && (!best || checked.statistic < best.statistic)) {
+      best = { family: builder.family, model, statistic: checked.statistic };
+    }
+  });
+
+  if (!best) {
+    return cpkIdentificationResult({
+      status: 'no_fit',
+      reason: positive
+        ? 'Anderson-Darling rejected every candidate distribution at 5%.'
+        : 'Normality was rejected and every non-normal candidate requires positive readings.',
+      fit: { statistic: null, passed: false, candidates },
+      ...common
+    });
+  }
+
+  const capability = cpkPercentileCapability(limits, best.model);
+  if (!capability) {
+    // The fit existed, but this limit layout cannot produce a finite percentile
+    // capability. Keep the status no_fit and do not advertise a usable family or
+    // method that the UI could mistake for an accepted capability result.
+    return cpkIdentificationResult({
+      status: 'no_fit',
+      reason: 'Fitted quantiles could not produce a finite capability for these limits.',
+      fit: { statistic: best.statistic, passed: true, candidates },
+      ...common
+    });
+  }
+
+  return cpkIdentificationResult({
+    status: 'ok',
+    reason: provisional
+      ? provisionalReason
+      : `${best.family} accepted by Anderson-Darling at 5%; percentile capability.`,
+    method: 'percentile',
+    distribution: best.family,
+    fit: { statistic: best.statistic, passed: true, candidates },
+    cpk: provisional ? null : capability.cpk,
+    cp: provisional ? null : capability.cp,
+    ppm: provisional ? null : capability.ppm,
+    curve: { pdf: best.model.pdf },
+    counted: !provisional,
+    ...common
+  });
 }
 
 function parseCsvText(text) {
