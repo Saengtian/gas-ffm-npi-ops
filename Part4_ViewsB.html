@@ -659,6 +659,13 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   const skippedReason = cpkSkippedReason(identification);
   const hasRawData = values.length > 0;
   const hasChart = values.length >= 2;
+  // The chart's sampling line describes the data actually analysed, not the
+  // master spec's lot-sampling plan: every uploaded reading is used.
+  const uploadSize = identification.sampleSize || Number(record.sampleSize) || 0;
+  const samplingLabel =
+    uploadSize > 0
+      ? `${uploadSize.toLocaleString()} pcs · ${hasRawData ? 'full uploaded data' : 'summary upload'}`
+      : 'not recorded';
 
   const flagged = cpkSpecLimitFlags(specInForce);
   const hasLsl = flagged.hasLsl;
@@ -1134,7 +1141,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
               </div>
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between">
-              <span>Sampling: {spec.samplingPlan}</span>
+              <span>Sampling: {samplingLabel}</span>
               <span>Target Cpk ≥ {Number(specInForce.cpkTarget).toFixed(2)}</span>
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">

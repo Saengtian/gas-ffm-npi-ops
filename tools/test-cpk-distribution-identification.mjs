@@ -395,6 +395,24 @@ test('the chart modal is read-only and identifies the distribution before report
   assert.doesNotMatch(chartModalSource, /jitter|expectedProb \*/, 'chart must not synthesize histogram bins');
 });
 
+test('the chart sampling line reports the full uploaded dataset, not the lot plan', () => {
+  assert.doesNotMatch(
+    chartModalSource,
+    /spec\.samplingPlan/,
+    'the per-record chart must not show the master spec lot-sampling plan as its sample size'
+  );
+  assert.match(
+    chartModalSource,
+    /full uploaded data/,
+    'the chart must state that the full upload is analysed'
+  );
+  assert.match(
+    chartModalSource,
+    /const uploadSize = identification\.sampleSize \|\| Number\(record\.sampleSize\)/,
+    'the label must come from the analysed readings'
+  );
+});
+
 test('compare modal identifies each group and plots the identified fit', () => {
   assert.ok(compareModalSource.length > 1000, 'CpkDistributionCompareModal source was not found');
   assert.match(
