@@ -18,6 +18,14 @@ def read(name):
         return fh.read()
 
 
+# SheetJS is ~486 KB minified; embed it once in the local preview so the
+# client-side loadSheetJsLib() can find window.XLSX without needing the GAS bridge.
+sheetjs_html = read("SheetJs.html")
+import re
+m = re.search(r"<script[^>]*>([\s\S]*)</script>", sheetjs_html, flags=re.IGNORECASE | re.DOTALL)
+sheetjs_source = m.group(1) if m else ""
+
+
 styles = read("Styles.html")
 bundle = read("Bundle.html")
 
@@ -45,6 +53,9 @@ html = f"""<!DOCTYPE html>
       webAppUrl: '',
       userEmail: 'local-preview@minebea.co.th'
     }};
+  </script>
+  <script>
+    {sheetjs_source}
   </script>
   {styles}
   <style>

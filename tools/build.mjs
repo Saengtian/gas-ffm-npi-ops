@@ -6,10 +6,10 @@
  *                 the upstream project's tooling and are left untouched here.
  *
  * Sources stay human-readable in Icons.html / Part*.html; only this script reads
- * them. Run:  node tools/build.mjs
+ * them. Run:  node tools/build.mjs   (after `npm install` / `bun install`)
  *
- * The clone ships without node_modules, so esbuild and react/react-dom are taken
- * from a sibling checkout when they are not installed locally (nodePaths below).
+ * Dependencies are resolved from this project's own node_modules only. They are
+ * pinned in package.json so a fresh clone reproduces the same bundle.
  */
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -22,18 +22,26 @@ const ROOT = join(HERE, "..");
 const PARTS = ["Icons", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
 const BUNDLE = join(ROOT, "Bundle.html");
 
-const SHARED_DEPS = [
-  join(ROOT, "node_modules"),
-  "D:/@DEV Projects/GAS_FFMEC_FB/node_modules"
-].filter((dir) => existsSync(dir));
+const LOCAL_DEPS = join(ROOT, "node_modules");
+const DEPS_HELP =
+  "Build dependencies are missing. Run `npm install` (or `bun install`) in the project root, then re-run `node tools/build.mjs`.";
+
+/** The build has no fallback: everything comes from this project's node_modules. */
+function requireLocalDeps() {
+  const missing = ["esbuild", "react", "react-dom"].filter(
+    (pkg) => !existsSync(join(LOCAL_DEPS, pkg, "package.json"))
+  );
+  if (missing.length > 0) {
+    throw new Error(`${DEPS_HELP}\nMissing: ${missing.join(", ")}`);
+  }
+}
 
 async function loadEsbuild() {
+  requireLocalDeps();
   try {
     return await import("esbuild");
   } catch (e) {
-    const fallback = join("D:/@DEV Projects/GAS_FFMEC_FB/node_modules/esbuild/lib/main.js");
-    if (!existsSync(fallback)) throw e;
-    return import(pathToFileURL(fallback).href);
+    throw new Error(`${DEPS_HELP}\nCould not load esbuild: ${e.message}`);
   }
 }
 
@@ -112,7 +120,7 @@ export async function build({ quiet = false } = {}) {
     jsx: "transform",
     minify: true,
     legalComments: "none",
-    nodePaths: SHARED_DEPS,
+    nodePaths: [LOCAL_DEPS],
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "silent"
   });
