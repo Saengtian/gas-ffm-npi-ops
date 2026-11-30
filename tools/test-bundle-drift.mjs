@@ -6,10 +6,9 @@
  * the build digest) without rebuilding would ship a stale bundle — the sources
  * would say one thing and the app another.
  *
- * build.mjs writes Bundle.html in place, so this test snapshots the committed
- * bytes first, runs the real build command, compares, and then always restores
- * the snapshot. Restoring matters: if the test "fixed" the file, the drift would
- * vanish on the next run and the stale bundle could still be committed.
+ * The build runs with `write: false`, so this check only reads: Bundle.html is
+ * never rewritten and a build belonging to another session cannot be rolled back
+ * by restoring a snapshot taken here.
  *
  * The comparison is byte-exact: .gitattributes marks Bundle.html `-text`, so git
  * never normalises its line endings and a clone checks out exactly what the
@@ -18,45 +17,34 @@
  * Run: node tools/test-bundle-drift.mjs   (also part of `npm test`)
  */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from './build.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(ROOT, 'Bundle.html');
 
-const digestOf = (buffer) => createHash('sha256').update(buffer).digest('hex');
-const short = (hex) => hex.slice(0, 12);
+// Read the committed file first: if the build ever started writing again, a
+// later read would compare the fresh output with itself and hide real drift.
+const committed = readFileSync(BUNDLE);
+
+let rebuilt = null;
+let buildError = null;
+try {
+  rebuilt = Buffer.from(await build({ quiet: true, write: false }));
+} catch (err) {
+  buildError = err;
+}
+
 const kb = (buffer) => `${(buffer.length / 1024).toFixed(0)} KB`;
 
-const committed = readFileSync(BUNDLE);
-const committedDigest = digestOf(committed);
-
-let build = null;
-let rebuilt = null;
-let rebuiltDigest = null;
-try {
-  build = spawnSync(process.execPath, [join(ROOT, 'tools', 'build.mjs')], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    timeout: 120000
-  });
-  // Only meaningful when the build actually produced a file.
-  rebuilt = readFileSync(BUNDLE);
-  rebuiltDigest = digestOf(rebuilt);
-} finally {
-  const current = (() => {
-    try {
-      return readFileSync(BUNDLE);
-    } catch {
-      return null;
-    }
-  })();
-  if (!current || !current.equals(committed)) {
-    writeFileSync(BUNDLE, committed);
+function firstDifference(a, b) {
+  const shared = Math.min(a.length, b.length);
+  for (let i = 0; i < shared; i += 1) {
+    if (a[i] !== b[i]) return i;
   }
+  return a.length === b.length ? -1 : shared;
 }
 
 function test(name, fn) {
@@ -69,31 +57,25 @@ function test(name, fn) {
   }
 }
 
-test('tools/build.mjs runs successfully', () => {
-  assert.ok(build, 'the build was not started');
-  assert.equal(
-    build.status,
-    0,
-    `node tools/build.mjs exited ${build.status === null ? `signal ${build.signal}` : build.status}:\n${
-      `${build.stdout || ''}${build.stderr || ''}`.trim() || '(no output)'
-    }`
+test('a fresh build completes without writing Bundle.html', () => {
+  assert.equal(buildError, null, `the build failed: ${buildError && buildError.message}`);
+  assert.ok(rebuilt, 'the build produced no bundle');
+  assert.ok(
+    readFileSync(BUNDLE).equals(committed),
+    'the build wrote Bundle.html; this check must compare in memory only'
   );
 });
 
 test('the committed Bundle.html matches a fresh build', () => {
-  assert.ok(rebuilt, 'the build produced no Bundle.html to compare');
+  assert.ok(rebuilt, 'the build produced no bundle to compare');
+  const offset = firstDifference(committed, rebuilt);
   assert.equal(
-    rebuiltDigest,
-    committedDigest,
+    offset,
+    -1,
     `Bundle.html is stale: it differs from a fresh build.\n` +
-      `  committed: ${kb(committed)} sha256 ${short(committedDigest)}\n` +
-      `  rebuilt:   ${kb(rebuilt)} sha256 ${short(rebuiltDigest)}\n` +
+      `  committed: ${kb(committed)}\n` +
+      `  rebuilt:   ${kb(rebuilt)}\n` +
+      `  first difference at byte ${offset}\n` +
       `Rebuild and commit the result: npm run build`
   );
-});
-
-test('the working tree was left with the committed Bundle.html', () => {
-  // Guarantees this test cannot hide drift by overwriting the file it checks.
-  const now = readFileSync(BUNDLE);
-  assert.ok(now.equals(committed), 'Bundle.html was left modified by the drift check');
 });

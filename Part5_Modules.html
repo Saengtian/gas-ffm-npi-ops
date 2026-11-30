@@ -4300,7 +4300,7 @@ function KpiDeepDiveSection({
 }) {
   const [kpiKey, setKpiKey] = useState('fpy');
   const [variantFilter, setVariantFilter] = useState('ALL');
-  const [trendGrain, setTrendGrain] = useState('day');
+  const [trendGrain, setTrendGrain] = useState('run');
   // The open point belongs to one tab, range, variant and grain. None of those carry
   // across a change, so the panel closes with them instead of showing other rows.
   const [trendPointIdx, setTrendPointIdx] = useState(null);

@@ -105,7 +105,13 @@ function scriptBody(name) {
   return match[1];
 }
 
-export async function build({ quiet = false } = {}) {
+/**
+ * Builds the bundle and returns its full HTML text.
+ *
+ * `write: false` generates the bundle without touching Bundle.html, so the
+ * drift test can compare against the committed file without rewriting it.
+ */
+export async function build({ quiet = false, write = true } = {}) {
   const esbuild = await loadEsbuild();
   const code = stampSource(
     PRELUDE + PARTS.map((name) => `\n// ===== ${name} =====\n${scriptBody(name)}`).join("\n") + EPILOGUE
@@ -126,14 +132,12 @@ export async function build({ quiet = false } = {}) {
   });
 
   const js = escapeForHtml(result.outputFiles[0].text);
-  writeFileSync(
-    BUNDLE,
-    `<!-- Built by tools/build.mjs from Icons.html + Part*.html. Do not edit. -->\n<script>\n${js}\n</script>\n`
-  );
+  const html = `<!-- Built by tools/build.mjs from Icons.html + Part*.html. Do not edit. -->\n<script>\n${js}\n</script>\n`;
+  if (write) writeFileSync(BUNDLE, html);
   if (!quiet) {
     console.log(`Bundle.html  ${(js.length / 1024).toFixed(0)} KB compiled JS (build ${releaseDigest()})`);
   }
-  return js.length;
+  return html;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
