@@ -64,12 +64,25 @@ if (ReactDOM.createRoot) {
 const SERVED_FILES = ["Code.js", "Index.html", ...PARTS.map((name) => `${name}.html`)];
 const STAMP_LINE = /const APP_BUILD = \{ version: 0, digest: 'unbuilt', files: 0 \};/;
 
+/**
+ * Reads a served source with line endings normalised to LF.
+ *
+ * core.autocrlf checks these files out as CRLF on Windows while the committed
+ * blobs are LF, and the bundle contains both their text and a digest of their
+ * bytes. Without this, the same sources would produce a different bundle
+ * depending on each clone's git settings, so a fresh checkout could never
+ * reproduce the committed Bundle.html.
+ */
+function readSource(name) {
+  return readFileSync(join(ROOT, name), "utf8").replace(/\r\n/g, "\n");
+}
+
 function releaseDigest() {
   const hash = createHash("sha256");
   for (const name of SERVED_FILES) {
     hash.update(name);
     hash.update("\0");
-    hash.update(readFileSync(join(ROOT, name)));
+    hash.update(readSource(name), "utf8");
   }
   return hash.digest("hex").slice(0, 7);
 }
@@ -99,7 +112,7 @@ function escapeForHtml(js) {
 }
 
 function scriptBody(name) {
-  const html = readFileSync(join(ROOT, `${name}.html`), "utf8");
+  const html = readSource(`${name}.html`);
   const match = html.match(/<script[^>]*>([\s\S]*)<\/script>/);
   if (!match) throw new Error(`${name}.html has no <script> block to compile`);
   return match[1];
