@@ -1,0 +1,536 @@
+/**
+ * Capability must be identified from the raw readings of the referenced record.
+ *
+ * A summary-only upload has no distribution to identify, a small sample cannot
+ * support a fit, and data that fails normality must never get a normal-formula
+ * Cpk. These tests exercise the real pure helper from Part1_Data.html.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ESBUILD_LOCAL = join(ROOT, 'node_modules', 'esbuild', 'lib', 'main.js');
+const ESBUILD_FALLBACK = 'D:/@DEV Projects/GAS_FFMEC_FB/node_modules/esbuild/lib/main.js';
+const esbuildPath = existsSync(ESBUILD_LOCAL) ? ESBUILD_LOCAL : ESBUILD_FALLBACK;
+const esbuild = await import(pathToFileURL(esbuildPath).href);
+
+const scriptBody = (file) => {
+  const source = readFileSync(join(ROOT, file), 'utf8');
+  return source.match(/<script[^>]*>([\s\S]*)<\/script>/)[1];
+};
+const viewsBSource = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
+const appSource = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
+const chartModalSource = viewsBSource.slice(
+  viewsBSource.indexOf('function ProcessCapabilityChartModal('),
+  viewsBSource.indexOf('function MasterSpecModal(')
+);
+const compareModalSource = viewsBSource.slice(
+  viewsBSource.indexOf('function CpkDistributionCompareModal('),
+  viewsBSource.indexOf('function ProcessCapabilityChartModal(')
+);
+// Bundle order: Part1 helpers are globals to Part3, so load them in one scope.
+const combined = [scriptBody('Part1_Data.html'), scriptBody('Part3_ViewsA.html')].join('\n');
+const { code } = esbuild.transformSync(combined, { loader: 'jsx', format: 'cjs', target: 'es2019' });
+const moduleObj = { exports: {} };
+new Function(
+  'module',
+  'exports',
+  code +
+    '\nObject.assign(module.exports, {' +
+    'identifyCpkDistribution: typeof identifyCpkDistribution !== "undefined" ? identifyCpkDistribution : undefined,' +
+    'computeCapabilityStats: typeof computeCapabilityStats !== "undefined" ? computeCapabilityStats : undefined,' +
+    'summarizeCpkCapability: typeof summarizeCpkCapability !== "undefined" ? summarizeCpkCapability : undefined,' +
+    'hasProvisionalLimits: typeof hasProvisionalLimits !== "undefined" ? hasProvisionalLimits : undefined,' +
+    'buildCpkCell: typeof buildCpkCell !== "undefined" ? buildCpkCell : undefined,' +
+    'summarizeCpkCells: typeof summarizeCpkCells !== "undefined" ? summarizeCpkCells : undefined,' +
+    'cpkSkippedReason: typeof cpkSkippedReason !== "undefined" ? cpkSkippedReason : undefined,' +
+    'cpkSkippedReasons: typeof cpkSkippedReasons !== "undefined" ? cpkSkippedReasons : undefined,' +
+    'getCpkNoResultTone: typeof getCpkNoResultTone !== "undefined" ? getCpkNoResultTone : undefined,' +
+    'formatCpkSkippedReasons: typeof formatCpkSkippedReasons !== "undefined" ? formatCpkSkippedReasons : undefined' +
+    '});'
+)(moduleObj, moduleObj.exports);
+const {
+  identifyCpkDistribution,
+  computeCapabilityStats,
+  hasProvisionalLimits,
+  buildCpkCell,
+  summarizeCpkCells,
+  cpkSkippedReason,
+  cpkSkippedReasons,
+  getCpkNoResultTone,
+  formatCpkSkippedReasons
+} = moduleObj.exports;
+
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`PASS ${name}`);
+  } catch (err) {
+    console.error(`FAIL ${name}: ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+// Deterministic pseudo-random generator so the statistical cases are stable.
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function normalish(seed, n, mean = 0, sd = 1) {
+  const rand = seededRandom(seed);
+  const out = [];
+  while (out.length < n) {
+    const u1 = Math.max(rand(), Number.MIN_VALUE);
+    const u2 = rand();
+    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    out.push(mean + sd * z);
+  }
+  return out;
+}
+
+function lognormalish(seed, n, sigma = 0.8) {
+  return normalish(seed, n, 0, 1).map((z) => Math.exp(sigma * z));
+}
+
+function recordWith(values, overrides = {}) {
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, values.length - 1);
+  return Object.assign(
+    {
+      id: 'ROW',
+      model: 'MODEL-TEST',
+      phase: 'P1',
+      config: 'CFG-TEST',
+      side: 'RHS',
+      specId: 'SPEC-TEST',
+      date: '2026-11-30',
+      mean,
+      stdDev: Math.sqrt(variance),
+      sampleSize: values.length,
+      rawValues: values.slice()
+    },
+    overrides
+  );
+}
+
+const spec = (overrides = {}) =>
+  Object.assign(
+    {
+      id: 'SPEC-TEST',
+      specType: 'two-sided',
+      lsl: 8,
+      usl: 12,
+      cpkTarget: 1.33,
+      limitsProvisional: false
+    },
+    overrides
+  );
+
+function assertInterface(out) {
+  for (const key of [
+    'status', 'reason', 'method', 'distribution', 'normality', 'fit',
+    'cpk', 'cp', 'ppm', 'mean', 'stdDev', 'sampleSize', 'values', 'curve', 'counted'
+  ]) {
+    assert.ok(Object.hasOwn(out, key), `missing result field ${key}`);
+  }
+  assert.equal(out.normality.test, 'Anderson-Darling');
+  assert.equal(out.normality.alpha, 0.05);
+}
+
+test('normal raw data is identified as Normal and uses normal-formula Cpk', () => {
+  assert.equal(typeof identifyCpkDistribution, 'function', 'identifyCpkDistribution is missing');
+  const values = normalish(103, 200, 10, 0.4);
+  const out = identifyCpkDistribution(recordWith(values), spec());
+  assertInterface(out);
+  assert.equal(out.status, 'ok');
+  assert.equal(out.distribution, 'Normal');
+  assert.equal(out.method, 'normal');
+  assert.equal(out.normality.isNormal, true);
+  assert.equal(out.sampleSize, 200);
+  assert.equal(out.values.length, 200);
+  assert.ok(out.cpk > 1.33, `expected capable Cpk, got ${out.cpk}`);
+  assert.ok(out.ppm !== null);
+  assert.equal(out.counted, true);
+  assert.equal(typeof out.curve.pdf, 'function');
+});
+
+test('right-skewed raw data is not reported as normal-formula capability', () => {
+  const values = lognormalish(202, 240, 0.8);
+  const record = recordWith(values);
+  const upperSpec = spec({ lsl: null, usl: 4, specType: 'one-sided' });
+  const out = identifyCpkDistribution(record, upperSpec);
+  assertInterface(out);
+  assert.equal(out.status, 'ok');
+  assert.equal(out.normality.isNormal, false, 'skewed data must fail the normality check');
+  assert.notEqual(out.distribution, 'Normal');
+  assert.equal(out.method, 'percentile');
+  assert.ok(['Lognormal', 'Weibull', 'Gamma', 'Exponential'].includes(out.distribution));
+
+  const naive = computeCapabilityStats(record, upperSpec);
+  assert.ok(Number.isFinite(naive.cpk));
+  assert.ok(
+    Math.abs(out.cpk - naive.cpk) > 0.01,
+    `percentile Cpk ${out.cpk} must differ from naive normal Cpk ${naive.cpk}`
+  );
+  assert.ok(out.ppm !== null);
+  assert.equal(out.counted, true);
+});
+
+test('a lower one-sided spec reports capability from the lower tail only', () => {
+  const values = normalish(203, 200, 10, 0.4);
+  const lowerSpec = spec({ lsl: 8.8, usl: null, specType: 'lower' });
+  const out = identifyCpkDistribution(recordWith(values), lowerSpec);
+  assertInterface(out);
+  assert.equal(out.status, 'ok');
+  assert.equal(out.distribution, 'Normal');
+  assert.equal(out.method, 'normal');
+  assert.ok(Number.isFinite(out.cpk));
+  assert.equal(out.cp, null, 'a one-sided spec has no two-sided Cp');
+  assert.ok(out.ppm !== null);
+});
+
+test('positive data can still fail every candidate distribution', () => {
+  // A positive two-point mixture: normality fails and every positive-support
+  // candidate is rejected by Anderson-Darling, so the reason must be no_fit.
+  const values = [...Array(35).fill(1), ...Array(35).fill(10)];
+  const out = identifyCpkDistribution(recordWith(values), spec({ lsl: 0.1, usl: 200 }));
+  assertInterface(out);
+  assert.equal(out.status, 'no_fit');
+  assert.equal(out.distribution, null);
+  assert.equal(out.method, null);
+  assert.ok(out.fit.candidates.length > 0, 'candidate evidence must be reported');
+  assert.ok(out.fit.candidates.every((candidate) => !candidate.passed));
+  assert.equal(out.counted, false);
+});
+
+test('summary-only record needs raw data and reports no capability', () => {
+  const out = identifyCpkDistribution(
+    { id: 'SUMMARY', specId: 'SPEC-TEST', mean: 10, stdDev: 0.4, sampleSize: 200 },
+    spec()
+  );
+  assertInterface(out);
+  assert.equal(out.status, 'needs_raw_data');
+  assert.match(out.reason, /raw/i);
+  assert.equal(out.cpk, null);
+  assert.equal(out.cp, null);
+  assert.equal(out.ppm, null);
+  assert.equal(out.method, null);
+  assert.equal(out.counted, false);
+});
+
+test('small raw sample is insufficient and reports no capability', () => {
+  const values = normalish(303, 12, 10, 0.4);
+  const out = identifyCpkDistribution(recordWith(values), spec());
+  assertInterface(out);
+  assert.equal(out.status, 'insufficient_data');
+  assert.equal(out.sampleSize, 12);
+  assert.equal(out.cpk, null);
+  assert.equal(out.ppm, null);
+  assert.equal(out.counted, false);
+});
+
+test('no acceptable fit reports no_fit with no capability', () => {
+  // Bimodal values spanning negative and positive numbers: normality fails and
+  // all positive-support families are skipped, leaving no acceptable candidate.
+  const values = [
+    ...normalish(404, 35, -12, 0.4),
+    ...normalish(405, 35, 12, 0.4)
+  ];
+  const out = identifyCpkDistribution(recordWith(values), spec({ lsl: -20, usl: 20 }));
+  assertInterface(out);
+  assert.equal(out.status, 'no_fit');
+  assert.equal(out.normality.isNormal, false);
+  assert.equal(out.distribution, null);
+  assert.equal(out.method, null);
+  assert.equal(out.cpk, null);
+  assert.equal(out.cp, null);
+  assert.equal(out.ppm, null);
+  assert.equal(out.counted, false);
+  assert.ok(out.fit.candidates.every((candidate) => !candidate.passed));
+});
+
+test('provisional limits identify a distribution but keep capability uncounted', () => {
+  assert.equal(typeof hasProvisionalLimits, 'function', 'hasProvisionalLimits is missing');
+  const out = identifyCpkDistribution(
+    recordWith(normalish(103, 200, 10, 0.4)),
+    spec({ limitsProvisional: true })
+  );
+  assertInterface(out);
+  assert.equal(out.status, 'ok');
+  assert.equal(out.distribution, 'Normal');
+  assert.equal(out.counted, false);
+  assert.equal(out.cpk, null, 'provisional limits must not expose a capability number');
+  assert.equal(out.ppm, null);
+  assert.equal(hasProvisionalLimits(spec({ limitsProvisional: true })), true);
+});
+
+test('existing capability and rollup helpers stay accessible for the caller', () => {
+  assert.equal(typeof computeCapabilityStats, 'function');
+  assert.equal(typeof moduleObj.exports.summarizeCpkCapability, 'function');
+});
+
+test('a non-normal raw record contributes a counted percentile capability', () => {
+  assert.equal(typeof buildCpkCell, 'function', 'buildCpkCell is missing');
+  assert.equal(typeof summarizeCpkCells, 'function', 'summarizeCpkCells is missing');
+  const values = lognormalish(202, 240, 0.8);
+  const record = recordWith(values, { id: 'NON-NORMAL', config: 'CFG-NN' });
+  const limits = spec({ lsl: null, usl: 4, specType: 'one-sided' });
+  const identified = identifyCpkDistribution(record, limits);
+
+  const summary = moduleObj.exports.summarizeCpkCapability([record], [limits]);
+  assert.equal(summary.skipped, 0, 'identified raw data must not be skipped');
+  assert.equal(summary.total, 1);
+  assert.equal(summary.green + summary.yellow + summary.orange, 1);
+
+  const cell = buildCpkCell(record, limits);
+  assert.equal(cell.counted, true);
+  assert.equal(cell.identification.method, 'percentile');
+  assert.equal(cell.displayCpk, identified.cpk);
+  assert.match(cell.displayLabel, /Cpk_np/, 'non-normal cell must mark percentile Cpk');
+  assert.equal(cell.skippedReason, '');
+
+  const rollup = summarizeCpkCells([cell]);
+  assert.equal(rollup.total, 1);
+  assert.equal(rollup.skipped, 0);
+  assert.equal(rollup.green + rollup.yellow + rollup.orange, 1);
+});
+
+test('a summary-only row is skipped, not counted in any capability bucket or total', () => {
+  const capable = recordWith(normalish(103, 200, 10, 0.4), { id: 'RAW', config: 'CFG-RAW' });
+  const summaryOnly = Object.assign(recordWith([], { id: 'SUMMARY', config: 'CFG-SUM' }), {
+    rawValues: undefined,
+    mean: 10,
+    stdDev: 0.4,
+    sampleSize: 200
+  });
+  const limits = spec();
+
+  const summary = moduleObj.exports.summarizeCpkCapability([capable, summaryOnly], [limits]);
+  assert.equal(summary.total, 1, 'skipped rows must not enter the pass-rate denominator');
+  assert.equal(summary.skipped, 1);
+  assert.match(formatCpkSkippedReasons(summary.skippedReasons), /needs raw data/i);
+  assert.equal(summary.green + summary.yellow + summary.orange, 1);
+
+  const cells = [buildCpkCell(capable, limits), buildCpkCell(summaryOnly, limits)];
+  const rollup = summarizeCpkCells(cells);
+  assert.equal(rollup.total, 1);
+  assert.equal(rollup.skipped, 1);
+  assert.equal(rollup.provisional, 0);
+
+  const skippedCell = cells[1];
+  assert.equal(skippedCell.counted, false);
+  assert.equal(skippedCell.displayCpk, null, 'no capability number may be shown');
+  assert.match(skippedCell.skippedReason, /needs raw data/i);
+  assert.equal(skippedCell.tone.key, 'skipped', 'skipped cells stay neutral');
+});
+
+test('provisional limits stay provisional and excluded from counted totals', () => {
+  const record = recordWith(normalish(103, 200, 10, 0.4), { id: 'PROVISIONAL' });
+  const limits = spec({ limitsProvisional: true });
+
+  const summary = moduleObj.exports.summarizeCpkCapability([record], [limits]);
+  assert.equal(summary.provisional, 1);
+  assert.equal(summary.total, 0);
+  assert.equal(summary.skipped, 0);
+
+  const cell = buildCpkCell(record, limits);
+  assert.equal(cell.provisional, true);
+  assert.equal(cell.counted, false);
+  assert.equal(cell.displayCpk, null);
+  assert.equal(cell.skippedReason, '');
+
+  const rollup = summarizeCpkCells([cell]);
+  assert.equal(rollup.provisional, 1);
+  assert.equal(rollup.total, 0);
+  assert.equal(rollup.skipped, 0);
+});
+
+test('provisional limits do not turn a no-result row into a provisional bucket', () => {
+  const summaryOnly = Object.assign(recordWith([], { id: 'PROV-SUMMARY' }), {
+    rawValues: undefined,
+    mean: 10,
+    stdDev: 0.4,
+    sampleSize: 200
+  });
+  const limits = spec({ limitsProvisional: true });
+
+  const summary = moduleObj.exports.summarizeCpkCapability([summaryOnly], [limits]);
+  assert.equal(summary.provisional, 0);
+  assert.equal(summary.skipped, 1);
+  assert.match(formatCpkSkippedReasons(summary.skippedReasons), /needs raw data/i);
+
+  const cell = buildCpkCell(summaryOnly, limits);
+  assert.equal(cell.provisional, true, 'the limits are still provisional on the record');
+  assert.equal(cell.counted, false);
+  assert.equal(cell.tone.key, 'skipped');
+  assert.match(cell.skippedReason, /needs raw data/i);
+
+  const rollup = summarizeCpkCells([cell]);
+  assert.equal(rollup.provisional, 0);
+  assert.equal(rollup.skipped, 1);
+  assert.equal(rollup.total, 0);
+});
+
+test('the chart modal is read-only and identifies the distribution before reporting capability', () => {
+  assert.ok(chartModalSource.length > 1000, 'ProcessCapabilityChartModal source was not found');
+  assert.doesNotMatch(chartModalSource, /onUpdateMeasurement/, 'chart must not accept measurement updates');
+  assert.doesNotMatch(chartModalSource, /Save Telemetry Update/, 'chart must not offer a save button');
+  assert.doesNotMatch(chartModalSource, /meanInput|stdInput|nInput/, 'chart must not hold editable telemetry state');
+  assert.doesNotMatch(chartModalSource, /aria-label="Mean"|aria-label="StdDev|aria-label="Sample/, 'chart must not render telemetry inputs');
+  assert.match(chartModalSource, /identifyCpkDistribution\(/, 'chart must identify the distribution itself');
+  assert.match(chartModalSource, /Raw Data · Read-only/, 'chart must label the data basis as read-only');
+  assert.match(chartModalSource, /SPC stability is not checked here/, 'chart must note the stability limit');
+  assert.match(chartModalSource, /identification\.values/, 'histogram must use the identified raw readings');
+  assert.match(chartModalSource, /curve\.pdf/, 'overlay must use the identified distribution');
+  assert.match(chartModalSource, /noResult|needs_raw_data/, 'chart must render an explicit no-result state');
+  assert.doesNotMatch(chartModalSource, /jitter|expectedProb \*/, 'chart must not synthesize histogram bins');
+});
+
+test('compare modal identifies each group and plots the identified fit', () => {
+  assert.ok(compareModalSource.length > 1000, 'CpkDistributionCompareModal source was not found');
+  assert.match(
+    compareModalSource,
+    /identifyCpkDistribution\(g\.record, limits\)/,
+    'each row must identify its own raw readings with its effective limits'
+  );
+  assert.match(compareModalSource, /identification\.values/, 'boxes and points must use identified raw readings');
+  assert.match(compareModalSource, /curve\.pdf/, 'ridges must use the identified distribution pdf');
+  assert.match(compareModalSource, /identification\.distribution/, 'rows must show the identified family');
+  assert.match(compareModalSource, /identification\.cpk/, 'capability must come from the identification result');
+  assert.doesNotMatch(
+    compareModalSource,
+    /computeCapabilityStats\(g\.record/,
+    'rows must not compute capability from record mean/σ'
+  );
+  assert.doesNotMatch(
+    compareModalSource,
+    /cpkBoxSummary\(g\.record/,
+    'rows must not use the summary-only ±σ box fallback'
+  );
+  assert.doesNotMatch(compareModalSource, /pdfAt\(|curveFor\(/, 'ridges must not be normal-only placeholders');
+  assert.doesNotMatch(compareModalSource, /mean ± 1σ|mean ± 3σ/, 'no summary-only box wording may remain');
+});
+
+test('compare modal shows explicit reasons and no capability for no-result rows', () => {
+  assert.match(compareModalSource, /getCpkNoResultTone\(/, 'no-result rows must be neutral');
+  assert.match(compareModalSource, /cpkSkippedReason\(/, 'per-row reasons must come from the shared helper');
+  assert.match(
+    compareModalSource,
+    /formatCpkSkippedReasons\(cpkSkippedReasons\(/,
+    'the modal must report how many rows were skipped and why'
+  );
+  assert.match(compareModalSource, /displayCpk === null \? '—'/, 'no Cpk number may be shown for skipped rows');
+  assert.match(compareModalSource, /displayPpm === null \? '—'/, 'no PPM estimate may be shown for skipped rows');
+  assert.doesNotMatch(compareModalSource, /stats\.cpk\.toFixed\(/, 'no mean/σ Cpk display path may remain');
+  assert.doesNotMatch(compareModalSource, /stats\.ppm\.toLocaleString\(/, 'no mean/σ PPM display path may remain');
+
+  assert.equal(cpkSkippedReason({ status: 'needs_raw_data' }), 'needs raw data');
+  assert.equal(cpkSkippedReason({ status: 'insufficient_data' }), 'insufficient data');
+  assert.equal(cpkSkippedReason({ status: 'no_fit' }), 'no acceptable fit');
+  assert.equal(getCpkNoResultTone().key, 'skipped', 'no-result rows stay outside the capability buckets');
+});
+
+test('compare modal keeps provisional rows neutral and uncounted', () => {
+  assert.match(compareModalSource, /hasProvisionalLimits\(limits\)/, 'row limits must be checked individually');
+  assert.match(compareModalSource, /getProvisionalLimitTone\(/, 'provisional rows stay neutral');
+  assert.doesNotMatch(
+    compareModalSource,
+    /Cpk is shown for reference only/,
+    'provisional limits must not expose a reference Cpk'
+  );
+});
+
+test('compare modal and matrix share one identification result per record', () => {
+  const nonNormal = recordWith(lognormalish(202, 240, 0.8), { id: 'COMPARE-NP' });
+  const limits = spec({ lsl: null, usl: 4, specType: 'one-sided' });
+  const identified = identifyCpkDistribution(nonNormal, limits);
+  const cell = buildCpkCell(nonNormal, limits);
+  assert.equal(cell.displayCpk, identified.cpk);
+  assert.equal(cell.identification.distribution, identified.distribution);
+  assert.match(cell.displayLabel, /Cpk_np/);
+
+  const summaryOnly = Object.assign(recordWith([], { id: 'COMPARE-SUMMARY' }), {
+    rawValues: undefined,
+    mean: 10,
+    stdDev: 0.4,
+    sampleSize: 200
+  });
+  const skippedCell = buildCpkCell(summaryOnly, spec());
+  assert.equal(skippedCell.displayCpk, null);
+  assert.equal(skippedCell.identification.curve, null);
+  assert.match(skippedCell.skippedReason, /needs raw data/i);
+});
+
+test('the app no longer wires measurement updates into the chart modal', () => {
+  const chartProps = appSource.match(/<ProcessCapabilityChartModal[\s\S]*?\/>/);
+  assert.ok(chartProps, 'ProcessCapabilityChartModal invocation was not found');
+  assert.match(chartProps[0], /onEditMasterSpec/, 'spec editing must stay available');
+  assert.match(chartProps[0], /onClose=/, 'the modal must still be closable');
+  assert.doesNotMatch(chartProps[0], /onUpdateMeasurement/);
+  assert.doesNotMatch(appSource, /handleUpdateCpkMeasurement/, 'unused update handler must be removed');
+});
+
+test('generated clients carry the read-only identification build', () => {
+  for (const file of ['Bundle.html', 'LocalPreview.html']) {
+    const source = readFileSync(join(ROOT, file), 'utf8');
+    assert.match(source, /Cpk_np/, `${file} is missing the percentile capability label`);
+    assert.match(source, /needs raw data/i, `${file} is missing the no-result reason`);
+    assert.match(source, /SPC stability/i, `${file} is missing the identification-strip caveat`);
+    assert.doesNotMatch(source, /Save Telemetry Update/, `${file} still has the removed save action`);
+    assert.doesNotMatch(source, /onUpdateMeasurement/, `${file} still wires measurement updates`);
+  }
+});
+
+test('no-result identifications give the chart no curve and no capability number', () => {
+  const summary = identifyCpkDistribution(
+    { id: 'SUMMARY', specId: 'SPEC-TEST', mean: 10, stdDev: 0.4, sampleSize: 200 },
+    spec()
+  );
+  assert.equal(summary.status, 'needs_raw_data');
+  assert.equal(summary.curve, null);
+  assert.equal(summary.values.length, 0);
+  assert.equal(summary.cpk, null);
+  assert.equal(summary.cp, null);
+  assert.equal(summary.ppm, null);
+
+  const small = identifyCpkDistribution(recordWith(normalish(303, 12, 10, 0.4)), spec());
+  assert.equal(small.status, 'insufficient_data');
+  assert.equal(small.curve, null);
+  assert.equal(small.cpk, null);
+});
+
+test('insufficient and no-fit rows are skipped with their own reasons', () => {
+  const small = recordWith(normalish(303, 12, 10, 0.4), { id: 'SMALL', config: 'CFG-SMALL' });
+  const noFitValues = [
+    ...normalish(404, 35, -12, 0.4),
+    ...normalish(405, 35, 12, 0.4)
+  ];
+  const noFit = recordWith(noFitValues, { id: 'NO-FIT', config: 'CFG-NOFIT' });
+  const limits = spec({ lsl: -20, usl: 20 });
+
+  const summary = moduleObj.exports.summarizeCpkCapability([small, noFit], [limits]);
+  assert.equal(summary.total, 0);
+  assert.equal(summary.skipped, 2);
+  const summaryReasons = formatCpkSkippedReasons(summary.skippedReasons);
+  assert.match(summaryReasons, /insufficient data/i);
+  assert.match(summaryReasons, /no acceptable fit/i);
+
+  const rollup = summarizeCpkCells([
+    buildCpkCell(small, limits),
+    buildCpkCell(noFit, limits)
+  ]);
+  assert.equal(rollup.total, 0);
+  assert.equal(rollup.skipped, 2);
+  assert.equal(rollup.green + rollup.yellow + rollup.orange + rollup.provisional, 0);
+  assert.match(formatCpkSkippedReasons(rollup.skippedReasons), /insufficient data/i);
+  assert.match(formatCpkSkippedReasons(rollup.skippedReasons), /no acceptable fit/i);
+});

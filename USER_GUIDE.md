@@ -122,7 +122,13 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 ชื่อหน้า: *Process Capability (Cpk) & Master Specifications*  
 มีสองแท็บ: `Station × Variable` (matrix CTQ × station) และ `Master Specifications (N)`
 
-**Cpk Matrix:** แถวคือ CTQ parameter คอลัมน์คือ model·phase·config·side แสดงค่าล่าสุดต่อคอลัมน์/spec คลิกเพื่อดู distribution หรือการอ่านนั้น สีสถานะคือ `Capable (Cpk > 1.33)`, `Marginal (1.0 ≤ Cpk ≤ 1.33)`, `Incapable (Cpk < 1.0)` สูตร Cpk = min((mean−LSL)/(3σ),(USL−mean)/(3σ)) รองรับ spec ด้านเดียว, σ ขั้นต่ำ 0.00001 และประมาณ PPM แบบ normal
+**Cpk Matrix:** แถวคือ CTQ parameter คอลัมน์คือ model·phase·config·side แสดงค่าล่าสุดต่อคอลัมน์/spec คลิกเพื่อดู distribution หรือการอ่านนั้น สีสถานะคือ `Capable (Cpk > 1.33)`, `Marginal (1.0 ≤ Cpk ≤ 1.33)`, `Incapable (Cpk < 1.0)`
+
+**Process Capability Chart (read-only):** กราฟสร้างจาก `rawValues` ของ record เดียวที่ถูกเลือกเท่านั้น ห้ามแก้ mean/σ/n ใน modal และไม่มีการบันทึก telemetry จากกราฟ ก่อนรายงาน capability ระบบจะตรวจ distribution ก่อนเสมอ: ทดสอบความเป็น normal ด้วย Anderson–Darling (α = 0.05). ถ้าผ่านจะใช้สูตร Cpk ปกติ; ถ้าไม่ผ่านจะ fit ตัวเลือก `Lognormal/Weibull/Gamma/Exponential` (family ที่ต้องการค่าบวกจะถูกข้ามเมื่อมีค่า ≤ 0) แล้วเลือกตัวที่ A² ต่ำสุดและผ่าน critical value 5% จากนั้นรายงาน capability แบบ percentile (`Cpk_np/Cp_np/PPM`) ตาม fitted distribution. กราฟแสดง source file, Raw Data · Read-only, family/method, normality p หรือ fit A², sample size และหมายเหตุว่าไม่ได้ตรวจ SPC stability
+
+**Compare modal:** `CpkDistributionCompareModal` ใช้ผล identification เดียวกันกับ matrix/share/family rollup และ chart แต่ละแถว จึงแสดงตัวเลขชุดเดียวกันและไม่ fallback เป็น mean/σ สำหรับแถวที่ไม่มีผล identification
+
+**No-result / ไม่ถูกนับ:** `needs_raw_data` (อัปโหลดแบบ summary ไม่มี raw), `insufficient_data` (raw < 30 ค่า) หรือ `no_fit` (ไม่มี distribution ที่ผ่าน) จะโชว์เหตุผลชัดเจนและ**ไม่แสดง/ไม่นับ**ค่า capability แถวเหล่านี้ถูกตัดออกจาก bucket `green/yellow/orange/provisional` และ matrix จะแสดงจำนวน/เหตุผลที่ถูกข้าม โดยไม่เพิ่ม bucket ใหม่
 
 **Master Spec:** กด `Add Spec` / `Edit Master Specification` กรอก `Param Code *`, `Parameter Name *`, `Model`, `Station / Process`, `Unit`, `Spec Type`, `LSL`, `Nominal`, `USL`, `Limits effective from *`, `Limit revisions (N)`, `Limits confirmed — count capability`, `CTQ Parameter`, `Target Cpk` (ค่าเริ่มต้น 1.33), `Metrology / Gage`, `Control Plan Doc`, `Limit owner`, `Confirm by` แล้วกด `Save Master Spec` / `Update Spec`
 
@@ -130,9 +136,9 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 
 **กฎ revision:** ใช้ spec ล่าสุดที่มี effective date ≤ วันที่วัด; ข้อมูลที่บันทึกจะ freeze ขีดจำกัดที่ใช้ไว้; record เก่าที่ freeze แล้วขัดกับการแก้ภายหลังจะถูกปฏิเสธ; แก้เฉพาะ metadata จะไม่เพิ่ม revision; รายการวันเดียวกันที่ขัดแย้งกันจะถูกปฏิเสธ
 
-**กฎสำคัญ:** `Provisional limits` เป็นค่าชั่วคราว แสดงแบบเป็นกลางและ**ไม่นับรวม**ใน `Cpk ≥ 1.33 share` หรือ family rollup
+**กฎสำคัญ:** `Provisional limits` เป็นค่าชั่วคราว แสดงแบบเป็นกลางและ**ไม่นับรวม**ใน `Cpk ≥ 1.33 share` หรือ family rollup. Cpk ปกติใช้สูตร min((mean−LSL)/(3σ),(USL−mean)/(3σ)) รองรับ spec ด้านเดียว, σ ขั้นต่ำ 0.00001 และประมาณ PPM แบบ normal; ส่วนข้อมูลที่ไม่ผ่าน normality จะใช้ `Cpk_np` จาก fitted distribution
 
-**นำเข้าข้อมูล:** `Upload Excel / CSV` รองรับ `.xlsx`, `.xls`, `.csv`, `.tsv` เลือก `Merge / Upsert` (จับคู่ Model×Phase×Side×SpecId) หรือ `Replace Model×Phase` (แทนที่ทั้งหมดของคู่นั้น) มี `Drag & drop Excel (.xlsx, .xls) or CSV file here`, `Browse Excel / CSV`, `Load Sample OMM Raw CSV (64 pcs)`, `Raw CSV Template`, `Summary Template`, `Pipeline Notices (N)`, `Unmapped Numeric Columns Detected (N)` ไฟล์ summary ต้องมี ParamCode+Mean+StdDev; ไฟล์ raw จะ group ตาม Model×Phase×Side×Config แล้วคำนวณ mean/SD แถวที่ไม่มีวันที่ใช้วันนี้ spec ที่สร้างอัตโนมัติเป็น provisional, target 1.33, effective วันนี้ กด `Update Cpk Dashboard (N Matched)` เพื่อบันทึก `Export CSV` ส่งออก Master Specs
+**นำเข้าข้อมูล:** `Upload Excel / CSV` รองรับ `.xlsx`, `.xls`, `.csv`, `.tsv` เลือก `Merge / Upsert` (จับคู่ Model×Phase×Side×SpecId) หรือ `Replace Model×Phase` (แทนที่ทั้งหมดของคู่นั้น) มี `Drag & drop Excel (.xlsx, .xls) or CSV file here`, `Browse Excel / CSV`, `Load Sample OMM Raw CSV (64 pcs)`, `Raw CSV Template`, `Summary Template`, `Pipeline Notices (N)`, `Unmapped Numeric Columns Detected (N)` ไฟล์ summary ต้องมี ParamCode+Mean+StdDev แต่จะได้สถานะ `needs_raw_data` สำหรับ capability chart/identification จนกว่าจะมี raw readings; ไฟล์ raw จะ group ตาม Model×Phase×Side×Config แล้วคำนวณ mean/SD แถวที่ไม่มีวันที่ใช้วันนี้ spec ที่สร้างอัตโนมัติเป็น provisional, target 1.33, effective วันนี้ กด `Update Cpk Dashboard (N Matched)` เพื่อบันทึก `Export CSV` ส่งออก Master Specs
 
 ### 5.10 Projects & Cost Saving
 ชื่อหน้า: *FFM Projects & Cost Saving Portfolio (VA/VE · Yield · HC)*  

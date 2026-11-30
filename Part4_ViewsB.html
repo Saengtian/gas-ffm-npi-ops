@@ -12,7 +12,8 @@ const CPK_CHART_COLORS = {
   green: { fill: '#34d399', stroke: '#047857' },
   yellow: { fill: '#fbbf24', stroke: '#b45309' },
   orange: { fill: '#f59e0b', stroke: '#b45309' },
-  provisional: { fill: '#cbd5e1', stroke: '#64748b' }
+  provisional: { fill: '#cbd5e1', stroke: '#64748b' },
+  skipped: { fill: '#e2e8f0', stroke: '#64748b' }
 };
 
 function CpkDistributionCompareModal({ spec, groups, onClose }) {
@@ -43,38 +44,84 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   // Past this many points per context the dots overlap into a smear, so draw an
   // evenly spaced subset instead.
   const MAX_POINTS = 160;
+  // Box geometry comes from the same raw readings the identification used. A
+  // summary-only row has no readings, so it gets no box at all — never a ±σ box
+  // dressed up as measured data.
+  const boxFromRaw = (values) => {
+    const sorted = values.slice().sort((a, b) => a - b);
+    const q1 = sampleQuantile(sorted, 0.25);
+    const median = sampleQuantile(sorted, 0.5);
+    const q3 = sampleQuantile(sorted, 0.75);
+    const iqr = q3 - q1;
+    const inFence = sorted.filter((v) => v >= q1 - 1.5 * iqr && v <= q3 + 1.5 * iqr);
+    const pool = inFence.length ? inFence : sorted;
+    return {
+      basis: 'raw',
+      values: sorted,
+      low: pool[0],
+      q1,
+      median,
+      q3,
+      high: pool[pool.length - 1]
+    };
+  };
   const rows = groups.map((g) => {
     const limits = effectiveSpecForRecord(spec, g.record) || spec;
     if ((limits.effectiveFrom || '') !== (limitSpec.effectiveFrom || '')) limitsDrift = true;
-    const stats = computeCapabilityStats(g.record, limits);
-    const rowProvisional = hasProvisionalLimits(limits);
-    const box = cpkBoxSummary(g.record);
-    // A raw box exposes the parsed, sorted readings its quartiles came from, so the
-    // points are exactly those samples; a summary-only row has none.
-    const samples = box.values || [];
+    // The matrix, rollups and single-record chart all read this same helper, so
+    // a compare row cannot disagree with them about a family or a Cpk.
+    const identification = identifyCpkDistribution(g.record, limits);
+    const provisional = hasProvisionalLimits(limits);
+    const noResult = identification.status !== 'ok';
+    const counted = !noResult && identification.counted === true && !provisional;
+    const displayCpk = counted && Number.isFinite(identification.cpk) ? identification.cpk : null;
+    const displayPpm = counted && Number.isFinite(identification.ppm) ? identification.ppm : null;
+    const tone = noResult
+      ? getCpkNoResultTone()
+      : provisional
+      ? getProvisionalLimitTone()
+      : getCpkTone(displayCpk);
+    const skippedReason = noResult ? cpkSkippedReason(identification) : '';
+    // Only readings that fed the identification are plotted. A no-result row may
+    // still show its real measurements, but never a fitted curve or a Cpk.
+    const samples = identification.values.slice().sort((a, b) => a - b);
+    const box = samples.length ? boxFromRaw(samples) : null;
     const step = Math.ceil(samples.length / MAX_POINTS) || 1;
     // Keep each drawn point's index in the sorted set: jitter keys on it, so a
     // point holds its x offset between renders instead of dancing.
     const points = samples
       .map((value, index) => ({ value, index }))
       .filter((point) => point.index % step === 0);
+    const capLabel = identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
     return {
       ...g,
-      stats,
+      identification,
+      provisional,
+      noResult,
+      counted,
+      displayCpk,
+      displayPpm,
+      capLabel,
+      displayLabel: displayCpk === null ? '—' : `${displayCpk.toFixed(2)} ${capLabel}`,
+      skippedReason,
+      tone,
       box,
-      tone: rowProvisional ? getProvisionalLimitTone() : getCpkTone(stats.cpk),
       samples,
       points
     };
   });
-  const rawCount = rows.filter((r) => r.box.basis === 'raw').length;
+  const rawCount = rows.filter((r) => r.box !== null).length;
+  const skippedRows = rows.filter((r) => r.noResult);
 
   // Individual points can sit beyond the 1.5 × IQR whiskers, so the axis covers
-  // the samples too, not just each box's own extremes.
-  const lows = rows.flatMap((r) => [...r.samples, r.box.low]);
-  const highs = rows.flatMap((r) => [...r.samples, r.box.high]);
+  // the samples too, not just each box's own extremes. Rows without raw readings
+  // contribute no geometry at all.
+  const lows = rows.flatMap((r) => (r.box ? [...r.samples, r.box.low] : []));
+  const highs = rows.flatMap((r) => (r.box ? [...r.samples, r.box.high] : []));
   if (lsl !== null) lows.push(lsl);
   if (usl !== null) highs.push(usl);
+  if (lows.length === 0) lows.push(lsl !== null ? lsl : 0);
+  if (highs.length === 0) highs.push(usl !== null ? usl : lows[0] + 1);
   const rawLow = Math.min(...lows);
   const rawHigh = Math.max(...highs);
   const pad = Math.max(1e-9, (rawHigh - rawLow) * 0.06);
@@ -82,6 +129,10 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   const maxX = Math.max(rawLow + 1e-9, rawHigh + pad);
   const spanX = Math.max(1e-9, maxX - minX);
   const fmt = (value) => formatSpecNum(value, spec);
+  // Identification uses null for a missing mean/σ; Number(null) would otherwise
+  // render as a real 0.000 reading in a tooltip or table cell.
+  const fmtValue = (value) =>
+    value === null || value === undefined || !Number.isFinite(Number(value)) ? '—' : fmt(value);
 
   // --- Box plot -------------------------------------------------------------
   const boxW = 820;
@@ -111,13 +162,27 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   const distTop = 26;
   const distH = distTop + rows.length * ridgeH + 34;
   const xTo = (value) => distPlotL + ((value - minX) / spanX) * (distPlotR - distPlotL);
-  const pdfAt = (mean, sd) => (x) => Math.exp(-0.5 * Math.pow((x - mean) / sd, 2));
-  const curveFor = (mean, sd, baseY) =>
-    Array.from({ length: 73 }, (_, i) => {
-      const x = minX + (i / 72) * spanX;
-      const y = baseY - pdfAt(mean, sd)(x) * (ridgeH * 0.78);
-      return `${xTo(x).toFixed(1)},${y.toFixed(1)}`;
-    }).join(' ');
+  // Ridges follow the accepted fit (normal or best-fit non-normal). A row with
+  // no identification result gets a reason line instead of a fabricated curve.
+  const identifiedCurvePoints = (row, baseY) => {
+    const pdf =
+      row.identification.curve && typeof row.identification.curve.pdf === 'function'
+        ? row.identification.curve.pdf
+        : null;
+    if (!pdf) return '';
+    const xs = Array.from({ length: 73 }, (_, i) => minX + (i / 72) * spanX);
+    const densities = xs.map((x) => {
+      const y = Number(pdf(x));
+      return Number.isFinite(y) ? Math.max(0, y) : 0;
+    });
+    const peak = Math.max(1e-12, ...densities);
+    return xs
+      .map(
+        (x, i) =>
+          `${xTo(x).toFixed(1)},${(baseY - (densities[i] / peak) * (ridgeH * 0.78)).toFixed(1)}`
+      )
+      .join(' ');
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
@@ -165,8 +230,19 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
           {provisionalLimits && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100">
               <strong>Provisional limits.</strong> These are draft values, not the released specification.
-              Cpk is shown for reference only and does not count as valid capability until the real limits
-              are entered and confirmed.
+              No capability number is reported or counted until the real limits are entered and confirmed.
+            </div>
+          )}
+          {skippedRows.length > 0 && (
+            <div
+              role="status"
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300"
+            >
+              <strong>
+                {skippedRows.length} row{skippedRows.length === 1 ? '' : 's'} have no capability result —{' '}
+                {formatCpkSkippedReasons(cpkSkippedReasons(skippedRows.map((r) => r.identification)))}.
+              </strong>{' '}
+              Raw readings are still plotted where they were uploaded; no Cpk is reported from mean/σ alone.
             </div>
           )}
           {/* Box plot */}
@@ -177,10 +253,10 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
               </span>
               <span className="text-slate-500 dark:text-slate-400">
                 {rawCount === rows.length
-                  ? 'Box = P25–P75 of the measured samples · whiskers = 1.5 × IQR · points = individual measurements'
+                  ? 'Box = P25–P75 of the raw readings used for identification · whiskers = 1.5 × IQR · points = individual measurements'
                   : rawCount > 0
-                  ? 'Boxes with samples = P25–P75 + 1.5 × IQR (points shown) · others = mean ± 1σ / mean ± 3σ'
-                  : 'Box = mean ± 1σ · whiskers = mean ± 3σ (summary upload, no raw samples)'}
+                  ? 'Boxes with raw readings = P25–P75 + 1.5 × IQR (points shown) · rows without raw readings show no box'
+                  : 'No raw readings were uploaded, so no box is drawn — see the reasons below'}
               </span>
             </div>
             <svg
@@ -225,64 +301,85 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 const cx = boxPadL + slotW * idx + slotW / 2;
                 const color = CPK_CHART_COLORS[row.tone.key];
                 const stroke = color.stroke;
-                const yLow = yTo(row.box.low);
-                const yHigh = yTo(row.box.high);
-                const yQ1 = yTo(row.box.q1);
-                const yQ3 = yTo(row.box.q3);
-                const yMed = yTo(row.box.median);
+                const contextLabel = `${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}`;
+                const title = row.noResult
+                  ? `${contextLabel}: no capability — ${row.skippedReason}. ${row.identification.reason}`
+                  : `${contextLabel}: ${row.displayLabel}, ${row.identification.distribution}, mean ${fmtValue(
+                      row.identification.mean
+                    )}, σ ${fmtValue(row.identification.stdDev)}, n ${row.identification.sampleSize}`;
                 return (
                   <g key={row.key}>
-                    <title>{`${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}: Cpk ${row.stats.cpk.toFixed(
-                      2
-                    )}, mean ${fmt(row.record.mean)}, σ ${fmt(row.record.stdDev)}, n ${row.record.sampleSize}`}</title>
-                    <line x1={cx} y1={yLow} x2={cx} y2={yHigh} stroke={stroke} strokeWidth="1.2" />
-                    <line
-                      x1={cx - boxWidth / 2.6}
-                      y1={yLow}
-                      x2={cx + boxWidth / 2.6}
-                      y2={yLow}
-                      stroke={stroke}
-                      strokeWidth="1.6"
-                    />
-                    <line
-                      x1={cx - boxWidth / 2.6}
-                      y1={yHigh}
-                      x2={cx + boxWidth / 2.6}
-                      y2={yHigh}
-                      stroke={stroke}
-                      strokeWidth="1.6"
-                    />
-                    <rect
-                      x={cx - boxWidth / 2}
-                      y={Math.min(yQ1, yQ3)}
-                      width={boxWidth}
-                      height={Math.max(2, Math.abs(yQ1 - yQ3))}
-                      rx="3"
-                      fill={color.fill}
-                      fillOpacity="0.45"
-                      stroke={stroke}
-                      strokeWidth="1.4"
-                    />
-                    <line
-                      x1={cx - boxWidth / 2}
-                      y1={yMed}
-                      x2={cx + boxWidth / 2}
-                      y2={yMed}
-                      stroke={stroke}
-                      strokeWidth="2.4"
-                    />
-                    {row.points.map((point) => (
-                      <circle
-                        key={point.index}
-                        cx={cx + jitterAt(point.index)}
-                        cy={yTo(point.value)}
-                        r="2"
-                        fill="none"
-                        stroke={stroke}
-                        strokeWidth="1"
-                        opacity="0.85"
-                      />
-                    ))}
+                    <title>{title}</title>
+                    {row.box ? (
+                      <g>
+                        <line
+                          x1={cx}
+                          y1={yTo(row.box.low)}
+                          x2={cx}
+                          y2={yTo(row.box.high)}
+                          stroke={stroke}
+                          strokeWidth="1.2"
+                        />
+                        <line
+                          x1={cx - boxWidth / 2.6}
+                          y1={yTo(row.box.low)}
+                          x2={cx + boxWidth / 2.6}
+                          y2={yTo(row.box.low)}
+                          stroke={stroke}
+                          strokeWidth="1.6"
+                        />
+                        <line
+                          x1={cx - boxWidth / 2.6}
+                          y1={yTo(row.box.high)}
+                          x2={cx + boxWidth / 2.6}
+                          y2={yTo(row.box.high)}
+                          stroke={stroke}
+                          strokeWidth="1.6"
+                        />
+                        <rect
+                          x={cx - boxWidth / 2}
+                          y={Math.min(yTo(row.box.q1), yTo(row.box.q3))}
+                          width={boxWidth}
+                          height={Math.max(2, Math.abs(yTo(row.box.q1) - yTo(row.box.q3)))}
+                          rx="3"
+                          fill={color.fill}
+                          fillOpacity="0.45"
+                          stroke={stroke}
+                          strokeWidth="1.4"
+                        />
+                        <line
+                          x1={cx - boxWidth / 2}
+                          y1={yTo(row.box.median)}
+                          x2={cx + boxWidth / 2}
+                          y2={yTo(row.box.median)}
+                          stroke={stroke}
+                          strokeWidth="2.4"
+                        />
+                        {row.points.map((point) => (
+                          <circle
+                            key={point.index}
+                            cx={cx + jitterAt(point.index)}
+                            cy={yTo(point.value)}
+                            r="2"
+                            fill="none"
+                            stroke={stroke}
+                            strokeWidth="1"
+                            opacity="0.85"
+                          />
+                        ))}
+                      </g>
+                    ) : (
+                      <text
+                        x={cx}
+                        y={boxPadT + boxPlotH / 2}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="700"
+                        fill={stroke}
+                      >
+                        {row.skippedReason || 'No raw readings'}
+                      </text>
+                    )}
                     {[row.model, `${phaseLabel(row.phase)} · ${row.config}`, row.side].map((text, i) => (
                       <text
                         key={i}
@@ -304,7 +401,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       fontWeight="800"
                       fill={stroke}
                     >
-                      {row.stats.cpk.toFixed(2)}
+                      {row.displayCpk === null ? '—' : row.displayCpk.toFixed(2)}
                     </text>
                   </g>
                 );
@@ -319,7 +416,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 Distribution vs specification ({spec.unit})
               </span>
               <span className="text-slate-500 dark:text-slate-400">
-                Normal density from each context's mean and σ · shaded red = outside the spec
+                Identified fit per row (Normal or best-fit family) · shaded red = outside the spec · no curve when identification fails
               </span>
             </div>
             <svg
@@ -351,12 +448,14 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 const baseY = distTop + (idx + 1) * ridgeH - 10;
                 const color = CPK_CHART_COLORS[row.tone.key];
                 const stroke = color.stroke;
-                const path = curveFor(row.record.mean, Math.max(0.00001, row.record.stdDev), baseY);
+                const path = identifiedCurvePoints(row, baseY);
+                const contextLabel = `${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}`;
+                const title = row.noResult
+                  ? `${contextLabel}: no capability — ${row.skippedReason}. ${row.identification.reason}`
+                  : `${contextLabel}: ${row.identification.distribution} fit, ${row.displayLabel}`;
                 return (
                   <g key={row.key}>
-                    <title>{`${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}: mean ${fmt(
-                      row.record.mean
-                    )}, σ ${fmt(row.record.stdDev)}, Cpk ${row.stats.cpk.toFixed(2)}`}</title>
+                    <title>{title}</title>
                     <line
                       x1={distPlotL}
                       y1={baseY}
@@ -366,27 +465,35 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       className="text-slate-200 dark:text-slate-700"
                       strokeWidth="1"
                     />
-                    <polyline
-                      points={`${xTo(minX)},${baseY} ${path} ${xTo(maxX)},${baseY}`}
-                      fill={color.fill}
-                      fillOpacity="0.16"
-                      stroke="none"
-                    />
-                    <polyline points={path} fill="none" stroke={stroke} strokeWidth="1.6" />
-                    <line
-                      x1={xTo(row.record.mean)}
-                      y1={baseY}
-                      x2={xTo(row.record.mean)}
-                      y2={baseY - ridgeH * 0.78}
-                      stroke={stroke}
-                      strokeWidth="1"
-                      strokeDasharray="2 2"
-                    />
+                    {path ? (
+                      <g>
+                        <polyline
+                          points={`${xTo(minX)},${baseY} ${path} ${xTo(maxX)},${baseY}`}
+                          fill={color.fill}
+                          fillOpacity="0.16"
+                          stroke="none"
+                        />
+                        <polyline points={path} fill="none" stroke={stroke} strokeWidth="1.6" />
+                        <line
+                          x1={xTo(row.identification.mean)}
+                          y1={baseY}
+                          x2={xTo(row.identification.mean)}
+                          y2={baseY - ridgeH * 0.78}
+                          stroke={stroke}
+                          strokeWidth="1"
+                          strokeDasharray="2 2"
+                        />
+                      </g>
+                    ) : (
+                      <text x={distPlotL + 6} y={baseY - 2} fontSize="9" fontWeight="700" fill={stroke}>
+                        No capability · {row.skippedReason || 'no identified distribution'}
+                      </text>
+                    )}
                     <text x={6} y={baseY - 12} fontSize="9" fontWeight="700" fill="#334155">
                       {row.model} {phaseLabel(row.phase)}
                     </text>
                     <text x={6} y={baseY - 1} fontSize="8.5" fill="#64748b">
-                      {row.config} · {row.side} · Cpk {row.stats.cpk.toFixed(2)}
+                      {row.config} · {row.side} · {row.noResult ? '—' : row.displayLabel}
                     </text>
                   </g>
                 );
@@ -448,9 +555,10 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
               <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="py-2 px-3">Stage · Config · Side</th>
-                  <th className="py-2 px-2 text-right">n</th>
+                  <th className="py-2 px-2 text-right">n (raw)</th>
                   <th className="py-2 px-2 text-right">Mean</th>
                   <th className="py-2 px-2 text-right">σ</th>
+                  <th className="py-2 px-2 text-right">Fit</th>
                   <th className="py-2 px-2 text-right">Cpk</th>
                   <th className="py-2 px-2 text-right">OOS PPM</th>
                   <th className="py-2 px-3">Verdict</th>
@@ -463,30 +571,43 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       {row.model} {phaseLabel(row.phase)} · {row.config} · {row.side}
                     </td>
                     <td className="py-1.5 px-2 text-right text-slate-600 dark:text-slate-400">
-                      {row.record.sampleSize}
+                      {row.identification.sampleSize}
                     </td>
                     <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
-                      {fmt(row.record.mean)}
+                      {fmtValue(row.identification.mean)}
                     </td>
                     <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
-                      {fmt(row.record.stdDev)}
+                      {fmtValue(row.identification.stdDev)}
+                    </td>
+                    <td className="py-1.5 px-2 text-right text-slate-600 dark:text-slate-400">
+                      {row.noResult
+                        ? '—'
+                        : `${row.identification.distribution}${row.capLabel === 'Cpk_np' ? ' (np)' : ''}`}
                     </td>
                     <td className="py-1.5 px-2 text-right font-bold text-slate-900 dark:text-slate-100">
-                      {row.stats.cpk.toFixed(2)}
-                      {row.tone.key === 'provisional' && <span className="align-super text-[11px]">*</span>}
+                      {row.displayCpk === null ? '—' : row.displayCpk.toFixed(2)}
+                      {row.displayCpk !== null && row.capLabel === 'Cpk_np' && (
+                        <span className="align-super text-[10px]">np</span>
+                      )}
+                      {row.provisional && <span className="align-super text-[11px]">*</span>}
                     </td>
                     <td
                       className={`py-1.5 px-2 text-right font-semibold ${
-                        row.stats.ppm > 1350
+                        row.displayPpm === null
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : row.displayPpm > 1350
                           ? 'text-orange-700 dark:text-orange-300'
                           : 'text-emerald-700 dark:text-emerald-300'
                       }`}
                     >
-                      {row.stats.ppm.toLocaleString()}
+                      {row.displayPpm === null ? '—' : row.displayPpm.toLocaleString()}
                     </td>
                     <td className="py-1.5 px-3">
-                      <span className={`px-1.5 py-0.5 rounded border font-bold ${row.tone.badgeClass}`}>
-                        {row.tone.label}
+                      <span
+                        title={row.identification.reason}
+                        className={`px-1.5 py-0.5 rounded border font-bold ${row.tone.badgeClass}`}
+                      >
+                        {row.noResult ? row.skippedReason : row.tone.label}
                       </span>
                     </td>
                   </tr>
@@ -498,7 +619,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
             A cell in the matrix is one context's latest reading for this spec.
             {limitsDrift &&
-              ' Limits changed between these readings, so each Cpk is judged by the revision in force on its date; the charts draw the newest revision.'}
+              ' Limits changed between these readings, so each Cpk is judged by the revision in force on its date; the charts draw the newest revision.'}{' '}
+            Rows without an identified distribution show a reason and no capability; they are excluded from the matrix share.
           </p>
         </div>
       </div>
@@ -506,18 +628,9 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   );
 }
 
-function ProcessCapabilityChartModal({
-  record,
-  spec,
-  onClose,
-  onUpdateMeasurement,
-  onEditMasterSpec
-}) {
+function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }) {
   useModalA11y(onClose);
   useModalA11y(onClose);
-  const [meanInput, setMeanInput] = useState(record.mean);
-  const [stdInput, setStdInput] = useState(record.stdDev);
-  const [nInput, setNInput] = useState(record.sampleSize);
   const [hoveredBin, setHoveredBin] = useState(null);
 
   if (!spec) return null;
@@ -525,32 +638,45 @@ function ProcessCapabilityChartModal({
   // The limits in force on the measurement date, not the ones in force today.
   const specInForce = effectiveSpecForRecord(spec, record) || spec;
 
-  const liveRec = {
-    ...record,
-    mean: Number(meanInput) || 0,
-    stdDev: Math.max(0.0001, Number(stdInput) || 0.0001),
-    sampleSize: Math.max(5, Number(nInput) || 32)
-  };
-
-  const stats = computeCapabilityStats(liveRec, specInForce);
+  // One record's uploaded readings only. Identification decides whether a
+  // capability number is allowed at all; nothing here is editable or saved.
+  const identification = identifyCpkDistribution(record, specInForce);
+  const values = identification.values;
   const provisionalLimits = hasProvisionalLimits(specInForce);
-  const tone = provisionalLimits ? getProvisionalLimitTone() : getCpkTone(stats.cpk);
+  const noResult = identification.status !== 'ok';
+  const hasCapability =
+    !noResult &&
+    !provisionalLimits &&
+    identification.counted &&
+    identification.cpk !== null &&
+    Number.isFinite(identification.cpk);
+  const tone = noResult
+    ? getCpkNoResultTone()
+    : provisionalLimits
+    ? getProvisionalLimitTone()
+    : getCpkTone(identification.cpk);
+  const capLabel = identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
+  const skippedReason = cpkSkippedReason(identification);
+  const hasRawData = values.length > 0;
+  const hasChart = values.length >= 2;
 
-  // Compute SVG chart coordinate domain covering both ±4σ and LSL/USL
-  const mean = liveRec.mean;
-  const sd = liveRec.stdDev;
-  const hasLsl = specInForce.specType !== 'upper' && specInForce.lsl !== null && specInForce.lsl !== '';
-  const hasUsl = specInForce.specType !== 'lower' && specInForce.usl !== null && specInForce.usl !== '';
-  const lslVal = hasLsl ? Number(specInForce.lsl) : 0;
-  const uslVal = hasUsl ? Number(specInForce.usl) : mean + 4 * sd;
+  const flagged = cpkSpecLimitFlags(specInForce);
+  const hasLsl = flagged.hasLsl;
+  const hasUsl = flagged.hasUsl;
+  const lslVal = flagged.lsl;
+  const uslVal = flagged.usl;
 
-  const domainCandidatesMin = [mean - 4 * sd];
-  const domainCandidatesMax = [mean + 4 * sd];
-  if (hasLsl || specInForce.specType === 'upper') domainCandidatesMin.push(lslVal - 0.5 * sd);
-  if (hasUsl) domainCandidatesMax.push(uslVal + 0.5 * sd);
-
-  const minX = Math.min(...domainCandidatesMin);
-  const maxX = Math.max(...domainCandidatesMax);
+  // Domain follows the uploaded readings and any usable limit, so no reading is
+  // clipped out of the histogram.
+  const dataMin = hasChart ? values.reduce((a, b) => Math.min(a, b), Infinity) : 0;
+  const dataMax = hasChart ? values.reduce((a, b) => Math.max(a, b), -Infinity) : 1;
+  const pad = Math.max((dataMax - dataMin) * 0.08, 1e-6);
+  const domainMinCandidates = hasChart ? [dataMin - pad] : [0];
+  const domainMaxCandidates = hasChart ? [dataMax + pad] : [1];
+  if (hasLsl && Number.isFinite(lslVal)) domainMinCandidates.push(lslVal);
+  if (hasUsl && Number.isFinite(uslVal)) domainMaxCandidates.push(uslVal);
+  const minX = Math.min(...domainMinCandidates);
+  const maxX = Math.max(...domainMaxCandidates);
   const spanX = Math.max(1e-6, maxX - minX);
 
   const svgW = 640;
@@ -563,51 +689,67 @@ function ProcessCapabilityChartModal({
   const plotH = svgH - padT - padB;
   const xToPx = (val) => padL + ((val - minX) / spanX) * plotW;
 
-  // Build 18 histogram bins (from actual uploaded rawValues when available, else normal model)
+  // Bins count the actual readings, never a modelled or synthetic sample.
   const binCount = 18;
   const binWidth = spanX / binCount;
-  const pdfAt = (x) =>
-    (1 / (sd * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - mean) / sd, 2));
-  const peakPdf = pdfAt(mean);
-
-  const hasUploadedRaw = Array.isArray(record.rawValues) && record.rawValues.length >= 2 &&
-    Number(meanInput) === record.mean && Number(stdInput) === record.stdDev;
-
-  const bins = Array.from({ length: binCount }, (_, idx) => {
-    const start = minX + idx * binWidth;
-    const end = start + binWidth;
-    const mid = (start + end) / 2;
-    let count = 0;
-
-    if (hasUploadedRaw) {
-      count = record.rawValues.filter((v) =>
-        idx === binCount - 1 ? v >= start && v <= end : v >= start && v < end
-      ).length;
-    } else {
-      const expectedProb = Math.max(0, normalCdf((end - mean) / sd) - normalCdf((start - mean) / sd));
-      const jitter = 0.88 + (((idx * 37 + Math.round(liveRec.sampleSize)) % 25) / 100);
-      count = Math.round(expectedProb * liveRec.sampleSize * jitter);
-    }
-
-    const outOfSpec =
-      (hasLsl && mid < lslVal) || (hasUsl && mid > uslVal) || (specInForce.specType === 'upper' && mid < 0);
-    return { idx, start, end, mid, count, outOfSpec };
-  });
-
+  const bins = hasChart
+    ? Array.from({ length: binCount }, (_, idx) => {
+        const start = minX + idx * binWidth;
+        const end = start + binWidth;
+        const mid = (start + end) / 2;
+        const count = values.filter((v) =>
+          idx === binCount - 1 ? v >= start && v <= end : v >= start && v < end
+        ).length;
+        const outOfSpec =
+          (hasLsl && mid < lslVal) || (hasUsl && mid > uslVal) || (specInForce.specType === 'upper' && mid < 0);
+        return { idx, start, end, mid, count, outOfSpec };
+      })
+    : [];
   const maxBinCount = Math.max(1, ...bins.map((b) => b.count));
 
-  const curvePoints = Array.from({ length: 80 }, (_, i) => {
-    const xVal = minX + (i / 79) * spanX;
-    const yNorm = pdfAt(xVal) / (peakPdf || 1);
-    const px = xToPx(xVal);
-    const py = padT + plotH - yNorm * (plotH * 0.92);
-    return `${px.toFixed(1)},${py.toFixed(1)}`;
-  }).join(' ');
+  // The overlay is the distribution identification accepted the data into;
+  // it is null for needs_raw_data / insufficient_data / no_fit.
+  const pdf = identification.curve && typeof identification.curve.pdf === 'function' ? identification.curve.pdf : null;
+  const samples = pdf ? Array.from({ length: 80 }, (_, i) => minX + (i / 79) * spanX) : [];
+  const samplePdfs = samples.map((x) => {
+    const y = Number(pdf(x));
+    return Number.isFinite(y) ? Math.max(0, y) : 0;
+  });
+  const peakPdf = Math.max(1e-12, ...samplePdfs);
+  const curvePoints = pdf
+    ? samples
+        .map((xVal, i) => {
+          const px = xToPx(xVal);
+          const py = padT + plotH - (samplePdfs[i] / peakPdf) * (plotH * 0.92);
+          return `${px.toFixed(1)},${py.toFixed(1)}`;
+        })
+        .join(' ')
+    : '';
 
-  const isDirty =
-    Number(meanInput) !== record.mean ||
-    Number(stdInput) !== record.stdDev ||
-    Number(nInput) !== record.sampleSize;
+  const normalityText =
+    identification.normality && identification.normality.statistic !== null
+      ? `Anderson–Darling A² ${identification.normality.statistic.toFixed(3)} · p ${
+          identification.normality.pValue === null
+            ? '—'
+            : identification.normality.pValue < 0.001
+            ? '<0.001'
+            : identification.normality.pValue.toFixed(3)
+        }`
+      : identification.fit && identification.fit.statistic !== null
+      ? `Best-fit A² ${identification.fit.statistic.toFixed(3)}`
+      : 'No fit statistic';
+  const fitSuffix =
+    identification.method === 'percentile' &&
+    identification.fit &&
+    Number.isFinite(identification.fit.statistic)
+      ? ` · best-fit A² ${identification.fit.statistic.toFixed(3)}`
+      : '';
+  const methodText =
+    identification.method === 'percentile'
+      ? 'percentile fit'
+      : identification.method === 'normal'
+      ? 'normal fit'
+      : 'no fit';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
@@ -621,7 +763,11 @@ function ProcessCapabilityChartModal({
                 Process Capability Chart · {spec.name} ({spec.code})
               </h3>
               <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${tone.badgeClass}`}>
-                Cpk {stats.cpk.toFixed(2)} · {tone.label}
+                {hasCapability
+                  ? `${capLabel} ${identification.cpk.toFixed(2)} · ${tone.label}`
+                  : noResult
+                  ? `No capability · ${tone.label}`
+                  : 'Provisional · no capability'}
               </span>
               <span
                 title={`Limits of revision ${specInForce.revisionNumber || 1} of ${
@@ -649,7 +795,7 @@ function ProcessCapabilityChartModal({
               )}
               {record.sourceFile && (
                 <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold">
-                  Source: {record.sourceFile} ({hasUploadedRaw ? 'Raw Data' : 'Summary'})
+                  Source: {record.sourceFile} ({hasRawData ? 'Raw Data · Read-only' : 'Summary · Read-only'})
                 </span>
               )}
             </p>
@@ -664,8 +810,8 @@ function ProcessCapabilityChartModal({
           {provisionalLimits && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100 flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>Provisional limits.</strong> These values are placeholders, so this Cpk is not valid
-                capability and is excluded from the matrix share. Enter the confirmed limits to enable it.
+                <strong>Provisional limits.</strong> These values are placeholders, so no capability number is
+                reported and this row is excluded from the matrix share. Enter the confirmed limits to enable it.
               </span>
               <button
                 type="button"
@@ -676,54 +822,87 @@ function ProcessCapabilityChartModal({
               </button>
             </div>
           )}
-          {/* Statistical Summary Strip */}
+          {/* Identification basis: a read-only view of this record's uploaded data. */}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 px-3 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
+              <span className="text-slate-800 dark:text-slate-100">
+                Source: {record.sourceFile || 'not recorded'} ·{' '}
+                {hasRawData ? 'Raw Data · Read-only' : 'Summary · Read-only'}
+              </span>
+              <span>{identification.distribution || 'Not identified'} · {methodText}</span>
+              <span className="tabular-nums">n = {identification.sampleSize} pcs</span>
+              <span className="tabular-nums">{normalityText}{fitSuffix}</span>
+            </div>
+            <p className="text-slate-500 dark:text-slate-400">
+              Distribution identification only — SPC stability is not checked here.
+            </p>
+          </div>
+
+          {noResult && (
+            <div
+              role="status"
+              className={`rounded-lg border px-3 py-2.5 text-[11px] leading-relaxed ${tone.badgeClass}`}
+            >
+              <strong>No capability result — {skippedReason || 'unidentified distribution'}.</strong>{' '}
+              {identification.reason} No Cpk is reported from mean/σ alone.
+            </div>
+          )}
+
+          {/* Statistical Summary Strip — every value comes from the identification result. */}
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 tabular-nums text-center">
             <div className={`p-2.5 rounded-lg border ${tone.badgeClass}`}>
-              <div className="text-[11px] opacity-80">Cpk</div>
-              <div className="text-base font-extrabold">{stats.cpk.toFixed(2)}</div>
+              <div className="text-[11px] opacity-80">{capLabel}</div>
+              <div className="text-base font-extrabold">
+                {hasCapability ? identification.cpk.toFixed(2) : '—'}
+              </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
               <div className="text-[11px] text-slate-500 dark:text-slate-400">Cp</div>
               <div className="text-base font-bold text-slate-900 dark:text-slate-100">
-                {stats.cp !== null ? stats.cp.toFixed(2) : '—'}
+                {hasCapability && identification.cp !== null ? identification.cp.toFixed(2) : '—'}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Cpl / Cpu</div>
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1">
-                {stats.cpl !== null ? stats.cpl.toFixed(2) : '—'} /{' '}
-                {stats.cpu !== null ? stats.cpu.toFixed(2) : '—'}
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Distribution</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                {identification.distribution || '—'}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
               <div className="text-[11px] text-slate-500 dark:text-slate-400">Mean (x̄)</div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                {formatSpecNum(liveRec.mean, spec)}
+                {Number.isFinite(identification.mean) ? formatSpecNum(identification.mean, spec) : '—'}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
               <div className="text-[11px] text-slate-500 dark:text-slate-400">StdDev (σ)</div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                {formatSpecNum(liveRec.stdDev, spec)}
+                {Number.isFinite(identification.stdDev) ? formatSpecNum(identification.stdDev, spec) : '—'}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
               <div className="text-[11px] text-slate-500 dark:text-slate-400">Est. OOS PPM</div>
               <div
                 className={`text-sm font-bold mt-0.5 ${
-                  stats.ppm > 1350 ? 'text-orange-700 dark:text-orange-300' : 'text-emerald-700 dark:text-emerald-300'
+                  hasCapability && identification.ppm > 1350
+                    ? 'text-orange-700 dark:text-orange-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
                 }`}
               >
-                {stats.ppm.toLocaleString()}
+                {hasCapability && identification.ppm !== null
+                  ? identification.ppm.toLocaleString()
+                  : '—'}
               </div>
             </div>
           </div>
 
-          {/* Interactive SVG Process Capability Histogram + Normal Curve */}
+          {/* Interactive SVG histogram of the uploaded readings + identified density. */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
               <span className="font-bold text-slate-700 dark:text-slate-300">
-                Normal Distribution &amp; Specification Limits ({spec.unit})
+                {identification.distribution
+                  ? `${identification.distribution} distribution`
+                  : 'Uploaded readings'} &amp; Specification Limits ({spec.unit})
               </span>
               <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                 {hoveredBin
@@ -731,272 +910,236 @@ function ProcessCapabilityChartModal({
                       hoveredBin.end,
                       spec
                     )} ${spec.unit}]: ${hoveredBin.count} pcs`
-                  : `Hover bars to inspect bin counts · n = ${liveRec.sampleSize} pcs`}
+                  : hasChart
+                  ? `Hover bars to inspect bin counts · n = ${identification.sampleSize} pcs`
+                  : 'No raw readings to chart'}
               </span>
             </div>
 
-            <svg
-              viewBox={`0 0 ${svgW} ${svgH}`}
-              className="w-full h-auto bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800"
-            >
-              {/* Baseline Axis */}
-              <line
-                x1={padL}
-                y1={padT + plotH}
-                x2={svgW - padR}
-                y2={padT + plotH}
-                className="text-slate-300 dark:text-slate-600"
-                stroke="currentColor"
-                strokeWidth="1"
-              />
-
-              {/* Histogram Bars */}
-              {bins.map((b) => {
-                const bx = xToPx(b.start);
-                const bw = Math.max(2, xToPx(b.end) - bx - 2);
-                const bh = (b.count / maxBinCount) * (plotH * 0.88);
-                const by = padT + plotH - bh;
-                const isHovered = hoveredBin?.idx === b.idx;
-                return (
-                  <rect
-                    key={b.idx}
-                    x={bx + 1}
-                    y={by}
-                    width={bw}
-                    height={bh}
-                    rx="2"
-                    fill={
-                      b.outOfSpec
-                        ? isHovered
-                          ? '#ea580c'
-                          : '#fb923c'
-                        : stats.cpk > 1.33
-                        ? isHovered
-                          ? '#059669'
-                          : '#34d399'
-                        : stats.cpk >= 1.0
-                        ? isHovered
-                          ? '#ca8a04'
-                          : '#facc15'
-                        : isHovered
-                        ? '#ea580c'
-                        : '#fdba74'
-                    }
-                    fillOpacity="0.72"
-                    className="cursor-pointer transition-colors"
-                    onMouseEnter={() => setHoveredBin(b)}
-                    onMouseLeave={() => setHoveredBin(null)}
-                  />
-                );
-              })}
-
-              {/* Gaussian Normal Bell Curve */}
-              <polyline
-                className="text-slate-900 dark:text-slate-100"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                points={curvePoints}
-                pointerEvents="none"
-              />
-
-              {/* LSL Line */}
-              {hasLsl && (
-                <g>
-                  <line
-                    x1={xToPx(lslVal)}
-                    y1={padT - 6}
-                    x2={xToPx(lslVal)}
-                    y2={padT + plotH}
-                    stroke="#dc2626"
-                    strokeWidth="1.75"
-                    strokeDasharray="4 3"
-                  />
-                  <text
-                    x={xToPx(lslVal)}
-                    y={14}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fontWeight="700"
-                    fill="#dc2626"
-                  >
-                    LSL {formatSpecNum(lslVal, spec)}
-                  </text>
-                </g>
-              )}
-
-              {/* USL Line */}
-              {hasUsl && (
-                <g>
-                  <line
-                    x1={xToPx(uslVal)}
-                    y1={padT - 6}
-                    x2={xToPx(uslVal)}
-                    y2={padT + plotH}
-                    stroke="#dc2626"
-                    strokeWidth="1.75"
-                    strokeDasharray="4 3"
-                  />
-                  <text
-                    x={xToPx(uslVal)}
-                    y={14}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fontWeight="700"
-                    fill="#dc2626"
-                  >
-                    USL {formatSpecNum(uslVal, spec)}
-                  </text>
-                </g>
-              )}
-
-              {/* Nominal Target Line */}
-              <g>
+            {hasChart ? (
+              <svg
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                className="w-full h-auto bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800"
+              >
+                {/* Baseline Axis */}
                 <line
-                  x1={xToPx(Number(specInForce.nominal))}
-                  y1={padT}
-                  x2={xToPx(Number(specInForce.nominal))}
+                  x1={padL}
+                  y1={padT + plotH}
+                  x2={svgW - padR}
                   y2={padT + plotH}
-                  stroke="#2563eb"
-                  strokeWidth="1.25"
-                  strokeDasharray="2 3"
-                />
-                <text
-                  x={xToPx(Number(specInForce.nominal))}
-                  y={svgH - 8}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="600"
-                  fill="#2563eb"
-                >
-                  Nom {formatSpecNum(specInForce.nominal, specInForce)}
-                </text>
-              </g>
-
-              {/* Sample Mean Line */}
-              <g>
-                <line
-                  x1={xToPx(mean)}
-                  y1={padT}
-                  x2={xToPx(mean)}
-                  y2={padT + plotH}
-                  className="text-slate-900 dark:text-slate-100"
+                  className="text-slate-300 dark:text-slate-600"
                   stroke="currentColor"
-                  strokeWidth="1.5"
+                  strokeWidth="1"
                 />
-                <text
-                  x={xToPx(mean)}
-                  y={svgH - 20}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="700"
-                  className="text-slate-900 dark:text-slate-100"
-                  fill="currentColor"
-                >
-                  x̄ {formatSpecNum(mean, spec)}
-                </text>
-              </g>
-            </svg>
+
+                {/* Histogram Bars */}
+                {bins.map((b) => {
+                  const bx = xToPx(b.start);
+                  const bw = Math.max(2, xToPx(b.end) - bx - 2);
+                  const bh = (b.count / maxBinCount) * (plotH * 0.88);
+                  const by = padT + plotH - bh;
+                  const isHovered = hoveredBin?.idx === b.idx;
+                  return (
+                    <rect
+                      key={b.idx}
+                      x={bx + 1}
+                      y={by}
+                      width={bw}
+                      height={bh}
+                      rx="2"
+                      fill={
+                        b.outOfSpec
+                          ? isHovered
+                            ? '#ea580c'
+                            : '#fb923c'
+                          : !hasCapability
+                          ? isHovered
+                            ? '#94a3b8'
+                            : '#cbd5e1'
+                          : tone.key === 'green'
+                          ? isHovered
+                            ? '#059669'
+                            : '#34d399'
+                          : tone.key === 'yellow'
+                          ? isHovered
+                            ? '#ca8a04'
+                            : '#facc15'
+                          : isHovered
+                          ? '#ea580c'
+                          : '#fdba74'
+                      }
+                      fillOpacity="0.72"
+                      className="cursor-pointer transition-colors"
+                      onMouseEnter={() => setHoveredBin(b)}
+                      onMouseLeave={() => setHoveredBin(null)}
+                    />
+                  );
+                })}
+
+                {/* Identified distribution density (normal or best-fit non-normal) */}
+                {pdf && (
+                  <polyline
+                    className="text-slate-900 dark:text-slate-100"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    points={curvePoints}
+                    pointerEvents="none"
+                  />
+                )}
+
+                {/* LSL Line */}
+                {hasLsl && (
+                  <g>
+                    <line
+                      x1={xToPx(lslVal)}
+                      y1={padT - 6}
+                      x2={xToPx(lslVal)}
+                      y2={padT + plotH}
+                      stroke="#dc2626"
+                      strokeWidth="1.75"
+                      strokeDasharray="4 3"
+                    />
+                    <text
+                      x={xToPx(lslVal)}
+                      y={14}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill="#dc2626"
+                    >
+                      LSL {formatSpecNum(lslVal, spec)}
+                    </text>
+                  </g>
+                )}
+
+                {/* USL Line */}
+                {hasUsl && (
+                  <g>
+                    <line
+                      x1={xToPx(uslVal)}
+                      y1={padT - 6}
+                      x2={xToPx(uslVal)}
+                      y2={padT + plotH}
+                      stroke="#dc2626"
+                      strokeWidth="1.75"
+                      strokeDasharray="4 3"
+                    />
+                    <text
+                      x={xToPx(uslVal)}
+                      y={14}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill="#dc2626"
+                    >
+                      USL {formatSpecNum(uslVal, spec)}
+                    </text>
+                  </g>
+                )}
+
+                {/* Nominal Target Line */}
+                <g>
+                  <line
+                    x1={xToPx(Number(specInForce.nominal))}
+                    y1={padT}
+                    x2={xToPx(Number(specInForce.nominal))}
+                    y2={padT + plotH}
+                    stroke="#2563eb"
+                    strokeWidth="1.25"
+                    strokeDasharray="2 3"
+                  />
+                  <text
+                    x={xToPx(Number(specInForce.nominal))}
+                    y={svgH - 8}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="600"
+                    fill="#2563eb"
+                  >
+                    Nom {formatSpecNum(specInForce.nominal, specInForce)}
+                  </text>
+                </g>
+
+                {/* Sample Mean Line */}
+                <g>
+                  <line
+                    x1={xToPx(identification.mean)}
+                    y1={padT}
+                    x2={xToPx(identification.mean)}
+                    y2={padT + plotH}
+                    className="text-slate-900 dark:text-slate-100"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  />
+                  <text
+                    x={xToPx(identification.mean)}
+                    y={svgH - 20}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="700"
+                    className="text-slate-900 dark:text-slate-100"
+                    fill="currentColor"
+                  >
+                    x̄ {formatSpecNum(identification.mean, spec)}
+                  </text>
+                </g>
+              </svg>
+            ) : (
+              <p className="px-2 py-6 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                No raw readings were uploaded, so no histogram can be drawn.
+              </p>
+            )}
           </div>
 
-          {/* Master Specification & Interactive Telemetry Simulator */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                    Master Specification
+          {/* Master Specification */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  Master Specification
+                </span>
+                {provisionalLimits && (
+                  <span className="px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                    Provisional
                   </span>
-                  {provisionalLimits && (
-                    <span className="px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-[11px] font-bold text-amber-800 dark:text-amber-200">
-                      Provisional
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onEditMasterSpec(spec)}
-                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                >
-                  Edit Master Spec →
-                </button>
+                )}
               </div>
-              <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block">LSL</span>
-                  <strong className="text-slate-800 dark:text-slate-200">
-                    {specInForce.specType === 'upper' ? '0 (1-sided)' : `${specInForce.lsl} ${spec.unit}`}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block">Nominal</span>
-                  <strong className="text-blue-700 dark:text-blue-300">
-                    {specInForce.nominal} {spec.unit}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block">USL</span>
-                  <strong className="text-slate-800 dark:text-slate-200">
-                    {specInForce.specType === 'lower' ? '—' : `${specInForce.usl} ${spec.unit}`}
-                  </strong>
-                </div>
+              <button
+                type="button"
+                onClick={() => onEditMasterSpec(spec)}
+                className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                Edit Master Spec →
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block">LSL</span>
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {specInForce.specType === 'upper' ? '0 (1-sided)' : `${specInForce.lsl} ${spec.unit}`}
+                </strong>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between">
-                <span>Sampling: {spec.samplingPlan}</span>
-                <span>Target Cpk ≥ {Number(specInForce.cpkTarget).toFixed(2)}</span>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block">Nominal</span>
+                <strong className="text-blue-700 dark:text-blue-300">
+                  {specInForce.nominal} {spec.unit}
+                </strong>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                Limits in force on {record.date || 'the measurement date'} · revision{' '}
-                {specInForce.revisionNumber || 1} of {specInForce.revisionCount || 1}
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block">USL</span>
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {specInForce.specType === 'lower' ? '—' : `${specInForce.usl} ${spec.unit}`}
+                </strong>
               </div>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Update Measurement Telemetry
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">Live Cpk recalculation</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                    Mean ({spec.unit})
-                  </label>
-                  <input aria-label="Mean"
-                    type="number"
-                    step="any"
-                    value={meanInput}
-                    onChange={(e) => setMeanInput(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                    StdDev (σ)
-                  </label>
-                  <input aria-label="StdDev (σ)"
-                    type="number"
-                    step="any"
-                    min="0.0001"
-                    value={stdInput}
-                    onChange={(e) => setStdInput(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                    Sample (n)
-                  </label>
-                  <input aria-label="Sample (n)"
-                    type="number"
-                    min="5"
-                    value={nInput}
-                    onChange={(e) => setNInput(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
-                  />
-                </div>
-              </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between">
+              <span>Sampling: {spec.samplingPlan}</span>
+              <span>Target Cpk ≥ {Number(specInForce.cpkTarget).toFixed(2)}</span>
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              Limits in force on {record.date || 'the measurement date'} · revision{' '}
+              {specInForce.revisionNumber || 1} of {specInForce.revisionCount || 1}
             </div>
           </div>
         </div>
@@ -1010,21 +1153,6 @@ function ProcessCapabilityChartModal({
           >
             Close
           </button>
-          {isDirty && (
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateMeasurement(record.id, {
-                  mean: meanInput,
-                  stdDev: stdInput,
-                  sampleSize: nInput
-                })
-              }
-              className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
-            >
-              Save Telemetry Update
-            </button>
-          )}
         </div>
       </div>
     </div>
@@ -1097,7 +1225,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -1108,7 +1236,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5">
+        <div className="p-5 space-y-3.5 min-h-0 overflow-y-auto">
           {isEditing && initialSpec.limitsProvisional === true && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] text-amber-900 dark:text-amber-100">
               <strong>Provisional limits.</strong> These values are placeholders, so Cpk on this parameter is
@@ -1359,7 +1487,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -3639,9 +3767,13 @@ function CpkImportPipelineModal({
                 onChange={(e) => setImportMode(e.target.value)}
                 className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
               >
-                <option value="upsert">Merge / Upsert</option>
-                <option value="replace">Replace Model×Phase</option>
+                <option value="upsert">Keep all (recommended)</option>
+                <option value="replace">Replace uploaded scope</option>
               </select>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                Keep all adds this upload and updates only exact matches. Replace uploaded scope
+                refreshes just this model · phase · side · config.
+              </p>
             </div>
           </div>
 

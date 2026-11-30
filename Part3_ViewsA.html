@@ -523,7 +523,9 @@ function OverviewView({
             <span className="font-semibold text-slate-600 dark:text-slate-300">Process capability</span>
             {capability.total === 0 ? (
               <span className="text-slate-500 dark:text-slate-400">
-                {capability.provisional > 0
+                {capability.skipped > 0
+                  ? `${capability.skipped} reading${capability.skipped === 1 ? '' : 's'} not identified (${formatCpkSkippedReasons(capability.skippedReasons)})${capability.provisional > 0 ? ` · ${capability.provisional} provisional excluded` : ''} — no capability count`
+                  : capability.provisional > 0
                   ? `${capability.provisional} reading${capability.provisional === 1 ? '' : 's'} on provisional limits — no valid Cpk yet`
                   : 'No Cpk readings yet — import capability data to populate this'}
               </span>
@@ -548,6 +550,11 @@ function OverviewView({
                 {capability.provisional > 0 && (
                   <span className="text-slate-500 dark:text-slate-400">
                     · {capability.provisional} provisional excluded
+                  </span>
+                )}
+                {capability.skipped > 0 && (
+                  <span className="text-slate-500 dark:text-slate-400">
+                    · skipped: {formatCpkSkippedReasons(capability.skippedReasons)}
                   </span>
                 )}
               </>
@@ -4567,6 +4574,75 @@ function buildCpkColumnModel(records) {
   return { columns: sorted, phases };
 }
 
+// One matrix cell is one identification result. The table, the rollups and the
+// compare-modal launch all read this object, so a capability number can only
+// appear when the distribution was actually identified and the limits are final.
+function buildCpkCell(record, spec) {
+  const limits = effectiveSpecForRecord(spec, record);
+  const identification = identifyCpkDistribution(record, limits);
+  const provisional = hasProvisionalLimits(limits);
+  const noResult = identification.status !== 'ok';
+  const counted = identification.counted === true && !provisional;
+  const displayCpk = counted && Number.isFinite(identification.cpk) ? identification.cpk : null;
+  const percentile = identification.method === 'percentile';
+  return {
+    rec: record,
+    limits,
+    identification,
+    // Kept for callers that still read `stats`; it now carries the identified
+    // capability, not a mean/σ fallback.
+    stats: {
+      cpk: displayCpk,
+      cp: counted && Number.isFinite(identification.cp) ? identification.cp : null,
+      ppm: counted && Number.isFinite(identification.ppm) ? identification.ppm : null
+    },
+    provisional,
+    counted,
+    displayCpk,
+    displayLabel: displayCpk === null ? '—' : `${displayCpk.toFixed(2)}${percentile ? ' Cpk_np' : ''}`,
+    skippedReason: noResult ? cpkSkippedReason(identification) : '',
+    tone: noResult
+      ? getCpkNoResultTone()
+      : provisional
+      ? getProvisionalLimitTone()
+      : counted
+      ? getCpkTone(displayCpk)
+      : getCpkNoResultTone()
+  };
+}
+
+function summarizeCpkCells(cells) {
+  const list = cells instanceof Map ? Array.from(cells.values()) : Array.isArray(cells) ? cells : [];
+  const counts = { green: 0, yellow: 0, orange: 0, provisional: 0 };
+  const skipped = [];
+  list.forEach((cell) => {
+    if (!cell) return;
+    const identification = cell.identification || { status: 'unknown', reason: cell.skippedReason };
+    if (identification.status !== 'ok') {
+      skipped.push(identification);
+      return;
+    }
+    if (cell.provisional) {
+      counts.provisional += 1;
+      return;
+    }
+    if (!cell.counted) {
+      skipped.push(identification);
+      return;
+    }
+    const tone = getCpkTone(cell.displayCpk);
+    if (counts[tone.key] !== undefined) counts[tone.key] += 1;
+  });
+  const total = counts.green + counts.yellow + counts.orange;
+  return {
+    ...counts,
+    skipped: skipped.length,
+    skippedReasons: cpkSkippedReasons(skipped),
+    total,
+    passRate: total > 0 ? (counts.green / total) * 100 : 0
+  };
+}
+
 const CPK_FAMILY_ORDER = ['MB14"', 'MB16"', 'MacMini', 'iMac', 'Display'];
 
 function cpkFamilyRank(family) {
@@ -4736,29 +4812,29 @@ function CpkMasterSpecsView({
       : cpkFamilyMatrices.filter((section) => section.family === activeCpkFamily);
 
   const cpkSectionRollup = (section) => {
-    let green = 0;
-    let total = 0;
-    let provisional = 0;
+    const cells = [];
     section.columns.forEach((col) => {
       section.groups.forEach((group) => {
         group.specs.forEach((spec) => {
           const cell = cpkCells.get(`${col.key}\u0000${spec.id}`);
-          if (!cell) return;
-          if (cell.provisional) {
-            provisional += 1;
-            return;
-          }
-          total += 1;
-          if (cell.tone.key === 'green') green += 1;
+          if (cell) cells.push(cell);
         });
       });
     });
-    return { green, total, provisional, pct: total > 0 ? (green / total) * 100 : 0 };
+    const counts = summarizeCpkCells(cells);
+    return {
+      green: counts.green,
+      total: counts.total,
+      provisional: counts.provisional,
+      skipped: counts.skipped,
+      skippedReasons: counts.skippedReasons,
+      pct: counts.total > 0 ? (counts.green / counts.total) * 100 : 0
+    };
   };
 
   // Every spec × context cell evaluated once: the latest reading, the limits frozen
-  // on it, its capability stats and tone. The table and the rollup both read these,
-  // so a reading is never judged twice through two copies of the same code.
+  // on it, and its identified distribution. The table and the rollup both read
+  // these, so a reading is never judged twice through two copies of the same code.
   const cpkCells = useMemo(() => {
     const visibleIds = new Set(visibleSpecsForMatrix.map((spec) => spec.id));
     const cells = new Map();
@@ -4767,17 +4843,7 @@ function CpkMasterSpecsView({
         if (!visibleIds.has(specId)) return;
         const spec = specMap[specId];
         if (!spec) return;
-        const rec = col.bySpec[specId];
-        const limits = effectiveSpecForRecord(spec, rec);
-        const stats = computeCapabilityStats(rec, limits);
-        const provisional = hasProvisionalLimits(limits);
-        cells.set(`${col.key}\u0000${specId}`, {
-          rec,
-          limits,
-          stats,
-          provisional,
-          tone: provisional ? getProvisionalLimitTone() : getCpkTone(stats.cpk)
-        });
+        cells.set(`${col.key}\u0000${specId}`, buildCpkCell(col.bySpec[specId], spec));
       });
     });
     return cells;
@@ -4803,15 +4869,7 @@ function CpkMasterSpecsView({
     [compareSpec, cpkColumns]
   );
 
-  const cpkRollup = useMemo(() => {
-    const counts = { green: 0, yellow: 0, orange: 0, provisional: 0 };
-    cpkCells.forEach(({ tone, provisional }) => {
-      if (provisional) counts.provisional += 1;
-      else counts[tone.key] += 1;
-    });
-    const total = counts.green + counts.yellow + counts.orange;
-    return { ...counts, total, passRate: total > 0 ? (counts.green / total) * 100 : 0 };
-  }, [cpkCells]);
+  const cpkRollup = useMemo(() => summarizeCpkCells(cpkCells), [cpkCells]);
 
   const specLimitText = (spec) =>
     spec.specType === 'upper'
@@ -5152,6 +5210,11 @@ function CpkMasterSpecsView({
                     )}
                   </span>
                 )}
+                {cpkRollup.skipped > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold tabular-nums">
+                    Skipped: {formatCpkSkippedReasons(cpkRollup.skippedReasons)}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-semibold">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   Cpk &gt; 1.33
@@ -5219,6 +5282,12 @@ function CpkMasterSpecsView({
                             <span className="font-medium text-slate-500 dark:text-slate-400">
                               {' '}
                               · {rollup.provisional} provisional
+                            </span>
+                          )}
+                          {rollup.skipped > 0 && (
+                            <span className="font-medium text-slate-500 dark:text-slate-400">
+                              {' '}
+                              · skipped: {formatCpkSkippedReasons(rollup.skippedReasons)}
                             </span>
                           )}
                         </span>
@@ -5317,27 +5386,52 @@ function CpkMasterSpecsView({
                                   </td>
                                 );
                               }
-                              const { rec, limits, stats, tone, provisional } = cell;
+                              const {
+                                rec,
+                                limits,
+                                identification,
+                                tone,
+                                provisional,
+                                counted,
+                                displayCpk,
+                                skippedReason
+                              } = cell;
                               const isFromLastUpload =
                                 lastUploadBatch && rec.uploadBatchId === lastUploadBatch.id;
+                              const noResult = Boolean(skippedReason);
+                              const titleResult = noResult
+                                ? `Capability not counted — ${skippedReason}: ${identification.reason}`
+                                : provisional
+                                ? 'PROVISIONAL LIMITS — capability not counted'
+                                : `${identification.method === 'percentile' ? 'Cpk_np' : 'Cpk'} ${displayCpk.toFixed(
+                                    2
+                                  )} (${identification.distribution})`;
                               return (
                                 <td key={col.key} className="py-1.5 px-1.5 text-center">
                                   <button
                                     type="button"
                                     onClick={() => onOpenCpkChart(rec)}
-                                    title={`${col.model} ${phaseLabel(col.phase)} ${col.side} · ${col.config} · ${spec.name}: ${
-                                      provisional
-                                        ? 'PROVISIONAL LIMITS — capability not valid'
-                                        : `Cpk ${stats.cpk.toFixed(2)}`
-                                    } · limits effective ${limits.effectiveFrom}${
+                                    title={`${col.model} ${phaseLabel(col.phase)} ${col.side} · ${col.config} · ${spec.name}: ${titleResult} · limits effective ${limits.effectiveFrom}${
                                       rec.sourceFile ? ` (Uploaded: ${rec.sourceFile})` : ''
                                     }`}
                                     className={`w-full py-1 px-2 rounded-md border font-bold text-xs transition-colors cursor-pointer ${
                                       tone.cellClass
                                     } ${isFromLastUpload ? 'ring-2 ring-blue-500/50' : ''}`}
                                   >
-                                    {stats.cpk.toFixed(2)}
-                                    {provisional && <span className="align-super text-[11px]">*</span>}
+                                    {counted ? (
+                                      <>
+                                        {displayCpk.toFixed(2)}
+                                        {identification.method === 'percentile' && (
+                                          <span className="block text-[10px] font-semibold leading-tight">
+                                            Cpk_np
+                                          </span>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <span className="block text-[10px] font-semibold leading-tight">
+                                        {noResult ? skippedReason : 'Provisional*'}
+                                      </span>
+                                    )}
                                   </button>
                                 </td>
                               );
@@ -5353,11 +5447,21 @@ function CpkMasterSpecsView({
                   );
                 })
               )}
-              {cpkRollup.provisional > 0 && (
+              {(cpkRollup.provisional > 0 || cpkRollup.skipped > 0) && (
                 <p className="px-5 py-2.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800">
-                  * Provisional limits — Cpk is calculated against placeholder values and shown for reference
-                  only. It is excluded from the Cpk ≥ 1.33 share and family rollups, and does not count as valid
-                  capability until the released limits are entered and confirmed.
+                  {cpkRollup.provisional > 0 && (
+                    <>
+                      * Provisional limits — capability is not counted against placeholder values. It stays out
+                      of the Cpk ≥ 1.33 share and family rollups until the released limits are entered and
+                      confirmed.{' '}
+                    </>
+                  )}
+                  {cpkRollup.skipped > 0 && (
+                    <>
+                      Skipped rows — {formatCpkSkippedReasons(cpkRollup.skippedReasons)} — have no identifiable
+                      distribution, so they are excluded from every capability bucket and share.
+                    </>
+                  )}
                 </p>
               )}
             </div>
