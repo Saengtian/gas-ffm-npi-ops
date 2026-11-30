@@ -29,4 +29,9 @@ for (const tab of [
   assert.match(src, new RegExp("writeTable\\(\\s*'" + tab + "'"));
 }
 
+assert.match(src, /indexOf\(['"]DERIVED VIEW['"]\)/);
+assert.match(src, /const startIndex/);
+assert.match(src, /rows\[startIndex\]/);
+assert.match(src, /for \(let i = startIndex \+ 1/);
+
 console.log('PASS mirror warning source invariants');

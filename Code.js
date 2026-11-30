@@ -2788,7 +2788,8 @@ function mapCostSheetRow_(cells, columns) {
 /** The whole preview: header matches, accepted rows, and rows it refuses to read. */
 function buildCostSheetPreview_(values, sheetName) {
   const rows = Array.isArray(values) ? values : [];
-  const headers = rows.length ? rows[0] : [];
+  const startIndex = rows.length && String(rows[0][0] || '').indexOf('DERIVED VIEW') === 0 ? 1 : 0;
+  const headers = rows.length ? rows[startIndex] : [];
   const columns = mapCostSheetHeaders_(headers);
   const fields = columns.filter(function(column) { return column.used; }).map(function(column) { return column.field; });
   const missingFields = [
@@ -2800,7 +2801,7 @@ function buildCostSheetPreview_(values, sheetName) {
   const accepted = [];
   const refused = [];
   const seenIds = {};
-  for (let i = 1; i < rows.length; i += 1) {
+  for (let i = startIndex + 1; i < rows.length; i += 1) {
     const cells = rows[i] || [];
     const blank = cells.every(function(value) { return value === '' || value === null || value === undefined; });
     if (blank) continue;
