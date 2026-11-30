@@ -10,7 +10,8 @@
  *  - Primary lossless state store: `_FFM_STATE_STORE` (auto-chunked at 40,000
  *    chars/cell to safely bypass Google Sheets' 50,000-char cell limit).
  *  - Human-readable mirror tabs (Projects, Tasks, ProductionRecords,
- *    MasterSpecs, CpkRecords, CostProjects, CustomerFeedback) are DERIVED
+ *    MasterSpecs, CpkRecords, CostProjects, CustomerFeedback,
+ *    TeamProductMaster) are DERIVED
  *    reports: rebuilt from the store on demand (Sheet menu, or an explicit
  *    manual save), never on the debounced autosave path. The revision and
  *    timestamp of the last rebuild are kept in script properties and shown
@@ -291,7 +292,7 @@ function ensureAllTabs_() {
     historySheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
     historySheet.setFrozenRows(1);
   }
-  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'CpkRecords', 'CostProjects', 'CustomerFeedback'].forEach(function(tab) {
+  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'CpkRecords', 'CostProjects', 'CustomerFeedback', TEAM_MASTER_TAB].forEach(function(tab) {
     getOrCreateSheet_(ss, tab);
   });
   protectManagedTabs_(ss);
@@ -994,6 +995,90 @@ function initializeDatabase(payloadJson) {
 /** Comparison key for a person or a product: no case, no padding. */
 function identityKey_(value) {
   return String(value == null ? '' : value).trim().toLowerCase();
+}
+
+// Team & Product Assignment Master: a derived Sheet tab built from the roster,
+// the Product Master and the programs. It is read-only reporting, so workload
+// (which the client derives at render time) is deliberately not repeated here.
+const TEAM_MASTER_TAB = 'TeamProductMaster';
+const TEAM_MASTER_HEADERS = [
+  'MemberID', 'Name', 'Role', 'ReportsTo', 'Email',
+  'Model', 'AssignmentSource', 'AssignmentType', 'ProgramCount'
+];
+
+/**
+ * One row per member–model assignment, in roster order. A model may appear
+ * twice for one member when the roster and the Product Master both assign it;
+ * that is useful, because the tab says which record gave the assignment.
+ * Ids on products that are no longer on the roster name nobody, so they are
+ * ignored rather than inventing a row for a person who left the team.
+ */
+function teamAssignmentRows_(payload) {
+  const work = payload && typeof payload === 'object' ? payload : {};
+  const members = Array.isArray(work.teamMembers) ? work.teamMembers : [];
+  const products = Array.isArray(work.products) ? work.products : [];
+  const projects = Array.isArray(work.projects) ? work.projects : [];
+
+  const memberNames = {};
+  members.forEach(function(member) {
+    const key = identityKey_(member && member.id);
+    if (key) memberNames[key] = String((member && member.name) || '').trim() || key;
+  });
+  const programCount = {};
+  projects.forEach(function(project) {
+    const key = identityKey_(project && project.model);
+    if (key) programCount[key] = (programCount[key] || 0) + 1;
+  });
+
+  const rows = [];
+  members.forEach(function(member) {
+    if (!member) return;
+    const id = String(member.id || '').trim();
+    const managerKey = identityKey_(member.reportsTo);
+    const base = [
+      id,
+      String(member.name || '').trim(),
+      String(member.role || '').trim(),
+      memberNames[managerKey] || String(member.reportsTo || '').trim(),
+      String(member.email || '').trim()
+    ];
+    const collected = [];
+    const seen = {};
+    const add = function(model, source, type) {
+      const label = String(model == null ? '' : model).trim();
+      if (!label) return;
+      const key = identityKey_(label);
+      const dedupe = identityKey_(id) + '|' + key + '|' + type + '|' + source;
+      if (seen[dedupe]) return;
+      seen[dedupe] = true;
+      collected.push({ key: key, row: base.concat([label, source, type, programCount[key] || 0]) });
+    };
+
+    products.forEach(function(product) {
+      if (!product || !id) return;
+      const model = String(product.model || '').trim();
+      if (!model) return;
+      if (identityKey_(product.pl) === identityKey_(id)) add(model, 'ProductMaster', 'PL');
+      if (identityKey_(product.pe) === identityKey_(id)) add(model, 'ProductMaster', 'PE');
+    });
+    (Array.isArray(member.products) ? member.products : []).forEach(function(model) {
+      add(model, 'TeamRoster', 'Owned');
+    });
+    (Array.isArray(member.externalProducts) ? member.externalProducts : []).forEach(function(model) {
+      add(model, 'TeamRoster', 'External');
+    });
+
+    if (collected.length === 0) {
+      rows.push(base.concat(['', 'None', '', 0]));
+      return;
+    }
+    collected.sort(function(a, b) {
+      if (a.key !== b.key) return a.key < b.key ? -1 : 1;
+      return a.row[7] < b.row[7] ? -1 : (a.row[7] > b.row[7] ? 1 : 0);
+    });
+    collected.forEach(function(entry) { rows.push(entry.row); });
+  });
+  return rows;
 }
 
 /** Stable JSON, so two copies with the same content compare equal whatever their key order. */
@@ -2583,6 +2668,10 @@ function syncMirrorSheets_(ss, payload) {
       ];
     });
     writeTable('CustomerFeedback', ['ID', 'FACA#', 'Date', 'Location', 'Model', 'Phase', 'Category', 'IssueItem', 'NGQty', 'NMBStatus', 'CustomerStatus', 'Owner'], rows);
+  }
+
+  if (Array.isArray(payload.teamMembers)) {
+    writeTable(TEAM_MASTER_TAB, TEAM_MASTER_HEADERS, teamAssignmentRows_(payload));
   }
 }
 
