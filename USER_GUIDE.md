@@ -44,7 +44,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 
 - **Autosave:** ทุกการแก้ไขจะบันทึกอัตโนมัติหลังหยุดพิมพ์ประมาณ 2.5 วินาที และจะ flush เมื่อปิด/ซ่อนแท็บ
 - **Revision:** ทุกครั้งที่บันทึกจะมีเลข revision แอปตรวจสอบว่าข้อมูลในเครื่องตรงกับบน Sheet หรือไม่
-- **Save conflict:** ถ้ามีคนอื่นบันทึกก่อน คุณจะเห็นข้อความว่า another user saved Rev #… เลือก **Keeping your version — saving it over Rev #…** เพื่อเขียนทับ หรือ **Loaded the other user's version (Rev #…)** เพื่อรับข้อมูลของอีกคน ระหว่าง conflict autosave จะหยุด
+- **Save conflict:** ถ้ามีคนอื่นบันทึกก่อน แอปจะบันทึกข้อมูลที่แก้ใน browser นี้ทับอีกฉบับโดยอัตโนมัติ (ไม่มีหน้าต่างให้เลือก) และแจ้ง revision ใหม่เมื่อบันทึกสำเร็จ
 - **Reload:** โหลดข้อมูลล่าสุดจาก Sheet **และทิ้งการแก้ไขที่ยังไม่บันทึก** ใช้ด้วยความระวัง
 - **State history:** เก็บ revision ก่อนหน้าได้ 5 revision เลือก revision เพื่อดูตัวอย่าง กด restore จะบันทึกกลับเป็น revision ใหม่โดยยังเก็บของเดิมไว้
 - **Backup / Copy / Restore:** ปุ่มใน sidebar ดาวน์โหลด JSON (`FFM_NPI_Ops_Backup_<date>.json`), คัดลอก JSON ที่มี revision กำกับ, หรือกู้คืนจากไฟล์ ก่อน restore แอปจะเขียน snapshot ลง Drive ก่อนเสมอ
@@ -275,10 +275,10 @@ KPI หลักพร้อมเป้าหมาย: `First Pass Yield (FPY)
 |---|---|
 | ขึ้น `Sign-in required` | ใช้บัญชีนอกโดเมน หรือไม่ได้ให้สิทธิ์อีเมล ลงชื่อใหม่ด้วย @minebea.co.th แล้ว reload |
 | เปิดแล้วขึ้น error opening Sheet | ขอ owner แชร์สเปรดชีตเป็น Editor |
-| `Save conflict: another user saved Rev #…` | เลือกเก็บเวอร์ชันตัวเองหรือรับเวอร์ชันของอีกคน แล้ว record ให้เรียบร้อย |
+| บันทึกแล้วข้อมูลของอีกคนหาย | ถ้ามีคนบันทึกก่อน ระบบจะใช้ข้อมูลใน browser นี้ทับโดยอัตโนมัติ ให้กด **Reload** ก่อนแก้ถ้าต้องการรับข้อมูลล่าสุด |
 | ตัวเลขใน mirror tab เก่า | เปิด Sheet → `FFM NPI Ops` → `Refresh Mirror Tabs…` หรือบันทึกแบบ manual |
 | มีแถวหายหลังโหลด | อ่าน toast เตือนชื่อแถวที่ถูกปฏิเสธ จากนั้นแก้ข้อมูลต้นทาง |
-| กด Restore ไม่ได้ | อยู่ระหว่าง conflict หรือกำลังซิงก์ ให้รอให้เสร็จก่อน |
+| กด Restore ไม่ได้ | กำลังซิงก์อยู่ ให้รอให้เสร็จก่อน |
 | สี/theme ไม่ตรงกับระบบ | theme จำต่อ browser ให้ใช้ปุ่มสลับใน header หรือ Settings |
 
 ---

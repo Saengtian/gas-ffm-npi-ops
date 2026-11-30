@@ -158,6 +158,10 @@ function makeSaveAttemptId() {
   return 'SA-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
 
+// A stale save is retried once with no revision guard: the browser's edits win
+// without interrupting the user. The cap keeps a misbehaving server from looping.
+const CONFLICT_RETRY_LIMIT = 1;
+
 /** Interpret a saveWorkspaceState response, including a stale-client conflict. */
 function resolveSaveResult(res, currentRevision) {
   if (res && res.ok === false && res.conflict) {
@@ -383,7 +387,6 @@ function App() {
   const [costSheetSync, setCostSheetSync] = useState(null);
   const [feedbackImportDraft, setFeedbackImportDraft] = useState(null);
   const [masterSpecImportDraft, setMasterSpecImportDraft] = useState(null);
-  const [syncConflict, setSyncConflict] = useState(null);
   const [stateHistory, setStateHistory] = useState(null);
   const [specCorrection, setSpecCorrection] = useState(null);
   const [workspaceExportCopy, setWorkspaceExportCopy] = useState(null);
@@ -439,7 +442,6 @@ function App() {
   const saveAttemptRef = useRef(null);
   const saveSchedulerRef = useRef(null);
   const restoreInputRef = useRef(null);
-  const syncConflictRef = useRef(null);
 
   if (!saveSchedulerRef.current) {
     saveSchedulerRef.current = createSaveScheduler({
@@ -555,68 +557,20 @@ function App() {
     };
   };
 
-  // ---------------------------------------------------------------------------
-  // Save conflict: another user saved first. Local edits are kept in the browser
-  // and nothing is reloaded over them until the user picks a version.
-  // ---------------------------------------------------------------------------
-  const updateSyncConflict = (next) => {
-    const value = typeof next === 'function' ? next(syncConflictRef.current) : next;
-    syncConflictRef.current = value;
-    setSyncConflict(value);
-  };
-
-  const openSyncConflict = (revision) => {
-    saveSchedulerRef.current.cancel();
-    setCloudSync((prev) => ({
-      ...prev,
-      status: 'error',
-      revision,
-      errorMsg: `Save conflict: another user saved Rev #${revision}. Your edits are still here — choose which version to keep.`
-    }));
-    updateSyncConflict({ revision, remote: null, remoteMeta: null, loading: isGasEnv, error: null });
-    showToast(`Another user saved Rev #${revision}. Your edits were kept — resolve the conflict.`, 'error');
-    if (!isGasEnv) return;
-    // Read their copy without applying it: only the explicit choice applies it.
-    window.google.script.run
-      .withSuccessHandler((res) => {
-        updateSyncConflict((prev) => {
-          if (!prev) return prev;
-          if (res && res.initialized && res.data) {
-            return {
-              ...prev,
-              revision: Number(res.revision) || prev.revision,
-              remote: res.data,
-              remoteMeta: { lastSavedBy: res.lastSavedBy || null, lastSavedAt: res.lastSavedAt || null },
-              loading: false,
-              error: null
-            };
-          }
-          return { ...prev, loading: false, error: res?.error || 'the saved copy could not be read' };
-        });
-      })
-      .withFailureHandler((err) => {
-        const msg = err && err.message ? err.message : String(err || 'the saved copy could not be read');
-        updateSyncConflict((prev) => (prev ? { ...prev, loading: false, error: msg } : prev));
-      })
-      .loadWorkspaceState();
-  };
-
   // Options: toast (announce success), refreshMirrors (explicit saves rebuild
   // the server's derived reporting tabs; autosaves never do), expectedRevision
   // (defaults to the loaded revision), payload (restores pass the parsed backup,
-  // because state has not re-rendered yet).
-  const pushToGoogleSheet = (summaryText = 'Auto-sync from FFM NPI Ops', { toast = false, refreshMirrors = false, expectedRevision: expectedRevisionOption, payload } = {}) => {
+  // because state has not re-rendered yet), force (skip the revision guard for
+  // the one retry after another user saved), retryCount (bounds that retry).
+  const pushToGoogleSheet = (summaryText = 'Auto-sync from FFM NPI Ops', { toast = false, refreshMirrors = false, expectedRevision: expectedRevisionOption, payload, force = false, retryCount = 0 } = {}) => {
     if (!isGasEnv) {
       if (toast) showToast('Running in Local Preview mode (deploy to GAS for Google Sheets sync).', 'info');
       return;
     }
-    if (syncConflictRef.current && expectedRevisionOption === undefined) {
-      if (toast) showToast('Resolve the save conflict first — your edits are still in the browser.', 'info');
-      return;
-    }
     setCloudSync((prev) => ({ ...prev, status: 'saving', errorMsg: null }));
-    const payloadJson = JSON.stringify(payload || buildWorkspacePayload());
-    const expectedRevision = expectedRevisionOption !== undefined ? expectedRevisionOption : revisionRef.current;
+    const payloadObject = payload || buildWorkspacePayload();
+    const payloadJson = JSON.stringify(payloadObject);
+    const expectedRevision = force ? undefined : expectedRevisionOption !== undefined ? expectedRevisionOption : revisionRef.current;
     const saveAttemptKey = `${expectedRevision}\u0000${payloadJson}`;
     const previousAttempt = saveAttemptRef.current;
     const attemptId = previousAttempt && previousAttempt.key === saveAttemptKey
@@ -626,9 +580,22 @@ function App() {
     window.google.script.run
       .withSuccessHandler((res) => {
         const outcome = resolveSaveResult(res, revisionRef.current);
+        if (outcome.conflict && retryCount < CONFLICT_RETRY_LIMIT) {
+          saveAttemptRef.current = null;
+          pushToGoogleSheet(summaryText, {
+            toast,
+            refreshMirrors,
+            payload: payloadObject,
+            retryCount: retryCount + 1,
+            force: true
+          });
+          return;
+        }
         if (outcome.conflict) {
           saveAttemptRef.current = null;
-          openSyncConflict(outcome.revision);
+          const msg = `Save refused: the Sheet changed again during this save (Rev #${outcome.revision}). Reload before retrying.`;
+          setCloudSync((prev) => ({ ...prev, status: 'error', errorMsg: msg }));
+          showToast(msg, 'error');
           return;
         }
         if (saveAttemptRef.current && saveAttemptRef.current.id === attemptId) {
@@ -658,36 +625,6 @@ function App() {
       .saveWorkspaceState(payloadJson, summaryText, expectedRevision, refreshMirrors, attemptId);
   };
   pushRef.current = pushToGoogleSheet;
-
-  const handleConflictKeepLocal = () => {
-    const conflict = syncConflictRef.current;
-    if (!conflict) return;
-    updateSyncConflict(null);
-    showToast(`Keeping your version — saving it over Rev #${conflict.revision}.`, 'info');
-    pushToGoogleSheet('Conflict resolved: kept local edits', {
-      toast: true,
-      refreshMirrors: true,
-      expectedRevision: conflict.revision
-    });
-  };
-
-  const handleConflictUseRemote = () => {
-    const conflict = syncConflictRef.current;
-    if (!conflict || !conflict.remote) return;
-    const hydratedRemote = hydrateFromPayload(conflict.remote);
-    announceProductionDrops(hydratedRemote && hydratedRemote.productionDrops);
-    revisionRef.current = conflict.revision;
-    setCloudSync((prev) => ({
-      ...prev,
-      status: 'synced',
-      revision: conflict.revision,
-      lastSavedBy: conflict.remoteMeta?.lastSavedBy || prev.lastSavedBy,
-      lastSavedAt: conflict.remoteMeta?.lastSavedAt || prev.lastSavedAt,
-      errorMsg: null
-    }));
-    updateSyncConflict(null);
-    showToast(`Loaded the other user's version (Rev #${conflict.revision}).`, 'info');
-  };
 
   // ---------------------------------------------------------------------------
   // State history: every save archives the copy it replaced. Restoring one loads
@@ -766,10 +703,6 @@ function App() {
   const restoreStateHistoryRevision = (revision) => {
     const panel = stateHistory;
     if (!panel || !panel.data) return;
-    if (syncConflictRef.current) {
-      showToast('Resolve the save conflict before restoring a revision.', 'info');
-      return;
-    }
     setStateHistory((prev) => (prev ? { ...prev, restoring: true, error: null } : prev));
     // Keep any slice the old copy does not carry, then freeze Cpk limits exactly
     // as a normal load would, so the save and the screen agree.
@@ -931,9 +864,6 @@ function App() {
   // Debounced auto-save whenever any of the 9 persisted slices change
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
-    // While a save conflict is unresolved, pushes are paused so the other
-    // user's revision is never overwritten by an autosave.
-    if (syncConflictRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
   }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides]);
 
@@ -1072,13 +1002,6 @@ function App() {
   const confirmRestoreBackup = () => {
     const candidate = restoreCandidate;
     if (!candidate || candidate.applying) return;
-    if (syncConflictRef.current) {
-      setRestoreCandidate({
-        ...candidate,
-        error: 'Resolve the save conflict first — your edits are still in the browser.'
-      });
-      return;
-    }
     if (cloudSync.status === 'saving' || cloudSync.status === 'loading') {
       setRestoreCandidate({
         ...candidate,
@@ -2471,31 +2394,7 @@ function App() {
       });
     }
 
-    setCpkRecords((prev) => {
-      if (meta.importMode === 'replace') {
-        const importedModels = new Set(taggedRecords.map((r) => `${r.model}::${r.phase}`));
-        const kept = prev.filter((r) => !importedModels.has(`${r.model}::${r.phase}`));
-        return [...taggedRecords, ...kept];
-      }
-
-      // Upsert by Model x Phase x Side x SpecId
-      const next = [...prev];
-      taggedRecords.forEach((rec) => {
-        const matchIdx = next.findIndex(
-          (r) =>
-            r.model === rec.model &&
-            r.phase === rec.phase &&
-            r.side === rec.side &&
-            r.specId === rec.specId
-        );
-        if (matchIdx >= 0) {
-          next[matchIdx] = { ...rec, id: next[matchIdx].id };
-        } else {
-          next.push(rec);
-        }
-      });
-      return next;
-    });
+    setCpkRecords((prev) => mergeImportedCpkRecords(prev, taggedRecords, meta.importMode));
 
     const stamp = `Today ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     const matchedSpecIds = Array.from(new Set(taggedRecords.map((r) => r.specId)));
@@ -3802,7 +3701,11 @@ function App() {
                     onClick={() =>
                       setNavGroupOverride((prev) => (prev === group.id ? null : group.id))
                     }
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-900 transition-colors"
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors ${
+                      groupOpen
+                        ? 'text-white'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                   >
                     <span>{group.label}</span>
                     <span aria-hidden="true">{groupOpen ? '\u2212' : '+'}</span>
@@ -5046,29 +4949,13 @@ function App() {
           restoring={stateHistory.restoring}
           local={buildWorkspacePayload()}
           blockedReason={
-            syncConflict
-              ? 'Resolve the save conflict first.'
-              : cloudSync.status === 'saving' || cloudSync.status === 'loading'
+            cloudSync.status === 'saving' || cloudSync.status === 'loading'
               ? 'Wait for the current sync to finish.'
               : null
           }
           onSelect={selectStateHistoryRevision}
           onRestore={restoreStateHistoryRevision}
           onClose={closeStateHistory}
-        />
-      )}
-
-      {/* Save conflict: local edits are kept until the user picks a version */}
-      {syncConflict && (
-        <SyncConflictModal
-          revision={syncConflict.revision}
-          remoteMeta={syncConflict.remoteMeta}
-          local={buildWorkspacePayload()}
-          remote={syncConflict.remote}
-          loading={syncConflict.loading}
-          error={syncConflict.error}
-          onKeepLocal={handleConflictKeepLocal}
-          onUseRemote={handleConflictUseRemote}
         />
       )}
 

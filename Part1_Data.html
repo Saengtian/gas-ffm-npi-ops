@@ -6203,6 +6203,41 @@ function toIsoDate(value) {
   return '';
 }
 
+/**
+ * Merges uploaded Cpk readings into the saved workspace without erasing other
+ * contexts. The old merge key omitted config and date, so a second upload could
+ * replace a different line's reading; replace mode deleted the whole model×phase.
+ *
+ * Upsert replaces only an exact Model×Phase×Side×Config×Spec×Date match.
+ * Replace clears earlier dates only inside the uploaded
+ * Model×Phase×Side×Config scope.
+ */
+function mergeImportedCpkRecords(previousRows, importedRows, importMode) {
+  const previous = Array.isArray(previousRows) ? previousRows : [];
+  const imported = Array.isArray(importedRows) ? importedRows : [];
+  const part = (value) => String(value === null || value === undefined ? '' : value);
+  const keyOf = (record) =>
+    [record && record.model, record && record.phase, record && record.side, record && record.config,
+     record && record.specId, record && record.date].map(part).join('\u0000');
+  const scopeOf = (record) =>
+    [record && record.model, record && record.phase, record && record.side, record && record.config]
+      .map(part).join('\u0000');
+
+  if (importMode === 'replace') {
+    const replacedScopes = new Set(imported.map(scopeOf));
+    return [...imported, ...previous.filter((record) => !replacedScopes.has(scopeOf(record)))];
+  }
+
+  const byKey = new Map();
+  previous.forEach((record) => byKey.set(keyOf(record), record));
+  imported.forEach((record) => {
+    const key = keyOf(record);
+    const old = byKey.get(key);
+    byKey.set(key, old ? Object.assign({}, record, { id: old.id }) : record);
+  });
+  return Array.from(byKey.values());
+}
+
 function analyzeUploadedCpkRows(headers, rows, masterSpecs, defaults, fileName) {
   const warnings = [];
   const findCol = (aliases) =>

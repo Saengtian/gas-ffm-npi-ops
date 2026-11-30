@@ -41,7 +41,7 @@ Current implementation facts that future work must respect:
 
 - State is persisted losslessly in `_FFM_STATE_STORE`, auto-chunked at 40,000 characters per cell to stay under the Sheets cell limit.
 - Human-readable mirror tabs are derived reports, rebuilt on demand or explicit save — never on the debounced autosave path. Mirror revision and refresh time are displayed so staleness is visible.
-- Saves are serialized with `LockService`, use revision-based conflict detection, and write sign-off ledger rows before committing the state store.
+- Saves are serialized with `LockService`, use revision-based detection on the first attempt, silently retry a stale save once with the browser's payload (last write wins, no dialog), and write sign-off ledger rows before committing the state store.
 - Sign-off ledger reconciliation can detect and report gaps left by older revisions or hand edits.
 - State history keeps a bounded number of prior revisions; backups keep a bounded number of dated files plus pre-restore snapshots.
 - The web app runs as the accessing user, so managed tabs use warning-only protection rather than a hard block.
