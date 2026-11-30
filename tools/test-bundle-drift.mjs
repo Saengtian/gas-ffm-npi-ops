@@ -6,13 +6,11 @@
  * the build digest) without rebuilding would ship a stale bundle — the sources
  * would say one thing and the app another.
  *
- * The build runs with `write: false`, so this check only reads: Bundle.html is
- * never rewritten and a build belonging to another session cannot be rolled back
- * by restoring a snapshot taken here.
- *
- * The comparison is byte-exact: .gitattributes marks Bundle.html `-text`, so git
- * never normalises its line endings and a clone checks out exactly what the
- * build wrote. Any difference here is real drift.
+ * build() only generates text; the CLI writes the file, so this check never
+ * rewrites Bundle.html and cannot roll back a build belonging to another
+ * session. The comparison is byte-exact: .gitattributes marks Bundle.html
+ * `-text`, so git never normalises its line endings and a clone checks out
+ * exactly what the build wrote. Any difference here is real drift.
  *
  * Run: node tools/test-bundle-drift.mjs   (also part of `npm test`)
  */
@@ -25,17 +23,11 @@ import { build } from './build.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(ROOT, 'Bundle.html');
 
-// Read the committed file first: if the build ever started writing again, a
-// later read would compare the fresh output with itself and hide real drift.
+// Read the committed file before building: if the build ever started writing
+// again, a later read would compare the fresh output with itself and hide drift.
 const committed = readFileSync(BUNDLE);
-
-let rebuilt = null;
-let buildError = null;
-try {
-  rebuilt = Buffer.from(await build({ quiet: true, write: false }));
-} catch (err) {
-  buildError = err;
-}
+const { html } = await build();
+const rebuilt = Buffer.from(html);
 
 const kb = (buffer) => `${(buffer.length / 1024).toFixed(0)} KB`;
 
@@ -47,35 +39,16 @@ function firstDifference(a, b) {
   return a.length === b.length ? -1 : shared;
 }
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`PASS ${name}`);
-  } catch (err) {
-    console.error(`FAIL ${name}: ${err.message}`);
-    process.exitCode = 1;
-  }
-}
-
-test('a fresh build completes without writing Bundle.html', () => {
-  assert.equal(buildError, null, `the build failed: ${buildError && buildError.message}`);
-  assert.ok(rebuilt, 'the build produced no bundle');
-  assert.ok(
-    readFileSync(BUNDLE).equals(committed),
-    'the build wrote Bundle.html; this check must compare in memory only'
-  );
-});
-
-test('the committed Bundle.html matches a fresh build', () => {
-  assert.ok(rebuilt, 'the build produced no bundle to compare');
-  const offset = firstDifference(committed, rebuilt);
-  assert.equal(
-    offset,
-    -1,
-    `Bundle.html is stale: it differs from a fresh build.\n` +
-      `  committed: ${kb(committed)}\n` +
-      `  rebuilt:   ${kb(rebuilt)}\n` +
-      `  first difference at byte ${offset}\n` +
-      `Rebuild and commit the result: npm run build`
-  );
-});
+// A build failure throws here with its own message (missing deps, no <script>
+// block), which fails the test file just as clearly as drift does.
+const offset = firstDifference(committed, rebuilt);
+assert.equal(
+  offset,
+  -1,
+  `Bundle.html is stale: it differs from a fresh build.\n` +
+    `  committed: ${kb(committed)}\n` +
+    `  rebuilt:   ${kb(rebuilt)}\n` +
+    `  first difference at byte ${offset}\n` +
+    `Rebuild and commit the result: npm run build`
+);
+console.log('PASS the committed Bundle.html matches a fresh build');

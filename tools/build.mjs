@@ -87,7 +87,7 @@ function releaseDigest() {
   return hash.digest("hex").slice(0, 7);
 }
 
-function stampSource(code) {
+function stampSource(code, digest) {
   if (!STAMP_LINE.test(code)) {
     throw new Error(
       "Part1_Data.html has no `const APP_BUILD = { version: 0, digest: 'unbuilt', files: 0 };` line to stamp"
@@ -95,7 +95,7 @@ function stampSource(code) {
   }
   return code.replace(
     STAMP_LINE,
-    `const APP_BUILD = { version: 0, digest: '${releaseDigest()}', files: ${SERVED_FILES.length} };`
+    `const APP_BUILD = { version: 0, digest: '${digest}', files: ${SERVED_FILES.length} };`
   );
 }
 
@@ -119,15 +119,19 @@ function scriptBody(name) {
 }
 
 /**
- * Builds the bundle and returns its full HTML text.
+ * Builds the bundle and returns `{ html, digest }` without touching the disk.
  *
- * `write: false` generates the bundle without touching Bundle.html, so the
- * drift test can compare against the committed file without rewriting it.
+ * Writing is the CLI's job below, so callers such as the drift test can compare
+ * the generated text against the committed file and cannot accidentally rewrite
+ * it. The digest is computed once and used for both the stamp and the returned
+ * value, so the printed build id always matches the one baked into the bundle.
  */
-export async function build({ quiet = false, write = true } = {}) {
+export async function build() {
   const esbuild = await loadEsbuild();
+  const digest = releaseDigest();
   const code = stampSource(
-    PRELUDE + PARTS.map((name) => `\n// ===== ${name} =====\n${scriptBody(name)}`).join("\n") + EPILOGUE
+    PRELUDE + PARTS.map((name) => `\n// ===== ${name} =====\n${scriptBody(name)}`).join("\n") + EPILOGUE,
+    digest
   );
 
   const result = await esbuild.build({
@@ -146,13 +150,11 @@ export async function build({ quiet = false, write = true } = {}) {
 
   const js = escapeForHtml(result.outputFiles[0].text);
   const html = `<!-- Built by tools/build.mjs from Icons.html + Part*.html. Do not edit. -->\n<script>\n${js}\n</script>\n`;
-  if (write) writeFileSync(BUNDLE, html);
-  if (!quiet) {
-    console.log(`Bundle.html  ${(js.length / 1024).toFixed(0)} KB compiled JS (build ${releaseDigest()})`);
-  }
-  return html;
+  return { html, digest };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  await build();
+  const { html, digest } = await build();
+  writeFileSync(BUNDLE, html);
+  console.log(`Bundle.html  ${(html.length / 1024).toFixed(0)} KB compiled bundle (build ${digest})`);
 }
