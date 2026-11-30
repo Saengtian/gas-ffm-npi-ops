@@ -37,12 +37,31 @@ All 11 suites pass:
 Generated-client markers checked: no `Save conflict` copy, nav contrast classes
 present, capability identification copy and `Cpk_np` present.
 
+## Deployment (approved)
+
+- `clasp push --force` pushed 16 files at 2026-12-01 04:45.
+- `clasp create-version` created version 8.
+- `clasp update-deployment` updated the existing deployment
+  `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA`
+  in place to `@8` with description `FFM Engineering Center`.
+- Published URL is unchanged.
+
+### Live verification (production, signed-in browser)
+
+- App loads with live Sheet data (`Sheet Synced · Rev #42`), no console errors.
+- Nav contrast: expanded `RUN` header `rgb(255, 255, 255)`, closed groups
+  `rgb(148, 163, 184)`.
+- Cpk view: rollup `Cpk >= 1.33 share: 71% (72/101 valid) · skipped: 240 no
+  acceptable fit`; 34 `Cpk_np` cells; skipped reasons render per cell.
+- Chart on a live record: `Cpk_np 2.43 · Capable`, `Gamma · percentile fit`,
+  `Raw Data · Read-only`, AD A² 6.275, no editing controls.
+- No `Save conflict` copy anywhere in the served app.
+- Pre-existing (not a regression): legacy specs with no `lsl` property render as
+  `undefined–USL` in the matrix and `LSL undefined` in the chart. `master` had
+  the same raw interpolation.
+
 ## Not done / caveats
 
-- No push and no deploy: repository has no remote, `gh` is not installed, and the
-  user has not approved a deployment.
-- Deployment, when approved, must use the existing web-app URL in `Code.js`
-  (`AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA`)
-  updated in place, not a new deployment.
+- No push / PR: repository has no remote and `gh` is not installed.
 - `mirror-tab-warning` previously reached a real Sheet; the warning-row layout is
   covered by tests but live Sheet verification is still user-owned.
