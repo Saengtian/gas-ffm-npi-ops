@@ -2,9 +2,9 @@
  * ============================================================================
  * FFM NPI Ops — Google Apps Script Backend (v2.1.0 GAS Cloud Edition)
  * ============================================================================
- * GAS Script ID : 1r6-i8qZFFKzkmaTTYK9j1Yg2ESGK1Wib7KUb3vXPT6uwv8Fz-Lm8mSWj
- * Google Sheet  : 1ViH2Iu-8xzqezh2Pl0KExNt4fINu0j2GgIkU3MNxawA
- * Web App URL   : https://script.google.com/a/macros/minebea.co.th/s/AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ/exec
+ * GAS Script ID : 1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME
+ * Google Sheet  : 1EEna6prUDWOnF0CbAGNRZG7vdfItY_fyl4b5mt6_jso
+ * Web App URL   : https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec
  *
  * Persistence Architecture:
  *  - Primary lossless state store: `_FFM_STATE_STORE` (auto-chunked at 40,000
@@ -31,9 +31,9 @@
  */
 
 const CONFIG = {
-  SPREADSHEET_ID: '1ViH2Iu-8xzqezh2Pl0KExNt4fINu0j2GgIkU3MNxawA',
-  GAS_SCRIPT_ID: '1r6-i8qZFFKzkmaTTYK9j1Yg2ESGK1Wib7KUb3vXPT6uwv8Fz-Lm8mSWj',
-  WEB_APP_URL: 'https://script.google.com/a/macros/minebea.co.th/s/AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ/exec',
+  SPREADSHEET_ID: '1EEna6prUDWOnF0CbAGNRZG7vdfItY_fyl4b5mt6_jso',
+  GAS_SCRIPT_ID: '1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME',
+  WEB_APP_URL: 'https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec',
   APP_TITLE: 'FFM NPI Ops — NMB-Minebea Thai Ltd.',
   // Fallback owner email for shared drives, where ss.getOwner() returns null.
   // Leave empty to fall back to the script property FFM_OWNER_EMAIL, then to
