@@ -241,16 +241,84 @@ test('a lower one-sided spec reports capability from the lower tail only', () =>
 
 test('positive data can still fail every candidate distribution', () => {
   // A positive two-point mixture: normality fails and every positive-support
-  // candidate is rejected by Anderson-Darling, so the reason must be no_fit.
+  // candidate is rejected by Anderson-Darling. We still select the best
+  // (least unsuitable) fit and report capability as unverified.
   const values = [...Array(35).fill(1), ...Array(35).fill(10)];
   const out = identifyCpkDistribution(recordWith(values), spec({ lsl: 0.1, usl: 200 }));
   assertInterface(out);
-  assert.equal(out.status, 'no_fit');
-  assert.equal(out.distribution, null);
-  assert.equal(out.method, null);
+  assert.equal(out.status, 'ok');
+  assert.notEqual(out.distribution, null, 'best distribution must still be identified');
+  assert.equal(out.method, 'percentile');
   assert.ok(out.fit.candidates.length > 0, 'candidate evidence must be reported');
-  assert.ok(out.fit.candidates.every((candidate) => !candidate.passed));
+  assert.ok(out.fit.candidates.every((candidate) => !candidate.passed), 'all candidates rejected');
+  assert.equal(out.counted, true, 'unverified fit is still counted');
+  assert.match(out.reason, /unverified/i, 'reason must explain the fit is unverified');
+  assert.ok(out.remark, 'remark must explain the unverified fit');
+});
+
+test('an unverified fallback is marked in the matrix cell', () => {
+  const values = [
+    ...normalish(404, 35, -12, 0.4),
+    ...normalish(405, 35, 12, 0.4)
+  ];
+  const record = recordWith(values, { id: 'UNVERIFIED', config: 'CFG-UV' });
+  const limits = spec({ lsl: -20, usl: 20 });
+  const cell = buildCpkCell(record, limits);
+
+  assert.equal(cell.counted, false, 'an unverified number must not be counted');
+  assert.equal(cell.unverified, true, 'the cell must flag the fit as unverified');
+  assert.ok(Number.isFinite(cell.displayCpk), 'the number is still shown');
+  assert.match(cell.displayLabel, /unverified/, 'the cell label must not look verified');
+  assert.match(cell.identification.reason, /unverified/i);
+  assert.ok(cell.identification.remark, 'the reason must be available to the chart');
+  assert.equal(cell.stats.cpk, null, 'exported stats stay empty for an uncounted row');
+
+  const rollup = summarizeCpkCells([cell]);
+  assert.equal(rollup.total, 0, 'an unverified row must not enter the pass-rate total');
+  assert.equal(rollup.skipped, 1);
+  assert.match(
+    formatCpkSkippedReasons(rollup.skippedReasons),
+    /unverified/i,
+    'the rollup must say why the row was excluded'
+  );
+});
+
+test('the fallback with provisional limits reports no number and stays uncounted', () => {
+  const values = [
+    ...normalish(404, 35, -12, 0.4),
+    ...normalish(405, 35, 12, 0.4)
+  ];
+  const out = identifyCpkDistribution(
+    recordWith(values),
+    spec({ lsl: -20, usl: 20, limitsProvisional: true })
+  );
+  assertInterface(out);
+  assert.equal(out.status, 'ok');
+  assert.equal(out.distribution, 'Normal');
+  assert.equal(out.cpk, null, 'provisional limits suppress the number');
+  assert.equal(out.cp, null);
+  assert.equal(out.ppm, null);
   assert.equal(out.counted, false);
+  assert.match(out.reason, /provisional/i);
+  assert.ok(out.remark, 'the rejected fit is still explained');
+});
+
+test('the fallback honours a one-sided limit', () => {
+  const values = [
+    ...normalish(404, 35, -12, 0.4),
+    ...normalish(405, 35, 12, 0.4)
+  ];
+  const out = identifyCpkDistribution(
+    recordWith(values),
+    spec({ lsl: null, usl: 20, specType: 'upper' })
+  );
+  assertInterface(out);
+  assert.equal(out.status, 'ok');
+  assert.equal(out.distribution, 'Normal');
+  assert.ok(Number.isFinite(out.cpk), 'the single limit still yields a Cpk');
+  assert.equal(out.cp, null, 'a one-sided spec has no two-sided Cp');
+  assert.ok(out.ppm !== null && out.ppm > 0, 'the upper tail drives the fallout');
+  assert.equal(out.counted, false, 'still informational');
 });
 
 test('summary-only record needs raw data and reports no capability', () => {
@@ -281,24 +349,29 @@ test('small raw sample is insufficient and reports no capability', () => {
   assert.equal(out.cleanedCount, 2, '2 outlier values removed');
 });
 
-test('no acceptable fit reports no_fit with no capability', () => {
+test('no acceptable fit still reports a capability from the least unsuitable option', () => {
   // Bimodal values spanning negative and positive numbers: normality fails and
-  // all positive-support families are skipped, leaving no acceptable candidate.
+  // all positive-support families are skipped, so the normal approximation is the
+  // only fit left. A number is still reported, flagged unverified.
   const values = [
     ...normalish(404, 35, -12, 0.4),
     ...normalish(405, 35, 12, 0.4)
   ];
   const out = identifyCpkDistribution(recordWith(values), spec({ lsl: -20, usl: 20 }));
   assertInterface(out);
-  assert.equal(out.status, 'no_fit');
+  assert.equal(out.status, 'ok');
   assert.equal(out.normality.isNormal, false);
-  assert.equal(out.distribution, null);
-  assert.equal(out.method, null);
-  assert.equal(out.cpk, null);
-  assert.equal(out.cp, null);
-  assert.equal(out.ppm, null);
-  assert.equal(out.counted, false);
+  assert.equal(out.distribution, 'Normal');
+  assert.equal(out.method, 'normal');
+  assert.ok(Number.isFinite(out.cpk), 'a capability must still be reported');
+  assert.ok(Number.isFinite(out.cp), 'two-sided limits still give a Cp');
+  assert.ok(out.ppm !== null);
+  assert.equal(out.counted, false, 'an unverified number must not be counted');
+  assert.equal(out.fit.passed, false, 'the fit is reported, not accepted');
+  assert.match(out.reason, /unverified/i);
+  assert.ok(out.remark, 'the fallback must be explained');
   assert.ok(out.fit.candidates.every((candidate) => !candidate.passed));
+  assert.ok(out.curve && typeof out.curve.pdf === 'function', 'the chart still gets a curve');
 });
 
 test('provisional limits identify a distribution but keep capability uncounted', () => {
@@ -571,14 +644,16 @@ test('no-result identifications give the chart no curve and no capability number
 
 test('insufficient and no-fit rows are skipped with their own reasons', () => {
   const small = recordWith(normalish(303, 12, 10, 0.4), { id: 'SMALL', config: 'CFG-SMALL' });
-  const noFitValues = [
-    ...normalish(404, 35, -12, 0.4),
-    ...normalish(405, 35, 12, 0.4)
-  ];
-  const noFit = recordWith(noFitValues, { id: 'NO-FIT', config: 'CFG-NOFIT' });
+  // No usable limits means the row cannot be assessed at all, so it is skipped.
+  const noFit = recordWith(normalish(404, 35, 10, 0.4), {
+    id: 'NO-FIT',
+    config: 'CFG-NOFIT',
+    specId: 'SPEC-NOLIMITS'
+  });
   const limits = spec({ lsl: -20, usl: 20 });
+  const noLimits = spec({ id: 'SPEC-NOLIMITS', lsl: null, usl: null });
 
-  const summary = moduleObj.exports.summarizeCpkCapability([small, noFit], [limits]);
+  const summary = moduleObj.exports.summarizeCpkCapability([small, noFit], [limits, noLimits]);
   assert.equal(summary.total, 0);
   assert.equal(summary.skipped, 2);
   const summaryReasons = formatCpkSkippedReasons(summary.skippedReasons);
@@ -587,7 +662,7 @@ test('insufficient and no-fit rows are skipped with their own reasons', () => {
 
   const rollup = summarizeCpkCells([
     buildCpkCell(small, limits),
-    buildCpkCell(noFit, limits)
+    buildCpkCell(noFit, noLimits)
   ]);
   assert.equal(rollup.total, 0);
   assert.equal(rollup.skipped, 2);

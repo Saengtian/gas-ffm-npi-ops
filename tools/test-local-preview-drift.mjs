@@ -3,35 +3,71 @@
  *
  * Bundle.html has its own byte-exact guard (test-bundle-drift.mjs), but the
  * local preview is a separate committed artifact assembled by
- * build_local_preview.py, so it can go stale on its own: editing Styles.html or
- * the bundle and rebuilding only one of them leaves a preview that renders an
- * older app.
+ * build_local_preview.py, so it can go stale on its own: editing Styles.html,
+ * SheetJs.html, the bundle — or the builder itself — and regenerating nothing
+ * leaves a preview that renders an older app.
  *
- * Rather than reimplementing the Python template here, this checks the property
- * that staleness breaks: the preview embeds Styles.html and Bundle.html
- * verbatim, so both must appear in it. That needs no Python and catches a
- * preview built from an older bundle or stylesheet.
+ * build_local_preview.py stamps the preview with a sha256 of everything it read,
+ * including its own source, so this recomputes those four hashes and compares.
+ * The stamp is the authoritative check; the containment assertions below it
+ * prove the sources really were inlined rather than merely recorded.
  *
- * Line endings are normalised on both sides because Python writes the preview
- * with CRLF on Windows while the sources are LF.
+ * Line endings are normalised to LF on both sides: Python writes the preview with
+ * CRLF on Windows while the sources are LF, and a CRLF checkout must hash the
+ * same as the machine that generated the preview.
  *
  * Run: node tools/test-local-preview-drift.mjs   (also part of `npm test`)
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const lf = (name) => readFileSync(join(ROOT, name), 'utf8').replace(/\r\n/g, '\n');
+const read = (name) => readFileSync(join(ROOT, name), 'utf8').replace(/\r\n?/g, '\n');
+const sha = (name) => createHash('sha256').update(read(name), 'utf8').digest('hex');
 
-const preview = lf('LocalPreview.html');
+// Mirrors build_local_preview.py: the first <script> block up to the last
+// </script>, which is what it inlines for SheetJS.
+const scriptBody = (name) => {
+  const match = read(name).match(/<script[^>]*>([\s\S]*)<\/script>/i);
+  assert.ok(match, `${name} has no <script> block to inline`);
+  return match[1];
+};
 
-for (const source of ['Bundle.html', 'Styles.html']) {
-  assert.ok(
-    preview.includes(lf(source)),
-    `LocalPreview.html is stale: it does not contain the current ${source}.\n` +
+const preview = read('LocalPreview.html');
+
+// The recorded sources are authoritative: this catches a builder edit that the
+// containment checks below cannot see.
+const stamp = preview.match(/<!-- local-preview sources: ([^>]*?)-->/);
+assert.ok(stamp, 'LocalPreview.html carries no source stamp; regenerate it: npm run preview');
+const recorded = Object.fromEntries(stamp[1].trim().split(/\s+/).map((pair) => pair.split('=')));
+
+for (const [key, file] of [
+  ['styles', 'Styles.html'],
+  ['sheetjs', 'SheetJs.html'],
+  ['bundle', 'Bundle.html'],
+  ['template', 'build_local_preview.py']
+]) {
+  assert.equal(
+    recorded[key],
+    sha(file),
+    `LocalPreview.html is stale: it was built from an older ${file}.\n` +
       `Regenerate and commit it: npm run preview`
   );
-  console.log(`PASS LocalPreview.html embeds the current ${source}`);
+  console.log(`PASS LocalPreview.html was built from the current ${file}`);
+}
+
+for (const [label, text] of [
+  ['Bundle.html', read('Bundle.html')],
+  ['Styles.html', read('Styles.html')],
+  ['SheetJs.html script body', scriptBody('SheetJs.html')]
+]) {
+  assert.ok(
+    preview.includes(text),
+    `LocalPreview.html is stale: it does not contain the current ${label}.\n` +
+      `Regenerate and commit it: npm run preview`
+  );
+  console.log(`PASS LocalPreview.html embeds the current ${label}`);
 }

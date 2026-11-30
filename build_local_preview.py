@@ -8,14 +8,26 @@ single file that runs from any static file server.
 The app detects the absence of window.google.script.run and runs in
 "local preview" mode against the INITIAL_* fixtures in Part1_Data.html.
 """
+import hashlib
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SELF = "build_local_preview.py"
 
 
 def read(name):
     with open(os.path.join(HERE, name), "r", encoding="utf-8") as fh:
         return fh.read()
+
+
+def digest(name):
+    """sha256 of a source, with line endings normalised to LF.
+
+    CRLF checkouts must hash identically to the machine that generated the
+    preview, otherwise tools/test-local-preview-drift.mjs would report stale
+    output for a preview that is actually current.
+    """
+    return hashlib.sha256(read(name).replace("\r\n", "\n").encode("utf-8")).hexdigest()
 
 
 # SheetJS is ~486 KB minified; embed it once in the local preview so the
@@ -29,8 +41,21 @@ sheetjs_source = m.group(1) if m else ""
 styles = read("Styles.html")
 bundle = read("Bundle.html")
 
+# The preview records what it was built from, so the drift test can prove it is
+# current without reimplementing this template. The builder hashes itself too, so
+# editing this script without regenerating the preview is caught.
+stamp = (
+    "<!-- local-preview sources:"
+    f" styles={digest('Styles.html')}"
+    f" sheetjs={digest('SheetJs.html')}"
+    f" bundle={digest('Bundle.html')}"
+    f" template={digest(SELF)}"
+    " -->"
+)
+
 # Styles.html is a <style> block; Bundle.html is a <script> block.
-html = f"""<!DOCTYPE html>
+html = f"""{stamp}
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />

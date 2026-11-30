@@ -4577,6 +4577,17 @@ function getProvisionalLimitTone() {
 
 // A row whose distribution could not be identified gets no capability number and
 // no capability colour. It is reported apart from the buckets, never as one.
+// A capability shown from a fit no candidate passed: visible, clearly not counted.
+function getUnverifiedFitTone() {
+  return {
+    key: 'unverified',
+    label: 'Unverified fit',
+    cellClass:
+      'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-600 border-dashed hover:bg-amber-100 dark:hover:bg-amber-900',
+    badgeClass: 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-600'
+  };
+}
+
 function getCpkNoResultTone() {
   return {
     key: 'skipped',
@@ -4664,7 +4675,13 @@ function summarizeCpkCapability(records, specs) {
       return;
     }
     if (!identification.counted) {
-      skippedIdentifications.push(identification);
+      // An unverified number is reported but excluded, and its reason is kept so
+      // the rollup can explain the skip instead of showing a bare count.
+      skippedIdentifications.push(
+        identification.fit && identification.fit.passed === false
+          ? { ...identification, status: 'unverified' }
+          : identification
+      );
       return;
     }
     const tone = getCpkTone(identification.cpk);
@@ -5355,7 +5372,8 @@ function identifyCpkDistribution(record, spec) {
       ]
     : [];
   const candidates = [];
-  let best = null;
+  let bestPassed = null;
+  let bestOverall = null;
   builders.forEach((builder) => {
     const model = builder.family === 'Lognormal' ? cpkFitLognormal(values) : builder.build(values);
     if (!model) {
@@ -5364,49 +5382,81 @@ function identifyCpkDistribution(record, spec) {
     }
     const checked = cpkAndersonDarlingFit(values, model, builder.critical);
     candidates.push({ family: builder.family, statistic: checked.statistic, passed: checked.passed });
-    if (checked.passed && (!best || checked.statistic < best.statistic)) {
-      best = { family: builder.family, model, statistic: checked.statistic };
+    const entry = { family: builder.family, model, statistic: checked.statistic };
+    if (checked.passed && (!bestPassed || checked.statistic < bestPassed.statistic)) {
+      bestPassed = entry;
+    }
+    if (!bestOverall || checked.statistic < bestOverall.statistic) {
+      bestOverall = entry;
     }
   });
 
-  if (!best) {
+  const best = bestPassed || bestOverall;
+  const capability = best ? cpkPercentileCapability(limits, best.model) : null;
+
+  // One fallback for every case that cannot produce a percentile capability:
+  // nothing could be fitted (non-positive readings, or every family failed), or
+  // the chosen fit's quantiles are not finite. Withholding a number leaves the
+  // operator with an empty cell, so the normal approximation is reported on the
+  // "least unsuitable, unverified" footing and explicitly not counted.
+  if (!best || !capability) {
+    const normalizedLimits = { ...limits, lsl: flagged.lsl, usl: flagged.usl };
+    const stats = computeCapabilityStats({ mean, stdDev, sampleSize }, normalizedLimits);
+    const sd = Math.max(stdDev, CPK_SIGMA_FLOOR);
+    const hasCapability = stats.cpk !== null && Number.isFinite(stats.cpk);
+    const statisticText = Number.isFinite(normality.statistic)
+      ? `A² ${normality.statistic.toFixed(3)}`
+      : 'A² unavailable';
     return cpkIdentificationResult({
-      status: 'no_fit',
-      reason: positive
-        ? 'Anderson-Darling rejected every candidate distribution at 5%.'
-        : 'Normality was rejected and every non-normal candidate requires positive readings.',
-      fit: { statistic: null, passed: false, candidates },
-      ...common
+      status: 'ok',
+      reason: provisional
+        ? provisionalReason
+        : 'No acceptable fit; capability uses the normal approximation and is unverified.',
+      method: 'normal',
+      distribution: 'Normal',
+      fit: best
+        ? { statistic: best.statistic, passed: bestPassed !== null, candidates }
+        : { statistic: normality.statistic, passed: false, candidates },
+      cpk: provisional || !hasCapability ? null : stats.cpk,
+      cp: provisional || !hasCapability ? null : stats.cp,
+      ppm: provisional || !hasCapability ? null : stats.ppm,
+      curve: { pdf: (x) => cpkNormalPdf(((Number(x) || 0) - mean) / sd) / sd },
+      // Shown for information only: an approximation from a rejected fit must not
+      // move the matrix pass-rate, totals or tone buckets.
+      counted: false,
+      ...common,
+      remark: best
+        ? `Capability falls back to the normal approximation because the ${best.family} fit could not produce finite quantiles. It is unverified, so it is shown but not counted.`
+        : `Anderson-Darling rejected normality (${statisticText}) and no non-normal family could be fitted to these readings. Capability is the normal approximation on the least unsuitable assumption and is unverified, so it is shown but not counted.`
     });
   }
 
-  const capability = cpkPercentileCapability(limits, best.model);
-  if (!capability) {
-    // The fit existed, but this limit layout cannot produce a finite percentile
-    // capability. Keep the status no_fit and do not advertise a usable family or
-    // method that the UI could mistake for an accepted capability result.
-    return cpkIdentificationResult({
-      status: 'no_fit',
-      reason: 'Fitted quantiles could not produce a finite capability for these limits.',
-      fit: { statistic: best.statistic, passed: true, candidates },
-      ...common
-    });
-  }
+  const isAcceptableFit = bestPassed !== null;
+  // A² can be non-numeric when a family fitted but its statistic did not.
+  const bestStatisticText = Number.isFinite(best.statistic)
+    ? `A² ${best.statistic.toFixed(3)}`
+    : 'A² unavailable';
+  const remark = isAcceptableFit
+    ? null
+    : `Anderson-Darling rejected all candidates at 5% (best ${best.family} ${bestStatisticText}). Capability is based on the least unsuitable fit and is unverified.`;
 
   return cpkIdentificationResult({
     status: 'ok',
     reason: provisional
       ? provisionalReason
-      : `${best.family} accepted by Anderson-Darling at 5%; percentile capability.`,
+      : isAcceptableFit
+        ? `${best.family} accepted by Anderson-Darling at 5%; percentile capability.`
+        : `${best.family} selected as least unsuitable (AD > 0.05). Percentile capability, unverified.`,
     method: 'percentile',
     distribution: best.family,
-    fit: { statistic: best.statistic, passed: true, candidates },
+    fit: { statistic: best.statistic, passed: isAcceptableFit, candidates },
     cpk: provisional ? null : capability.cpk,
     cp: provisional ? null : capability.cp,
     ppm: provisional ? null : capability.ppm,
     curve: { pdf: best.model.pdf },
     counted: !provisional,
-    ...common
+    ...common,
+    ...(remark ? { remark } : {})
   });
 }
 

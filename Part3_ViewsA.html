@@ -4583,8 +4583,14 @@ function buildCpkCell(record, spec) {
   const provisional = hasProvisionalLimits(limits);
   const noResult = identification.status !== 'ok';
   const counted = identification.counted === true && !provisional;
-  const displayCpk = counted && Number.isFinite(identification.cpk) ? identification.cpk : null;
+  // An unverified number is still shown, but never as a counted capability.
+  const hasNumber = identification.status === 'ok' && Number.isFinite(identification.cpk);
+  const displayCpk = !provisional && hasNumber ? identification.cpk : null;
   const percentile = identification.method === 'percentile';
+  // A number from a fit no candidate passed is still reported, so it must never
+  // render like a verified capability.
+  const unverified =
+    identification.status === 'ok' && Boolean(identification.fit) && identification.fit.passed === false;
   return {
     rec: record,
     limits,
@@ -4592,19 +4598,25 @@ function buildCpkCell(record, spec) {
     // Kept for callers that still read `stats`; it now carries the identified
     // capability, not a mean/σ fallback.
     stats: {
-      cpk: displayCpk,
+      cpk: counted ? displayCpk : null,
       cp: counted && Number.isFinite(identification.cp) ? identification.cp : null,
       ppm: counted && Number.isFinite(identification.ppm) ? identification.ppm : null
     },
     provisional,
     counted,
+    unverified,
     displayCpk,
-    displayLabel: displayCpk === null ? '—' : `${displayCpk.toFixed(2)}${percentile ? ' Cpk_np' : ''}`,
+    displayLabel:
+      displayCpk === null
+        ? '—'
+        : `${displayCpk.toFixed(2)}${percentile ? ' Cpk_np' : ''}${unverified ? ' (unverified)' : ''}`,
     skippedReason: noResult ? cpkSkippedReason(identification) : '',
     tone: noResult
       ? getCpkNoResultTone()
       : provisional
       ? getProvisionalLimitTone()
+      : unverified
+      ? getUnverifiedFitTone()
       : counted
       ? getCpkTone(displayCpk)
       : getCpkNoResultTone()
@@ -4627,7 +4639,8 @@ function summarizeCpkCells(cells) {
       return;
     }
     if (!cell.counted) {
-      skipped.push(identification);
+      // Keep a reason for the skip; an unverified number is excluded, not lost.
+      skipped.push(cell.unverified ? { ...identification, status: 'unverified' } : identification);
       return;
     }
     const tone = getCpkTone(cell.displayCpk);
@@ -5393,6 +5406,7 @@ function CpkMasterSpecsView({
                                 tone,
                                 provisional,
                                 counted,
+                                unverified,
                                 displayCpk,
                                 skippedReason
                               } = cell;
@@ -5405,7 +5419,9 @@ function CpkMasterSpecsView({
                                 ? 'PROVISIONAL LIMITS — capability not counted'
                                 : `${identification.method === 'percentile' ? 'Cpk_np' : 'Cpk'} ${displayCpk.toFixed(
                                     2
-                                  )} (${identification.distribution})`;
+                                  )} (${identification.distribution})${
+                                    unverified ? ' — UNVERIFIED FIT, no candidate distribution passed' : ''
+                                  }`;
                               return (
                                 <td key={col.key} className="py-1.5 px-1.5 text-center">
                                   <button
@@ -5418,12 +5434,19 @@ function CpkMasterSpecsView({
                                       tone.cellClass
                                     } ${isFromLastUpload ? 'ring-2 ring-blue-500/50' : ''}`}
                                   >
-                                    {counted ? (
+                                    {displayCpk !== null ? (
                                       <>
                                         {displayCpk.toFixed(2)}
-                                        {identification.method === 'percentile' && (
-                                          <span className="block text-[10px] font-semibold leading-tight">
-                                            Cpk_np
+                                        {(identification.method === 'percentile' || unverified) && (
+                                          <span
+                                            className="block text-[10px] font-semibold leading-tight"
+                                            title={
+                                              unverified
+                                                ? 'Unverified fit: no distribution was accepted by Anderson-Darling at 5%'
+                                                : undefined
+                                            }
+                                          >
+                                            {unverified ? '⚠ unverified' : 'Cpk_np'}
                                           </span>
                                         )}
                                       </>
