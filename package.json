@@ -1,0 +1,16 @@
+{
+  "name": "gas-ffm-npi-ops",
+  "private": true,
+  "version": "0.0.0",
+  "description": "FFM NPI Ops — Google Apps Script web app. Local tooling only; nothing here is deployed.",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "preview": "python build_local_preview.py",
+    "test": "node tools/run-tests.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "react": "18.2.0",
+    "react-dom": "18.2.0"
+  }
+}
