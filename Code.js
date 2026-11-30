@@ -2789,7 +2789,7 @@ function mapCostSheetRow_(cells, columns) {
 function buildCostSheetPreview_(values, sheetName) {
   const rows = Array.isArray(values) ? values : [];
   const startIndex = rows.length && String(rows[0][0] || '').indexOf('DERIVED VIEW') === 0 ? 1 : 0;
-  const headers = rows.length ? rows[startIndex] : [];
+  const headers = startIndex < rows.length ? (rows[startIndex] || []) : [];
   const columns = mapCostSheetHeaders_(headers);
   const fields = columns.filter(function(column) { return column.used; }).map(function(column) { return column.field; });
   const missingFields = [
