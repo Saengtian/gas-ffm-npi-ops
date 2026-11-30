@@ -12,9 +12,11 @@
  *  - Human-readable mirror tabs (Projects, Tasks, ProductionRecords,
  *    MasterSpecs, CpkRecords, CostProjects, CustomerFeedback) are DERIVED
  *    reports: rebuilt from the store on demand (Sheet menu, or an explicit
- *    manual save), never on the debounced autosave path. The revision and
- *    timestamp of the last rebuild are kept in script properties and shown
- *    in the menu, so a stale mirror is visible rather than silent.
+ *    manual save), never on the debounced autosave path. Every rebuild writes
+ *    a warning banner in row 1 so edits to those tabs are never mistaken for
+ *    a two-way sync. The revision and timestamp of the last rebuild are kept
+ *    in script properties and shown in the menu, so a stale mirror is visible
+ *    rather than silent.
  *  - AuditLog is appended on every committed save.
  *  - SignOffLog keeps append-only gate decision rows: one immutable row per
  *    changed gate decision (program, line, gate, approver, decision, timestamp,
@@ -106,6 +108,9 @@ const PERSISTED_SLICES = [
 ];
 
 const STATE_STORE_HEADERS = ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt', 'PayloadChunk'];
+
+// Written into row 1 of every derived mirror tab on each rebuild.
+const MIRROR_WARNING_TEXT = 'DERIVED VIEW — edits here are not saved back to the web app. Source of truth: _FFM_STATE_STORE. Refresh with the web app Sync button, or FFM NPI Ops → Refresh Mirror Tabs…';
 
 /**
  * Web App Entry Point
@@ -2465,9 +2470,12 @@ function syncMirrorSheets_(ss, payload) {
     checkBudget();
     const sh = getOrCreateSheet_(ss, tabName);
     sh.clearContents();
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#1e293b').setFontColor('#ffffff');
-    sh.setFrozenRows(1);
+    // Row 1 is a permanent warning: these tabs are derived reports, not inputs.
+    sh.getRange(1, 1, 1, headers.length).setValues([[MIRROR_WARNING_TEXT]]);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');
+    sh.getRange(2, 1, 1, headers.length).setValues([headers]);
+    sh.getRange(2, 1, 1, headers.length).setFontWeight('bold').setBackground('#1e293b').setFontColor('#ffffff');
+    sh.setFrozenRows(2);
     if (dataRows.length === 0) return;
     const safeRows = dataRows.map(safeSheetRow_);
     // Write in batches so a single huge setValues call cannot blow past limits.
@@ -2475,7 +2483,7 @@ function syncMirrorSheets_(ss, payload) {
     while (offset < safeRows.length) {
       checkBudget();
       const chunk = safeRows.slice(offset, offset + ROW_BATCH);
-      sh.getRange(offset + 2, 1, chunk.length, headers.length).setValues(chunk);
+      sh.getRange(offset + 3, 1, chunk.length, headers.length).setValues(chunk);
       offset += chunk.length;
     }
   };
@@ -2780,7 +2788,8 @@ function mapCostSheetRow_(cells, columns) {
 /** The whole preview: header matches, accepted rows, and rows it refuses to read. */
 function buildCostSheetPreview_(values, sheetName) {
   const rows = Array.isArray(values) ? values : [];
-  const headers = rows.length ? rows[0] : [];
+  const startIndex = rows.length && String(rows[0][0] || '').indexOf('DERIVED VIEW') === 0 ? 1 : 0;
+  const headers = startIndex < rows.length ? (rows[startIndex] || []) : [];
   const columns = mapCostSheetHeaders_(headers);
   const fields = columns.filter(function(column) { return column.used; }).map(function(column) { return column.field; });
   const missingFields = [
@@ -2792,7 +2801,7 @@ function buildCostSheetPreview_(values, sheetName) {
   const accepted = [];
   const refused = [];
   const seenIds = {};
-  for (let i = 1; i < rows.length; i += 1) {
+  for (let i = startIndex + 1; i < rows.length; i += 1) {
     const cells = rows[i] || [];
     const blank = cells.every(function(value) { return value === '' || value === null || value === undefined; });
     if (blank) continue;
