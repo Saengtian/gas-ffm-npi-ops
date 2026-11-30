@@ -37,7 +37,7 @@ function OverviewView({
   // A tile opens the inline deep dive, not the modal. The key and token let the
   // inline card select the matching tab even when the same tile is clicked twice.
   const [deepDiveFocus, setDeepDiveFocus] = useState({ key: null, token: 0 });
-  const [showAllKpis, setShowAllKpis] = useState(false);
+  const [showAllKpis, setShowAllKpis] = useState(true);
   const [showDeepDive, setShowDeepDive] = useState(false);
   const deepDiveRef = useRef(null);
 
