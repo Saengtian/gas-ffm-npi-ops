@@ -48,7 +48,9 @@ new Function(
     'cpkSkippedReason: typeof cpkSkippedReason !== "undefined" ? cpkSkippedReason : undefined,' +
     'cpkSkippedReasons: typeof cpkSkippedReasons !== "undefined" ? cpkSkippedReasons : undefined,' +
     'getCpkNoResultTone: typeof getCpkNoResultTone !== "undefined" ? getCpkNoResultTone : undefined,' +
-    'formatCpkSkippedReasons: typeof formatCpkSkippedReasons !== "undefined" ? formatCpkSkippedReasons : undefined' +
+    'formatCpkSkippedReasons: typeof formatCpkSkippedReasons !== "undefined" ? formatCpkSkippedReasons : undefined,' +
+    'cleanCpkRawValues: typeof cleanCpkRawValues !== "undefined" ? cleanCpkRawValues : undefined,' +
+    'cpkSampleQuantile: typeof cpkSampleQuantile !== "undefined" ? cpkSampleQuantile : undefined' +
     '});'
 )(moduleObj, moduleObj.exports);
 const {
@@ -60,7 +62,9 @@ const {
   cpkSkippedReason,
   cpkSkippedReasons,
   getCpkNoResultTone,
-  formatCpkSkippedReasons
+  formatCpkSkippedReasons,
+  cleanCpkRawValues,
+  cpkSampleQuantile
 } = moduleObj.exports;
 
 function test(name, fn) {
@@ -155,12 +159,49 @@ test('normal raw data is identified as Normal and uses normal-formula Cpk', () =
   assert.equal(out.distribution, 'Normal');
   assert.equal(out.method, 'normal');
   assert.equal(out.normality.isNormal, true);
-  assert.equal(out.sampleSize, 200);
-  assert.equal(out.values.length, 200);
+  assert.equal(out.originalSampleSize, 200, 'original sample size unchanged');
+  assert.ok(out.sampleSize <= 200, `sample size after cleaning <= original (got ${out.sampleSize})`);
+  assert.equal(out.values.length, out.sampleSize);
   assert.ok(out.cpk > 1.33, `expected capable Cpk, got ${out.cpk}`);
   assert.ok(out.ppm !== null);
   assert.equal(out.counted, true);
   assert.equal(typeof out.curve.pdf, 'function');
+});
+
+test('cleanCpkRawValues applies the Tukey inner fence and reports what it removed', () => {
+  const cleaned = cleanCpkRawValues([10, 10.1, 9.9, 10.2, 10.05, 100]);
+  assert.equal(cleaned.originalSize, 6);
+  assert.equal(cleaned.removedCount, 1, 'extreme outlier removed');
+  assert.deepEqual(cleaned.removedValues, [100]);
+  assert.equal(cleaned.values.length, 5);
+});
+
+test('cleanCpkRawValues keeps all values for tiny samples and degenerate spreads', () => {
+  assert.deepEqual(cleanCpkRawValues([1, 2, 3]).values, [1, 2, 3]);
+  assert.equal(cleanCpkRawValues([1, 2, 3]).removedCount, 0);
+  assert.deepEqual(cleanCpkRawValues([5, 5, 5, 5]).values, [5, 5, 5, 5]);
+  assert.equal(cleanCpkRawValues([5, 5, 5, 5]).removedCount, 0);
+  assert.deepEqual(cleanCpkRawValues([]).values, []);
+});
+
+test('cleanCpkRawValues keeps all values when removal would leave fewer than four', () => {
+  // Removing the extreme value would leave only three readings: keep everything.
+  const cleaned = cleanCpkRawValues([1, 2, 3, 1000]);
+  assert.equal(cleaned.removedCount, 0, 'removal skipped — kept sample would fall below four');
+  assert.deepEqual(cleaned.values, [1, 2, 3, 1000]);
+});
+
+test('identifyCpkDistribution removes Tukey outliers before fitting and reports both sizes', () => {
+  const noisy = normalish(505, 40, 10, 0.4);
+  const values = noisy.concat([5000]);
+  const out = identifyCpkDistribution(recordWith(values), spec());
+  assertInterface(out);
+  assert.equal(out.status, 'ok', 'cleaned data must still identify a distribution');
+  assert.equal(out.originalSampleSize, 41, 'original uploaded size is reported');
+  assert.equal(out.cleanedCount, 1, 'single extreme outlier removed');
+  assert.equal(out.values.length, 40, 'capability is computed from cleaned readings');
+  assert.ok(out.values.every((v) => Math.abs(v - 10) < 20), 'outlier excluded from plotted values');
+  assert.ok(out.cpk > 1, 'cleaned-normal data should be capable');
 });
 
 test('right-skewed raw data is not reported as normal-formula capability', () => {
@@ -232,10 +273,12 @@ test('small raw sample is insufficient and reports no capability', () => {
   const out = identifyCpkDistribution(recordWith(values), spec());
   assertInterface(out);
   assert.equal(out.status, 'insufficient_data');
-  assert.equal(out.sampleSize, 12);
+  assert.equal(out.originalSampleSize, 12, 'original sample size preserved');
+  assert.equal(out.sampleSize, 10, 'cleaned sample size after outlier removal');
   assert.equal(out.cpk, null);
   assert.equal(out.ppm, null);
   assert.equal(out.counted, false);
+  assert.equal(out.cleanedCount, 2, '2 outlier values removed');
 });
 
 test('no acceptable fit reports no_fit with no capability', () => {

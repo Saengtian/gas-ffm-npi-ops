@@ -1,0 +1,6 @@
+# Generated artifacts are rebuilt by `npm run build` and served byte-for-byte by
+# Apps Script. `-text` stops git normalising their line endings, so a fresh clone
+# checks them out exactly as the build wrote them and tools/test-bundle-drift.mjs
+# can compare bytes instead of tolerating CRLF.
+Bundle.html -text
+LocalPreview.html -text

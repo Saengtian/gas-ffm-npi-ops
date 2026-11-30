@@ -337,6 +337,23 @@ function App() {
     INITIAL_CUSTOMER_FEEDBACK.map(withCanonicalModelPhase)
   );
   const [teamMembers, setTeamMembers] = useState(INITIAL_TEAM_MEMBERS);
+  // Load persisted teamMembers edits from localStorage on mount (when not synced with Google Sheets).
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        const stored = localStorage.getItem('teamMembers');
+        if (stored) setTeamMembers(JSON.parse(stored));
+      } catch (e) { /* ignore */ }
+    }
+  }, []);
+  // Persist teamMembers edits to localStorage when not synced with Google Sheets.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        localStorage.setItem('teamMembers', JSON.stringify(teamMembers));
+      } catch (e) { /* ignore */ }
+    }
+  }, [teamMembers]);
   const [products, setProducts] = useState(INITIAL_PRODUCTS);
   const [appSettings, setAppSettings] = useState(() => normalizeAppSettings(null));
   const [selectedProjectId, setSelectedProjectId] = useState('PRJ-X4151');
