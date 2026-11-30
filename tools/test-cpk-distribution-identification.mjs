@@ -48,6 +48,7 @@ new Function(
     'cpkSkippedReason: typeof cpkSkippedReason !== "undefined" ? cpkSkippedReason : undefined,' +
     'cpkSkippedReasons: typeof cpkSkippedReasons !== "undefined" ? cpkSkippedReasons : undefined,' +
     'getCpkNoResultTone: typeof getCpkNoResultTone !== "undefined" ? getCpkNoResultTone : undefined,' +
+    'cpkDisplayState: typeof cpkDisplayState !== "undefined" ? cpkDisplayState : undefined,' +
     'formatCpkSkippedReasons: typeof formatCpkSkippedReasons !== "undefined" ? formatCpkSkippedReasons : undefined,' +
     'cleanCpkRawValues: typeof cleanCpkRawValues !== "undefined" ? cleanCpkRawValues : undefined,' +
     'cpkSampleQuantile: typeof cpkSampleQuantile !== "undefined" ? cpkSampleQuantile : undefined' +
@@ -62,6 +63,7 @@ const {
   cpkSkippedReason,
   cpkSkippedReasons,
   getCpkNoResultTone,
+  cpkDisplayState,
   formatCpkSkippedReasons,
   cleanCpkRawValues,
   cpkSampleQuantile
@@ -317,7 +319,7 @@ test('the fallback honours a one-sided limit', () => {
   assert.equal(out.distribution, 'Normal');
   assert.ok(Number.isFinite(out.cpk), 'the single limit still yields a Cpk');
   assert.equal(out.cp, null, 'a one-sided spec has no two-sided Cp');
-  assert.ok(out.ppm !== null && out.ppm > 0, 'the upper tail drives the fallout');
+  assert.equal(out.ppm, null, 'the fallout is not quoted even though the tail is known');
   assert.equal(out.counted, false, 'still informational');
 });
 
@@ -364,8 +366,8 @@ test('no acceptable fit still reports a capability from the least unsuitable opt
   assert.equal(out.distribution, 'Normal');
   assert.equal(out.method, 'normal');
   assert.ok(Number.isFinite(out.cpk), 'a capability must still be reported');
-  assert.ok(Number.isFinite(out.cp), 'two-sided limits still give a Cp');
-  assert.ok(out.ppm !== null);
+  assert.equal(out.cp, null, 'no Cp is quoted from an unverified approximation');
+  assert.equal(out.ppm, null, 'no fallout figure is quoted from an unverified approximation');
   assert.equal(out.counted, false, 'an unverified number must not be counted');
   assert.equal(out.fit.passed, false, 'the fit is reported, not accepted');
   assert.match(out.reason, /unverified/i);
@@ -539,7 +541,11 @@ test('compare modal identifies each group and plots the identified fit', () => {
   assert.match(compareModalSource, /identification\.values/, 'boxes and points must use identified raw readings');
   assert.match(compareModalSource, /curve\.pdf/, 'ridges must use the identified distribution pdf');
   assert.match(compareModalSource, /identification\.distribution/, 'rows must show the identified family');
-  assert.match(compareModalSource, /identification\.cpk/, 'capability must come from the identification result');
+  assert.match(
+    compareModalSource,
+    /cpkDisplayState\(identification/,
+    'capability must come from the identification result via the shared helper'
+  );
   assert.doesNotMatch(
     compareModalSource,
     /computeCapabilityStats\(g\.record/,
@@ -555,14 +561,18 @@ test('compare modal identifies each group and plots the identified fit', () => {
 });
 
 test('compare modal shows explicit reasons and no capability for no-result rows', () => {
-  assert.match(compareModalSource, /getCpkNoResultTone\(/, 'no-result rows must be neutral');
+  assert.match(
+    compareModalSource,
+    /cpkDisplayState\(identification/,
+    'row display (number, tone, label) must come from the shared helper'
+  );
   assert.match(compareModalSource, /cpkSkippedReason\(/, 'per-row reasons must come from the shared helper');
   assert.match(
     compareModalSource,
     /formatCpkSkippedReasons\(cpkSkippedReasons\(/,
     'the modal must report how many rows were skipped and why'
   );
-  assert.match(compareModalSource, /displayCpk === null \? '—'/, 'no Cpk number may be shown for skipped rows');
+  assert.match(compareModalSource, /displayLabel: display\.label/, 'the row label must be the helper label');
   assert.match(compareModalSource, /displayPpm === null \? '—'/, 'no PPM estimate may be shown for skipped rows');
   assert.doesNotMatch(compareModalSource, /stats\.cpk\.toFixed\(/, 'no mean/σ Cpk display path may remain');
   assert.doesNotMatch(compareModalSource, /stats\.ppm\.toLocaleString\(/, 'no mean/σ PPM display path may remain');
@@ -575,7 +585,11 @@ test('compare modal shows explicit reasons and no capability for no-result rows'
 
 test('compare modal keeps provisional rows neutral and uncounted', () => {
   assert.match(compareModalSource, /hasProvisionalLimits\(limits\)/, 'row limits must be checked individually');
-  assert.match(compareModalSource, /getProvisionalLimitTone\(/, 'provisional rows stay neutral');
+  assert.match(
+    compareModalSource,
+    /cpkDisplayState\(identification, \{ provisional \}\)/,
+    'provisional rows must be handed to the shared helper'
+  );
   assert.doesNotMatch(
     compareModalSource,
     /Cpk is shown for reference only/,
@@ -602,6 +616,75 @@ test('compare modal and matrix share one identification result per record', () =
   assert.equal(skippedCell.displayCpk, null);
   assert.equal(skippedCell.identification.curve, null);
   assert.match(skippedCell.skippedReason, /needs raw data/i);
+});
+
+test('every Cpk surface takes its display decision from one helper', () => {
+  // counted:false must not blank the value, and no surface may pick its own tone.
+  const previewSource = viewsBSource.slice(viewsBSource.indexOf('function CpkImportPipelineModal('));
+  for (const [name, source] of [
+    ['compare modal', compareModalSource],
+    ['chart modal', chartModalSource],
+    ['import preview', previewSource]
+  ]) {
+    assert.match(source, /cpkDisplayState\(identification/, `${name} must read the shared display helper`);
+    for (const local of ['getUnverifiedFitTone\\(', 'getProvisionalLimitTone\\(', 'getCpkNoResultTone\\(']) {
+      assert.doesNotMatch(source, new RegExp(local), `${name} must not choose tones itself`);
+    }
+  }
+  assert.doesNotMatch(compareModalSource, /const hasNumber =/, 'compare rows must not rebuild the rule');
+  assert.doesNotMatch(chartModalSource, /const hasNumber =/, 'the chart modal must not rebuild the rule');
+  assert.doesNotMatch(
+    chartModalSource,
+    /hasCapability \? identification\.cpk\.toFixed/,
+    'the chart card must not blank an unverified number'
+  );
+});
+
+test('the import preview identifies each parsed row instead of quoting a mean/σ Cpk', () => {
+  const previewSource = viewsBSource.slice(viewsBSource.indexOf('function CpkImportPipelineModal('));
+  assert.ok(previewSource.length > 1000, 'the import pipeline modal source was not found');
+  assert.match(
+    previewSource,
+    /identifyCpkDistribution\(rec, limits\)/,
+    'each parsed row must be identified the way the matrix identifies it'
+  );
+  assert.match(previewSource, /cpkDisplayState\(identification/, 'rows must read the shared display helper');
+  assert.match(previewSource, /display\.counted && display\.displayPpm/, 'only a counted capability may show PPM');
+  assert.doesNotMatch(
+    previewSource,
+    /computeCapabilityStats\(/,
+    'no mean/σ capability may be shown in the import preview'
+  );
+  assert.doesNotMatch(previewSource, /stats\.cpk|stats\.ppm/, 'no raw stat display path may remain');
+});
+
+test('cpkDisplayState is the one place that decides what a Cpk surface shows', () => {
+  const bimodal = [...normalish(404, 35, -12, 0.4), ...normalish(405, 35, 12, 0.4)];
+  const limits = spec({ lsl: -20, usl: 20 });
+  const identified = identifyCpkDistribution(recordWith(bimodal), limits);
+
+  const unverified = cpkDisplayState(identified);
+  assert.equal(unverified.hasNumber, true, 'the number is still shown');
+  assert.equal(unverified.counted, false, 'an unverified number is never counted');
+  assert.equal(unverified.unverified, true);
+  assert.equal(unverified.displayPpm, null, 'no fallout figure from an unverified fit');
+  assert.equal(unverified.tone.key, 'unverified');
+  assert.equal(unverified.label, `${identified.cpk.toFixed(2)} Cpk (unverified)`);
+
+  const provisional = cpkDisplayState(identified, { provisional: true });
+  assert.equal(provisional.hasNumber, false, 'provisional limits withhold the number');
+  assert.equal(provisional.unverified, false, 'provisional limits are not an unverified fit');
+  assert.equal(provisional.tone.key, 'provisional');
+  assert.equal(provisional.label, '—');
+
+  const summaryOnly = identifyCpkDistribution(
+    { id: 'P', specId: 'S', mean: 10, stdDev: 0.4, sampleSize: 200 },
+    limits
+  );
+  const noRaw = cpkDisplayState(summaryOnly);
+  assert.equal(noRaw.noResult, true);
+  assert.equal(noRaw.tone.key, 'skipped');
+  assert.match(noRaw.label, /raw data/i, 'the label carries the reason, not a number');
 });
 
 test('the app no longer wires measurement updates into the chart modal', () => {

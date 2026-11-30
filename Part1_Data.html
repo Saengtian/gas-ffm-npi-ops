@@ -4588,6 +4588,55 @@ function getUnverifiedFitTone() {
   };
 }
 
+/**
+ * The one decision about how a Cpk identification is displayed. The matrix cell,
+ * the compare chart, the single-record chart and the import preview all read
+ * this, so they cannot disagree about whether a number is shown, counted, or
+ * toned as unverified.
+ */
+function cpkDisplayState(identification, options = {}) {
+  const provisional = options.provisional === true;
+  const identified = Boolean(identification) && identification.status === 'ok';
+  const noResult = !identified;
+  // A number from a fit no candidate passed is reported, but never as a verified
+  // capability. Provisional limits suppress the number entirely, so they are not
+  // "unverified" — they are simply not counted yet.
+  const unverified =
+    identified && !provisional && Boolean(identification.fit) && identification.fit.passed === false;
+  // Number.isFinite rejects null, so no separate null check is needed.
+  const hasNumber = identified && !provisional && Number.isFinite(identification.cpk);
+  // Every identification path sets counted true whenever it reports a finite,
+  // non-provisional number, so this is false only for the unverified fallback.
+  const counted = hasNumber && identification.counted === true;
+  const capLabel = identification && identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
+  const numberText = hasNumber ? identification.cpk.toFixed(2) : '—';
+  return {
+    noResult,
+    provisional,
+    unverified,
+    hasNumber,
+    counted,
+    capLabel,
+    numberText,
+    displayCpk: hasNumber ? identification.cpk : null,
+    displayPpm: counted && Number.isFinite(identification.ppm) ? identification.ppm : null,
+    // Tones are ordered by cause, so an unverified fit can never borrow the
+    // green/yellow of a capability someone might act on.
+    tone: noResult
+      ? getCpkNoResultTone()
+      : provisional
+      ? getProvisionalLimitTone()
+      : unverified
+      ? getUnverifiedFitTone()
+      : getCpkTone(identification.cpk),
+    label: hasNumber
+      ? `${numberText} ${capLabel}${unverified ? ' (unverified)' : ''}`
+      : noResult
+      ? cpkSkippedReason(identification)
+      : '—'
+  };
+}
+
 function getCpkNoResultTone() {
   return {
     key: 'skipped',
@@ -5418,8 +5467,11 @@ function identifyCpkDistribution(record, spec) {
         ? { statistic: best.statistic, passed: bestPassed !== null, candidates }
         : { statistic: normality.statistic, passed: false, candidates },
       cpk: provisional || !hasCapability ? null : stats.cpk,
-      cp: provisional || !hasCapability ? null : stats.cp,
-      ppm: provisional || !hasCapability ? null : stats.ppm,
+      // Only the index is reported here. A Cp or ppm from an approximation no fit
+      // supports reads as observed fallout the readings do not show (measured:
+      // 97,981 ppm on a sample with zero out-of-spec readings), so both are withheld.
+      cp: null,
+      ppm: null,
       curve: { pdf: (x) => cpkNormalPdf(((Number(x) || 0) - mean) / sd) / sd },
       // Shown for information only: an approximation from a rejected fit must not
       // move the matrix pass-rate, totals or tone buckets.

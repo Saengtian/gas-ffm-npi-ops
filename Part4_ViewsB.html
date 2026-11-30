@@ -72,16 +72,9 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
     // a compare row cannot disagree with them about a family or a Cpk.
     const identification = identifyCpkDistribution(g.record, limits);
     const provisional = hasProvisionalLimits(limits);
-    const noResult = identification.status !== 'ok';
-    const counted = !noResult && identification.counted === true && !provisional;
-    const displayCpk = counted && Number.isFinite(identification.cpk) ? identification.cpk : null;
-    const displayPpm = counted && Number.isFinite(identification.ppm) ? identification.ppm : null;
-    const tone = noResult
-      ? getCpkNoResultTone()
-      : provisional
-      ? getProvisionalLimitTone()
-      : getCpkTone(displayCpk);
-    const skippedReason = noResult ? cpkSkippedReason(identification) : '';
+    const display = cpkDisplayState(identification, { provisional });
+    const { noResult, counted, displayCpk, displayPpm, tone } = display;
+    const skippedReason = display.noResult ? cpkSkippedReason(identification) : '';
     // Only readings that fed the identification are plotted. A no-result row may
     // still show its real measurements, but never a fitted curve or a Cpk.
     const samples = identification.values.slice().sort((a, b) => a - b);
@@ -92,7 +85,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
     const points = samples
       .map((value, index) => ({ value, index }))
       .filter((point) => point.index % step === 0);
-    const capLabel = identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
+    const capLabel = display.capLabel;
     return {
       ...g,
       identification,
@@ -102,7 +95,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
       displayCpk,
       displayPpm,
       capLabel,
-      displayLabel: displayCpk === null ? '—' : `${displayCpk.toFixed(2)} ${capLabel}`,
+      displayLabel: display.label,
       skippedReason,
       tone,
       box,
@@ -644,18 +637,11 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   const values = identification.values;
   const provisionalLimits = hasProvisionalLimits(specInForce);
   const noResult = identification.status !== 'ok';
-  const hasCapability =
-    !noResult &&
-    !provisionalLimits &&
-    identification.counted &&
-    identification.cpk !== null &&
-    Number.isFinite(identification.cpk);
-  const tone = noResult
-    ? getCpkNoResultTone()
-    : provisionalLimits
-    ? getProvisionalLimitTone()
-    : getCpkTone(identification.cpk);
-  const capLabel = identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
+  const display = cpkDisplayState(identification, { provisional: provisionalLimits });
+  const { hasNumber, tone, capLabel } = display;
+  // Only a counted capability paints the histogram as a verified fit; an
+  // unverified approximation keeps its grey bars while the cards quote its index.
+  const hasCapability = display.counted;
   const skippedReason = cpkSkippedReason(identification);
   const hasRawData = values.length > 0;
   const hasChart = values.length >= 2;
@@ -770,10 +756,8 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                 Process Capability Chart · {spec.name} ({spec.code})
               </h3>
               <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${tone.badgeClass}`}>
-                {hasCapability
-                  ? `${capLabel} ${identification.cpk.toFixed(2)} · ${tone.label}${
-                      identification.fit && identification.fit.passed === false ? ' · unverified' : ''
-                    }`
+                {hasNumber
+                  ? `${capLabel} ${display.numberText} · ${tone.label}`
                   : noResult
                   ? `No capability · ${tone.label}`
                   : 'Provisional · no capability'}
@@ -870,7 +854,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
             <div className={`p-2.5 rounded-lg border ${tone.badgeClass}`}>
               <div className="text-[11px] opacity-80">{capLabel}</div>
               <div className="text-base font-extrabold">
-                {hasCapability ? identification.cpk.toFixed(2) : '—'}
+                {display.numberText}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
@@ -4054,14 +4038,26 @@ function CpkImportPipelineModal({
                           <th className="py-2 px-2.5 text-right">Mean (x̄)</th>
                           <th className="py-2 px-2.5 text-right">StdDev (σ)</th>
                           <th className="py-2 px-2.5 text-right">Est. PPM</th>
-                          <th className="py-2 px-3 text-center">Calc. Cpk</th>
+                          <th className="py-2 px-3 text-center">Identified Cpk</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
                         {parsedPayload.records.map((rec) => {
                           const spec = effectiveSpecMap[rec.specId];
-                          const stats = computeCapabilityStats(rec, effectiveSpecForRecord(spec, rec));
-                          const tone = getCpkTone(stats.cpk);
+                          const limits = effectiveSpecForRecord(spec, rec);
+                          // The same identification the matrix and both charts use, so a
+                          // preview cannot promise a number the matrix would refuse to
+                          // count. Rows with no raw readings come back as needs_raw_data.
+                          const identification = identifyCpkDistribution(rec, limits);
+                          const display = cpkDisplayState(identification, {
+                            provisional: hasProvisionalLimits(limits || {})
+                          });
+                          const shownMean = Number.isFinite(identification.mean)
+                            ? identification.mean
+                            : rec.mean;
+                          const shownStdDev = Number.isFinite(identification.stdDev)
+                            ? identification.stdDev
+                            : rec.stdDev;
                           return (
                             <tr key={rec.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
                               <td className="py-2 px-3 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">
@@ -4088,23 +4084,41 @@ function CpkImportPipelineModal({
                                 </span>
                               </td>
                               <td className="py-2 px-2.5 text-right text-slate-600 dark:text-slate-400">
-                                {rec.sampleSize}
+                                {identification.sampleSize || rec.sampleSize}
                               </td>
                               <td className="py-2 px-2.5 text-right text-slate-800 dark:text-slate-200">
-                                {formatSpecNum(rec.mean, spec)}
+                                {formatSpecNum(shownMean, spec)}
                               </td>
                               <td className="py-2 px-2.5 text-right text-slate-600 dark:text-slate-400">
-                                {formatSpecNum(rec.stdDev, spec)}
+                                {formatSpecNum(shownStdDev, spec)}
                               </td>
                               <td className="py-2 px-2.5 text-right text-slate-600 dark:text-slate-400">
-                                {stats.ppm.toLocaleString()}
+                                {display.counted && display.displayPpm !== null
+                                  ? display.displayPpm.toLocaleString()
+                                  : '—'}
                               </td>
                               <td className="py-2 px-3 text-center">
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded border font-bold ${tone.badgeClass}`}
+                                  title={
+                                    identification.reason +
+                                    (display.unverified
+                                      ? ' Shown for information only; excluded from the matrix share.'
+                                      : '')
+                                  }
+                                  className={`inline-block px-2 py-0.5 rounded border font-bold ${display.tone.badgeClass}`}
                                 >
-                                  {stats.cpk.toFixed(2)}
+                                  {display.hasNumber
+                                    ? display.numberText
+                                    : display.noResult
+                                    ? display.label
+                                    : '—'}
                                 </span>
+                                {display.hasNumber &&
+                                  (display.capLabel === 'Cpk_np' || display.unverified) && (
+                                    <span className="block text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
+                                      {display.unverified ? '⚠ unverified' : display.capLabel}
+                                    </span>
+                                  )}
                               </td>
                             </tr>
                           );

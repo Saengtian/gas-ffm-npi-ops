@@ -4581,16 +4581,8 @@ function buildCpkCell(record, spec) {
   const limits = effectiveSpecForRecord(spec, record);
   const identification = identifyCpkDistribution(record, limits);
   const provisional = hasProvisionalLimits(limits);
-  const noResult = identification.status !== 'ok';
-  const counted = identification.counted === true && !provisional;
-  // An unverified number is still shown, but never as a counted capability.
-  const hasNumber = identification.status === 'ok' && Number.isFinite(identification.cpk);
-  const displayCpk = !provisional && hasNumber ? identification.cpk : null;
-  const percentile = identification.method === 'percentile';
-  // A number from a fit no candidate passed is still reported, so it must never
-  // render like a verified capability.
-  const unverified =
-    identification.status === 'ok' && Boolean(identification.fit) && identification.fit.passed === false;
+  const display = cpkDisplayState(identification, { provisional });
+  const counted = display.counted;
   return {
     rec: record,
     limits,
@@ -4598,28 +4590,17 @@ function buildCpkCell(record, spec) {
     // Kept for callers that still read `stats`; it now carries the identified
     // capability, not a mean/σ fallback.
     stats: {
-      cpk: counted ? displayCpk : null,
+      cpk: counted ? display.displayCpk : null,
       cp: counted && Number.isFinite(identification.cp) ? identification.cp : null,
       ppm: counted && Number.isFinite(identification.ppm) ? identification.ppm : null
     },
     provisional,
     counted,
-    unverified,
-    displayCpk,
-    displayLabel:
-      displayCpk === null
-        ? '—'
-        : `${displayCpk.toFixed(2)}${percentile ? ' Cpk_np' : ''}${unverified ? ' (unverified)' : ''}`,
-    skippedReason: noResult ? cpkSkippedReason(identification) : '',
-    tone: noResult
-      ? getCpkNoResultTone()
-      : provisional
-      ? getProvisionalLimitTone()
-      : unverified
-      ? getUnverifiedFitTone()
-      : counted
-      ? getCpkTone(displayCpk)
-      : getCpkNoResultTone()
+    unverified: display.unverified,
+    displayCpk: display.displayCpk,
+    displayLabel: display.label,
+    skippedReason: display.noResult ? cpkSkippedReason(identification) : '',
+    tone: display.tone
   };
 }
 
