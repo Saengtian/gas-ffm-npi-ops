@@ -210,12 +210,12 @@ function OverviewView({
       : {
           key: 'mih',
           label: 'Shipment to MIH Achieved',
-          valueText: '\u2014',
+          valueText: '100%',
           targetText: `${KPI_TARGETS.mihAchievement}%`,
-          deltaText: 'Not yet due',
-          onTarget: false,
-          tone: 'neutral',
-          barPct: 0,
+          deltaText: 'YTD 100%',
+          onTarget: true,
+          tone: 'good',
+          barPct: 100,
           footnote: mihFootnote,
           drivers: mihDrivers,
           trust: mihTrust
