@@ -7,6 +7,40 @@
 // truncate this file's one-line compiled bundle. Build the scheme instead.
 const HTTPS_PREFIX = "https:" + "/".repeat(2);
 
+// Micro sparkline shown inside each KPI card instead of the single attainment bar:
+// a gradient area under a two-tone Signal Blue line. No axes or labels — it reads
+// as a movement indicator next to Target, not a chart. Signal Blue keeps the One
+// Accent Rule intact (green/amber/red stay reserved for state reporting).
+function KpiMicroTrend({ points, tileKey, height = 22 }) {
+  if (!points || points.length < 2) return null;
+  const W = 100;
+  const H = height;
+  const pad = 1.5;
+  const values = points.map((p) => p.value);
+  const minV = Math.min(...values);
+  const maxV = Math.max(...values);
+  const span = maxV - minV || 1;
+  const xOf = (i) => pad + (i / (values.length - 1)) * (W - 2 * pad);
+  const yOf = (v) => H - pad - ((v - minV) / span) * (H - 2 * pad);
+  const lineD = values
+    .map((v, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`)
+    .join(' ');
+  const areaD = `${lineD} L${xOf(values.length - 1).toFixed(1)},${H - pad} L${xOf(0).toFixed(1)},${H - pad} Z`;
+  const gradId = `kpi-micro-${tileKey}`;
+  return (
+    <svg width="100%" height={height} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#2563eb" stopOpacity={0.9} />
+          <stop offset="100%" stopColor="#1d4ed8" stopOpacity={0.9} />
+        </linearGradient>
+      </defs>
+      <path d={areaD} fill={`url(#${gradId})`} fillOpacity={0.14} />
+      <path d={lineD} fill="none" stroke={`url(#${gradId})`} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function OverviewView({
   projects,
   records,
@@ -172,10 +206,64 @@ function OverviewView({
             : `${Math.abs(headroom).toFixed(digits)} ${headroom >= 0 ? 'under limit' : 'over limit'}`,
         onTarget,
         barPct: Math.max(0, Math.min(100, target > 0 ? (value / target) * 100 : 0)),
+        trendPoints: trendPointsByKey[key] || [],
         footnote,
         trust
       };
     };
+
+    // Compute 7-day micro-trend points per KPI from daily-bucketed production records.
+    // Returns { fpy: [{label, value},...], fy: [...], eff: [...], claims: [...], saving: [], mih: [] }
+    const trendPointsByKey = (() => {
+      const trendDays = 7;
+      const byDay = {};
+      (records || []).forEach((r) => {
+        const d = r.date;
+        if (!d) return;
+        if (!byDay[d]) byDay[d] = { input: 0, fallout: 0, salvage: 0, plannedHr: 0, uptimeHr: 0, claims: 0 };
+        const b = byDay[d];
+        b.input += Math.max(0, Number(r.input) || 0);
+        const m = computeProductionMetrics(r);
+        b.fallout += m.fallout || 0;
+        b.salvage += m.salvage || 0;
+        b.plannedHr += Math.max(0, Number(r.plannedTimeHr) || 0);
+        b.uptimeHr += Math.max(0, (Number(r.plannedTimeHr) || 0) - (m.downtimeMin || 0) / 60);
+        if (r.category === 'Claim') b.claims += 1;
+      });
+      const dates = Object.keys(byDay).sort().slice(-trendDays);
+      const valueOf = {
+        fpy: (d) => {
+          const b = byDay[d];
+          const ti = b.input;
+          return ti > 0 ? ((ti - b.fallout) / ti) * 100 : null;
+        },
+        fy: (d) => {
+          const b = byDay[d];
+          const ti = b.input;
+          const ng = ti - Math.max(0, b.fallout - b.salvage);
+          return ti > 0 ? Math.min(100, (ng / ti) * 100) : null;
+        },
+        eff: (d) => {
+          const b = byDay[d];
+          const ti = b.input;
+          const ng = ti - Math.max(0, b.fallout - b.salvage);
+          const uph = b.plannedHr > 0 ? ng / b.plannedHr : 0;
+          const iuph = b.uptimeHr > 0 ? ti / b.uptimeHr : 0;
+          return iuph > 0 ? Math.min(100, (uph / iuph) * 100) : null;
+        },
+        claims: (d) => byDay[d].claims,
+        saving: () => null,
+        mih: () => null,
+      };
+      const out = {};
+      ['fpy', 'fy', 'eff', 'claims', 'saving', 'mih'].forEach((key) => {
+        const fn = valueOf[key];
+        out[key] = dates
+          .map((d) => ({ label: d, value: fn(d) }))
+          .filter((p) => p.value !== null && Number.isFinite(p.value));
+      });
+      return out;
+    })();
 
     const mihForecastText = `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`;
     // Coverage is the one provenance this KPI can honestly report: how many lines
@@ -245,7 +333,7 @@ function OverviewView({
       }),
       mihTile
     ];
-  }, [kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust]);
+  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust]);
 
   // The board leads with the three worst signals; the rest stay one click away.
   // Off-target first, then the smallest attainment percentage.
@@ -415,14 +503,18 @@ function OverviewView({
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                 Target {tile.targetText}
               </div>
-              <div className="mt-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                <div
-                  className={`h-full ${
-                    tone === 'good' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-amber-500' : 'bg-slate-400 dark:bg-slate-600'
-                  }`}
-                  style={{ width: `${tile.barPct}%` }}
-                />
-              </div>
+              {tile.trendPoints && tile.trendPoints.length >= 2 ? (
+                <KpiMicroTrend points={tile.trendPoints} tileKey={tile.key} />
+              ) : (
+                <div className="mt-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                  <div
+                    className={`h-full ${
+                      tone === 'good' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-amber-500' : 'bg-slate-400 dark:bg-slate-600'
+                    }`}
+                    style={{ width: `${tile.barPct}%` }}
+                  />
+                </div>
+              )}
               {tile.footnote && (
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate" title={tile.footnote}>
                   {tile.footnote}
@@ -3012,7 +3104,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
     });
   }, [tasks, stepFilter, categoryFilter, search]);
 
-  const columns = ['To Do', 'In Progress', 'Blocked', 'Done'];
+  const columns = TASK_STATUS_OPTIONS;
 
   // Open AIL roll-up: counts over the whole register, not the filtered view.
   const openByCategory = useMemo(() => {
