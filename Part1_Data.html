@@ -3739,6 +3739,15 @@ function diffDaysIso(startIso, endIso) {
  * have to reject what it invented rather than print a filled-in or rolled-over
  * value as if it were the stored date (`2026-13-40` parses as 2027-02-09).
  */
+/**
+ * The first ISO date in a value that may be a single date, a `from / to` range or
+ * a label around it, so a plan shown as "2026-12-24 / 2027-01-25" still compares.
+ */
+function firstIsoDateIn(value) {
+  const match = String(value || '').match(/\d{4}-\d{2}-\d{2}/);
+  return match && isoDateParts(match[0]) ? match[0] : null;
+}
+
 function isoDateParts(iso) {
   const match = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return null;
@@ -7794,6 +7803,32 @@ function mihApprovalIso(gateRecords, projectId, lineKey, today = todayIso()) {
 }
 
 /**
+ * Whether a line met its FATP MIH, from what actually happened rather than from a
+ * signature: the requirement has to be shipped, and it has to leave early enough
+ * to be in house. An ETD after the MIH date already misses it, whatever the
+ * quantity, so that verdict does not wait for the shipment to be reported. A line
+ * that is on schedule but short (or silent) is still open, so it reads Pending
+ * instead of claiming a result the plan has not reached.
+ */
+const MIH_SHIPMENT_STATUS = {
+  achieved: 'Achieved',
+  late: 'Not meet',
+  pending: 'Pending'
+};
+
+function mihShipmentStatus({ actualShip, hasActualShip, shipmentReq, etd, mih }) {
+  const etdIso = firstIsoDateIn(etd);
+  const mihIso = firstIsoDateIn(mih);
+  if (etdIso && mihIso && etdIso > mihIso) return MIH_SHIPMENT_STATUS.late;
+  if (!etdIso || !mihIso) return MIH_SHIPMENT_STATUS.pending;
+  const shipped = hasActualShip ? Number(actualShip) || 0 : 0;
+  const required = Number(shipmentReq) || 0;
+  return hasActualShip && shipped >= required
+    ? MIH_SHIPMENT_STATUS.achieved
+    : MIH_SHIPMENT_STATUS.pending;
+}
+
+/**
  * Shipment-to-MIH achievement for one fiscal year.
  *
  * Achievement is measured only against lines whose FATP MIH date has arrived, so
@@ -9264,6 +9299,8 @@ function StatusBadge({ status }) {
     'On Hold': 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
     Completed: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
     Rejected: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    Achieved: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+    'Not meet': 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
     Pending: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800',
     'To Do': 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800',
     Critical: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',

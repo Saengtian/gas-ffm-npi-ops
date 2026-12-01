@@ -1476,6 +1476,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
 function ProjectsMatrixView({
   projects,
   gateRecords,
+  scheduleOverrides,
   globalSide,
   onOpenGate,
   onAddMatrixRow,
@@ -1657,8 +1658,8 @@ function ProjectsMatrixView({
                         <th colSpan={6} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-amber-50/70 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200">
                           Additional Requirement
                         </th>
-                        <th colSpan={4} className="py-1.5 px-2.5 text-center bg-emerald-50/70 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200">
-                          Production &amp; Gate
+                        <th colSpan={5} className="py-1.5 px-2.5 text-center bg-emerald-50/70 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200">
+                          Production, MIH &amp; Gate
                         </th>
                       </tr>
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1688,6 +1689,7 @@ function ProjectsMatrixView({
                           Total Prod.
                         </th>
                         <th className="py-1.5 px-2.5 text-center whitespace-nowrap">FATP MIH</th>
+                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">MIH Status</th>
                         <th className="py-1.5 px-2.5 text-center whitespace-nowrap">Gate</th>
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Actions</th>
                       </tr>
@@ -1703,6 +1705,17 @@ function ProjectsMatrixView({
                         const gateStatus = lineGate?.status || 'Pending';
                         const gateLabel =
                           NPI_GATES.find((g) => g.id === p.currentGateId)?.label || 'Current gate';
+                        // The plan's own shipment date for this line, so a dragged ETD
+                        // in the Gantt is what the MIH verdict is measured against.
+                        const lineSchedule = lineGateSchedule(p, lineKey, scheduleOverrides);
+                        const lineMih = row.fatpMih || p.mihDate;
+                        const mihStatus = mihShipmentStatus({
+                          actualShip: c.actualShip,
+                          hasActualShip: c.hasActualShip,
+                          shipmentReq: c.shipmentReq,
+                          etd: lineSchedule?.etd,
+                          mih: lineMih
+                        });
 
                         return (
                           <tr
@@ -1790,6 +1803,14 @@ function ProjectsMatrixView({
                             <td className="py-1.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
                               {row.fatpMih || p.mihDate || '—'}
                             </td>
+                            <td
+                              className="py-1.5 px-2 text-center whitespace-nowrap"
+                              title={`ETD ${lineSchedule?.etd || '—'} vs FATP MIH ${lineMih || '—'} · shipped ${(
+                                c.hasActualShip ? c.actualShip : 0
+                              ).toLocaleString()} of ${c.shipmentReq.toLocaleString()} required`}
+                            >
+                              <StatusBadge status={mihStatus} />
+                            </td>
                             <td className="py-1.5 px-2 text-center whitespace-nowrap">
                               <button
                                 type="button"
@@ -1872,6 +1893,7 @@ function ProjectsMatrixView({
                         <td className="py-1.5 px-2.5 text-right text-emerald-800 dark:text-emerald-200">
                           {totals.totalProduction.toLocaleString()}
                         </td>
+                        <td className="py-1.5 px-2.5" />
                         <td className="py-1.5 px-2.5" />
                         <td
                           className="py-1.5 px-2.5 text-center text-[11px] font-semibold text-slate-600 dark:text-slate-300"
