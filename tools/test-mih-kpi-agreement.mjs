@@ -144,13 +144,38 @@ check('the G8 sign-off no longer moves the KPI', () => {
 
 check('a line with no plan date or no MIH date stays Pending', () => {
   assert.equal(
-    mihShipmentStatus({ actualShip: 500, hasActualShip: true, shipmentReq: 485, etd: '', mih: MIH }),
+    mihShipmentStatus({ actualShip: 500, hasActualShip: true, shipmentReq: 485, etd: '', mih: MIH, today: '2027-01-01' }),
     MIH_SHIPMENT_STATUS.pending
   );
   assert.equal(
-    mihShipmentStatus({ actualShip: 500, hasActualShip: true, shipmentReq: 485, etd: '2027-01-08', mih: '' }),
+    mihShipmentStatus({ actualShip: 500, hasActualShip: true, shipmentReq: 485, etd: '2027-01-08', mih: '', today: '2027-01-01' }),
     MIH_SHIPMENT_STATUS.pending
   );
+});
+
+check('an overdue line reads Not meet in the column and counts as a miss in the KPI', () => {
+  // The mismatch this pins: a line whose MIH has passed but shipped short (ME12)
+  // or not at all (ME13) used to read Pending in the matrix while the KPI counted
+  // it as late. One verdict, one clock, so both now say Not meet.
+  // Inside FY2026's April–March window and already past, so the roll-up scores it.
+  const overdueMih = '2026-09-01';
+  const overdueProject = {
+    ...project(),
+    mihDate: overdueMih,
+    buildMatrix: project().buildMatrix.map((row) => ({ ...row, fatpMih: overdueMih }))
+  };
+  const lines = mihShipmentKpiLines([overdueProject], {});
+  assert.deepEqual(lines.map((line) => line.mihStatus), [
+    MIH_SHIPMENT_STATUS.achieved,
+    MIH_SHIPMENT_STATUS.late,
+    MIH_SHIPMENT_STATUS.late
+  ]);
+  assert.ok(lines.every((line) => line.mihStatus !== MIH_SHIPMENT_STATUS.pending));
+
+  const summary = summarizeMihAchievement(lines, { today: '2026-12-01', fiscalYear: 2026 });
+  assert.equal(summary.due, 3);
+  assert.equal(summary.onTime, 1);
+  assert.equal(summary.late, 2);
 });
 
 console.log(`\n${checks} checks passed`);

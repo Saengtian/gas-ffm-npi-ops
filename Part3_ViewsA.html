@@ -1717,7 +1717,10 @@ function ProjectsMatrixView({
                           actualShipDate: c.actualShipDate,
                           shipmentReq: c.shipmentReq,
                           etd: lineSchedule?.etd,
-                          mih: lineMih
+                          mih: lineMih,
+                          // Same clock as the KPI tile: a due line that is not Achieved
+                          // reads Not meet here too, never Pending.
+                          today: todayIso()
                         });
 
                         return (
@@ -1738,7 +1741,15 @@ function ProjectsMatrixView({
                               className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-tight"
                               title={`${row.apnRev || '—'} · ${row.code7E || '—'}`}
                             >
-                              <div>{row.apnRev || '—'}</div>
+                              {/* Each part gets its own line instead of breaking mid-number:
+                                  "610-00942-01 / Rev.03" reads as the part number, then the rev. */}
+                              {String(row.apnRev || '—')
+                                .split('/')
+                                .map((part) => part.trim())
+                                .filter(Boolean)
+                                .map((part, partIdx) => (
+                                  <div key={partIdx}>{part}</div>
+                                ))}
                               <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
                                 {row.code7E || '—'}
                               </div>

@@ -7,8 +7,12 @@
  *
  * Rule: a reported shipment date is the fact and outranks the plan's ETD in both
  * directions; with no shipment date on file a plan that lands after MIH is still a
- * miss; then both dates must exist; then a reported Actual Ship must cover the
- * requirement. Equality counts as on time on either date.
+ * miss; otherwise a reported Actual Ship covering the requirement, departing on
+ * time, is Achieved. Equality counts as on time on either date.
+ *
+ * The verdict is time-aware: once the MIH date has arrived, a line that is not
+ * Achieved is Not meet, so the column agrees with the KPI instead of calling a
+ * miss "Pending". Pending means only "the MIH date is still ahead".
  */
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -62,6 +66,8 @@ const line = (overrides = {}) => ({
   shipmentReq: REQ,
   etd: ETD,
   mih: MIH,
+  // Pinned before the MIH date so "not due yet" cases do not drift with the clock.
+  today: '2027-01-01',
   ...overrides
 });
 
@@ -128,8 +134,35 @@ check('Not meet: a late plan fails before quantity is even considered', () => {
   );
 });
 
-check('Pending: on time but one piece short', () => {
+check('Pending: on time but one piece short, before the MIH date', () => {
   assert.equal(verdict({ actualShip: REQ - 1 }), MIH_SHIPMENT_STATUS.pending);
+});
+
+check('Not meet: the same short line once its MIH date arrives', () => {
+  assert.equal(verdict({ actualShip: REQ - 1, today: MIH }), MIH_SHIPMENT_STATUS.late);
+  assert.equal(verdict({ actualShip: REQ - 1, today: '2027-02-01' }), MIH_SHIPMENT_STATUS.late);
+});
+
+check('Not meet: a due line nobody reported a shipment for', () => {
+  assert.equal(
+    verdict({ actualShip: 0, hasActualShip: false, today: '2027-01-20' }),
+    MIH_SHIPMENT_STATUS.late
+  );
+});
+
+check('Pending: one day before the MIH date is still open', () => {
+  assert.equal(
+    verdict({ actualShip: 0, hasActualShip: false, today: '2027-01-11' }),
+    MIH_SHIPMENT_STATUS.pending
+  );
+});
+
+check('Achieved: a line that shipped on time stays Achieved after its MIH passes', () => {
+  assert.equal(verdict({ today: '2027-03-01' }), MIH_SHIPMENT_STATUS.achieved);
+});
+
+check('Not meet: a due line with no plan date cannot claim to be on time', () => {
+  assert.equal(verdict({ etd: '', today: '2027-02-01' }), MIH_SHIPMENT_STATUS.late);
 });
 
 check('Pending: on time with nothing reported yet', () => {

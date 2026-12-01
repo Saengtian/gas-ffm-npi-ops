@@ -7830,9 +7830,13 @@ function mihApprovalIso(gateRecords, projectId, lineKey, today = todayIso()) {
  * Whether a line met its FATP MIH, from what actually happened rather than from a
  * signature: the requirement has to be shipped, and it has to leave early enough
  * to be in house. An ETD after the MIH date already misses it, whatever the
- * quantity, so that verdict does not wait for the shipment to be reported. A line
- * that is on schedule but short (or silent) is still open, so it reads Pending
- * instead of claiming a result the plan has not reached.
+ * quantity, so that verdict does not wait for the shipment to be reported.
+ *
+ * The verdict is time-aware, because Pending was quietly claiming two different
+ * things: "not judged yet" and "judged, and short". Once a line's MIH date has
+ * arrived, anything short of Achieved is a miss and reads Not meet — the same
+ * line the KPI already counts as late. Pending now means only one thing: the MIH
+ * date is still ahead, so there is nothing to score yet.
  */
 const MIH_SHIPMENT_STATUS = {
   achieved: 'Achieved',
@@ -7840,23 +7844,36 @@ const MIH_SHIPMENT_STATUS = {
   pending: 'Pending'
 };
 
-function mihShipmentStatus({ actualShip, hasActualShip, actualShipDate, shipmentReq, etd, mih }) {
-  const etdIso = firstIsoDateIn(etd);
+function mihShipmentStatus({
+  actualShip,
+  hasActualShip,
+  actualShipDate,
+  shipmentReq,
+  etd,
+  mih,
+  today = todayIso()
+}) {
   const mihIso = firstIsoDateIn(mih);
+  if (!mihIso) return MIH_SHIPMENT_STATUS.pending; // nothing to be on time for
+  const etdIso = firstIsoDateIn(etd);
   // The reported shipment date is the fact; the plan's ETD only ever stands in for it.
   const shippedIso = firstIsoDateIn(actualShipDate);
-
-  if (shippedIso && mihIso && shippedIso > mihIso) return MIH_SHIPMENT_STATUS.late;
-  // With no shipment date on file, a plan that lands after MIH is still a miss.
-  if (!shippedIso && etdIso && mihIso && etdIso > mihIso) return MIH_SHIPMENT_STATUS.late;
-  if (!mihIso) return MIH_SHIPMENT_STATUS.pending;
-  // No shipment date and no planned one leaves nothing to judge on-time against.
-  if (!shippedIso && !etdIso) return MIH_SHIPMENT_STATUS.pending;
   const shipped = hasActualShip ? Number(actualShip) || 0 : 0;
   const required = Number(shipmentReq) || 0;
-  return hasActualShip && shipped >= required
-    ? MIH_SHIPMENT_STATUS.achieved
-    : MIH_SHIPMENT_STATUS.pending;
+  const departedOnTime = shippedIso
+    ? shippedIso <= mihIso
+    : Boolean(etdIso) && etdIso <= mihIso;
+
+  if (hasActualShip && shipped >= required && departedOnTime) return MIH_SHIPMENT_STATUS.achieved;
+  // A departure already past MIH cannot recover, however much is still to come.
+  if (shippedIso && shippedIso > mihIso) return MIH_SHIPMENT_STATUS.late;
+  // With no shipment date on file, a plan that lands after MIH is still a miss.
+  if (!shippedIso && etdIso && etdIso > mihIso) return MIH_SHIPMENT_STATUS.late;
+  // The MIH date has arrived and the line is not Achieved: that is the miss the
+  // KPI is already counting, so the matrix must not call it Pending.
+  const todayIsoValue = firstIsoDateIn(today) || String(today || '');
+  if (mihIso <= todayIsoValue) return MIH_SHIPMENT_STATUS.late;
+  return MIH_SHIPMENT_STATUS.pending;
 }
 
 /**
@@ -7868,6 +7885,7 @@ function mihShipmentStatus({ actualShip, hasActualShip, actualShipDate, shipment
  */
 function mihShipmentKpiLines(projects, scheduleOverrides, side = 'ALL') {
   const overrides = scheduleOverrides || {};
+  const kpiToday = todayIso();
   const lines = [];
   (Array.isArray(projects) ? projects : []).forEach((project) => {
     const rows = Array.isArray(project?.buildMatrix) ? project.buildMatrix : [];
@@ -7896,7 +7914,10 @@ function mihShipmentKpiLines(projects, scheduleOverrides, side = 'ALL') {
             actualShipDate: calc.actualShipDate,
             shipmentReq: calc.shipmentReq,
             etd: schedule?.etd,
-            mih
+            mih,
+            // The same clock the KPI scores against, so the column and the tile
+            // cannot disagree about whether a line is already due.
+            today: kpiToday
           })
         });
       });
