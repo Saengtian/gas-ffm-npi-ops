@@ -16,6 +16,7 @@ function OverviewView({
   customerFeedback,
   portfolio = 'ALL',
   globalSide,
+  scheduleOverrides = {},
   periodFrom = '',
   periodTo = '',
   masterSpecs = [],
@@ -144,20 +145,11 @@ function OverviewView({
     );
 
     // Shipment to MIH is measured on time against lines already due this fiscal year;
-    // the all-lines coverage is reported separately as a forecast figure.
+    // the all-lines coverage is reported separately as a forecast figure. Each entry
+    // carries the verdict the MIH Status column shows, from the same helper, so the
+    // tile and the matrix cannot read differently.
     const mihToday = todayIso();
-    const mihLines = [];
-    projects.forEach((project) => {
-      getLineVariantsForProject(project)
-        .filter((v) => globalSide === 'ALL' || v.side === globalSide)
-        .forEach((v) => {
-          mihLines.push({
-            fatpMih: v.fatpMih || project.mihDate || '',
-            approved: gateRecords[project.id]?.[v.key]?.mih?.status === 'Approved',
-            approvedAt: mihApprovalIso(gateRecords, project.id, v.key, mihToday)
-          });
-        });
-    });
+    const mihLines = mihShipmentKpiLines(projects, scheduleOverrides, globalSide);
     const mihSummary = summarizeMihAchievement(mihLines, { today: mihToday });
 
     // mode 'max' = at-or-above target is good, 'min' = at-or-below target is good.
@@ -183,19 +175,28 @@ function OverviewView({
       };
     };
 
-    const mihForecastText = `${mihSummary.forecastAchieved} of ${mihSummary.tracked} lines MIH-approved (forecast)`;
-    // The MIH tile depends on due dates and sign-offs, not on production: the map
-    // below says which half of that chain is missing when the tile reads "—".
+    const mihForecastText = `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`;
+    // The tile now reads Actual Ship against the plan's ETD, so the drivers name
+    // those two inputs instead of the gate approvals it no longer uses.
     const mihDrivers = [
       { text: `${mihSummary.due} line${mihSummary.due === 1 ? '' : 's'} due`, ok: mihSummary.due > 0 },
-      { text: `${mihSummary.forecastAchieved} of ${mihSummary.tracked} lines approved`, ok: true }
+      { text: `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`, ok: true },
+      ...(mihSummary.unreported > 0
+        ? [
+            {
+              text: `${mihSummary.unreported} due line${mihSummary.unreported === 1 ? '' : 's'} with no Actual Ship reported`,
+              ok: false
+            }
+          ]
+        : [])
     ];
     const mihFootnote = mihSummary.due > 0
-      ? `${mihSummary.onTime} of ${mihSummary.due} due lines on time \u00b7 ${mihForecastText}`
+      ? `${mihSummary.onTime} of ${mihSummary.due} due lines shipped to MIH on time \u00b7 ${mihForecastText}`
       : `${mihSummary.nextDue ? `Next MIH due ${mihSummary.nextDue}` : 'No MIH date scheduled'} \u00b7 ${mihForecastText}`;
-    // MIH is fed by gate approvals, so its as-of is the newest dated approval.
+    // An Actual Ship figure carries no report date of its own, so the tile reports
+    // itself as undated rather than borrowing the gate approval it no longer reads.
     const mihTrust = dataTrustFreshness({
-      asOf: dataTrustLatestDay(mihLines.map((line) => line.approvedAt)),
+      asOf: '',
       rows: mihSummary.tracked,
       today: mihToday
     });
@@ -499,6 +500,7 @@ function OverviewView({
               records={records}
               gateRecords={gateRecords}
               globalSide={globalSide}
+              scheduleOverrides={scheduleOverrides}
               costProjects={costProjects}
               customerFeedback={customerFeedback}
               periodFrom={periodFrom}
@@ -5669,13 +5671,13 @@ function CpkMasterSpecsView({
                     </td>
                     <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">{spec.station}</td>
                     <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                      {spec.specType === 'upper' ? '0 (1-sided)' : spec.lsl}
+                      {spec.specType === 'upper' ? '0 (1-sided)' : `${spec.lsl ?? '—'}`}
                     </td>
                     <td className="py-2.5 px-2.5 text-right font-semibold text-blue-700 dark:text-blue-300">
                       {spec.nominal}
                     </td>
                     <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                      {spec.specType === 'lower' ? '—' : spec.usl}
+                      {spec.specType === 'lower' ? '—' : `${spec.usl ?? '—'}`}
                     </td>
                     <td className="py-2.5 px-2 text-slate-500 dark:text-slate-400">{spec.unit}</td>
                     <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 dark:text-emerald-300">

@@ -751,13 +751,18 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
-      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-process-capability-chart-modal-title"
+        className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <BarChart3 className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 id="dialog-process-capability-chart-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Process Capability Chart · {spec.name} ({spec.code})
               </h3>
               <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${tone.badgeClass}`}>
@@ -1125,19 +1130,19 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">LSL</span>
                 <strong className="text-slate-800 dark:text-slate-200">
-                  {specInForce.specType === 'upper' ? '0 (1-sided)' : `${specInForce.lsl} ${spec.unit}`}
+                  {specInForce.specType === 'upper' ? '0 (1-sided)' : `${specInForce.lsl ?? '—'} ${spec.unit}`}
                 </strong>
               </div>
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">Nominal</span>
                 <strong className="text-blue-700 dark:text-blue-300">
-                  {specInForce.nominal} {spec.unit}
+                  {specInForce.nominal ?? '—'} {spec.unit}
                 </strong>
               </div>
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">USL</span>
                 <strong className="text-slate-800 dark:text-slate-200">
-                  {specInForce.specType === 'lower' ? '—' : `${specInForce.usl} ${spec.unit}`}
+                  {specInForce.specType === 'lower' ? '—' : `${specInForce.usl ?? '—'} ${spec.unit}`}
                 </strong>
               </div>
             </div>
@@ -1232,11 +1237,14 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-master-spec-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <h3 id="dialog-master-spec-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEditing ? 'Edit Master Specification' : 'Add Parameter Master Specification'}
           </h3>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -1524,7 +1532,12 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-task-detail-drawer-title"
+        className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">{task.id}</span>
@@ -1541,7 +1554,7 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">{task.title}</h3>
+            <h3 id="dialog-task-detail-drawer-title" className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">{task.title}</h3>
             <p className="text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">{task.description}</p>
           </div>
 
@@ -1861,12 +1874,15 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-project-settings-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Program Settings</h3>
+            <h3 id="dialog-project-settings-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Program Settings</h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {project?.id} · changes save with the workspace; the record id and build matrix stay as they are.
             </p>
@@ -2020,11 +2036,16 @@ function DeleteProjectModal({ project, impact, onClose, onConfirm }) {
   const counts = impact || { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0 };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-project-modal-title"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete NPI Program</h3>
+            <h3 id="dialog-delete-project-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete NPI Program</h3>
           </div>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
             <X className="w-4 h-4" />
@@ -2151,12 +2172,15 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-build-matrix-row-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="dialog-build-matrix-row-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {isEditing ? 'Edit Build Matrix Line' : 'Add Build Matrix Config × Side'} · {project?.model}{' '}
               {project?.phase}
             </h3>
@@ -2369,11 +2393,16 @@ function DeleteBuildMatrixRowModal({ project, row, onClose, onConfirm }) {
   const c = computeBuildMatrixRow(row);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-build-matrix-row-modal-title"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Build Matrix Line</h3>
+            <h3 id="dialog-delete-build-matrix-row-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Build Matrix Line</h3>
           </div>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
@@ -2445,11 +2474,14 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-new-task-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Create Tasks &amp; AIL Item</h3>
+          <h3 id="dialog-new-task-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Create Tasks &amp; AIL Item</h3>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
@@ -2752,12 +2784,15 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-new-production-record-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="dialog-new-production-record-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {isEditing ? 'Edit Production Record' : 'Log Production Record'}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -3095,11 +3130,16 @@ function DeleteProductionRecordModal({ record, onClose, onConfirm }) {
   const m = computeProductionMetrics(record);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-production-record-modal-title"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Production Record</h3>
+            <h3 id="dialog-delete-production-record-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Production Record</h3>
           </div>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
@@ -3153,12 +3193,15 @@ function EditScheduleModal({ target, onClose, onSubmit }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-edit-schedule-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="dialog-edit-schedule-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
               Edit Build Timeline · {target.project.model} {target.project.phase}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -3714,7 +3757,12 @@ function CpkImportPipelineModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]">
-      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-cpk-import-pipeline-modal-title"
+        className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
@@ -3722,7 +3770,7 @@ function CpkImportPipelineModal({
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 id="dialog-cpk-import-pipeline-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Process Capability (Cpk) Data Pipeline — Excel / CSV Upload
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">

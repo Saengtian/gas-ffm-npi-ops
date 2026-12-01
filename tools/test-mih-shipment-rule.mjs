@@ -1,0 +1,157 @@
+/**
+ * The MIH shipment verdict is the one place that decides whether a line reached
+ * FATP on time, and the build matrix column, the KPI tile, the deep dive and the
+ * report deck all print whatever it returns. These tests pin every branch: the two
+ * ways to fail (late plan, short shipment), the three ways to stay open (nothing
+ * reported, no ETD, no MIH), and the date formats the plan actually stores.
+ *
+ * Rule: late ETD beats quantity; then both dates must exist; then a reported
+ * Actual Ship must cover the requirement. Equality counts as on time.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ESBUILD_LOCAL = join(ROOT, 'node_modules', 'esbuild', 'lib', 'main.js');
+const ESBUILD_FALLBACK = 'D:/@DEV Projects/GAS_FFMEC_FB/node_modules/esbuild/lib/main.js';
+const esbuildPath = existsSync(ESBUILD_LOCAL) ? ESBUILD_LOCAL : ESBUILD_FALLBACK;
+const esbuild = await import(pathToFileURL(esbuildPath).href);
+
+const scriptBody = (file) => {
+  const source = readFileSync(join(ROOT, file), 'utf8');
+  return source.match(/<script[^>]*>([\s\S]*)<\/script>/)[1];
+};
+
+const { code } = esbuild.transformSync(scriptBody('Part1_Data.html'), {
+  loader: 'jsx',
+  format: 'cjs',
+  target: 'es2019'
+});
+const moduleObj = { exports: {} };
+new Function(
+  'module',
+  'exports',
+  code +
+    '\nObject.assign(module.exports, {' +
+    'MIH_SHIPMENT_STATUS: typeof MIH_SHIPMENT_STATUS !== "undefined" ? MIH_SHIPMENT_STATUS : undefined,' +
+    'mihShipmentStatus: typeof mihShipmentStatus !== "undefined" ? mihShipmentStatus : undefined' +
+    '});'
+)(moduleObj, moduleObj.exports);
+
+const { MIH_SHIPMENT_STATUS, mihShipmentStatus } = moduleObj.exports;
+
+let checks = 0;
+const check = (label, fn) => {
+  fn();
+  checks += 1;
+  console.log(`PASS ${label}`);
+};
+
+const MIH = '2027-01-12';
+const ETD = '2027-01-08';
+const REQ = 485;
+
+/** A line that would be Achieved, so each case can change exactly one input. */
+const line = (overrides = {}) => ({
+  actualShip: REQ,
+  hasActualShip: true,
+  shipmentReq: REQ,
+  etd: ETD,
+  mih: MIH,
+  ...overrides
+});
+
+const verdict = (overrides) => mihShipmentStatus(line(overrides));
+
+check('Achieved: full quantity on a plan that lands before MIH', () => {
+  assert.equal(verdict({}), MIH_SHIPMENT_STATUS.achieved);
+});
+
+check('Achieved: shipping more than required is still achieved', () => {
+  assert.equal(verdict({ actualShip: REQ + 15 }), MIH_SHIPMENT_STATUS.achieved);
+});
+
+check('Achieved: ETD on the MIH date itself is on time, not late', () => {
+  assert.equal(verdict({ etd: MIH }), MIH_SHIPMENT_STATUS.achieved);
+});
+
+check('Not meet: a plan landing after MIH fails even with the full quantity', () => {
+  assert.equal(verdict({ etd: '2027-01-13' }), MIH_SHIPMENT_STATUS.late);
+});
+
+check('Not meet: a late plan fails before quantity is even considered', () => {
+  assert.equal(
+    verdict({ etd: '2027-01-20', actualShip: 0, hasActualShip: false }),
+    MIH_SHIPMENT_STATUS.late
+  );
+});
+
+check('Pending: on time but one piece short', () => {
+  assert.equal(verdict({ actualShip: REQ - 1 }), MIH_SHIPMENT_STATUS.pending);
+});
+
+check('Pending: on time with nothing reported yet', () => {
+  // A blank Actual Ship is not a reported zero, so the line stays open.
+  assert.equal(verdict({ actualShip: 0, hasActualShip: false }), MIH_SHIPMENT_STATUS.pending);
+});
+
+check('Pending: no plan date at all', () => {
+  assert.equal(verdict({ etd: '' }), MIH_SHIPMENT_STATUS.pending);
+  assert.equal(verdict({ etd: null }), MIH_SHIPMENT_STATUS.pending);
+  assert.equal(verdict({ etd: undefined }), MIH_SHIPMENT_STATUS.pending);
+});
+
+check('Pending: no MIH date at all', () => {
+  assert.equal(verdict({ mih: '' }), MIH_SHIPMENT_STATUS.pending);
+  assert.equal(verdict({ mih: null }), MIH_SHIPMENT_STATUS.pending);
+});
+
+check('Pending: an unreadable date is treated as missing, not as late', () => {
+  assert.equal(verdict({ etd: 'TBC' }), MIH_SHIPMENT_STATUS.pending);
+  assert.equal(verdict({ mih: 'TBD' }), MIH_SHIPMENT_STATUS.pending);
+  assert.equal(verdict({ etd: '2027-02-31' }), MIH_SHIPMENT_STATUS.pending); // not a real day
+});
+
+check('Date ranges are read from their first ISO date on both sides', () => {
+  // The plan stores ETD / MIH as "start – end" ranges on some programs.
+  const range = (etd, mih) =>
+    mihShipmentStatus({ actualShip: REQ, hasActualShip: true, shipmentReq: REQ, etd, mih });
+
+  assert.equal(
+    range('2027-01-06 – 2027-01-08', '2027-01-12 – 2027-01-14'),
+    MIH_SHIPMENT_STATUS.achieved
+  );
+  // The range starts before MIH but ends after it: the first date is the one judged.
+  assert.equal(
+    range('2027-01-06 – 2027-01-20', '2027-01-12 – 2027-01-14'),
+    MIH_SHIPMENT_STATUS.achieved
+  );
+  // A range whose first date is past MIH is late.
+  assert.equal(
+    range('2027-01-15 – 2027-01-18', '2027-01-12 – 2027-01-14'),
+    MIH_SHIPMENT_STATUS.late
+  );
+  // A range on the MIH side is read from its start, so an ETD on that start passes.
+  assert.equal(
+    range('2027-01-11 – 2027-01-13', '2027-01-12 – 2027-01-14'),
+    MIH_SHIPMENT_STATUS.achieved
+  );
+});
+
+check('A line with no shipment requirement and a report is trivially met', () => {
+  // Nothing to ship cannot be a miss; the matrix still has to print a verdict.
+  assert.equal(
+    mihShipmentStatus({ actualShip: 0, hasActualShip: true, shipmentReq: 0, etd: ETD, mih: MIH }),
+    MIH_SHIPMENT_STATUS.achieved
+  );
+});
+
+check('The three verdict strings are the ones the UI prints', () => {
+  assert.equal(MIH_SHIPMENT_STATUS.achieved, 'Achieved');
+  assert.equal(MIH_SHIPMENT_STATUS.late, 'Not meet');
+  assert.equal(MIH_SHIPMENT_STATUS.pending, 'Pending');
+});
+
+console.log(`\n${checks} checks passed`);

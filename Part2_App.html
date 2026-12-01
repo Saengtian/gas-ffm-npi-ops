@@ -9,7 +9,11 @@
  */
 function useModalA11y(onClose) {
   useEffect(() => {
+    // Prefer a dialog panel that sits inside a modal backdrop: the mobile navigation
+    // rail is also a role="dialog" below lg, but it is the page shell, not the modal
+    // this hook is trapping focus for.
     const container =
+      document.querySelector('.fixed.inset-0 [role="dialog"]') ||
       document.querySelector('[role="dialog"]') ||
       (() => {
         const backdrops = document.querySelectorAll('.fixed.inset-0');
@@ -3838,8 +3842,13 @@ function App() {
         />
       )}
 
-      {/* High-Contrast Collapsible Left Sidebar with Hamburger */}
+      {/* High-Contrast Collapsible Left Sidebar with Hamburger. Below lg the rail is a
+          modal drawer over a backdrop, so it announces itself as one; at lg it is
+          static and keeps its plain landmark role. */}
       <aside
+        role={mobileMenuOpen ? 'dialog' : undefined}
+        aria-modal={mobileMenuOpen ? 'true' : undefined}
+        aria-label={mobileMenuOpen ? 'Main navigation' : undefined}
         className={`fixed inset-y-0 left-0 z-40 bg-slate-950 dark:bg-slate-900 text-slate-200 dark:text-slate-200 border-r border-slate-800 flex flex-col transition-all duration-200 lg:static ${
           sidebarCollapsed ? 'w-[74px]' : 'w-64'
         } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}

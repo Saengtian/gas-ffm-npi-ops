@@ -755,12 +755,15 @@ function CostSavingModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-cost-saving-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="dialog-cost-saving-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {isEditing ? `Edit Cost Initiative (${initialItem.id})` : 'New Cost Initiative / Automation Project'}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1017,11 +1020,16 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
   const m = computeCostSavingMetrics(item);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-cost-saving-modal-title"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Cost Initiative</h3>
+            <h3 id="dialog-delete-cost-saving-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Cost Initiative</h3>
           </div>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
@@ -1578,11 +1586,14 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-customer-feedback-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <h3 id="dialog-customer-feedback-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEditing ? `Edit Customer Feedback (${initialItem.id})` : 'Log Customer Feedback / FACA Case'}
           </h3>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -1810,11 +1821,16 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
   useModalA11y(onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-customer-feedback-modal-title"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Customer Feedback</h3>
+            <h3 id="dialog-delete-customer-feedback-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Customer Feedback</h3>
           </div>
           <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
@@ -1882,11 +1898,16 @@ function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-cost-sheet-sync-modal-title"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Sync from a Google Sheet</h3>
+            <h3 id="dialog-cost-sheet-sync-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Sync from a Google Sheet</h3>
           </div>
           <button aria-label="Close dialog"
             type="button"
@@ -2073,11 +2094,16 @@ function ImportMergePreviewModal({ kind, fileName, summary, samples, removedSamp
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-import-merge-preview-modal-title"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Upload className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="dialog-import-merge-preview-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
               Import preview ·{' '}
               {kind === 'spec' ? 'Master Specifications' : kind === 'cost' ? 'Cost Saving' : 'Customer Feedback'}
             </h3>
@@ -2445,11 +2471,16 @@ function WorkspaceExportModal({ json, revision, reason, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-workspace-export-modal-title"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
             <ClipboardCheck className="w-4 h-4 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Workspace JSON</h3>
+            <h3 id="dialog-workspace-export-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Workspace JSON</h3>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
@@ -2544,10 +2575,15 @@ function SpecCorrectionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-spec-correction-modal-title"
+        className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <h3 id="dialog-spec-correction-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Limits for {effectiveFrom} are already on file
           </h3>
         </div>
@@ -2665,11 +2701,16 @@ function StateHistoryPanel({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-state-history-panel-title"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">State history</h3>
+            <h3 id="dialog-state-history-panel-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">State history</h3>
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
@@ -5216,10 +5257,15 @@ function TeamWorkloadDrawer({ member, workload, focus, onClose, onOpenTask, onOp
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]">
-      <div className="w-full max-w-lg bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-team-workload-drawer-title"
+        className="w-full max-w-lg bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{member.name}</h3>
+            <h3 id="dialog-team-workload-drawer-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{member.name}</h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {member.role} · {workload.load} open item{workload.load === 1 ? '' : 's'} across{' '}
               {workload.lines} line{workload.lines === 1 ? '' : 's'}
@@ -5499,12 +5545,15 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-team-member-modal-title"
         onSubmit={handleSubmit}
         className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="dialog-team-member-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {member ? `Edit ${member.name}` : 'Add Team Member'}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -5714,9 +5763,14 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
   useModalA11y(onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-team-member-modal-title"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Remove Team Member</h3>
+          <h3 id="dialog-delete-team-member-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Remove Team Member</h3>
           <button
             type="button"
             onClick={onClose}
@@ -5988,12 +6042,15 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dialog-product-master-view-title"
             onSubmit={submit}
             className="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                <h3 id="dialog-product-master-view-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {editing.id ? 'Edit Product' : 'Add Product'}
                 </h3>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -6105,9 +6162,14 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
 
       {deleting && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-sm overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dialog-product-master-view-2-title"
+            className="w-full max-w-sm overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
             <div className="px-5 py-4">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete {deleting.model}?</h3>
+              <h3 id="dialog-product-master-view-2-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete {deleting.model}?</h3>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 This removes the product from the model-family registry. Models still used by a program,
                 record or team assignment cannot be deleted.
@@ -6159,10 +6221,15 @@ function ProgramSetupModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-[1px]">
-      <div className="my-6 w-full max-w-6xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-program-setup-modal-title"
+        className="my-6 w-full max-w-6xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+            <h2 id="dialog-program-setup-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
               Program Setup &amp; Products
             </h2>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
