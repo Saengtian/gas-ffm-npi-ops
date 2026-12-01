@@ -1701,6 +1701,8 @@ function ProjectsMatrixView({
                         const lineKey = `${row.config}-${rowSide}`;
                         const lineGate = gateRecords?.[p.id]?.[lineKey]?.[p.currentGateId];
                         const gateStatus = lineGate?.status || 'Pending';
+                        const gateLabel =
+                          NPI_GATES.find((g) => g.id === p.currentGateId)?.label || 'Current gate';
 
                         return (
                           <tr
@@ -1791,8 +1793,9 @@ function ProjectsMatrixView({
                             <td className="py-1.5 px-2 text-center whitespace-nowrap">
                               <button
                                 type="button"
-                                onClick={() => onOpenGate(p.id, p.currentGateId)}
-                                title={`${NPI_GATES.find((g) => g.id === p.currentGateId)?.label || 'Current gate'} for ${lineKey}: ${gateStatus}`}
+                                onClick={() => onOpenGate(p.id, p.currentGateId, lineKey)}
+                                aria-label={`${gateLabel} for ${lineKey}: ${gateStatus}`}
+                                title={`${gateLabel} for ${lineKey}: ${gateStatus}`}
                                 className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                               >
                                 <StatusBadge status={gateStatus} />
