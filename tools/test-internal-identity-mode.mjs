@@ -118,8 +118,16 @@ test('internal-mode header picks a roster member and keeps the choice', () => {
     'selected actor not persisted'
   );
   assert.ok(app.includes('{cloudSync.identityMode === \'internal\' ? ('), 'internal-mode header branch missing');
-  assert.ok(app.includes('title="Signing as">Signing as'), 'Signing as label missing');
-  assert.ok(app.includes('aria-label="Signing as"'), 'signing-as select missing label');
+  assert.ok(
+    app.includes(
+      "title={translateMessage(language, 'shell.signingAs')}>{translateMessage(language, 'shell.signingAs')}"
+    ),
+    'Signing as label missing'
+  );
+  assert.ok(
+    app.includes("aria-label={translateMessage(language, 'shell.signingAs')}"),
+    'signing-as select missing label'
+  );
 });
 
 test('every save carries teamMemberId when internal mode is active', () => {

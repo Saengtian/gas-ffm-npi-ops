@@ -7121,6 +7121,8 @@ function SettingsView({
   members = [],
   canEdit = true,
   onChange,
+  language = 'en',
+  onChangeLanguage,
   theme = 'light',
   onToggleTheme,
   revision = 0,
@@ -7135,6 +7137,7 @@ function SettingsView({
   // Gate approval matrix: gate id -> the roster ids who must sign it. An empty
   // slot means nobody sits there; a gate with no entry at all keeps the seeded
   // Engineering Manager + QA Manager pair.
+  const t = useTranslate();
   const matrix = (settings && settings.gateApprovers) || {};
   const memberOptions = (Array.isArray(members) ? members : []).map((member) => ({
     id: String(member.id || ''),
@@ -7189,7 +7192,7 @@ function SettingsView({
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
       <div>
-        <h2 className={titleClass}>Application Settings</h2>
+        <h2 className={titleClass}>{t('settings.title')}</h2>
         <p className={`mt-1 max-w-2xl ${noteClass}`}>
           Setup for this web app: the sheet it reads and writes, the scope it opens on, and the
           tools for saving, reloading and restoring that data.
@@ -7397,18 +7400,44 @@ function SettingsView({
 
       <section className={cardClass}>
         <div className={headClass}>
-          <h3 className={titleClass}>Appearance</h3>
-          <p className={`mt-0.5 ${noteClass}`}>Stored per browser, so each screen keeps its own.</p>
+          <h3 className={titleClass}>{t('settings.appearanceTitle')}</h3>
+          <p className={`mt-0.5 ${noteClass}`}>{t('settings.appearanceNote')}</p>
         </div>
         <div className={rowClass}>
           <div>
-            <div className="font-semibold text-slate-800 dark:text-slate-200">Theme</div>
-            <div className={noteClass}>{theme === 'dark' ? 'Dark' : 'Light'}</div>
+            <div className="font-semibold text-slate-800 dark:text-slate-200">{t('settings.theme')}</div>
+            <div className={noteClass}>{theme === 'dark' ? t('settings.dark') : t('settings.light')}</div>
           </div>
           <button type="button" onClick={onToggleTheme} className={actionClass}>
             {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            Switch to {theme === 'dark' ? 'light' : 'dark'}
+            {theme === 'dark' ? t('settings.switchToLight') : t('settings.switchToDark')}
           </button>
+        </div>
+        <div className={`${rowClass} border-t border-slate-100 dark:border-slate-800`}>
+          <div>
+            <div className="font-semibold text-slate-800 dark:text-slate-200">{t('settings.languageTitle')}</div>
+            <div className={noteClass}>{t('settings.languageNote')}</div>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.languageTitle')}>
+            {APP_LANGUAGES.map((option) => {
+              const selected = language === option.code;
+              return (
+                <button
+                  key={option.code}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onChangeLanguage && onChangeLanguage(option.code)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    selected
+                      ? 'border-blue-600 bg-blue-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {option.native}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

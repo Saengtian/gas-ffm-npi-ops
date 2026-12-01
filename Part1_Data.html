@@ -9450,6 +9450,272 @@ function createInitialGateRecords() {
 }
 
 // ============================================================================
+// LANGUAGE (EN / TH / JA)
+// ============================================================================
+// One table per language, keyed by a stable message id. Components read the
+// current language from LanguageContext, so switching it re-renders the shell
+// without touching any workspace data.
+
+const APP_LANGUAGES = [
+  { code: 'en', name: 'English', native: 'English' },
+  { code: 'th', name: 'Thai', native: 'ไทย' },
+  { code: 'ja', name: 'Japanese', native: '日本語' }
+];
+
+const APP_LANGUAGE_CODES = APP_LANGUAGES.map((language) => language.code);
+
+/** Only a supported code reaches the UI; anything else falls back to English. */
+function normalizeLanguage(value) {
+  const code = String(value || '').toLowerCase().slice(0, 2);
+  return APP_LANGUAGE_CODES.indexOf(code) === -1 ? 'en' : code;
+}
+
+/** The browser keeps its own language, the way it keeps its own theme. */
+function readStoredLanguage() {
+  try {
+    if (typeof localStorage === 'undefined') return 'en';
+    return normalizeLanguage(localStorage.getItem('ffm-language'));
+  } catch (error) {
+    return 'en';
+  }
+}
+
+const LANGUAGE_MESSAGES = {
+  en: {
+    'nav.run': 'Run',
+    'nav.decide': 'Decide',
+    'nav.record': 'Record',
+    'nav.review': 'Review',
+    'nav.overview': 'Program Overview',
+    'nav.actions': 'My Actions',
+    'nav.projects': 'Projects & Matrix',
+    'nav.setup': 'Program Setup & Products',
+    'nav.timeline': 'Build Timeline (Gantt)',
+    'nav.tasks': 'Tasks & AIL',
+    'nav.gates': 'Gate Sign-Off',
+    'nav.ledger': 'Sign-off Ledger',
+    'nav.cpk': 'Cpk & Master Specs',
+    'nav.costs': 'Projects & Cost Saving',
+    'nav.feedback': 'Customer Feedback',
+    'nav.production': 'Production Records',
+    'nav.quality': 'Data Quality',
+    'nav.forecast': 'MIH Risk & Capacity',
+    'nav.team': 'Team & Workload',
+    'nav.reports': 'Reports & Snapshots',
+    'nav.settings': 'Settings',
+    'title.overview': 'FFM Program Overview & Gate Dependency Matrix',
+    'title.actions': 'My Actions — Every Owed Signature, Hold, Late Task, Stale Case & Data Gap',
+    'title.projects': 'Projects & Multi-Vendor Split Build Matrix',
+    'title.setup': 'Initialize NPI Program (PEN-81-0002) & Product Master',
+    'title.timeline': 'Build Timeline & Milestone Gantt',
+    'title.tasks': 'FDB Fan Assembly Tasks & AIL (Action Item List)',
+    'title.gates': 'Gate Pass Sign-Off Center (PEN-81-0002 Rev B)',
+    'title.ledger': 'Gate Decision Ledger (SignOffLog) & State Reconciliation',
+    'title.cpk': 'Process Capability (Cpk) & Master Specifications',
+    'title.costs': 'FFM Projects & Cost Saving Portfolio (VA/VE · Yield · HC)',
+    'title.feedback': 'FFM Customer Feedback, FA & 8D FACA Tracker (Y2026)',
+    'title.production': 'Production Records (Yield, UPH & Efficiency)',
+    'title.quality': 'Data Quality Queue & Source Provenance',
+    'title.forecast': 'MIH Risk & Capacity Forecast (Predicted Slip, Drivers & Owner Load)',
+    'title.team': 'Team Members, Product Assignment & Workload',
+    'title.reports': 'Executive KPI Report & Snapshot Analysis',
+    'title.settings': 'Application Settings & Data Tools',
+    'shell.activePrograms': 'Active NPI Programs',
+    'shell.targetFloors': 'FFM NPI Target Floors',
+    'shell.openSheet': 'Open Sheet',
+    'shell.signingAs': 'Signing as',
+    'shell.backup': 'Backup',
+    'shell.copy': 'Copy',
+    'shell.restore': 'Restore',
+    'shell.newTask': 'New Task',
+    'shell.newTaskTitle': 'Raise a new task',
+    'shell.scope': 'Scope',
+    'shell.programsShort': 'prog',
+    'shell.linesShort': 'lines',
+    'shell.toggleNav': 'Toggle Navigation',
+    'shell.toggleSidebar': 'Toggle Navigation Sidebar',
+    'shell.closeNav': 'Close navigation',
+    'shell.mainNav': 'Main navigation',
+    'shell.help': 'Help and glossary',
+    'filter.family': 'Family',
+    'filter.model': 'Model',
+    'filter.phase': 'Phase',
+    'filter.side': 'Side',
+    'filter.process': 'Process',
+    'settings.title': 'Application Settings',
+    'settings.appearanceTitle': 'Appearance',
+    'settings.appearanceNote': 'Stored per browser, so each screen keeps its own.',
+    'settings.theme': 'Theme',
+    'settings.light': 'Light',
+    'settings.dark': 'Dark',
+    'settings.switchToLight': 'Switch to light',
+    'settings.switchToDark': 'Switch to dark',
+    'settings.languageTitle': 'Language',
+    'settings.languageNote': 'The language of the navigation, page titles and settings. Stored per browser, like the theme.'
+  },
+  th: {
+    'nav.run': 'การปฏิบัติงาน',
+    'nav.decide': 'การตัดสินใจ',
+    'nav.record': 'การบันทึก',
+    'nav.review': 'การทบทวน',
+    'nav.overview': 'ภาพรวมโปรแกรม',
+    'nav.actions': 'งานของฉัน',
+    'nav.projects': 'โปรเจกต์และเมทริกซ์',
+    'nav.setup': 'ตั้งค่าโปรแกรมและสินค้า',
+    'nav.timeline': 'ไทม์ไลน์การผลิต (แกนต์)',
+    'nav.tasks': 'งานและ AIL',
+    'nav.gates': 'การอนุมัติเกต',
+    'nav.ledger': 'บันทึกการอนุมัติ',
+    'nav.cpk': 'Cpk และข้อกำหนดหลัก',
+    'nav.costs': 'โปรเจกต์และการลดต้นทุน',
+    'nav.feedback': 'ข้อคิดเห็นลูกค้า',
+    'nav.production': 'บันทึกการผลิต',
+    'nav.quality': 'คุณภาพข้อมูล',
+    'nav.forecast': 'ความเสี่ยง MIH และกำลังการผลิต',
+    'nav.team': 'ทีมและภาระงาน',
+    'nav.reports': 'รายงานและสแนปช็อต',
+    'nav.settings': 'ตั้งค่า',
+    'title.overview': 'ภาพรวมโปรแกรม FFM และเมทริกซ์การพึ่งพาเกต',
+    'title.actions': 'งานของฉัน — ลายเซ็นที่ค้าง การระงับ งานล่าช้า เคสค้าง และช่องว่างข้อมูล',
+    'title.projects': 'โปรเจกต์และเมทริกซ์การแบ่งผลิตหลายผู้ผลิต',
+    'title.setup': 'เริ่มต้นโปรแกรม NPI (PEN-81-0002) และทะเบียนสินค้า',
+    'title.timeline': 'ไทม์ไลน์การผลิตและแกนต์หมุดหมาย',
+    'title.tasks': 'งานประกอบพัดลม FDB และ AIL (รายการงานแก้ไข)',
+    'title.gates': 'ศูนย์อนุมัติเกต (PEN-81-0002 Rev B)',
+    'title.ledger': 'บันทึกการตัดสินใจเกต (SignOffLog) และการกระทบยอดสถานะ',
+    'title.cpk': 'ความสามารถของกระบวนการ (Cpk) และข้อกำหนดหลัก',
+    'title.costs': 'พอร์ตโปรเจกต์และการลดต้นทุน FFM (VA/VE · Yield · HC)',
+    'title.feedback': 'ข้อคิดเห็นลูกค้า FFM, FA และตัวติดตาม 8D FACA (ปี 2026)',
+    'title.production': 'บันทึกการผลิต (Yield, UPH และประสิทธิภาพ)',
+    'title.quality': 'คิวคุณภาพข้อมูลและแหล่งที่มา',
+    'title.forecast': 'พยากรณ์ความเสี่ยง MIH และกำลังการผลิต (การล่าช้าที่คาดการณ์ สาเหตุ และภาระเจ้าของงาน)',
+    'title.team': 'สมาชิกทีม การมอบหมายสินค้า และภาระงาน',
+    'title.reports': 'รายงาน KPI ผู้บริหารและการวิเคราะห์สแนปช็อต',
+    'title.settings': 'ตั้งค่าแอปพลิเคชันและเครื่องมือข้อมูล',
+    'shell.activePrograms': 'โปรแกรม NPI ที่ใช้งาน',
+    'shell.targetFloors': 'เป้าหมายขั้นต่ำ FFM NPI',
+    'shell.openSheet': 'เปิดชีต',
+    'shell.signingAs': 'ลงชื่อในนาม',
+    'shell.backup': 'สำรองข้อมูล',
+    'shell.copy': 'คัดลอก',
+    'shell.restore': 'กู้คืน',
+    'shell.newTask': 'งานใหม่',
+    'shell.newTaskTitle': 'สร้างงานใหม่',
+    'shell.scope': 'ขอบเขต',
+    'shell.programsShort': 'โปรแกรม',
+    'shell.linesShort': 'ไลน์',
+    'shell.toggleNav': 'เปิด-ปิดเมนูนำทาง',
+    'shell.toggleSidebar': 'เปิด-ปิดแถบนำทาง',
+    'shell.closeNav': 'ปิดเมนูนำทาง',
+    'shell.mainNav': 'เมนูนำทางหลัก',
+    'shell.help': 'ช่วยเหลือและอภิธานศัพท์',
+    'filter.family': 'ครอบครัวสินค้า',
+    'filter.model': 'รุ่น',
+    'filter.phase': 'เฟส',
+    'filter.side': 'ด้าน',
+    'filter.process': 'กระบวนการ',
+    'settings.title': 'ตั้งค่าแอปพลิเคชัน',
+    'settings.appearanceTitle': 'รูปลักษณ์',
+    'settings.appearanceNote': 'บันทึกแยกตามเบราว์เซอร์ แต่ละหน้าจอจึงใช้ค่าของตัวเอง',
+    'settings.theme': 'ธีม',
+    'settings.light': 'สว่าง',
+    'settings.dark': 'มืด',
+    'settings.switchToLight': 'สลับเป็นสว่าง',
+    'settings.switchToDark': 'สลับเป็นมืด',
+    'settings.languageTitle': 'ภาษา',
+    'settings.languageNote': 'ภาษาของเมนูนำทาง ชื่อหน้า และหน้าตั้งค่า บันทึกแยกตามเบราว์เซอร์เหมือนธีม'
+  },
+  ja: {
+    'nav.run': '実行',
+    'nav.decide': '判断',
+    'nav.record': '記録',
+    'nav.review': 'レビュー',
+    'nav.overview': 'プログラム概要',
+    'nav.actions': '自分のアクション',
+    'nav.projects': 'プロジェクトとマトリクス',
+    'nav.setup': 'プログラム設定と製品',
+    'nav.timeline': 'ビルドタイムライン（ガント）',
+    'nav.tasks': 'タスクとAIL',
+    'nav.gates': 'ゲート承認',
+    'nav.ledger': '承認台帳',
+    'nav.cpk': 'Cpkとマスター仕様',
+    'nav.costs': 'プロジェクトとコスト削減',
+    'nav.feedback': '顧客フィードバック',
+    'nav.production': '生産記録',
+    'nav.quality': 'データ品質',
+    'nav.forecast': 'MIHリスクとキャパシティ',
+    'nav.team': 'チームと作業負荷',
+    'nav.reports': 'レポートとスナップショット',
+    'nav.settings': '設定',
+    'title.overview': 'FFMプログラム概要とゲート依存マトリクス',
+    'title.actions': '自分のアクション — 未署名、保留、遅延タスク、停滞案件、データ欠損',
+    'title.projects': 'プロジェクトとマルチベンダー分割ビルドマトリクス',
+    'title.setup': 'NPIプログラム初期設定（PEN-81-0002）と製品マスター',
+    'title.timeline': 'ビルドタイムラインとマイルストーンガント',
+    'title.tasks': 'FDBファン組立タスクとAIL（アクションアイテムリスト）',
+    'title.gates': 'ゲート承認センター（PEN-81-0002 Rev B）',
+    'title.ledger': 'ゲート決定台帳（SignOffLog）と状態照合',
+    'title.cpk': 'プロセス能力（Cpk）とマスター仕様',
+    'title.costs': 'FFMプロジェクトとコスト削減ポートフォリオ（VA/VE・歩留まり・HC）',
+    'title.feedback': 'FFM顧客フィードバック、FA、8D FACAトラッカー（2026年）',
+    'title.production': '生産記録（歩留まり、UPH、効率）',
+    'title.quality': 'データ品質キューとデータ出所',
+    'title.forecast': 'MIHリスクとキャパシティ予測（予測遅延、要因、担当者負荷）',
+    'title.team': 'チームメンバー、製品割当、作業負荷',
+    'title.reports': 'エグゼクティブKPIレポートとスナップショット分析',
+    'title.settings': 'アプリケーション設定とデータツール',
+    'shell.activePrograms': '稼働中のNPIプログラム',
+    'shell.targetFloors': 'FFM NPI目標フロア',
+    'shell.openSheet': 'シートを開く',
+    'shell.signingAs': '署名者',
+    'shell.backup': 'バックアップ',
+    'shell.copy': 'コピー',
+    'shell.restore': '復元',
+    'shell.newTask': '新規タスク',
+    'shell.newTaskTitle': '新しいタスクを作成',
+    'shell.scope': 'スコープ',
+    'shell.programsShort': 'プログラム',
+    'shell.linesShort': 'ライン',
+    'shell.toggleNav': 'ナビゲーションの切替',
+    'shell.toggleSidebar': 'ナビゲーションバーの切替',
+    'shell.closeNav': 'ナビゲーションを閉じる',
+    'shell.mainNav': 'メインナビゲーション',
+    'shell.help': 'ヘルプと用語集',
+    'filter.family': 'ファミリー',
+    'filter.model': 'モデル',
+    'filter.phase': 'フェーズ',
+    'filter.side': '側',
+    'filter.process': 'プロセス',
+    'settings.title': 'アプリケーション設定',
+    'settings.appearanceTitle': '外観',
+    'settings.appearanceNote': 'ブラウザごとに保存されるため、画面ごとに設定が保持されます。',
+    'settings.theme': 'テーマ',
+    'settings.light': 'ライト',
+    'settings.dark': 'ダーク',
+    'settings.switchToLight': 'ライトに切替',
+    'settings.switchToDark': 'ダークに切替',
+    'settings.languageTitle': '言語',
+    'settings.languageNote': 'ナビゲーション、ページタイトル、設定画面の言語です。テーマと同様にブラウザごとに保存されます。'
+  }
+};
+
+/** Missing keys fall back to English, then to the key itself. */
+function translateMessage(language, key) {
+  const table = LANGUAGE_MESSAGES[normalizeLanguage(language)] || LANGUAGE_MESSAGES.en;
+  return table[key] || LANGUAGE_MESSAGES.en[key] || key;
+}
+
+function useLanguageCode() {
+  return React.useContext(LanguageContext);
+}
+
+/** Bound translator: `const t = useTranslate(); t('nav.gates')`. */
+function useTranslate() {
+  const language = useLanguageCode();
+  return useCallback((key) => translateMessage(language, key), [language]);
+}
+
+// ============================================================================
 // SHARED UI ATOMS
 // ============================================================================
 
