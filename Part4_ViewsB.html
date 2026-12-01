@@ -1604,7 +1604,7 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
           <div className="space-y-1.5">
             <label className="font-semibold text-slate-700 dark:text-slate-300">Update Task Status</label>
             <div className="grid grid-cols-4 gap-1.5">
-              {['To Do', 'In Progress', 'Blocked', 'Done'].map((st) => (
+              {TASK_STATUS_OPTIONS.map((st) => (
                 <button
                   key={st}
                   type="button"

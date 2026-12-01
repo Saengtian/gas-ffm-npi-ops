@@ -3640,50 +3640,116 @@ const GANTT_STAGES = [
   }
 ];
 
+// ============================================================================
+// STATUS COLOUR PALETTE — the only place in the app that names a colour for a
+// status. Every status surface (StatusBadge, the Gantt bar tones, the feasibility
+// picker, the Cpk capability tones) picks a tone from here instead of carrying its
+// own Tailwind string, so a status has one table to join rather than four, and a
+// new status cannot land on one surface and miss the others unnoticed.
+//
+// A tone is worn at different sizes, so it is defined once per variant:
+//   soft   — a chip or badge, or the border of a <select>: 50 fill, 200 border
+//   cell   — a matrix cell: 300 border, darker text, hover kept separately below
+//   hover  — the hover pair added on top of `cell` (a badge is the cell without it)
+//   dashed / empty — a cell marking "not a real reading", hence the dashed border
+//   solid  — a filled Gantt bar: dark fill, white text
+//   swatch — the legend square that has to match a solid bar
+// Only the variants a tone is actually worn in are defined here; asking for one
+// that is not throws instead of emitting an empty class list.
+// ============================================================================
+const STATUS_TONES = {
+  emerald: {
+    soft: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+    cell: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
+    hover: 'hover:bg-emerald-100 dark:hover:bg-emerald-900',
+    solid:
+      'bg-emerald-700 text-white border-emerald-900 dark:bg-emerald-500 dark:text-emerald-950 dark:border-emerald-300',
+    swatch: 'bg-emerald-700 border-emerald-900 dark:bg-emerald-500 dark:border-emerald-300'
+  },
+  blue: {
+    soft: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+  },
+  amber: {
+    soft: 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
+    solid:
+      'bg-amber-300 text-amber-950 border-amber-600 dark:bg-amber-400 dark:text-amber-950 dark:border-amber-200',
+    swatch: 'bg-amber-300 border-amber-600 dark:bg-amber-400 dark:border-amber-200'
+  },
+  yellow: {
+    cell: 'bg-yellow-50 dark:bg-yellow-950 text-yellow-900 dark:text-yellow-100 border-yellow-300 dark:border-yellow-700',
+    hover: 'hover:bg-yellow-100 dark:hover:bg-yellow-900'
+  },
+  orange: {
+    cell: 'bg-orange-50 dark:bg-orange-950 text-orange-900 dark:text-orange-100 border-orange-300 dark:border-orange-700',
+    hover: 'hover:bg-orange-100 dark:hover:bg-orange-900',
+    solid:
+      'bg-orange-300 text-orange-950 border-orange-600 dark:bg-orange-400 dark:text-orange-950 dark:border-orange-200',
+    swatch: 'bg-orange-300 border-orange-600 dark:bg-orange-400 dark:border-orange-200'
+  },
+  rose: {
+    soft: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    solid:
+      'bg-rose-700 text-white border-rose-900 dark:bg-rose-400 dark:text-rose-950 dark:border-rose-300',
+    swatch: 'bg-rose-700 border-rose-900 dark:bg-rose-400 dark:border-rose-300'
+  },
+  // A rejection has to read as heavier than a block: the gate is not waiting out a
+  // hold that can clear, the work has to be redone and signed again. Light mode
+  // lifts the fill one step and dark mode sinks it to a near-black maroon, so the
+  // two severities stay apart in both themes.
+  roseDeep: {
+    solid:
+      'bg-rose-600 text-white border-rose-900 dark:bg-rose-900 dark:text-rose-300 dark:border-rose-300',
+    swatch: 'bg-rose-600 border-rose-900 dark:bg-rose-900 dark:border-rose-300'
+  },
+  // A known status that is simply quiet, one shade lighter than the neutral
+  // fallback, so "Pending" and "no status at all" are not the same chip.
+  quiet: {
+    soft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+  },
+  slate: {
+    soft: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800',
+    cell: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600',
+    hover: 'hover:bg-slate-200 dark:hover:bg-slate-700',
+    dashed:
+      'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-600 border-dashed',
+    empty:
+      'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 border-dashed',
+    emptyHover: 'hover:bg-slate-100 dark:hover:bg-slate-800',
+    solid:
+      'bg-slate-200 text-slate-800 border-slate-500 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-500',
+    swatch: 'bg-slate-200 border-slate-500 dark:bg-slate-700 dark:border-slate-500'
+  }
+};
+
+/** The one reader of STATUS_TONES. Throws on a tone or variant that was never defined. */
+function statusToneClasses(toneKey, variant) {
+  const tone = STATUS_TONES[toneKey];
+  if (!tone || !tone[variant]) {
+    throw new Error(`status tone "${toneKey}" has no "${variant}" classes`);
+  }
+  return tone[variant];
+}
+
 // A Gantt bar is coloured by the gate it delivers against, not by its stage, so a
 // glance answers "is this stage cleared to run?". The list runs best to worst, which
 // is both the legend order and the severity a row with several lines compares
 // against. Each text/background pair keeps the 10px bar text readable in both themes.
+//
+// Only statuses a line dossier can hold belong here. `Partial` is a programme rollup
+// and never reaches a bar (ganttStageGateDriver reads per-line dossiers), so a swatch
+// for it would be a colour no bar could ever show.
 const GANTT_GATE_TONES = [
-  {
-    status: 'Approved',
-    label: 'Approved',
-    barClass:
-      'bg-emerald-700 text-white border-emerald-900 dark:bg-emerald-500 dark:text-emerald-950 dark:border-emerald-300',
-    swatchClass:
-      'bg-emerald-700 border-emerald-900 dark:bg-emerald-500 dark:border-emerald-300'
-  },
-  {
-    status: 'Conditional',
-    label: 'Conditional',
-    barClass:
-      'bg-orange-300 text-orange-950 border-orange-600 dark:bg-orange-400 dark:text-orange-950 dark:border-orange-200',
-    swatchClass:
-      'bg-orange-300 border-orange-600 dark:bg-orange-400 dark:border-orange-200'
-  },
-  {
-    status: 'In Review',
-    label: 'In Review',
-    barClass:
-      'bg-amber-300 text-amber-950 border-amber-600 dark:bg-amber-400 dark:text-amber-950 dark:border-amber-200',
-    swatchClass:
-      'bg-amber-300 border-amber-600 dark:bg-amber-400 dark:border-amber-200'
-  },
-  {
-    status: 'Pending',
-    label: 'Not signed off',
-    barClass:
-      'bg-slate-200 text-slate-800 border-slate-500 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-500',
-    swatchClass: 'bg-slate-200 border-slate-500 dark:bg-slate-700 dark:border-slate-500'
-  },
-  {
-    status: 'Blocked',
-    label: 'Blocked',
-    barClass:
-      'bg-rose-700 text-white border-rose-900 dark:bg-rose-400 dark:text-rose-950 dark:border-rose-300',
-    swatchClass: 'bg-rose-700 border-rose-900 dark:bg-rose-400 dark:border-rose-300'
-  }
-];
+  { status: 'Approved', label: 'Approved', tone: 'emerald' },
+  { status: 'Conditional', label: 'Conditional', tone: 'orange' },
+  { status: 'In Review', label: 'In Review', tone: 'amber' },
+  { status: 'Pending', label: 'Not signed off', tone: 'slate' },
+  { status: 'Blocked', label: 'Blocked', tone: 'rose' },
+  { status: 'Rejected', label: 'Rejected', tone: 'roseDeep' }
+].map((entry) => ({
+  ...entry,
+  barClass: statusToneClasses(entry.tone, 'solid'),
+  swatchClass: statusToneClasses(entry.tone, 'swatch')
+}));
 
 // A gate with no dossier, and any status this list does not know, reads as unsigned.
 const GANTT_GATE_UNSIGNED_TONE = GANTT_GATE_TONES.find((tone) => tone.status === 'Pending');
@@ -4544,33 +4610,32 @@ function computeCapabilityStats(rec, spec) {
   };
 }
 
+/**
+ * A capability tone, read from the shared palette. The cell wears the tone's hover;
+ * the badge is the same tone at chip size, without the hover and without the dashed
+ * border that marks a reading which is not a real capability number.
+ */
+function cpkTone(key, label, toneKey, cellVariant = 'cell', hoverVariant = 'hover') {
+  const cell = `${statusToneClasses(toneKey, cellVariant)} ${statusToneClasses(toneKey, hoverVariant)}`;
+  return {
+    key,
+    label,
+    cellClass: cell,
+    badgeClass: cell
+      .split(' ')
+      .filter((cls) => cls !== 'border-dashed' && !cls.includes('hover:'))
+      .join(' ')
+  };
+}
+
 // Bands are read against the specification's own Cpk target: capable above it,
 // marginal within 0.33 below it, incapable beyond that. The 1.33 default keeps
 // the historical green/yellow/orange thresholds for specs that do not set one.
 function getCpkTone(cpk, target) {
   const goal = Number.isFinite(Number(target)) && Number(target) > 0 ? Number(target) : 1.33;
-  if (Number(cpk) > goal) {
-    return {
-      key: 'green',
-      label: 'Capable',
-      cellClass: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900',
-      badgeClass: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
-    };
-  }
-  if (Number(cpk) >= goal - 0.33) {
-    return {
-      key: 'yellow',
-      label: 'Marginal',
-      cellClass: 'bg-yellow-50 dark:bg-yellow-950 text-yellow-900 dark:text-yellow-100 border-yellow-300 dark:border-yellow-700 hover:bg-yellow-100 dark:hover:bg-yellow-900',
-      badgeClass: 'bg-yellow-50 dark:bg-yellow-950 text-yellow-900 dark:text-yellow-100 border-yellow-300 dark:border-yellow-700'
-    };
-  }
-  return {
-    key: 'orange',
-    label: 'Incapable',
-    cellClass: 'bg-orange-50 dark:bg-orange-950 text-orange-900 dark:text-orange-100 border-orange-300 dark:border-orange-700 hover:bg-orange-100 dark:hover:bg-orange-900',
-    badgeClass: 'bg-orange-50 dark:bg-orange-950 text-orange-900 dark:text-orange-100 border-orange-300 dark:border-orange-700'
-  };
+  if (Number(cpk) > goal) return cpkTone('green', 'Capable', 'emerald');
+  if (Number(cpk) >= goal - 0.33) return cpkTone('yellow', 'Marginal', 'yellow');
+  return cpkTone('orange', 'Incapable', 'orange');
 }
 
 function hasProvisionalLimits(spec) {
@@ -4580,12 +4645,7 @@ function hasProvisionalLimits(spec) {
 // Deliberately neutral, never green/yellow/orange: an unconfirmed limit cannot
 // make a process look capable or incapable.
 function getProvisionalLimitTone() {
-  return {
-    key: 'provisional',
-    label: 'Provisional limits',
-    cellClass: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-600 border-dashed hover:bg-slate-200 dark:hover:bg-slate-700',
-    badgeClass: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600'
-  };
+  return cpkTone('provisional', 'Provisional limits', 'slate', 'dashed', 'hover');
 }
 
 // A row whose distribution could not be identified gets no capability number and
@@ -4594,14 +4654,7 @@ function getProvisionalLimitTone() {
 // total. Same wording as the matrix's reference dagger, so a reading cannot read
 // as a warning on one surface and as an ordinary cell on another.
 function getReferenceCpkTone() {
-  return {
-    key: 'reference',
-    label: 'For reference',
-    cellClass:
-      'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700',
-    badgeClass:
-      'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600'
-  };
+  return cpkTone('reference', 'For reference', 'slate');
 }
 
 /**
@@ -4658,12 +4711,7 @@ function cpkDisplayState(identification, options = {}) {
 }
 
 function getCpkNoResultTone() {
-  return {
-    key: 'skipped',
-    label: 'Distribution not identified',
-    cellClass: 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 border-dashed hover:bg-slate-100 dark:hover:bg-slate-800',
-    badgeClass: 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
-  };
+  return cpkTone('skipped', 'Distribution not identified', 'slate', 'empty', 'emptyHover');
 }
 
 // Short matrix/rollup wording for the explicit no-result statuses. The full
@@ -9398,39 +9446,74 @@ function TaskCategoryBadge({ category }) {
   );
 }
 
-// Every status the app prints in a badge, in one table, plus the neutral fallback for
-// a value this table does not know. It lives outside the component so a test can
-// assert that each status the gate rollup produces has a considered colour: a missing
-// entry renders in the fallback, which reads as "no status" rather than as itself.
-const STATUS_BADGE_FALLBACK =
-  'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800';
+// ============================================================================
+// STATUS VOCABULARIES — every status string the engine can put on a surface.
+// Each list is the one its picker, rollup or verdict offers, so a value added to a
+// control is a value the tone table below has to cover.
+// ============================================================================
+const GATE_STATUSES = ['Pending', 'In Review', 'Conditional', 'Approved', 'Blocked', 'Rejected', 'Partial'];
+const TASK_STATUS_OPTIONS = ['To Do', 'In Progress', 'Blocked', 'Done'];
+const TASK_PRIORITY_OPTIONS = ['Critical', 'High', 'Medium'];
 
-const STATUS_BADGE_CLASSES = {
-  Approved: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-  'On Track': 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-  'Active MP': 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-  'OK2S Complete': 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-  Done: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-  'In Review': 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
-  'In Progress': 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-  Conditional: 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
+// Every status, and the palette tone it wears. This is the single table the badge,
+// the Gantt bar, the feasibility picker and the Cpk tones read; a status with no
+// entry here renders as the neutral fallback, which reads as "no status" rather
+// than as itself. tools/test-status-tones.mjs walks the vocabularies above through
+// this table, so a status the engine learns to emit fails the test rather than
+// arriving with no colour anywhere.
+const STATUS_TONE_BY_STATUS = {
+  // Gate dossiers and the programme gate rollup.
+  Pending: 'quiet',
+  'In Review': 'amber',
+  Conditional: 'amber',
+  Approved: 'emerald',
+  Blocked: 'rose',
+  Rejected: 'rose',
   // Some lines cleared at this gate and none with a dossier in review yet. Blue sits
   // between Approved's green and In Review's amber and says "under way, nothing waiting
   // on a reviewer" — the distinction this status exists to make, so it is not slate.
-  Partial: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-  Blocked: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-  'At Risk': 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-  'On Hold': 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
-  Completed: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-  Rejected: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-  Achieved: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-  'Not meet': 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-  Pending: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800',
-  'To Do': 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800',
-  Critical: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-  High: 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
-  Medium: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+  Partial: 'blue',
+  // Programme status.
+  'On Track': 'emerald',
+  'At Risk': 'rose',
+  'On Hold': 'amber',
+  Completed: 'blue',
+  'Active MP': 'emerald',
+  'OK2S Complete': 'blue',
+  // Task status and priority.
+  'To Do': 'quiet',
+  'In Progress': 'blue',
+  Done: 'emerald',
+  Critical: 'rose',
+  High: 'amber',
+  Medium: 'quiet',
+  // FATP MIH verdict.
+  Achieved: 'emerald',
+  'Not meet': 'rose',
+  // Cost-initiative feasibility.
+  Go: 'emerald',
+  'No-go': 'rose'
 };
+
+const STATUS_BADGE_FALLBACK = statusToneClasses('slate', 'soft');
+
+// Derived, never written out twice: a status's chip is its tone's soft variant.
+const STATUS_BADGE_CLASSES = Object.fromEntries(
+  Object.keys(STATUS_TONE_BY_STATUS).map((status) => [
+    status,
+    statusToneClasses(STATUS_TONE_BY_STATUS[status], 'soft')
+  ])
+);
+
+// Feasibility is printed in a <select> rather than a badge, and its `Pending` means
+// "not decided yet" — a caution here, not the quiet grey a pending gate wears. Its
+// own map, therefore, but the same palette.
+const FEASIBILITY_TONE_BY_STATUS = { Go: 'emerald', Pending: 'amber', 'No-go': 'rose' };
+
+function feasibilityStyle(status) {
+  const toneKey = FEASIBILITY_TONE_BY_STATUS[status];
+  return statusToneClasses(toneKey || 'amber', 'soft');
+}
 
 function StatusBadge({ status }) {
   return (
