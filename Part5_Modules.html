@@ -2973,16 +2973,16 @@ const KPI_DEEP_DIVE_META = {
     digits: 0,
     trendUnit: ' lines',
     trendUnitOne: ' line',
-    trendHeading: 'Trend — cumulative MIH approvals',
+    trendHeading: 'Trend — cumulative G8 sign-offs (gate context)',
     variantHeading: 'By program',
     variantUnit: '%',
-    paretoHeading: 'Gates blocking MIH (first unapproved gate per line)',
+    paretoHeading: 'Gates still open on lines not yet shipped to MIH',
     paretoUnit: 'lines',
     groupNoun: 'gates',
     lineClass: 'stroke-emerald-600 dark:stroke-emerald-400',
     fillClass: 'fill-emerald-500/10',
     thinNote: 'Hollow dashed points add a single line — treat them as directional.',
-    emptyTrend: 'No G8 FATP MIH approvals recorded yet — the trend starts at the first signed MIH dossier.'
+    emptyTrend: 'No G8 FATP MIH sign-off recorded yet — the trend starts at the first signed MIH dossier.'
   }
 };
 
@@ -3581,10 +3581,10 @@ const KPI_FAMILY_BUILDERS = {
     const trend = kpiApprovalTrend(approvals, trendGrain);
 
     const byProgram = new Map();
-    scopedLines.forEach(({ project, approved }) => {
+    scopedLines.forEach(({ project, mihStatus }) => {
       const entry = byProgram.get(project.id) || { label: `${project.model} ${phaseLabel(project.phase)}`, approved: 0, total: 0 };
       entry.total += 1;
-      if (approved) entry.approved += 1;
+      if (mihStatus === MIH_SHIPMENT_STATUS.achieved) entry.approved += 1;
       byProgram.set(project.id, entry);
     });
     const variant = [...byProgram.entries()].map(([id, entry]) => {
@@ -3600,9 +3600,11 @@ const KPI_FAMILY_BUILDERS = {
       };
     });
 
+    // Which gates are still open on the lines that have not shipped to MIH yet, so
+    // the Pareto explains the miss the headline is counting.
     const blocking = new Map();
-    scopeLines.forEach(({ project, line, approved }) => {
-      if (approved) return;
+    scopeLines.forEach(({ project, line, mihStatus }) => {
+      if (mihStatus === MIH_SHIPMENT_STATUS.achieved) return;
       const gates = gateRecords[project.id]?.[line.key] || {};
       const firstOpen = NPI_GATES.find((g) => (gates[g.id]?.status || 'Pending') !== 'Approved');
       const key = firstOpen ? `${firstOpen.code} ${firstOpen.short}` : 'Not started';
@@ -3612,18 +3614,14 @@ const KPI_FAMILY_BUILDERS = {
       .sort((a, b) => b[1] - a[1])
       .map(([label, value]) => ({ key: label, label, value }));
 
-    // Same honest measure as the dashboard tile: on-time achievement against lines
-    // already due, with all-line coverage kept as the separate forecast figure.
+    // The same measure the dashboard tile uses — the MIH Status verdict per line,
+    // scored once the line's MIH date has arrived.
     const mihToday = todayIso();
     const summary = summarizeMihAchievement(
-      scopeLines.map(({ project, line, approved: isApproved }) => ({
-        fatpMih: line.fatpMih || project.mihDate || '',
-        approved: isApproved,
-        approvedAt: mihApprovalIso(gateRecords, project.id, line.key, mihToday)
-      })),
+      scopeLines.map(({ fatpMih, mihStatus, hasActualShip }) => ({ fatpMih, mihStatus, hasActualShip })),
       { today: mihToday }
     );
-    const forecastText = `forecast ${summary.forecastAchieved}/${summary.tracked} lines`;
+    const forecastText = `${summary.shipped}/${summary.tracked} lines shipped in full`;
     return {
       headline: {
         value: summary.pct,
@@ -3631,7 +3629,7 @@ const KPI_FAMILY_BUILDERS = {
       },
       scopeLabel:
         summary.due > 0
-          ? `FY${summary.fiscalYear} · ${summary.onTime}/${summary.due} due lines on time · ${forecastText}`
+          ? `FY${summary.fiscalYear} · ${summary.onTime}/${summary.due} due lines shipped on time · ${forecastText}`
           : `FY${summary.fiscalYear} · no lines due yet${
               summary.nextDue ? ` · next ${summary.nextDue}` : ''
             } · ${forecastText}`,
@@ -4193,15 +4191,29 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
  * The three derived inputs every KPI family builder reads, computed once for both
  * the modal and the inline deep-dive section on the Overview.
  */
-function kpiDeepDiveSources({ projects, gateRecords, globalSide, customerFeedback, costProjects }) {
+function kpiDeepDiveSources({ projects, gateRecords, globalSide, customerFeedback, costProjects, scheduleOverrides = {} }) {
+  // The shipment verdict comes from the same list the KPI tile and the matrix read,
+  // so the deep dive cannot score a line differently from the column it came from.
+  const shipmentByLine = new Map(
+    mihShipmentKpiLines(projects, scheduleOverrides, globalSide).map((entry) => [
+      `${entry.projectId}::${entry.lineKey}`,
+      entry
+    ])
+  );
   const scopedLines = (projects || []).flatMap((project) =>
     getLineVariantsForProject(project)
       .filter((v) => globalSide === 'ALL' || v.side === globalSide)
-      .map((v) => ({
-        project,
-        line: v,
-        approved: gateRecords[project.id]?.[v.key]?.mih?.status === 'Approved'
-      }))
+      .map((v) => {
+        const shipment = shipmentByLine.get(`${project.id}::${v.key}`) || null;
+        return {
+          project,
+          line: v,
+          fatpMih: shipment ? shipment.fatpMih : v.fatpMih || project.mihDate || '',
+          hasActualShip: shipment ? shipment.hasActualShip : false,
+          mihStatus: shipment ? shipment.mihStatus : MIH_SHIPMENT_STATUS.pending,
+          approved: gateRecords[project.id]?.[v.key]?.mih?.status === 'Approved'
+        };
+      })
   );
   const claims = (customerFeedback || []).filter((f) => f.category === 'Claim');
   const savingItems = (costProjects || []).map((item) => ({ item, metrics: computeCostSavingMetrics(item) }));
@@ -4296,6 +4308,7 @@ function KpiDeepDiveSection({
   customerFeedback,
   periodFrom = '',
   periodTo = '',
+  scheduleOverrides = {},
   kpiTabs = KPI_DEEP_DIVE_TABS,
   focusKpiKey,
   focusToken,
@@ -4335,8 +4348,8 @@ function KpiDeepDiveSection({
       : 'All dates';
 
   const { scopedLines, claims, savingItems } = useMemo(
-    () => kpiDeepDiveSources({ projects, gateRecords, globalSide, customerFeedback, costProjects }),
-    [projects, gateRecords, globalSide, customerFeedback, costProjects]
+    () => kpiDeepDiveSources({ projects, gateRecords, globalSide, customerFeedback, costProjects, scheduleOverrides }),
+    [projects, gateRecords, globalSide, customerFeedback, costProjects, scheduleOverrides]
   );
 
   // Build once unfiltered for the option list, then rebuild for the chosen

@@ -70,7 +70,7 @@ const REPORT_KPI_DEFS = [
     target: KPI_TARGETS.mihAchievement,
     targetLabel: `${KPI_TARGETS.mihAchievement}%`,
     better: 'high',
-    source: 'Gate Sign-Off'
+    source: 'Build Matrix'
   }
 ];
 
@@ -200,29 +200,27 @@ function reportAggregateProduction(rows) {
  * the report window and has already passed. Mirrors the Program Overview helper,
  * which is pinned to the current fiscal year and so cannot scope a custom period.
  */
-function reportBuildMihAchievement(projects, gateRecords, from, to) {
+function reportBuildMihAchievement(projects, scheduleOverrides, from, to) {
   const today = todayIso();
   const lines = [];
 
+  // The deck reports the same verdict the build matrix and the KPI tile show: ETD not
+  // past FATP MIH, and Actual Ship covering the shipment requirement.
   (projects || []).forEach((project) => {
-    getLineVariantsForProject(project).forEach((variant) => {
-      const due = String(variant.fatpMih || project.mihDate || '');
+    const label = project.model || project.name || project.id;
+    mihShipmentKpiLines([project], scheduleOverrides).forEach((entry) => {
+      const due = String(entry.fatpMih || '');
       if (!reportInRange(due, from, to)) return;
-      const gate = gateRecords && gateRecords[project.id] && gateRecords[project.id][variant.key]
-        ? gateRecords[project.id][variant.key].mih
-        : null;
-      const approved = gate && gate.status === 'Approved';
       lines.push({
-        project: project.model || project.name || project.id,
+        project: label,
         due,
-        approved,
-        approvedAt: approved ? mihApprovalIso(gateRecords, project.id, variant.key, today) : ''
+        achieved: entry.mihStatus === MIH_SHIPMENT_STATUS.achieved
       });
     });
   });
 
   const dueLines = lines.filter((line) => line.due <= today);
-  const onTimeFlags = dueLines.map((line) => line.approved && (!line.approvedAt || line.approvedAt <= line.due));
+  const onTimeFlags = dueLines.map((line) => line.achieved);
   const onTime = onTimeFlags.filter(Boolean).length;
   const late = dueLines.length - onTime;
 
@@ -417,7 +415,7 @@ function reportParetoSvg(rows) {
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Fallout Pareto and cumulative share" style="width:100%;height:auto;display:block">${parts.join('')}</svg>`;
 }
 
-function buildKpiReport({ records, costProjects, customerFeedback, projects, gateRecords, from, to, selectedIds, scopeLabel }) {
+function buildKpiReport({ records, costProjects, customerFeedback, projects, gateRecords, scheduleOverrides = {}, from, to, selectedIds, scopeLabel }) {
   const start = from <= to ? from : to;
   const end = from <= to ? to : from;
   const selected = new Set(Array.isArray(selectedIds) ? selectedIds : []);
@@ -429,7 +427,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
   );
   const fiscalYear = reportFiscalYearOf(end);
   const savingItems = (costProjects || []).filter((item) => isKpiFiscalYearTag(item.fyTarget, fiscalYear));
-  const mih = reportBuildMihAchievement(projects, gateRecords, start, end);
+  const mih = reportBuildMihAchievement(projects, scheduleOverrides, start, end);
   const mihPending = Math.max(0, mih.tracked - mih.due);
   const production = reportAggregateProduction(productionRecords);
 
@@ -771,7 +769,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
       `Evidence base: ${production.runs} production run${production.runs === 1 ? '' : 's'}, ${claims.length} claim${claims.length === 1 ? '' : 's'}, ${savingItems.length} saving initiative${savingItems.length === 1 ? '' : 's'}, ${mihEvidence}.`
     );
     if (entries.some((kpi) => kpi.id === 'mih') && mih.due > 0) {
-      bullets.push(`Shipment to MIH: ${mih.onTime} of ${mih.due} due lines approved on time (${mih.pct.toFixed(0)}%).`);
+      bullets.push(`Shipment to MIH: ${mih.onTime} of ${mih.due} due lines shipped in full by their MIH date (${mih.pct.toFixed(0)}%).`);
     }
   }
 
@@ -1158,6 +1156,7 @@ function ReportsView({
   costProjects = [],
   customerFeedback = [],
   gateRecords = {},
+  scheduleOverrides = {},
   scopeLabel = 'All programs'
 }) {
   // The report opens on the fiscal year that contains today, so the FY presets and
@@ -1179,12 +1178,13 @@ function ReportsView({
         customerFeedback,
         projects,
         gateRecords,
+        scheduleOverrides,
         from,
         to,
         selectedIds,
         scopeLabel
       }),
-    [records, costProjects, customerFeedback, projects, gateRecords, from, to, selectedIds, scopeLabel]
+    [records, costProjects, customerFeedback, projects, gateRecords, scheduleOverrides, from, to, selectedIds, scopeLabel]
   );
 
   const toggleKpi = (id) =>

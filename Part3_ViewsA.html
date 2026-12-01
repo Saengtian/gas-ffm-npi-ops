@@ -1646,10 +1646,10 @@ function ProjectsMatrixView({
                   <table className="table-freeze-first-two table-freeze-first-wide w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                        <th colSpan={2} className="py-1.5 px-3 whitespace-nowrap">
+                        <th className="py-1.5 px-3 whitespace-nowrap">
                           Config · Side
                         </th>
-                        <th colSpan={3} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
+                        <th colSpan={2} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
                           Part Identification &amp; Vendor Split
                         </th>
                         <th colSpan={5} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-blue-50/70 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200">
@@ -1663,10 +1663,8 @@ function ProjectsMatrixView({
                         </th>
                       </tr>
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <th className="py-1.5 px-2.5 whitespace-nowrap">Config</th>
-                        <th className="py-1.5 px-2 whitespace-nowrap">Side</th>
-                        <th className="py-1.5 px-2.5 whitespace-nowrap">APN / Rev</th>
-                        <th className="py-1.5 px-2.5 whitespace-nowrap">7E Code</th>
+                        <th className="py-1.5 px-2.5 whitespace-nowrap">Config · Side</th>
+                        <th className="py-1.5 px-2.5 whitespace-nowrap">APN / Rev · 7E Code</th>
                         <th className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">Vendor Split / DOE</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">FBU</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">Main</th>
@@ -1727,28 +1725,12 @@ function ProjectsMatrixView({
                             }`}
                           >
                             <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-slate-100">
-                              <span className="config-cell-clamp" title={row.config}>
-                                {row.config}
-                              </span>
-                            </td>
-                            <td className="py-1.5 px-2 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border ${
-                                  rowSide === 'RHS'
-                                    ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-                                    : rowSide === 'LHS'
-                                    ? 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                                }`}
-                              >
-                                {rowSide}
+                              <span className="config-cell-clamp" title={`${row.config} · ${rowSide}`}>
+                                {row.config} · {rowSide}
                               </span>
                             </td>
                             <td className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                              {row.apnRev || '—'}
-                            </td>
-                            <td className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap">
-                              {row.code7E || '—'}
+                              {row.apnRev || '—'} · {row.code7E || '—'}
                             </td>
                             <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-800/80">
                               {row.vendors}
@@ -1850,7 +1832,7 @@ function ProjectsMatrixView({
                     </tbody>
                     <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                       <tr>
-                        <td colSpan={5} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
+                        <td colSpan={3} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
                           Grand Total ({visibleRows.length} Config × Side Lines)
                         </td>
                         <td className="py-1.5 px-2 text-right">{totals.fbu.toLocaleString()}</td>
