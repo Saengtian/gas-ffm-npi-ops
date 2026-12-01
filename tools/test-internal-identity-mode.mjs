@@ -141,11 +141,11 @@ test('every save carries teamMemberId when internal mode is active', () => {
 
 test('SettingsView offers an identity mode toggle and owner dropdown', () => {
   assert.ok(
-    modules.includes('<h3 className={titleClass}>Identity Mode</h3>'),
+    modules.includes("<h3 className={titleClass}>{tr('view.identityMode')}</h3>"),
     'Identity Mode section missing'
   );
   assert.ok(
-    modules.includes("{ value: 'internal', label: 'Internal (no email)' }"),
+    modules.includes("{ value: 'internal', label: t('settings.identityInternal') }"),
     'internal mode option missing'
   );
   assert.ok(

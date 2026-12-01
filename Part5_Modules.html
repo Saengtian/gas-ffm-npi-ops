@@ -214,7 +214,7 @@ function CostSavingView({
           <div className="flex flex-wrap items-center gap-2">
             <label className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
-              <span>Import CSV / Excel</span>
+              <span>{tr('ui.importCsvExcel')}</span>
               <input
                 type="file"
                 accept=".csv,.xlsx,.xls"
@@ -232,7 +232,7 @@ function CostSavingView({
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
+              <span>{tr('ui.exportCsv')}</span>
             </button>
             <button
               type="button"
@@ -240,7 +240,7 @@ function CostSavingView({
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Sync from sheet</span>
+              <span>{tr('ui.syncSheet')}</span>
             </button>
             <button
               type="button"
@@ -312,9 +312,7 @@ function CostSavingView({
           <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Workstream Timeline — Proposal to Qualification
-                </h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{tr('view.timeline')}</h3>
                 <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
                   Every initiative runs the same ten steps, in this order. The filled part of a row is
                   how far that initiative has got, and the bars show stage position rather than a
@@ -521,7 +519,7 @@ function CostSavingView({
                   onChange={(e) => setFamilyFilter(e.target.value)}
                   className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  <option value="ALL">All Families</option>
+                  <option value="ALL">{tr('ui.allFamilies')}</option>
                   {['MacMini', 'MB16"', 'MB14"', 'iMac'].map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -557,7 +555,7 @@ function CostSavingView({
                   <tr>
                     <th className="py-2.5 px-4 min-w-[230px]">ID &amp; Project Opportunity</th>
                     <th className="py-2.5 px-2.5 whitespace-nowrap">Family · Model</th>
-                    <th className="py-2.5 px-2.5 whitespace-nowrap">Vendor</th>
+                    <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.vendor')}</th>
                     <th className="py-2.5 px-2 text-right whitespace-nowrap">HC</th>
                     <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Budget (THB)</th>
                     <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Quoted / Actual</th>
@@ -565,7 +563,7 @@ function CostSavingView({
                     <th className="py-2.5 px-2 text-right whitespace-nowrap">ROI (Mo)</th>
                     <th className="py-2.5 px-2.5 whitespace-nowrap">Feasibility</th>
                     <th className="py-2.5 px-2.5 whitespace-nowrap">Status / Stage</th>
-                    <th className="py-2.5 px-4 text-right whitespace-nowrap">Actions</th>
+                    <th className="py-2.5 px-4 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -764,7 +762,7 @@ function CostSavingModal({
               NMB ROI Rule: ≤ {NMB_MAX_ROI_MONTHS} months · Baseline ฿56k/HC/mo (2 shifts)
             </p>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -783,8 +781,8 @@ function CostSavingModal({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Model *</label>
-              <input aria-label="Model"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.modelStar')}</label>
+              <input aria-label={tr('ui.model')}
                 required
                 value={form.model}
                 onChange={(e) =>
@@ -812,8 +810,8 @@ function CostSavingModal({
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Vendor / AE</label>
-              <input aria-label="Vendor / AE"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.vendorAe')}</label>
+              <input aria-label={tr('ui.vendorAe')}
                 value={form.vendor}
                 onChange={(e) => setForm({ ...form, vendor: e.target.value })}
                 placeholder="ICON / Maxwell / NMB"
@@ -846,7 +844,7 @@ function CostSavingModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Category</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.category')}</label>
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -933,8 +931,8 @@ function CostSavingModal({
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Owner / DRI</label>
-              <input aria-label="Owner / DRI"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.ownerDri')}</label>
+              <input aria-label={tr('ui.ownerDri')}
                 value={form.owner}
                 onChange={(e) => setForm({ ...form, owner: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
@@ -994,9 +992,7 @@ function CostSavingModal({
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
@@ -1023,9 +1019,9 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 id="dialog-delete-cost-saving-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Cost Initiative</h3>
+            <h3 id="dialog-delete-cost-saving-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.deleteCost')}</h3>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1049,16 +1045,12 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            Delete Initiative
-          </button>
+          >{tr('view.deleteInitiative')}</button>
         </div>
       </div>
     </div>
@@ -1236,9 +1228,7 @@ function CustomerFeedbackView({
                 type="button"
                 onClick={() => setIssueCatFilter('ALL')}
                 className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                Clear
-              </button>
+              >{tr('ui.clear')}</button>
             )}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1279,9 +1269,7 @@ function CustomerFeedbackView({
                 type="button"
                 onClick={() => setLocationFilter('ALL')}
                 className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                Clear
-              </button>
+              >{tr('ui.clear')}</button>
             )}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1333,7 +1321,7 @@ function CustomerFeedbackView({
               onChange={(e) => setTypeFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold"
             >
-              <option value="ALL">All Types (FA / FB / Claim)</option>
+              <option value="ALL">{tr('ui.allTypes')}</option>
               {FEEDBACK_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -1362,7 +1350,7 @@ function CustomerFeedbackView({
           <div className="flex flex-wrap items-center gap-2">
             <label className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
-              <span>Import CSV / Excel</span>
+              <span>{tr('ui.importCsvExcel')}</span>
               <input
                 type="file"
                 accept=".csv,.xlsx,.xls"
@@ -1380,7 +1368,7 @@ function CustomerFeedbackView({
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
+              <span>{tr('ui.exportCsv')}</span>
             </button>
             <button
               type="button"
@@ -1409,8 +1397,8 @@ function CustomerFeedbackView({
                   <th className="py-2.5 px-2.5 whitespace-nowrap">Type / FACA#</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">8D Progress (Click to Toggle)</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">NMB Status</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Customer</th>
-                  <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.customer')}</th>
+                  <th className="py-2.5 px-3.5 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -1590,7 +1578,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
           <h3 id="dialog-customer-feedback-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEditing ? `Edit Customer Feedback (${initialItem.id})` : 'Log Customer Feedback / FACA Case'}
           </h3>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1598,7 +1586,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
         <div className="p-5 space-y-3.5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Location *</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.location')}</label>
               <select
                 value={form.location}
                 onChange={(e) => setForm({ ...form, location: e.target.value })}
@@ -1630,7 +1618,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Severity</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.severity')}</label>
               <select
                 value={form.severity}
                 onChange={(e) => setForm({ ...form, severity: e.target.value })}
@@ -1647,8 +1635,8 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Model *</label>
-              <input aria-label="Model"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.modelStar')}</label>
+              <input aria-label={tr('ui.model')}
                 required
                 value={form.model}
                 onChange={(e) =>
@@ -1715,7 +1703,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Category</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.category')}</label>
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -1796,9 +1784,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
@@ -1824,9 +1810,9 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 id="dialog-delete-customer-feedback-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Customer Feedback</h3>
+            <h3 id="dialog-delete-customer-feedback-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.deleteFeedback')}</h3>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1850,16 +1836,12 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            Delete Case
-          </button>
+          >{tr('view.deleteCase')}</button>
         </div>
       </div>
     </div>
@@ -1901,9 +1883,9 @@ function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <h3 id="dialog-cost-sheet-sync-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Sync from a Google Sheet</h3>
+            <h3 id="dialog-cost-sheet-sync-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.syncSheetTitle')}</h3>
           </div>
-          <button aria-label="Close dialog"
+          <button aria-label={tr('ui.closeDialog')}
             type="button"
             onClick={onClose}
             className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
@@ -1977,7 +1959,7 @@ function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
                     {preview.columns.map((column) => (
                       <tr key={`col-${column.index}`} className="border-t border-slate-100 dark:border-slate-800">
                         <td className="px-3 py-1 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {column.header || <span className="italic text-slate-500 dark:text-slate-400">(blank)</span>}
+                          {column.header || <span className="italic text-slate-500 dark:text-slate-400">{tr('ui.blank')}</span>}
                         </td>
                         <td className={`px-3 py-1 ${column.used ? 'text-slate-600 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
                           {column.used ? column.label : column.note}
@@ -2049,9 +2031,7 @@ function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
               type="button"
               onClick={onClose}
               className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              Cancel
-            </button>
+            >{tr('ui.cancel')}</button>
             <button
               type="button"
               onClick={onApply}
@@ -2102,7 +2082,7 @@ function ImportMergePreviewModal({ kind, fileName, summary, samples, removedSamp
               {kind === 'spec' ? 'Master Specifications' : kind === 'cost' ? 'Cost Saving' : 'Customer Feedback'}
             </h3>
           </div>
-          <button aria-label="Close dialog"
+          <button aria-label={tr('ui.closeDialog')}
             type="button"
             onClick={onClose}
             className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
@@ -2238,9 +2218,7 @@ function ImportMergePreviewModal({ kind, fileName, summary, samples, removedSamp
               type="button"
               onClick={onClose}
               className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              Cancel
-            </button>
+            >{tr('ui.cancel')}</button>
             <button
               type="button"
               onClick={() => onConfirm(mode)}
@@ -2309,9 +2287,7 @@ function RestoreBackupModal({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Upload className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <h3 id="restore-backup-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Restore workspace from backup
-            </h3>
+            <h3 id="restore-backup-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.restoreBackup')}</h3>
           </div>
           <button
             type="button"
@@ -2346,7 +2322,7 @@ function RestoreBackupModal({
             <thead>
               <tr className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <th className="py-1.5 text-left font-semibold">Record</th>
-                <th className="py-1.5 text-right font-semibold">Now</th>
+                <th className="py-1.5 text-right font-semibold">{tr('ui.now')}</th>
                 <th className="py-1.5 text-right font-semibold">From backup</th>
               </tr>
             </thead>
@@ -2400,9 +2376,7 @@ function RestoreBackupModal({
             onClick={onCancel}
             disabled={applying}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
@@ -2474,7 +2448,7 @@ function WorkspaceExportModal({ json, revision, reason, onClose }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
             <ClipboardCheck className="w-4 h-4 shrink-0" />
-            <h3 id="dialog-workspace-export-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Workspace JSON</h3>
+            <h3 id="dialog-workspace-export-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.workspaceJson')}</h3>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
@@ -2483,7 +2457,7 @@ function WorkspaceExportModal({ json, revision, reason, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={tr('ui.close')}
               className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
             >
               <X className="w-4 h-4" />
@@ -2520,9 +2494,7 @@ function WorkspaceExportModal({ json, revision, reason, onClose }) {
               type="button"
               onClick={onClose}
               className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Close
-            </button>
+            >{tr('ui.close')}</button>
             <button
               type="button"
               onClick={copyAgain}
@@ -2704,7 +2676,7 @@ function StateHistoryPanel({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-            <h3 id="dialog-state-history-panel-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">State history</h3>
+            <h3 id="dialog-state-history-panel-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.stateHistory')}</h3>
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
@@ -2728,7 +2700,7 @@ function StateHistoryPanel({
             leave behind stays in this list.
           </p>
 
-          {loading && <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">Reading saved revisions…</p>}
+          {loading && <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">{tr('ui.readingRevisions')}</p>}
           {!loading && error && <p className="text-[11px] text-rose-700 dark:text-rose-300">{error}</p>}
 
           {!loading && (
@@ -2778,7 +2750,7 @@ function StateHistoryPanel({
             </div>
           )}
 
-          {loadingRevision && <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">Loading revision…</p>}
+          {loadingRevision && <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">{tr('ui.loadingRevision')}</p>}
 
           {!loadingRevision && data && (
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
@@ -2852,9 +2824,7 @@ function StateHistoryPanel({
                   type="button"
                   onClick={() => setConfirming(false)}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  Cancel
-                </button>
+                >{tr('ui.cancel')}</button>
                 <button
                   type="button"
                   onClick={() => onRestore(selected)}
@@ -2879,9 +2849,7 @@ function StateHistoryPanel({
                   type="button"
                   onClick={onClose}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  Close
-                </button>
+                >{tr('ui.close')}</button>
                 <button
                   type="button"
                   onClick={() => setConfirming(true)}
@@ -4604,7 +4572,7 @@ function KpiDeepDiveSection({
     >
       <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">KPI Deep Dive</h2>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.kpiDeepDive')}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
             {meta.title} · trend, the worst variants, and the drivers behind the loss in the active scope
           </p>
@@ -4833,7 +4801,7 @@ function TeamMembersView({
       {/* Team KPI strip: directory size, product cover and what is still missing */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Team Members</div>
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('ui.teamMembers')}</div>
           <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
             {rows.length}
             <span className="text-xs font-normal text-slate-500 dark:text-slate-400"> / {members.length}</span>
@@ -4897,7 +4865,7 @@ function TeamMembersView({
       {canEdit && blocked.length > 0 && (
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Add addresses</h2>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.addAddresses')}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
             An entry that carries an address is one the app can save and sign as, and only the spreadsheet
             owner can write it — one entry at a time, or in a single paste.
@@ -4943,9 +4911,7 @@ function TeamMembersView({
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              Unassigned work
-              <span
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">{tr('view.unassignedWork')}<span
                 className={`px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums border ${
                   unassignedTasks.length > 0
                     ? 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-800'
@@ -4973,7 +4939,7 @@ function TeamMembersView({
                 <tr>
                   <th className="px-4 py-2 font-bold">Task</th>
                   <th className="px-3 py-2 font-bold">Program · Gate</th>
-                  <th className="px-3 py-2 font-bold">Due</th>
+                  <th className="px-3 py-2 font-bold">{tr('ui.due')}</th>
                   <th className="px-3 py-2 font-bold">Owner on file</th>
                   <th className="px-3 py-2 font-bold">Claim</th>
                 </tr>
@@ -5053,7 +5019,7 @@ function TeamMembersView({
               />
             </div>
             <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className={selectClass}>
-              <option value="ALL">All roles</option>
+              <option value="ALL">{tr('ui.allRoles')}</option>
               {roleOptions.map((role) => (
                 <option key={role} value={role}>
                   {role}
@@ -5065,7 +5031,7 @@ function TeamMembersView({
               onChange={(e) => setProductFilter(e.target.value)}
               className={selectClass}
             >
-              <option value="ALL">All products</option>
+              <option value="ALL">{tr('ui.allProducts')}</option>
               {productOptions.map((product) => (
                 <option key={product} value={product}>
                   {product}
@@ -5093,12 +5059,12 @@ function TeamMembersView({
             <table className="table-freeze-first w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="px-4 py-2 font-bold">Member</th>
-                  <th className="px-3 py-2 font-bold">Role</th>
-                  <th className="px-3 py-2 font-bold">Reports to</th>
-                  <th className="px-3 py-2 font-bold">Products</th>
-                  <th className="px-3 py-2 font-bold">Workload</th>
-                  <th className="px-3 py-2 font-bold text-right">Actions</th>
+                  <th className="px-4 py-2 font-bold">{tr('ui.member')}</th>
+                  <th className="px-3 py-2 font-bold">{tr('ui.role')}</th>
+                  <th className="px-3 py-2 font-bold">{tr('ui.reportsTo')}</th>
+                  <th className="px-3 py-2 font-bold">{tr('view.products')}</th>
+                  <th className="px-3 py-2 font-bold">{tr('ui.workload')}</th>
+                  <th className="px-3 py-2 font-bold text-right">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -5321,7 +5287,7 @@ function TeamWorkloadDrawer({ member, workload, focus, onClose, onOpenTask, onOp
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={tr('ui.close')}
             className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />
@@ -5604,7 +5570,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={tr('ui.close')}
             className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
           >
             <X className="w-4 h-4" />
@@ -5614,8 +5580,8 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
         <div className="p-5 space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Name</label>
-              <input aria-label="Name"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.name')}</label>
+              <input aria-label={tr('ui.name')}
                 type="text"
                 required
                 value={form.name}
@@ -5625,7 +5591,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Role</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.role')}</label>
               <select
                 value={form.role}
                 onChange={(e) => setForm({ ...form, role: e.target.value })}
@@ -5642,8 +5608,8 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Email</label>
-              <input aria-label="Email"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.email')}</label>
+              <input aria-label={tr('ui.email')}
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -5652,7 +5618,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Reports to</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.reportsTo')}</label>
               <select
                 value={form.reportsTo}
                 onChange={(e) => setForm({ ...form, reportsTo: e.target.value })}
@@ -5703,7 +5669,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {form.externalProducts.length === 0 && (
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">None</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('ui.none')}</span>
                   )}
                   {form.externalProducts.map((product) => (
                     <span
@@ -5739,9 +5705,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
                     type="button"
                     onClick={addExternalProduct}
                     className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-blue-400 dark:hover:border-blue-700"
-                  >
-                    Add
-                  </button>
+                  >{tr('ui.add')}</button>
                 </div>
               </div>
             </div>
@@ -5788,9 +5752,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button type="submit" className="px-4 py-2 rounded-lg font-semibold bg-blue-600 text-white hover:bg-blue-700">
             {member ? 'Save changes' : 'Add member'}
           </button>
@@ -5811,11 +5773,11 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
         className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 id="dialog-delete-team-member-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Remove Team Member</h3>
+          <h3 id="dialog-delete-team-member-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.removeMember')}</h3>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={tr('ui.close')}
             className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
           >
             <X className="w-4 h-4" />
@@ -5852,16 +5814,12 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            Remove member
-          </button>
+          >{tr('view.removeMemberBtn')}</button>
         </div>
       </div>
     </div>
@@ -5937,7 +5895,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
       <div className={`flex flex-wrap items-start gap-3 ${embedded ? 'justify-end' : 'justify-between'}`}>
         {!embedded && (
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Product Master</h2>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{tr('view.productMaster')}</h2>
             <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
               Manage the model-to-family registry used by the scope filters, program forms and product
               assignments. A product's PL / PE are the people who may change that model's programs;
@@ -6010,13 +5968,13 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
             <table className="min-w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
                 <tr>
-                  <th className="px-4 py-2.5 font-semibold">Model</th>
-                  <th className="px-4 py-2.5 font-semibold">Family</th>
+                  <th className="px-4 py-2.5 font-semibold">{tr('ui.model')}</th>
+                  <th className="px-4 py-2.5 font-semibold">{tr('ui.family')}</th>
                   <th className="px-4 py-2.5 font-semibold">PL</th>
                   <th className="px-4 py-2.5 font-semibold">PE</th>
-                  <th className="px-4 py-2.5 font-semibold">Portfolio</th>
+                  <th className="px-4 py-2.5 font-semibold">{tr('ui.portfolio')}</th>
                   <th className="px-4 py-2.5 font-semibold">References</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -6123,9 +6081,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  Family
-                </span>
+                <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{tr('ui.family')}</span>
                 <select
                   value={form.familyGroup}
                   onChange={(event) => setForm((prev) => ({ ...prev, familyGroup: event.target.value }))}
@@ -6152,7 +6108,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                       }
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
-                      <option value="">— Unassigned —</option>
+                      <option value="">{tr('ui.unassigned')}</option>
                       {form[field.key] &&
                         !field.options.some((owner) => owner.id === form[field.key]) && (
                           <option value={form[field.key]}>
@@ -6187,9 +6143,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                 type="button"
                 onClick={() => setEditing(null)}
                 className="rounded-lg px-3.5 py-2 font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
-              >
-                Cancel
-              </button>
+              >{tr('ui.cancel')}</button>
               <button
                 type="submit"
                 className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600"
@@ -6221,16 +6175,12 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                 type="button"
                 onClick={() => setDeleting(null)}
                 className="rounded-lg px-3.5 py-2 font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
-              >
-                Cancel
-              </button>
+              >{tr('ui.cancel')}</button>
               <button
                 type="button"
                 onClick={confirmDelete}
                 className="rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-700"
-              >
-                Delete Product
-              </button>
+              >{tr('view.deleteProduct')}</button>
             </div>
           </div>
         </div>
@@ -6270,9 +6220,7 @@ function ProgramSetupModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
-            <h2 id="dialog-program-setup-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Program Setup &amp; Products
-            </h2>
+            <h2 id="dialog-program-setup-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.programSetup')}</h2>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               Initialize a PEN-81-0002 program and keep the model-to-family registry it reads — who
               owns each model included — in the same place.
@@ -6281,7 +6229,7 @@ function ProgramSetupModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={tr('ui.close')}
             className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-4 w-4" />
@@ -6290,9 +6238,7 @@ function ProgramSetupModal({
 
         <div className="grid grid-cols-1 gap-5 p-5 xl:grid-cols-2">
           <section className="min-w-0">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Initialize Program
-            </h3>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.initProgramBtn')}</h3>
             <NewProjectForm
               key={formKey}
               onSubmit={onCreateProgram}
@@ -6302,9 +6248,7 @@ function ProgramSetupModal({
           </section>
 
           <section className="min-w-0">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Products
-            </h3>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.products')}</h3>
             <ProductMasterView
               products={products}
               usageByModel={usageByModel}
@@ -6384,9 +6328,7 @@ function MihForecastView({ forecast, scopeLabel = '', revision = 0, lastSavedAt 
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              MIH Risk &amp; Capacity Forecast
-            </h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.mihForecast')}</h2>
             <p className="mt-0.5 max-w-3xl text-[11px] text-slate-500 dark:text-slate-400">
               FATP MIH predicted from the gates still unsigned, the program's late work, the build
               against its window, and how long the remaining gates took on lines that already passed
@@ -6451,7 +6393,7 @@ function MihForecastView({ forecast, scopeLabel = '', revision = 0, lastSavedAt 
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Predicted MIH by line</h3>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.predictedMih')}</h3>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             Highest risk and longest slip first
           </span>
@@ -6470,11 +6412,11 @@ function MihForecastView({ forecast, scopeLabel = '', revision = 0, lastSavedAt 
                   <th className="px-3 py-2 font-semibold">Plan MIH</th>
                   <th className="px-3 py-2 font-semibold">Predicted MIH</th>
                   <th className="px-3 py-2 font-semibold">Slip</th>
-                  <th className="px-3 py-2 font-semibold">Risk</th>
+                  <th className="px-3 py-2 font-semibold">{tr('ui.risk')}</th>
                   <th className="px-3 py-2 font-semibold">Drivers</th>
                   <th className="px-3 py-2 font-semibold">Build</th>
                   <th className="px-3 py-2 font-semibold">Next gate</th>
-                  <th className="px-3 py-2 font-semibold">Actions</th>
+                  <th className="px-3 py-2 font-semibold">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -6625,7 +6567,7 @@ function MihForecastView({ forecast, scopeLabel = '', revision = 0, lastSavedAt 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Capacity forecast</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.capacityForecast')}</h3>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               Open tasks plus owed signatures per owner, against {capacity.perWeek || MIH_FORECAST_ITEMS_PER_WEEK}{' '}
               items/week over {capacity.weeks || MIH_FORECAST_WEEKS_AHEAD} weeks — a planning assumption, not
@@ -6786,7 +6728,7 @@ function MyActionsView({
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">My Actions</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.myActions')}</h2>
             <p className="mt-0.5 max-w-3xl text-[11px] text-slate-500 dark:text-slate-400">
               Every open item that needs a person, gathered from the gate dossiers, the task list,
               customer feedback and the data-quality queue. Rows are worst first, each aging from its
@@ -6824,7 +6766,7 @@ function MyActionsView({
             </div>
           </div>
           <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            <span>Owner</span>
+            <span>{tr('ui.owner')}</span>
             <select
               aria-label="Whose actions to show"
               value={owner}
@@ -7005,7 +6947,7 @@ function DataQualityView({
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Data Quality Queue</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.dataQuality')}</h2>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               Records that are missing, contradict a stored rule or have gone stale. Every KPI tile carries
               the same verdict for its own source.
@@ -7157,24 +7099,25 @@ function SettingsView({
   };
 
   const info = [
-    { label: 'Web app', value: 'FFM NPI Ops · PEN-81-0002 Rev B' },
+    { label: t('settings.webApp'), value: 'FFM NPI Ops · PEN-81-0002 Rev B' },
     {
-      label: 'Version',
+      label: t('settings.version'),
       value: appBuildVersion(),
-      title: describeAppBuildNote()
+      title: APP_BUILD.version ? t('settings.versionNote') : t('settings.versionUnbuilt')
     },
     {
-      label: 'Build',
-      value: APP_BUILD.version ? `${APP_BUILD.digest} · ${APP_BUILD.files} files` : 'unbuilt',
-      title:
-        'A digest of the code and markup this page was built from. tools/build.mjs prints it, Settings shows it, and every printed page carries it, so two pages with the same build hash are the same code.'
+      label: t('settings.build'),
+      value: APP_BUILD.version
+        ? `${APP_BUILD.digest} · ${t('settings.files', { n: APP_BUILD.files })}`
+        : t('settings.unbuilt'),
+      title: t('settings.buildNote')
     },
-    { label: 'Data source', value: sheetUrl || 'Not connected', href: sheetUrl || null },
-    { label: 'Signed in as', value: userEmail || 'Unknown account' },
-    { label: 'Sheet revision', value: `#${Number(revision) || 0}` },
+    { label: t('settings.dataSource'), value: sheetUrl || t('settings.notConnected'), href: sheetUrl || null },
+    { label: t('settings.signedInAs'), value: userEmail || t('settings.unknownAccount') },
+    { label: t('settings.sheetRevision'), value: `#${Number(revision) || 0}` },
     {
-      label: 'Last saved',
-      value: lastSavedAt ? `${lastSavedAt}${lastSavedBy ? ` · ${lastSavedBy}` : ''}` : 'Not saved yet'
+      label: t('settings.lastSaved'),
+      value: lastSavedAt ? `${lastSavedAt}${lastSavedBy ? ` · ${lastSavedBy}` : ''}` : t('settings.notSavedYet')
     }
   ];
 
@@ -7194,22 +7137,20 @@ function SettingsView({
       <div>
         <h2 className={titleClass}>{t('settings.title')}</h2>
         <p className={`mt-1 max-w-2xl ${noteClass}`}>
-          Setup for this web app: the sheet it reads and writes, the scope it opens on, and the
-          tools for saving, reloading and restoring that data.
+          {t('settings.intro')}
         </p>
       </div>
 
       {!canEdit && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[11px] font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          Read-only: these settings are shared by everyone using this workspace, and only the
-          spreadsheet owner can change them. Saving, reloading and the state history stay available.
+          {t('settings.readOnly')}
         </div>
       )}
 
       <section className={cardClass}>
         <div className={headClass}>
-          <h3 className={titleClass}>Application</h3>
-          <p className={`mt-0.5 ${noteClass}`}>Read live from the current session and the workspace store.</p>
+          <h3 className={titleClass}>{tr('view.application')}</h3>
+          <p className={`mt-0.5 ${noteClass}`}>{t('settings.applicationNote')}</p>
         </div>
         <dl className="divide-y divide-slate-100 dark:divide-slate-800">
           {info.map((row) => (
@@ -7234,26 +7175,23 @@ function SettingsView({
           ))}
         </dl>
         <p className={`border-t border-slate-100 px-4 py-2.5 dark:border-slate-800 ${noteClass}`}>
-          The build hash names the bundle, not the date: a screenshot of this page can be
-          traced back to the exact code that produced it, on staging or in production,
-          without opening the repository.
+          {t('settings.buildFooter')}
         </p>
       </section>
 
       <section className={cardClass}>
         <div className={headClass}>
-          <h3 className={titleClass}>Scope default</h3>
+          <h3 className={titleClass}>{tr('view.scopeDefault')}</h3>
           <p className={`mt-0.5 ${noteClass}`}>
-            The portfolio the app opens on. NPI covers the active NPI products, MP the rest. The
-            current session keeps whatever filter it already has.
+            {t('settings.scopeNote')}
           </p>
         </div>
         <div className="px-4 py-3">
           <div className="flex flex-wrap gap-2">
             {[
-              { value: 'ALL', label: 'All portfolios' },
-              { value: 'NPI', label: 'NPI only' },
-              { value: 'MP', label: 'MP only' }
+              { value: 'ALL', label: t('settings.scopeAll') },
+              { value: 'NPI', label: t('settings.scopeNpi') },
+              { value: 'MP', label: t('settings.scopeMp') }
             ].map((option) => {
               const selected = (settings && settings.defaultPortfolio) === option.value;
               return (
@@ -7274,24 +7212,22 @@ function SettingsView({
               );
             })}
           </div>
-          <p className={`mt-2 ${noteClass}`}>Applied the next time the app opens.</p>
+          <p className={`mt-2 ${noteClass}`}>{t('settings.scopeApplied')}</p>
         </div>
       </section>
 
       <section className={cardClass}>
         <div className={headClass}>
-          <h3 className={titleClass}>Identity Mode</h3>
+          <h3 className={titleClass}>{tr('view.identityMode')}</h3>
           <p className={`mt-0.5 ${noteClass}`}>
-            How people are recognised when saving or signing a gate. <strong>Google Workspace</strong>{' '}
-            matches the signed-in email against the roster; <strong>Internal</strong> lets anyone pick
-            their name from the roster — no email required, everything stays inside the app.
+            {t('settings.identityNote')}
           </p>
         </div>
         <div className="px-4 py-3 space-y-3">
           <div className="flex flex-wrap gap-2">
             {[
-              { value: 'google', label: 'Google Workspace' },
-              { value: 'internal', label: 'Internal (no email)' }
+              { value: 'google', label: t('settings.identityGoogle') },
+              { value: 'internal', label: t('settings.identityInternal') }
             ].map((option) => {
               const selected = (settings && settings.identityMode) === option.value;
               return (
@@ -7316,7 +7252,7 @@ function SettingsView({
             <div>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Workspace Owner
+                  {t('settings.ownerLabel')}
                 </span>
                 <select
                   value={(settings && settings.ownerMemberId) || ''}
@@ -7324,7 +7260,7 @@ function SettingsView({
                   onChange={(event) => onChange({ ownerMemberId: event.target.value })}
                   className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
-                  <option value="">— No designated owner —</option>
+                  <option value="">{tr('ui.noOwner')}</option>
                   {memberOptions.map((member) => (
                     <option key={member.id} value={member.id}>
                       {member.label}
@@ -7333,8 +7269,7 @@ function SettingsView({
                 </select>
               </label>
               <p className={`mt-1.5 ${noteClass}`}>
-                The owner can change the roster, settings and products. Leave blank if nobody should
-                have owner rights in internal mode.
+                {t('settings.ownerNote')}
               </p>
             </div>
           )}
@@ -7343,11 +7278,9 @@ function SettingsView({
 
       <section className={cardClass}>
         <div className={headClass}>
-          <h3 className={titleClass}>Gate approval matrix</h3>
+          <h3 className={titleClass}>{tr('view.gateMatrix')}</h3>
           <p className={`mt-0.5 ${noteClass}`}>
-            Who must sign each PEN-81-0002 gate. Signers come from the team directory, and a signature
-            only counts when it comes from the person the gate names. Leave both slots blank to keep the
-            seeded Engineering Manager + QA Manager pair.
+            {t('settings.matrixNote')}
           </p>
         </div>
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -7361,14 +7294,14 @@ function SettingsView({
                     {gate.label}
                   </div>
                   {slots.length === 0 && (
-                    <span className={noteClass}>Default pair</span>
+                    <span className={noteClass}>{t('settings.defaultPair')}</span>
                   )}
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {[0, 1].map((index) => (
                     <label key={index} className="block">
                       <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Signature {index + 1}
+                        {t('settings.signature', { n: index + 1 })}
                       </span>
                       <select
                         value={slots[index] || ''}
@@ -7376,7 +7309,7 @@ function SettingsView({
                         onChange={(event) => setGateApproverSlot(gate.id, index, event.target.value)}
                         className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       >
-                        <option value="">— Unassigned —</option>
+                        <option value="">{tr('ui.unassigned')}</option>
                         {memberOptions.map((member) => (
                           <option key={member.id} value={member.id}>
                             {member.label}
@@ -7392,8 +7325,7 @@ function SettingsView({
         </div>
         <div className="border-t border-slate-200 px-4 py-2.5 dark:border-slate-800">
           <p className={noteClass}>
-            A change re-points the unsigned slots on every program. A signature already recorded stays
-            with the person who gave it.
+            {t('settings.matrixFooter')}
           </p>
         </div>
       </section>
@@ -7443,41 +7375,40 @@ function SettingsView({
 
       <section className={cardClass}>
         <div className={headClass}>
-          <h3 className={titleClass}>Data &amp; maintenance</h3>
+          <h3 className={titleClass}>{tr('view.dataMaintenance')}</h3>
           <p className={`mt-0.5 ${noteClass}`}>
-            The sheet is the source of truth. A save writes every slice; the mirror tabs are rebuilt
-            only when you ask for them here.
+            {t('settings.dataNote')}
           </p>
         </div>
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
           <div className={rowClass}>
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Save to Sheet now</div>
-              <div className={noteClass}>Writes the workspace and rebuilds the mirror tabs.</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">{tr('ui.saveSheetNow')}</div>
+              <div className={noteClass}>{t('settings.saveNowNote')}</div>
             </div>
             <button type="button" onClick={onSaveNow} className={actionClass}>
               <Upload className="h-3.5 w-3.5" />
-              Save now
+              {t('settings.saveNowBtn')}
             </button>
           </div>
           <div className={rowClass}>
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Reload from Sheet</div>
-              <div className={noteClass}>Discards unsaved edits and reads the latest revision.</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">{tr('ui.reloadSheet')}</div>
+              <div className={noteClass}>{t('settings.reloadNote')}</div>
             </div>
             <button type="button" onClick={onReload} className={actionClass}>
               <RefreshCw className="h-3.5 w-3.5" />
-              Reload
+              {t('settings.reloadBtn')}
             </button>
           </div>
           <div className={rowClass}>
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">State history</div>
-              <div className={noteClass}>Browse saved revisions and restore one.</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">{tr('view.stateHistory')}</div>
+              <div className={noteClass}>{t('settings.historyNote')}</div>
             </div>
             <button type="button" onClick={onOpenStateHistory} className={actionClass}>
               <Clock className="h-3.5 w-3.5" />
-              Open history
+              {t('settings.historyBtn')}
             </button>
           </div>
         </div>

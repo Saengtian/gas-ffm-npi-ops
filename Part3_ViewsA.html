@@ -87,6 +87,8 @@ function OverviewView({
   onSelectTask,
   onSwitchView
 }) {
+  const t = useTranslate();
+  const runsText = (n) => (n === 1 ? t('overview.runsOne') : t('overview.runsMany', { n }));
   const blockedOrHighTasks = useMemo(
     () => tasks.filter((t) => t.status !== 'Done').slice(0, 5),
     [tasks]
@@ -227,7 +229,9 @@ function OverviewView({
         deltaText:
           mode === 'max'
             ? `${headroom >= 0 ? '+' : ''}${fmt(headroom)}`
-            : `${Math.abs(headroom).toFixed(digits)} ${headroom >= 0 ? 'under limit' : 'over limit'}`,
+            : headroom >= 0
+          ? t('overview.kpi.underLimit', { n: Math.abs(headroom).toFixed(digits) })
+          : t('overview.kpi.overLimit', { n: Math.abs(headroom).toFixed(digits) }),
         onTarget,
         barPct: Math.max(0, Math.min(100, target > 0 ? (value / target) * 100 : 0)),
         target,
@@ -320,7 +324,7 @@ function OverviewView({
     // a reported figure.
     const mihTrust = null;
     const mihTile = mihSummary.due > 0
-      ? build('mih', 'Shipment to MIH Achieved', mihSummary.pct, KPI_TARGETS.mihAchievement, {
+      ? build('mih', t('overview.kpi.mih'), mihSummary.pct, KPI_TARGETS.mihAchievement, {
           digits: 0,
           unit: '%',
           footnote: mihFootnote,
@@ -328,10 +332,10 @@ function OverviewView({
         })
       : {
           key: 'mih',
-          label: 'Shipment to MIH Achieved',
+          label: t('overview.kpi.mih'),
           valueText: '100%',
           targetText: `${KPI_TARGETS.mihAchievement}%`,
-          deltaText: 'YTD 100%',
+          deltaText: t('overview.kpi.ytd100'),
           onTarget: true,
           tone: 'good',
           barPct: 100,
@@ -344,36 +348,36 @@ function OverviewView({
         };
 
     return [
-      build('fpy', 'First Pass Yield (FPY)', kpiResults.fpy, KPI_TARGETS.fpy, {
+      build('fpy', t('overview.kpi.fpy'), kpiResults.fpy, KPI_TARGETS.fpy, {
         unit: '%',
-        footnote: `${kpiResults.runs} runs in scope`,
+        footnote: t('overview.kpi.runsScope', { n: kpiResults.runs }),
         trust: dataTrust.fpy
       }),
-      build('fy', 'Final Yield (FY)', kpiResults.fy, KPI_TARGETS.fy, {
+      build('fy', t('overview.kpi.fy'), kpiResults.fy, KPI_TARGETS.fy, {
         unit: '%',
-        footnote: `${kpiResults.totalInput.toLocaleString()} units input`,
+        footnote: t('overview.kpi.unitsInput', { n: kpiResults.totalInput.toLocaleString() }),
         trust: dataTrust.fy
       }),
-      build('eff', 'Line Efficiency', kpiResults.efficiency, KPI_TARGETS.efficiency, {
+      build('eff', t('overview.kpi.eff'), kpiResults.efficiency, KPI_TARGETS.efficiency, {
         unit: '%',
-        footnote: 'Input UPH vs net-good UPH',
+        footnote: t('overview.kpi.effNote'),
         trust: dataTrust.eff
       }),
-      build('claims', `Customer Claims FY${currentFiscalYear()}`, claimsFy2026, KPI_TARGETS.customerClaims, {
+      build('claims', t('overview.kpi.claims', { fy: currentFiscalYear() }), claimsFy2026, KPI_TARGETS.customerClaims, {
         digits: 0,
         mode: 'min',
         targetFormat: (v) => `\u2264 ${v}`,
         footnote: kpiFiscalScopeLabel(),
         trust: dataTrust.claims
       }),
-      build('saving', `Annual Cost Saving FY${currentFiscalYear()}`, annualSavingThb, KPI_TARGETS.annualSavingThb, {
+      build('saving', t('overview.kpi.saving', { fy: currentFiscalYear() }), annualSavingThb, KPI_TARGETS.annualSavingThb, {
         format: formatThbCompact,
-        footnote: `${fySavingProjects.length} saving initiatives tagged FY${currentFiscalYear()}`,
+        footnote: t('overview.kpi.savingTagged', { n: fySavingProjects.length, fy: currentFiscalYear() }),
         trust: dataTrust.saving
       }),
       mihTile
     ];
-  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust]);
+  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust, t]);
 
   // The board leads with the three worst signals; the rest stay one click away.
   // Off-target first, then the smallest attainment percentage.
@@ -435,25 +439,28 @@ function OverviewView({
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">KPI Results Summary</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('overview.kpiTitle')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              Weighted actuals from {kpiResults.runs} production run{kpiResults.runs === 1 ? '' : 's'} in the
-              active scope ({kpiResults.totalInput.toLocaleString()} units input) against the FY{currentFiscalYear()} KPI targets
+              {t('overview.kpiNote', {
+                runs: runsText(kpiResults.runs),
+                units: kpiResults.totalInput.toLocaleString(),
+                fy: currentFiscalYear()
+              })}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
               <span>
-                Source as of{' '}
+                {t('overview.sourceAsOf')}{' '}
                 <strong className="font-semibold text-slate-700 dark:text-slate-300">
-                  {dataTrust.fpy.asOf ? dataTrustDayText(dataTrust.fpy.asOf) : 'no production date'}
+                  {dataTrust.fpy.asOf ? dataTrustDayText(dataTrust.fpy.asOf) : t('overview.noProductionDate')}
                 </strong>
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                 |
               </span>
               <span>
-                Sheet Rev #{Number(revision) || 0}
-                {lastSavedAt ? ` · saved ${dataTrustStamp(lastSavedAt)}` : ''}
-                {lastSavedBy ? ` by ${lastSavedBy}` : ''}
+                {t('overview.sheetRev', { rev: Number(revision) || 0 })}
+                {lastSavedAt ? ` · ${t('overview.saved', { stamp: dataTrustStamp(lastSavedAt) })}` : ''}
+                {lastSavedBy ? ` ${t('overview.by', { name: lastSavedBy })}` : ''}
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                 |
@@ -468,8 +475,10 @@ function OverviewView({
                 }`}
               >
                 {dataQualityCount > 0
-                  ? `${dataQualityCount} data-quality issue${dataQualityCount === 1 ? '' : 's'} to review`
-                  : 'Data quality clean'}
+                  ? dataQualityCount === 1
+                    ? t('overview.dataIssueOne')
+                    : t('overview.dataIssues', { n: dataQualityCount })
+                  : t('overview.dataClean')}
                 <ArrowRight className="h-3 w-3" />
               </button>
             </div>
@@ -482,7 +491,7 @@ function OverviewView({
               style={{ minHeight: 44 }}
               className="text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1"
             >
-              {showAllKpis ? 'Show 3 worst' : `View all ${kpiTiles.length}`}
+              {showAllKpis ? t('overview.showWorst') : t('overview.viewAll', { n: kpiTiles.length })}
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAllKpis ? 'rotate-180' : ''}`} />
             </button>
             <button
@@ -491,7 +500,7 @@ function OverviewView({
               style={{ minHeight: 44 }}
               className="text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1"
             >
-              <span>Production Ledger</span>
+              <span>{t('overview.productionLedger')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -505,8 +514,8 @@ function OverviewView({
               key={tile.key}
               type="button"
               onClick={() => showKpiInInlineDeepDive(tile.key)}
-              title={`Show ${tile.label} in the KPI deep dive`}
-              aria-label={`Show ${tile.label} in the KPI deep dive`}
+              title={t('overview.tileAction', { label: tile.label })}
+              aria-label={t('overview.tileAction', { label: tile.label })}
               aria-controls="overview-kpi-deep-dive"
               className="group relative text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-3 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-white dark:hover:bg-slate-800/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
             >
@@ -551,8 +560,8 @@ function OverviewView({
                       }`}
                       title={
                         tile.trendDir === 'up'
-                          ? 'Trend rising over 7 days'
-                          : 'Trend falling over 7 days'
+                          ? t('overview.trendUp')
+                          : t('overview.trendDown')
                       }
                     >
                       {tile.trendDir === 'up' ? '↑' : '↓'}
@@ -567,8 +576,8 @@ function OverviewView({
                       className="text-[10px] text-slate-300 dark:text-slate-600 font-medium tabular-nums"
                       title={
                         (tile.trendPoints || []).length === 1
-                          ? '1 data point — need 2+ for a trend'
-                          : 'No trend data yet'
+                          ? t('overview.trendOne')
+                          : t('overview.noTrend')
                       }
                     >
                       {(tile.trendPoints || []).length === 1 ? '1pt' : '—'}
@@ -577,7 +586,7 @@ function OverviewView({
                 </div>
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate" title={tile.footnote}>
-                Target {tile.targetText}{tile.footnote ? ` · ${tile.footnote}` : ''}
+                {t('common.target')} {tile.targetText}{tile.footnote ? ` · ${tile.footnote}` : ''}
               </div>
               {tile.trust && (
                 <div className="mt-1 flex items-center gap-1.5 text-[11px] tabular-nums">
@@ -612,7 +621,7 @@ function OverviewView({
                     ))}
                   </div>
                   <div className="mt-1 pt-1 border-t border-slate-100 dark:border-slate-800 flex justify-between text-slate-400 dark:text-slate-500">
-                    <span>Target</span>
+                    <span>{t('common.target')}</span>
                     <span className="font-medium text-rose-500 dark:text-rose-400">
                       {tile.targetText}
                     </span>
@@ -640,10 +649,13 @@ function OverviewView({
           className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
         >
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">KPI deep dive</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('overview.deepDive')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              {orderedKpiTiles.filter((tile) => !tile.onTarget).length} of {kpiTiles.length} KPIs off target ·{' '}
-              {kpiResults.runs} production run{kpiResults.runs === 1 ? '' : 's'} scoped · open for trend and worst variants
+              {t('overview.deepDiveNote', {
+                off: orderedKpiTiles.filter((tile) => !tile.onTarget).length,
+                total: kpiTiles.length,
+                runs: runsText(kpiResults.runs)
+              })}
             </p>
           </div>
           <ChevronDown className={`w-4 h-4 shrink-0 text-slate-500 transition-transform ${showDeepDive ? 'rotate-180' : ''}`} />
@@ -677,7 +689,7 @@ function OverviewView({
           className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
         >
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-            <span className="font-semibold text-slate-600 dark:text-slate-300">Process capability</span>
+            <span className="font-semibold text-slate-600 dark:text-slate-300">{t('overview.capability')}</span>
             {capability.total === 0 ? (
               <span className="text-slate-500 dark:text-slate-400">
                 {capability.skipped > 0
@@ -686,25 +698,28 @@ function OverviewView({
                   ? `${capability.reference} reading${capability.reference === 1 ? '' : 's'} shown for reference (†) — no accepted distribution, so no capability count`
                   : capability.provisional > 0
                   ? `${capability.provisional} reading${capability.provisional === 1 ? '' : 's'} on provisional limits — no valid Cpk yet`
-                  : 'No Cpk readings yet — import capability data to populate this'}
+                  : t('overview.noCpk')}
               </span>
             ) : (
               <>
                 <span className="inline-flex items-center gap-1 rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950 px-1.5 py-0.5 font-semibold text-emerald-800 dark:text-emerald-200 tabular-nums">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  {capability.green} capable
+                  {t('overview.capable', { n: capability.green })}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded border border-yellow-300 dark:border-yellow-700 bg-yellow-50 dark:bg-yellow-950 px-1.5 py-0.5 font-semibold text-yellow-800 dark:text-yellow-200 tabular-nums">
                   <span className="w-1.5 h-1.5 rounded-full bg-yellow-500" aria-hidden="true" />
-                  {capability.yellow} marginal
+                  {t('overview.marginal', { n: capability.yellow })}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950 px-1.5 py-0.5 font-semibold text-orange-800 dark:text-orange-200 tabular-nums">
                   <span className="w-1.5 h-1.5 rounded-full bg-orange-500" aria-hidden="true" />
-                  {capability.orange} incapable
+                  {t('overview.incapable', { n: capability.orange })}
                 </span>
                 <span className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                  Cpk &ge; 1.33 share: {capability.passRate.toFixed(0)}% ({capability.green}/{capability.total}{' '}
-                  valid)
+                  {t('overview.share', {
+                    pct: capability.passRate.toFixed(0),
+                    green: capability.green,
+                    total: capability.total
+                  })}
                 </span>
                 {capability.provisional > 0 && (
                   <span className="text-slate-500 dark:text-slate-400">
@@ -728,7 +743,7 @@ function OverviewView({
             )}
           </div>
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400">
-            Cpk matrix
+            {t('overview.cpkMatrix')}
             <ArrowRight className="w-3.5 h-3.5" />
           </span>
         </button>
@@ -739,16 +754,15 @@ function OverviewView({
       {portfolio !== 'MP' && (
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Active NPI Build Progress</h2>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('overview.activeNpiTitle')}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-            Units run against planned build quantity (FBU + Main + REL + MBO + IQC + OQC + DOE + Est. loss) and
-            gate cells passed across {NPI_GATES.length} PEN-81-0002 stage gates
+            {t('overview.activeNpiNote', { gates: NPI_GATES.length })}
           </p>
         </div>
 
         {buildProgress.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-            No NPI programs match the active scope filter.
+            {t('overview.activeNpiEmpty')}
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -781,7 +795,7 @@ function OverviewView({
                 <div className="mt-2.5 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <span>Build progress</span>
+                      <span>{t('overview.buildProgress')}</span>
                       <span className="tabular-nums text-slate-700 dark:text-slate-300 normal-case tracking-normal">
                         {row.built.toLocaleString()} / {row.planned.toLocaleString()} ({row.pct.toFixed(1)}%)
                       </span>
@@ -795,13 +809,13 @@ function OverviewView({
                       />
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {row.remaining.toLocaleString()} units remaining to planned quantity
+                      {t('overview.unitsRemaining', { n: row.remaining.toLocaleString() })}
                     </div>
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <span>Gate cells passed</span>
+                      <span>{t('overview.gateCells')}</span>
                       <span className="tabular-nums text-slate-700 dark:text-slate-300 normal-case tracking-normal">
                         {row.passed} / {row.gateTotal} ({row.gatePct.toFixed(0)}%)
                       </span>
@@ -810,7 +824,11 @@ function OverviewView({
                       <div className="h-full bg-emerald-500" style={{ width: `${row.gatePct}%` }} />
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {NPI_GATES.length} gates × {row.lineCount} lines · {row.gateTotal - row.passed} cells open
+                      {t('overview.cellsOpen', {
+                        gates: NPI_GATES.length,
+                        lines: row.lineCount,
+                        open: row.gateTotal - row.passed
+                      })}
                     </div>
                   </div>
                 </div>
@@ -826,9 +844,9 @@ function OverviewView({
         <section className="xl:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Recent Production Records</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('overview.recentTitle')}</h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-                Latest completed runs with calculated FPY, FY, UPH &amp; Efficiency
+                {t('overview.recentNote')}
               </p>
             </div>
             <button
@@ -836,7 +854,7 @@ function OverviewView({
               onClick={() => onSwitchView('production')}
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 inline-flex items-center gap-1"
             >
-              <span>Full Ledger</span>
+              <span>{t('overview.fullLedger')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -844,19 +862,19 @@ function OverviewView({
           <div className="overflow-x-auto">
             {recentRecords.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No production records match the current scope.
+                {t('overview.noRecords')}
               </div>
             ) : (
               <table className="table-freeze-first w-full text-left border-collapse text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="py-2.5 px-4">Product / Phase</th>
-                    <th className="py-2.5 px-3">Station</th>
-                    <th className="py-2.5 px-2.5">Config · Side</th>
-                    <th className="py-2.5 px-2.5 text-right">Input</th>
-                    <th className="py-2.5 px-2.5 text-right">FPY</th>
-                    <th className="py-2.5 px-2.5 text-right">FY</th>
-                    <th className="py-2.5 px-4 text-right">Eff.</th>
+                    <th className="py-2.5 px-4">{t('overview.col.productPhase')}</th>
+                    <th className="py-2.5 px-3">{t('overview.col.station')}</th>
+                    <th className="py-2.5 px-2.5">{t('overview.col.configSide')}</th>
+                    <th className="py-2.5 px-2.5 text-right">{t('overview.col.input')}</th>
+                    <th className="py-2.5 px-2.5 text-right">{t('overview.col.fpy')}</th>
+                    <th className="py-2.5 px-2.5 text-right">{t('overview.col.fy')}</th>
+                    <th className="py-2.5 px-4 text-right">{t('overview.col.eff')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -904,9 +922,9 @@ function OverviewView({
         <section className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Active Gate Tasks &amp; Escalations</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('overview.tasksTitle')}</h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-                Priority containment and build readiness actions
+                {t('overview.tasksNote')}
               </p>
             </div>
             <button
@@ -914,7 +932,7 @@ function OverviewView({
               onClick={() => onSwitchView('tasks')}
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 inline-flex items-center gap-1"
             >
-              <span>All Tasks</span>
+              <span>{t('overview.allTasks')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -922,7 +940,7 @@ function OverviewView({
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {blockedOrHighTasks.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No open tasks in the current scope.
+                {t('overview.noTasks')}
               </div>
             ) : (
               blockedOrHighTasks.map((t) => (
@@ -959,6 +977,7 @@ function OverviewView({
 }
 
 function GateWorkstreamMatrix({ projects, gateRecords, globalSide, scheduleOverrides = {}, onOpenGate }) {
+  const t = useTranslate();
   const groupedSections = useMemo(() => {
     return projects.map((project) => {
       const variants = getLineVariantsForProject(project)
@@ -1046,26 +1065,25 @@ function GateWorkstreamMatrix({ projects, gateRecords, globalSide, scheduleOverr
       <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            Gate Pass Sign-Off &amp; Dependency Matrix (Model × Phase × Side × Config)
+            {t('gate.title')}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Status and date (mm/dd) per gate: a passed gate shows the day it was signed, every other cell the day the
-            plan needs it cleared by · Click any cell to open its sign-off dossier
+            {t('gate.note')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
-            Pass
+            {t('gate.legendPass')}
           </span>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-semibold">
-            Active
+            {t('gate.legendActive')}
           </span>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-semibold">
-            Hold
+            {t('gate.legendHold')}
           </span>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 font-semibold">
-            Dep.
+            {t('gate.legendDep')}
           </span>
         </div>
       </div>
@@ -1074,7 +1092,7 @@ function GateWorkstreamMatrix({ projects, gateRecords, globalSide, scheduleOverr
       {groupedSections.length > 0 && (
         <div className="px-5 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3 text-xs">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Program Roll-Up:
+            {t('gate.rollup')}
           </span>
           {groupedSections.map(({ project, activeRollup }) => {
             const curGate = NPI_GATES.find((g) => g.id === project.currentGateId);
@@ -1093,11 +1111,11 @@ function GateWorkstreamMatrix({ projects, gateRecords, globalSide, scheduleOverr
                   {curGate?.code} {curGate?.short}
                 </span>
                 <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                  ({activeRollup.approvedCount}/{activeRollup.totalCount} pass)
+                  {t('gate.passCount', { a: activeRollup.approvedCount, b: activeRollup.totalCount })}
                 </span>
                 {activeRollup.blockedLines.length > 0 && (
                   <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
-                    {activeRollup.blockedLines.length} hold
+                    {t('gate.holdCount', { n: activeRollup.blockedLines.length })}
                   </span>
                 )}
               </button>
@@ -1109,16 +1127,16 @@ function GateWorkstreamMatrix({ projects, gateRecords, globalSide, scheduleOverr
       <div className="overflow-x-auto">
         {groupedSections.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-            No programs match the active scope filter.
+            {t('gate.noPrograms')}
           </div>
         ) : (
           <table className="table-freeze-first w-full text-left border-collapse text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <tr>
-                <th className="py-2.5 px-3 whitespace-nowrap">Model</th>
-                <th className="py-2.5 px-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">Phase</th>
-                <th className="py-2.5 px-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">Side</th>
-                <th className="py-2.5 px-3 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">Config / Qty</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">{t('gate.model')}</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">{t('gate.phase')}</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">{t('gate.side')}</th>
+                <th className="py-2.5 px-3 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">{t('gate.configQty')}</th>
                 {NPI_GATES.map((g) => (
                   <th key={g.id} className="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[68px]">
                     <div className="font-bold text-slate-700 dark:text-slate-300">{g.code}</div>
@@ -1150,7 +1168,7 @@ function GateWorkstreamMatrix({ projects, gateRecords, globalSide, scheduleOverr
                           <StatusBadge status={project.status} />
                         </div>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                          {variants.length} Config × Side lines · MIH {project.mihDate}
+                          {t('gate.linesMeta', { n: variants.length, mih: project.mihDate })}
                         </span>
                       </div>
                     </td>
@@ -1345,7 +1363,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Gate Decision Ledger</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.gateLedger')}</h2>
               <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300">
                 Read-only
               </span>
@@ -1516,7 +1534,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
             aria-label="Filter ledger by program"
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold"
           >
-            <option value="ALL">All programs</option>
+            <option value="ALL">{tr('ui.allPrograms')}</option>
             {programOptions.map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -1529,7 +1547,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
             aria-label="Filter ledger by decision"
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold"
           >
-            <option value="ALL">All decisions</option>
+            <option value="ALL">{tr('ui.allDecisions')}</option>
             {SIGN_OFF_LEDGER_DECISIONS.map((decision) => (
               <option key={decision} value={decision}>
                 {decision}
@@ -1563,13 +1581,13 @@ function SignOffLedgerView({ gateRecords, projects }) {
               <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="py-2.5 px-3 whitespace-nowrap">When</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Program</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.program')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">Line</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Gate</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.gate')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">Approver</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Role</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Decision</th>
-                  <th className="py-2.5 px-3">Remark</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.role')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.decision')}</th>
+                  <th className="py-2.5 px-3">{tr('ui.remark')}</th>
                   <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Rev</th>
                 </tr>
               </thead>
@@ -1779,7 +1797,7 @@ function ProjectsMatrixView({
                   className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Open Gate Sign-Off</span>
+                  <span>{tr('ui.openGateSignOff')}</span>
                 </button>
               </div>
             </div>
@@ -1845,8 +1863,8 @@ function ProjectsMatrixView({
                         </th>
                         <th className="py-1.5 px-2.5 text-center whitespace-nowrap">FATP MIH</th>
                         <th className="py-1.5 px-2.5 text-center whitespace-nowrap">MIH Status</th>
-                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">Gate</th>
-                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Actions</th>
+                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">{tr('ui.gate')}</th>
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="tabular-nums">
@@ -2555,7 +2573,7 @@ function BuildTimelineGanttView({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors"
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Today</span>
+                <span>{tr('ui.today')}</span>
               </button>
 
               <button
@@ -2573,12 +2591,12 @@ function BuildTimelineGanttView({
                 {timelineGroups.length > 0 && timelineGroups.every((g) => collapsedProjects[g.project.id]) ? (
                   <>
                     <ChevronDown className="w-3.5 h-3.5" />
-                    <span>Expand all</span>
+                    <span>{tr('ui.expandAll')}</span>
                   </>
                 ) : (
                   <>
                     <ChevronRight className="w-3.5 h-3.5" />
-                    <span>Collapse all</span>
+                    <span>{tr('ui.collapseAll')}</span>
                   </>
                 )}
               </button>
@@ -2724,9 +2742,7 @@ function BuildTimelineGanttView({
                       style={{ left: `${todayOffsetPx}px` }}
                       className="absolute top-0 bottom-0 z-10 pointer-events-none"
                     >
-                      <span className="ml-[-14px] px-1 rounded-b-sm bg-rose-500 text-white text-[11px] font-bold leading-4">
-                        Today
-                      </span>
+                      <span className="ml-[-14px] px-1 rounded-b-sm bg-rose-500 text-white text-[11px] font-bold leading-4">{tr('ui.today')}</span>
                     </div>
                   )}
                   {zoomLevel === 'week'
@@ -3228,7 +3244,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
             onChange={(e) => setStepFilter(e.target.value)}
             className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"
           >
-            <option value="ALL">All Process Steps</option>
+            <option value="ALL">{tr('ui.allProcessSteps')}</option>
             {PROCESS_STEPS.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -3242,7 +3258,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
             aria-label="Filter tasks by category"
             className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"
           >
-            <option value="ALL">All Categories (AIL)</option>
+            <option value="ALL">{tr('ui.allCategories')}</option>
             {TASK_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -3279,7 +3295,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
             className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Task</span>
+            <span>{tr('ui.addTask')}</span>
           </button>
         </div>
       </div>
@@ -3287,7 +3303,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-baseline gap-1.5 mr-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Open AIL</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('ui.openAil')}</span>
             <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">{openByCategory.total}</span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">items not yet Done</span>
           </div>
@@ -3338,11 +3354,11 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
                 <tr>
                   <th className="py-3 px-4">ID / Program</th>
                   <th className="py-3 px-3">Task &amp; Process Step</th>
-                  <th className="py-3 px-3">Category</th>
+                  <th className="py-3 px-3">{tr('ui.category')}</th>
                   <th className="py-3 px-3">DRI</th>
-                  <th className="py-3 px-3">Priority</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-4 text-right">Due</th>
+                  <th className="py-3 px-3">{tr('ui.priority')}</th>
+                  <th className="py-3 px-3">{tr('ui.status')}</th>
+                  <th className="py-3 px-4 text-right">{tr('ui.due')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -3459,6 +3475,7 @@ function GateSignOffView({
   onOpenGate,
   onSelectTask
 }) {
+  const t = useTranslate();
   const allLineVariants = useMemo(
     () =>
       getLineVariantsForProject(selectedProject).filter(
@@ -3533,7 +3550,7 @@ function GateSignOffView({
     const url = evidenceUrl.trim();
     if (!label || !url) return;
     if (!/^https?:\/\//i.test(url)) {
-      setEvidenceError('Paste the full link, starting with ' + HTTPS_PREFIX);
+      setEvidenceError(t('gate.evidenceError', { prefix: HTTPS_PREFIX }));
       return;
     }
     onAddEvidence(selectedProject.id, validKeys, selectedGateId, { label, url });
@@ -3618,7 +3635,7 @@ function GateSignOffView({
   if (!activeDossier) {
     return (
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-        Select a valid Program and Config × Side line to inspect gate sign-offs.
+        {t('gate.selectPrompt')}
       </div>
     );
   }
@@ -3629,25 +3646,24 @@ function GateSignOffView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-2 min-h-[112px]">
           <div className="flex items-start justify-between gap-2">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Scope</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('gate.activeScope')}</div>
             <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 whitespace-nowrap">
-              In scope
+              {t('gate.inScope')}
             </span>
           </div>
           <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums leading-none">
-            {projects.length}{' '}
             <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-              programs · {portfolioLineCount} lines
+              {t('gate.scopePrograms', { programs: projects.length, lines: portfolioLineCount })}
             </span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            PEN-81-0002 Rev B stage-gates across the active scope
+            {t('gate.scopeNote')}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-2 min-h-[112px]">
           <div className="flex items-start justify-between gap-2">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Gate Pass</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('gate.gatePass')}</div>
             <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
               {programLabel}
             </span>
@@ -3659,17 +3675,19 @@ function GateSignOffView({
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             {programBlockedGates > 0 ? (
               <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                {programBlockedGates} line gate{programBlockedGates === 1 ? '' : 's'} on hold
+                {programBlockedGates === 1
+                  ? t('gate.onHoldOne')
+                  : t('gate.onHold', { n: programBlockedGates })}
               </span>
             ) : (
-              'No blocked line gates'
+              t('gate.noBlocked')
             )}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-2 min-h-[112px]">
           <div className="flex items-start justify-between gap-2">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Pending Sign-Offs</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('gate.pending')}</div>
             <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
               {programLabel}
             </span>
@@ -3678,13 +3696,15 @@ function GateSignOffView({
             {programPendingSignOffs}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {programPendingGateCount} line gate{programPendingGateCount === 1 ? '' : 's'} awaiting authorized signers
+            {programPendingGateCount === 1
+              ? t('gate.awaitingOne')
+              : t('gate.awaiting', { n: programPendingGateCount })}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-2 min-h-[112px]">
           <div className="flex items-start justify-between gap-2">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Open Gate Tasks</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('gate.kpiTasks')}</div>
             <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
               {programLabel}
             </span>
@@ -3695,10 +3715,12 @@ function GateSignOffView({
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             {programBlockedTasks > 0 ? (
               <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                {programBlockedTasks} blocked containment item{programBlockedTasks === 1 ? '' : 's'}
+                {programBlockedTasks === 1
+                  ? t('gate.blockedItemOne')
+                  : t('gate.blockedItems', { n: programBlockedTasks })}
               </span>
             ) : (
-              'All active tasks progressing'
+              t('gate.allProgressing')
             )}
           </div>
         </div>
@@ -3709,7 +3731,7 @@ function GateSignOffView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
-              Program
+              {t('gate.program')}
             </span>
             {projects.map((p) => (
               <button
@@ -3734,11 +3756,11 @@ function GateSignOffView({
             </span>
             {activeDossier.targetDate && (
               <span
-                title={`Plan date ${activeDossier.targetDate}`}
+                title={t('gate.planDate', { date: activeDossier.targetDate })}
                 className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold tabular-nums"
               >
                 <Calendar className="w-3.5 h-3.5" />
-                Plan {formatMonthDay(activeDossier.targetDate)}
+                {t('gate.plan', { date: formatMonthDay(activeDossier.targetDate) })}
               </span>
             )}
           </div>
@@ -3786,7 +3808,7 @@ function GateSignOffView({
                     active ? 'text-white/80' : locked ? 'text-slate-500 dark:text-slate-400' : 'opacity-70'
                   }`}
                 >
-                  {roll.status === 'Approved' ? 'Cleared' : locked ? 'Locked' : roll.status}
+                  {roll.status === 'Approved' ? t('gate.cleared') : locked ? t('gate.locked') : roll.status}
                 </div>
               </button>
             );
@@ -3801,7 +3823,7 @@ function GateSignOffView({
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Config × Side Scope ({validKeys.length} of {allLineVariants.length} selected)
+                {t('gate.scopeTitle', { selected: validKeys.length, total: allLineVariants.length })}
               </h3>
               <div className="flex flex-wrap items-center gap-1 text-[11px]">
                 <button
@@ -3811,7 +3833,7 @@ function GateSignOffView({
                   }
                   className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  All
+                  {t('common.all')}
                 </button>
                 {['RHS', 'LHS'].map((sd) => {
                   const sideKeys = allLineVariants.filter((v) => v.side === sd).map((v) => v.key);
@@ -3880,7 +3902,7 @@ function GateSignOffView({
               })}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              Criteria ticks, sign-offs and evidence apply to every selected line. Sign-offs are recorded per line.
+              {t('gate.scopeNote')}
             </p>
           </div>
 
@@ -3889,7 +3911,7 @@ function GateSignOffView({
               <div className="flex items-center gap-2">
                 <ClipboardCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Gate Exit Criteria
+                  {t('gate.criteria')}
                 </h3>
               </div>
               <div className="flex items-center gap-2">
@@ -3898,7 +3920,7 @@ function GateSignOffView({
                 </span>
                 {mixedStatus ? (
                   <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200">
-                    Mixed status
+                    {t('gate.mixedStatus')}
                   </span>
                 ) : (
                   <StatusBadge status={activeDossier.status} />
@@ -3957,7 +3979,7 @@ function GateSignOffView({
                                 : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
-                            {checkedCount}/{validKeys.length} lines
+                            {t('gate.linesRatio', { checked: checkedCount, total: validKeys.length })}
                           </span>
                         )}
                       </div>
@@ -3970,28 +3992,28 @@ function GateSignOffView({
 
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Linked Gate Tasks ({linkedTasks.length})
+              {t('gate.linkedTasks', { n: linkedTasks.length })}
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {linkedTasks.length === 0 ? (
-                <div className="p-4 text-xs text-slate-500 dark:text-slate-400">No open tasks linked to this gate.</div>
+                <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{t('gate.noLinked')}</div>
               ) : (
-                linkedTasks.map((t) => (
+                linkedTasks.map((task) => (
                   <button
-                    key={t.id}
+                    key={task.id}
                     type="button"
-                    onClick={() => onSelectTask(t.id)}
+                    onClick={() => onSelectTask(task.id)}
                     className="w-full text-left p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs"
                   >
-                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{t.title}</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{task.title}</span>
                     <span className="shrink-0 flex items-center gap-2">
                       <span
-                        title={t.dueDate ? `Due ${t.dueDate}` : 'No due date'}
+                        title={task.dueDate ? t('gate.due', { date: task.dueDate }) : t('gate.noDue')}
                         className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums"
                       >
-                        {t.dueDate ? `Due ${formatMonthDay(t.dueDate)}` : 'No due date'}
+                        {task.dueDate ? t('gate.due', { date: formatMonthDay(task.dueDate) }) : t('gate.noDue')}
                       </span>
-                      <StatusBadge status={t.status} />
+                      <StatusBadge status={task.status} />
                     </span>
                   </button>
                 ))
@@ -4006,10 +4028,10 @@ function GateSignOffView({
             <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Cross-Functional Sign-Off
+                  {t('gate.signoffTitle')}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-                  Engineering Manager (Horikawa / Saengtian) &amp; QA Manager (Ronilo / Panida / Fujita) · authorized signers only
+                  {t('gate.signoffNote')}
                 </p>
               </div>
               {readyKeys.length > 0 ? (
@@ -4022,7 +4044,7 @@ function GateSignOffView({
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>
-                    Approve &amp; Lock
+                    {t('gate.approveLock')}
                     {validKeys.length > 1 ? ` (${readyKeys.length}/${validKeys.length})` : ''}
                   </span>
                 </button>
@@ -4035,7 +4057,7 @@ function GateSignOffView({
                   className="px-3.5 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-100 dark:hover:bg-amber-900 transition-colors"
                 >
                   <AlertTriangle className="w-4 h-4" />
-                  <span>What&apos;s blocking release?</span>
+                  <span>{t('gate.blocking')}</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBlockers ? 'rotate-180' : ''}`} />
                 </button>
               )}
@@ -4047,22 +4069,26 @@ function GateSignOffView({
                 className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-amber-50/70 dark:bg-amber-950/40 space-y-1.5 text-[11px]"
               >
                 <p className="font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
-                  Release is held on {primaryKey}
+                  {t('gate.heldOn', { line: primaryKey })}
                 </p>
                 {openCriterion ? (
                   <p className="text-amber-900 dark:text-amber-100">
-                    <strong>Open criterion:</strong> {openCriterion.label} — check it in the exit-criteria list below.
+                    <strong>{t('gate.openCriterion')}</strong>{' '}
+                    {t('gate.openCriterionNote', { label: openCriterion.label })}
                   </p>
                 ) : (
-                  <p className="text-amber-900 dark:text-amber-100">No exit criteria remain open.</p>
+                  <p className="text-amber-900 dark:text-amber-100">{t('gate.noOpenCriteria')}</p>
                 )}
                 {pendingApprover ? (
                   <p className="text-amber-900 dark:text-amber-100">
-                    <strong>Pending signer:</strong> {pendingApprover.name || pendingApprover.role} · {pendingApprover.role}.
-                    Use Sign Off in that row when you have their decision.
+                    <strong>{t('gate.pendingSigner')}</strong>{' '}
+                    {t('gate.pendingSignerNote', {
+                      name: pendingApprover.name || pendingApprover.role,
+                      role: pendingApprover.role
+                    })}
                   </p>
                 ) : (
-                  <p className="text-amber-900 dark:text-amber-100">All required signers have recorded a decision.</p>
+                  <p className="text-amber-900 dark:text-amber-100">{t('gate.allDecided')}</p>
                 )}
                 {firstOpenTask && (
                   <button
@@ -4071,7 +4097,7 @@ function GateSignOffView({
                     style={{ minHeight: 44 }}
                     className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100 underline-offset-2 hover:underline"
                   >
-                    Open the linked open task: {firstOpenTask.title}
+                    {t('gate.openLinkedTask', { title: firstOpenTask.title })}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -4082,22 +4108,26 @@ function GateSignOffView({
             <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
               <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                 <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                Criteria <strong className="tabular-nums">{criteriaDone}/{criteriaTotal}</strong>
+                {t('gate.criteriaShort')} <strong className="tabular-nums">{criteriaDone}/{criteriaTotal}</strong>
               </span>
               <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                Signatures <strong className="tabular-nums">{signaturesDone}/{signaturesTotal}</strong>
+                {t('gate.signaturesShort')} <strong className="tabular-nums">{signaturesDone}/{signaturesTotal}</strong>
               </span>
               {programBlockedGates > 0 && (
                 <span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  {programBlockedGates} held line gate{programBlockedGates === 1 ? '' : 's'} in program
+                  {programBlockedGates === 1
+                    ? t('gate.heldInProgramOne')
+                    : t('gate.heldInProgram', { n: programBlockedGates })}
                 </span>
               )}
               <span className="text-slate-500 dark:text-slate-400">
                 {readyKeys.length > 0
-                  ? `${readyKeys.length} line${readyKeys.length === 1 ? '' : 's'} clear to lock`
-                  : blockerSummary || 'Select a line to sign off'}
+                  ? readyKeys.length === 1
+                    ? t('gate.clearToLockOne')
+                    : t('gate.clearToLock', { n: readyKeys.length })
+                  : blockerSummary || t('gate.selectLine')}
               </span>
             </div>
 
@@ -4105,11 +4135,11 @@ function GateSignOffView({
               <table className="table-freeze-first w-full text-left border-collapse text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="py-2.5 px-4">Functional Role</th>
-                    <th className="py-2.5 px-3">Authorized Signer(s)</th>
-                    <th className="py-2.5 px-3">Decision</th>
-                    <th className="py-2.5 px-3">Remarks</th>
-                    <th className="py-2.5 px-4 text-right">Action</th>
+                    <th className="py-2.5 px-4">{t('gate.role')}</th>
+                    <th className="py-2.5 px-3">{t('gate.signers')}</th>
+                    <th className="py-2.5 px-3">{t('gate.decision')}</th>
+                    <th className="py-2.5 px-3">{t('gate.remarks')}</th>
+                    <th className="py-2.5 px-4 text-right">{t('gate.action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -4135,7 +4165,7 @@ function GateSignOffView({
                           onClick={() => onOpenSignOffModal(idx, validKeys)}
                           className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
                         >
-                          Sign Off
+                          {t('gate.signOff')}
                         </button>
                       </td>
                     </tr>
@@ -4147,7 +4177,7 @@ function GateSignOffView({
             {validKeys.length > 1 && (
               <div className="border-t border-slate-200 dark:border-slate-800 px-4 py-2.5 space-y-1">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Readiness by line
+                  {t('gate.readiness')}
                 </div>
                 {lineReadiness.map((r) => (
                   <div key={r.key} className="flex items-center gap-2 text-[11px] min-w-0">
@@ -4160,12 +4190,12 @@ function GateSignOffView({
                       {r.key}
                     </span>
                     <span className="text-slate-500 dark:text-slate-400 truncate">
-                      {r.ready ? `Ready · ${r.status}` : r.reasons.join(' · ')}
+                      {r.ready ? t('gate.ready', { status: r.status }) : r.reasons.join(' · ')}
                     </span>
                   </div>
                 ))}
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                  Approve &amp; Lock signs the ready lines only; the rest stay at {activeGateMeta.code}.
+                  {t('gate.approveNote', { gate: activeGateMeta.code })}
                 </p>
               </div>
             )}
@@ -4176,12 +4206,12 @@ function GateSignOffView({
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Gate Evidence · Google Drive ({evidenceItems.length})
+                  {t('gate.evidenceTitle', { n: evidenceItems.length })}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
                   {validKeys.length > 1
-                    ? `Links attach to all ${validKeys.length} selected lines and are logged in the audit trail`
-                    : 'Append-only reference links kept with the signed dossier'}
+                    ? t('gate.evidenceNoteMulti', { n: validKeys.length })
+                    : t('gate.evidenceNote')}
                 </p>
               </div>
               <button
@@ -4193,7 +4223,7 @@ function GateSignOffView({
                 className="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-3 h-3" />
-                <span>{evidenceFormOpen ? 'Close' : 'Add Drive link'}</span>
+                <span>{evidenceFormOpen ? t('common.close') : t('gate.addDrive')}</span>
               </button>
             </div>
 
@@ -4204,22 +4234,22 @@ function GateSignOffView({
               >
                 <div>
                   <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                    Evidence label
+                    {t('gate.evidenceLabel')}
                   </label>
-                  <input aria-label="Evidence label"
+                  <input aria-label={t('gate.evidenceLabel')}
                     type="text"
                     value={evidenceLabel}
                     onChange={(e) => setEvidenceLabel(e.target.value)}
-                    placeholder="e.g. IQC OMM flatness report"
+                    placeholder={t('gate.evidencePlaceholder')}
                     required
                     className="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500 bg-white dark:bg-slate-900"
                   />
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                    Google Drive link
+                    {t('gate.driveLink')}
                   </label>
-                  <input aria-label="Google Drive link"
+                  <input aria-label={t('gate.driveLink')}
                     type="url"
                     value={evidenceUrl}
                     onChange={(e) => setEvidenceUrl(e.target.value)}
@@ -4228,7 +4258,7 @@ function GateSignOffView({
                     className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500 bg-white dark:bg-slate-900"
                   />
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Share the folder or file with the gate board first — reviewers need read access.
+                    {t('gate.shareFirst')}
                   </p>
                 </div>
                 {evidenceError && (
@@ -4243,13 +4273,13 @@ function GateSignOffView({
                     }}
                     className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="submit"
                     className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold"
                   >
-                    Attach link
+                    {t('gate.attach')}
                   </button>
                 </div>
               </form>
@@ -4258,7 +4288,7 @@ function GateSignOffView({
             <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto">
               {evidenceItems.length === 0 ? (
                 <div className="p-4 text-xs text-slate-500 dark:text-slate-400">
-                  No Drive link yet — attach the folder or file that holds this gate's evidence.
+                  {t('gate.noEvidence')}
                 </div>
               ) : (
                 evidenceItems.map((ev) => (
@@ -4295,15 +4325,15 @@ function GateSignOffView({
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Gate Sign-Off Audit Trail
+                {t('gate.auditTitle')}
               </div>
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                {primaryKey} · newest first
+                {t('gate.newestFirst', { line: primaryKey })}
               </span>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto">
               {activeDossier.auditLog.length === 0 ? (
-                <div className="p-4 text-xs text-slate-500 dark:text-slate-400">No sign-off actions recorded yet.</div>
+                <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{t('gate.noAudit')}</div>
               ) : (
                 activeDossier.auditLog.map((entry, idx) => (
                   <div key={idx} className="p-3.5 text-xs space-y-0.5">
@@ -4332,10 +4362,10 @@ function GateSignOffView({
         >
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Portfolio Dependency Matrix
+              {t('gate.matrixTitle')}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              {projects.length} programs · {NPI_GATES.length} gates each · open to click a gate cell and load that dossier above
+              {t('gate.matrixNote', { programs: projects.length, gates: NPI_GATES.length })}
             </p>
           </div>
           <ChevronDown className={`w-4 h-4 shrink-0 text-slate-500 transition-transform ${showMatrix ? 'rotate-180' : ''}`} />
@@ -4476,7 +4506,7 @@ function ProductionRecordsView({
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Production Records</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('view.productionRecords')}</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Expand any row to inspect multi-item Fallout / Salvage defects and Downtime events by Station / Process
             </p>
@@ -4489,7 +4519,7 @@ function ProductionRecordsView({
               onChange={(e) => setStationFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-medium"
             >
-              <option value="ALL">All Stations / Processes</option>
+              <option value="ALL">{tr('ui.allStations')}</option>
               {PRODUCTION_STATIONS.map((st) => (
                 <option key={st} value={st}>
                   {st}
@@ -4513,7 +4543,7 @@ function ProductionRecordsView({
                 title="Every row goes through the same rules as the form; refused rows are named with their reason."
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Import CSV / Excel</span>
+                <span>{tr('ui.importCsvExcel')}</span>
                 <input
                   type="file"
                   accept=".csv,.xlsx,.xls"
@@ -4533,7 +4563,7 @@ function ProductionRecordsView({
               className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Log Record</span>
+              <span>{tr('ui.logRecord')}</span>
             </button>
           </div>
         </div>
@@ -4548,21 +4578,21 @@ function ProductionRecordsView({
               <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="py-3 pl-3 pr-1 w-8" />
-                  <th className="py-3 px-2.5 whitespace-nowrap">Product</th>
-                  <th className="py-3 px-2 whitespace-nowrap">Phase</th>
-                  <th className="py-3 px-2.5 whitespace-nowrap">Station / Process</th>
-                  <th className="py-3 px-2 whitespace-nowrap">Config</th>
-                  <th className="py-3 px-2 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">Side</th>
-                  <th className="py-3 px-2.5 text-right whitespace-nowrap">Input</th>
-                  <th className="py-3 px-2.5 text-right whitespace-nowrap">Fallout</th>
-                  <th className="py-3 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800">Salvage</th>
-                  <th className="py-3 px-2.5 text-right whitespace-nowrap">Planned (h)</th>
-                  <th className="py-3 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800">Downtime</th>
+                  <th className="py-3 px-2.5 whitespace-nowrap">{tr('ui.product')}</th>
+                  <th className="py-3 px-2 whitespace-nowrap">{tr('ui.phase')}</th>
+                  <th className="py-3 px-2.5 whitespace-nowrap">{tr('ui.stationProcess')}</th>
+                  <th className="py-3 px-2 whitespace-nowrap">{tr('ui.config')}</th>
+                  <th className="py-3 px-2 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">{tr('ui.side')}</th>
+                  <th className="py-3 px-2.5 text-right whitespace-nowrap">{tr('ui.input')}</th>
+                  <th className="py-3 px-2.5 text-right whitespace-nowrap">{tr('ui.fallout')}</th>
+                  <th className="py-3 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800">{tr('ui.salvage')}</th>
+                  <th className="py-3 px-2.5 text-right whitespace-nowrap">{tr('ui.plannedHr')}</th>
+                  <th className="py-3 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800">{tr('ui.downtime')}</th>
                   <th className="py-3 px-2 text-right whitespace-nowrap bg-slate-100/70 dark:bg-slate-800/70">FPY</th>
                   <th className="py-3 px-2 text-right whitespace-nowrap bg-slate-100/70 dark:bg-slate-800/70">FY</th>
                   <th className="py-3 px-2 text-right whitespace-nowrap bg-slate-100/70 dark:bg-slate-800/70">UPH</th>
                   <th className="py-3 px-2 text-right whitespace-nowrap bg-slate-100/70 dark:bg-slate-800/70">Eff.</th>
-                  <th className="py-3 pl-2 pr-4 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-3 pl-2 pr-4 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -4706,12 +4736,12 @@ function ProductionRecordsView({
                                   </span>
                                 </div>
                                 {defectList.length === 0 ? (
-                                  <div className="p-3 text-xs text-slate-500 dark:text-slate-400">No defects recorded.</div>
+                                  <div className="p-3 text-xs text-slate-500 dark:text-slate-400">{tr('ui.noDefects')}</div>
                                 ) : (
                                   <table className="table-freeze-first w-full text-left border-collapse text-xs">
                                     <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                       <tr>
-                                        <th className="py-2 px-3.5">Defect Mode</th>
+                                        <th className="py-2 px-3.5">{tr('ui.defectMode')}</th>
                                         <th className="py-2 px-2.5 text-right text-rose-700 dark:text-rose-300">Fallout (Initial)</th>
                                         <th className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-300">Salvage (Recov.)</th>
                                         <th className="py-2 px-3.5 text-right">Net Reject</th>
@@ -4741,7 +4771,7 @@ function ProductionRecordsView({
                                     </tbody>
                                     <tfoot className="bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold tabular-nums">
                                       <tr>
-                                        <td className="py-2 px-3.5 text-slate-700 dark:text-slate-300">Total</td>
+                                        <td className="py-2 px-3.5 text-slate-700 dark:text-slate-300">{tr('ui.total')}</td>
                                         <td className="py-2 px-2.5 text-right text-rose-700 dark:text-rose-300">{m.fallout}</td>
                                         <td className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-300">{m.salvage}</td>
                                         <td className="py-2 px-3.5 text-right text-slate-900 dark:text-slate-100">{m.netReject}</td>
@@ -4762,7 +4792,7 @@ function ProductionRecordsView({
                                   </span>
                                 </div>
                                 {downtimeList.length === 0 ? (
-                                  <div className="p-3 text-xs text-slate-500 dark:text-slate-400">No downtime events recorded.</div>
+                                  <div className="p-3 text-xs text-slate-500 dark:text-slate-400">{tr('ui.noDowntime')}</div>
                                 ) : (
                                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
                                     {downtimeList.map((ev) => (
@@ -5376,7 +5406,7 @@ function CpkMasterSpecsView({
                   className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Upload Excel / CSV</span>
+                  <span>{tr('ui.uploadExcelCsv')}</span>
                 </button>
               </>
             ) : (
@@ -5397,7 +5427,7 @@ function CpkMasterSpecsView({
                   onChange={(e) => setSpecModel(e.target.value)}
                   className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"
                 >
-                  <option value="ALL">All models</option>
+                  <option value="ALL">{tr('ui.allModels')}</option>
                   {specModelOptions.map((m) => (
                     <option key={m} value={m}>
                       {m}
@@ -5414,7 +5444,7 @@ function CpkMasterSpecsView({
                 </button>
                 <label className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Import CSV / Excel</span>
+                  <span>{tr('ui.importCsvExcel')}</span>
                   <input
                     type="file"
                     accept=".csv,.tsv,.txt,.xlsx,.xls"
@@ -5432,7 +5462,7 @@ function CpkMasterSpecsView({
                   className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export CSV</span>
+                  <span>{tr('ui.exportCsv')}</span>
                 </button>
                 <button
                   type="button"
@@ -5440,7 +5470,7 @@ function CpkMasterSpecsView({
                   className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Spec</span>
+                  <span>{tr('ui.addSpec')}</span>
                 </button>
               </>
             )}
@@ -5480,7 +5510,7 @@ function CpkMasterSpecsView({
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <label className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-                  <span>Family</span>
+                  <span>{tr('ui.family')}</span>
                   <select
                     aria-label="Filter Cpk matrix by product family"
                     value={activeCpkFamily}
@@ -5554,7 +5584,7 @@ function CpkMasterSpecsView({
                       className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
                     >
                       <Upload className="h-3.5 w-3.5" />
-                      <span>Import Excel / CSV</span>
+                      <span>{tr('ui.importExcelCsv')}</span>
                     </button>
                   )}
                 </div>
@@ -5795,20 +5825,20 @@ function CpkMasterSpecsView({
             <table className="table-freeze-first w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="py-2.5 px-4 whitespace-nowrap">Param Code</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">{tr('ui.paramCode')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">CTQ</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Parameter Name</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Model</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Station / Process</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.paramName')}</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.model')}</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.stationProcess')}</th>
                   <th className="py-2.5 px-2.5 text-right whitespace-nowrap">LSL</th>
-                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Nominal</th>
+                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">{tr('ui.nominal')}</th>
                   <th className="py-2.5 px-2.5 text-right whitespace-nowrap">USL</th>
-                  <th className="py-2.5 px-2 whitespace-nowrap">Unit</th>
-                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Target Cpk</th>
+                  <th className="py-2.5 px-2 whitespace-nowrap">{tr('ui.unit')}</th>
+                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">{tr('ui.targetCpk')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">Limits Effective</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Metrology / Gage</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Control Plan Doc</th>
-                  <th className="py-2.5 px-4 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.metrology')}</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.controlPlanDoc')}</th>
+                  <th className="py-2.5 px-4 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -5844,7 +5874,7 @@ function CpkMasterSpecsView({
                           {spec.model}
                         </span>
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400">All models</span>
+                        <span className="text-slate-500 dark:text-slate-400">{tr('ui.allModels')}</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">{spec.station}</td>

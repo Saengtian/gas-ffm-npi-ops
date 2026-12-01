@@ -1036,7 +1036,7 @@ function reportDeckHtml(model) {
     <span>Compact report · ${esc(model.periodLabel)} · ${model.kpis.length} KPI${
     model.kpis.length === 1 ? '' : 's'
   } · 3 A4-landscape pages</span>
-    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    <button type="button" onclick="window.print()">{tr('view.printPdf')}</button>
   </div>
   <div class="report">
     <section class="page page-cover">
@@ -1044,7 +1044,7 @@ function reportDeckHtml(model) {
       <div class="cover-top">
         <div>
           <div class="eyebrow">FFM NPI Operations · Compact KPI report</div>
-          <h1>KPI Performance Snapshot</h1>
+          <h1>{tr('view.kpiSnapshot')}</h1>
           <p class="lede">${esc(model.periodLabel)} · ${esc(model.scopeLabel)}</p>
         </div>
         <div class="cover-meta">
@@ -1057,16 +1057,16 @@ function reportDeckHtml(model) {
       </div>
       <div class="summary-cols">
         <div>
-          <h3>Key takeaways</h3>
+          <h3>{tr('view.keyTakeaways')}</h3>
           <ul class="tight">${takeawayRows}</ul>
         </div>
         <div>
-          <h3>Watch list</h3>
+          <h3>{tr('view.watchList')}</h3>
           <ul class="tight">${riskRows}</ul>
         </div>
       </div>
       <table class="scorecard">
-        <thead><tr><th>KPI</th><th style="text-align:right">Actual</th><th style="text-align:right">Target</th><th>Status</th><th>Evidence</th></tr></thead>
+        <thead><tr><th>KPI</th><th style="text-align:right">{tr('ui.actual')}</th><th style="text-align:right">Target</th><th>{tr('ui.status')}</th><th>Evidence</th></tr></thead>
         <tbody>${scoreRows}</tbody>
       </table>
       <footer class="page-foot">
@@ -1079,7 +1079,7 @@ function reportDeckHtml(model) {
       <header class="page-head">
         <div>
           <div class="eyebrow">Snapshot</div>
-          <h2>KPI detail · actual, target and profile</h2>
+          <h2>{tr('view.kpiDetail')}</h2>
         </div>
         <span class="muted small">${esc(model.periodLabel)} · ${esc(model.scopeLabel)}</span>
       </header>
@@ -1093,24 +1093,24 @@ function reportDeckHtml(model) {
     <section class="page">
       <header class="page-head">
         <div>
-          <div class="eyebrow">Scope deep dive</div>
-          <h2>Composition, loss drivers and movement</h2>
+          <div class="eyebrow">{tr('view.scopeDeepDive')}</div>
+          <h2>{tr('view.composition')}</h2>
         </div>
         <span class="muted small">${esc(model.scopeLabel)} · ${esc(model.periodLabel)}</span>
       </header>
 
       <div class="deep-3">
         <div>
-          <h3>Volume &amp; quality by family</h3>
+          <h3>{tr('view.volumeQuality')}</h3>
           <table>
-            <thead><tr><th>Family</th><th style="text-align:right">Share</th><th style="text-align:right">FPY</th><th style="text-align:right">FY</th><th style="text-align:right">Claims</th></tr></thead>
+            <thead><tr><th>{tr('ui.family')}</th><th style="text-align:right">Share</th><th style="text-align:right">FPY</th><th style="text-align:right">FY</th><th style="text-align:right">Claims</th></tr></thead>
             <tbody>${familyRows}</tbody>
           </table>
         </div>
         <div>
           <h3>Versus preceding ${deep.spanDays}-day window</h3>
           <table>
-            <thead><tr><th>KPI</th><th style="text-align:right">Now</th><th style="text-align:right">Prior</th><th style="text-align:right">Δ</th></tr></thead>
+            <thead><tr><th>KPI</th><th style="text-align:right">{tr('ui.now')}</th><th style="text-align:right">Prior</th><th style="text-align:right">Δ</th></tr></thead>
             <tbody>${movementRows}</tbody>
           </table>
           <p class="tiny muted" style="margin-top:5px">${esc(deep.priorStart)} → ${esc(deep.priorEnd)} · ${
@@ -1121,19 +1121,19 @@ function reportDeckHtml(model) {
 
       <div class="deep-3">
         <div>
-          <h3>Fallout Pareto · cumulative %</h3>
+          <h3>{tr('view.falloutPareto')}</h3>
           <div class="chart-wrap">${reportParetoSvg(deep.defects)}</div>
-          <h3 style="margin-top:8px">Top downtime</h3>
+          <h3 style="margin-top:8px">{tr('view.topDowntime')}</h3>
           <ul class="mini">${downtimeRows}</ul>
         </div>
         <div>
-          <h3>Deep analysis summary</h3>
+          <h3>{tr('view.deepAnalysis')}</h3>
           <ul class="tight">${insightRows}</ul>
         </div>
       </div>
 
       <div class="method">
-        <h3>Method</h3>
+        <h3>{tr('view.method')}</h3>
         <p>${deep.totals.input.toLocaleString()} units · ${deep.totals.fallout.toLocaleString()} fallout · salvage ${deep.totals.salvageRate.toFixed(
     0
   )}% · ${(deep.totals.downtimeMin / 60).toFixed(1)} h downtime · ${deep.claims.total} claims. Targets: ${
@@ -1231,7 +1231,7 @@ function ReportsView({
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Report setup</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.reportSetup')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
               {scopeLabel} · {model.periodLabel} · snapshot generated {model.generatedAt}
             </p>
@@ -1248,9 +1248,7 @@ function ReportsView({
               type="button"
               onClick={() => setSelectedIds([])}
               className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
-              Clear
-            </button>
+            >{tr('ui.clear')}</button>
             <button
               type="button"
               onClick={handleExportSlides}
@@ -1362,7 +1360,7 @@ function ReportsView({
       <section className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Snapshot visualization &amp; analysis</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.snapshotViz')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
               Each card freezes this period's actual, target line, monthly (or family/model) profile and what the numbers say.
             </p>
@@ -1440,7 +1438,7 @@ function ReportsView({
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Scope deep dive</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.scopeDeepDive')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
               Composition, loss drivers and movement inside {scopeLabel} for {model.periodLabel}; the preceding{' '}
               {model.deep.spanDays}-day window is the baseline.
@@ -1467,7 +1465,7 @@ function ReportsView({
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           <article className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Volume &amp; quality by family</h3>
+              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">{tr('view.volumeQuality')}</h3>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">share · FPY · FY</span>
             </div>
             {model.deep.families.length === 0 ? (
@@ -1498,7 +1496,7 @@ function ReportsView({
 
           <article className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Versus preceding window</h3>
+              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">{tr('view.versusPreceding')}</h3>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 {model.deep.priorStart} → {model.deep.priorEnd}
               </span>
@@ -1541,7 +1539,7 @@ function ReportsView({
 
           <article className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Loss drivers · fallout Pareto</h3>
+              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">{tr('view.lossDrivers')}</h3>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">bars = units · red = cumulative %</span>
             </div>
             <div
@@ -1576,9 +1574,7 @@ function ReportsView({
                 )}
               </div>
               <div>
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Claims &amp; recovery
-                </h4>
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.claimsRecovery')}</h4>
                 <div className="flex flex-wrap gap-1 mt-1 text-[11px] font-bold">
                   <span className="px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300">
                     {model.deep.claims.Critical} critical
@@ -1600,7 +1596,7 @@ function ReportsView({
           </article>
 
           <article className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
-            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Deep analysis summary</h3>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">{tr('view.deepAnalysis')}</h3>
             {model.deep.insights.length === 0 ? (
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
                 No production or claim evidence inside this period to analyse.
@@ -1625,7 +1621,7 @@ function ReportsView({
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Executive summary</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.executiveSummary')}</h2>
             <p className="text-base font-semibold text-slate-800 dark:text-slate-200 mt-1">{model.summary.headline}</p>
           </div>
           <div className="text-right">
@@ -1642,7 +1638,7 @@ function ReportsView({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Key takeaways</h3>
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{tr('view.keyTakeaways')}</h3>
             <ul className="space-y-1">
               {model.summary.bullets.map((line, index) => (
                 <li key={index} className="flex gap-2 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
@@ -1653,7 +1649,7 @@ function ReportsView({
             </ul>
           </div>
           <div>
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Watch list</h3>
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{tr('view.watchList')}</h3>
             {model.summary.risks.length === 0 ? (
               <p className="text-[11px] text-slate-600 dark:text-slate-300">No selected KPI is behind target in this period.</p>
             ) : (

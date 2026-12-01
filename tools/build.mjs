@@ -13,24 +13,16 @@
  */
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
+import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// The pre-commit bundle guard builds the staged tree, which this script
-// reaches through BUILD_ROOT; normal builds keep ROOT at the project root.
-const ROOT = process.env.BUILD_ROOT
-  ? resolve(process.env.BUILD_ROOT)
-  : join(HERE, "..");
+const ROOT = join(HERE, "..");
 const PARTS = ["Icons", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
 const BUNDLE = join(ROOT, "Bundle.html");
 
-// The pre-commit bundle guard builds the staged tree from a temp directory;
-// point dependency resolution at the real install there.
-const LOCAL_DEPS = process.env.BUILD_NODE_MODULES
-  ? resolve(process.env.BUILD_NODE_MODULES)
-  : join(ROOT, "node_modules");
+const LOCAL_DEPS = join(ROOT, "node_modules");
 const DEPS_HELP =
   "Build dependencies are missing. Run `npm install` (or `bun install`) in the project root, then re-run `node tools/build.mjs`.";
 
@@ -69,7 +61,7 @@ if (ReactDOM.createRoot) {
 }
 `;
 
-const SERVED_FILES = ["Code.js", "Index.html", ...PARTS.map((name) => `${name}.html`)];
+export const SERVED_FILES = ["Code.js", "Index.html", ...PARTS.map((name) => `${name}.html`)];
 const STAMP_LINE = /const APP_BUILD = \{ version: 0, digest: 'unbuilt', files: 0 \};/;
 
 /**
@@ -85,16 +77,27 @@ function readSource(name) {
   return readFileSync(join(ROOT, name), "utf8").replace(/\r\n/g, "\n");
 }
 
-function releaseDigest() {
+/**
+ * The digest of a set of served sources, as `read(name)` returns them.
+ *
+ * The pre-commit guard hashes the staged blobs with this same function, so
+ * the digest it compares and the digest the build stamps cannot drift apart.
+ * Line endings are normalised here because core.autocrlf checks sources out
+ * as CRLF while the index stores LF.
+ */
+export function digestForSources(read) {
   const hash = createHash("sha256");
   for (const name of SERVED_FILES) {
     hash.update(name);
     hash.update("\0");
-    hash.update(readSource(name), "utf8");
+    hash.update(String(read(name)).replace(/\r\n/g, "\n"), "utf8");
   }
   return hash.digest("hex").slice(0, 7);
 }
 
+function releaseDigest() {
+  return digestForSources(readSource);
+}
 function stampSource(code, digest) {
   if (!STAMP_LINE.test(code)) {
     throw new Error(

@@ -38,6 +38,21 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
     { label: 'LSL', value: lsl },
     { label: 'USL', value: usl }
   ].filter((limit) => limit.value !== null);
+  // The target the process is aimed at. A master spec without a nominal still
+  // gets a centre line when both limits exist: the midpoint of the tolerance
+  // band is the only neutral reference left.
+  const specNominal = Number(limitSpec.nominal);
+  const hasSpecNominal =
+    limitSpec.nominal !== null &&
+    limitSpec.nominal !== '' &&
+    limitSpec.nominal !== undefined &&
+    Number.isFinite(specNominal);
+  const nominal = hasSpecNominal
+    ? specNominal
+    : lsl !== null && usl !== null
+    ? (lsl + usl) / 2
+    : null;
+  const nominalLabel = hasSpecNominal ? 'Nominal' : 'Center';
   const provisionalLimits = hasProvisionalLimits(limitSpec);
 
   let limitsDrift = false;
@@ -116,6 +131,10 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   const highs = rows.flatMap((r) => (r.box ? [...r.samples, r.box.high] : []));
   if (lsl !== null) lows.push(lsl);
   if (usl !== null) highs.push(usl);
+  if (nominal !== null) {
+    lows.push(nominal);
+    highs.push(nominal);
+  }
   if (lows.length === 0) lows.push(lsl !== null ? lsl : 0);
   if (highs.length === 0) highs.push(usl !== null ? usl : lows[0] + 1);
   const rawLow = Math.min(...lows);
@@ -207,7 +226,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               {spec.station} · {lsl !== null ? `LSL ${fmt(lsl)}` : 'no LSL'} /{' '}
-              {usl !== null ? `USL ${fmt(usl)}` : 'no USL'} {spec.unit} · target Cpk ≥{' '}
+              {usl !== null ? `USL ${fmt(usl)}` : 'no USL'}
+              {nominal !== null ? ` · ${nominalLabel} ${fmt(nominal)}` : ''} {spec.unit} · target Cpk ≥{' '}
               {Number(spec.cpkTarget || 1.33).toFixed(2)} · {spec.metrology}
             </p>
           </div>
@@ -253,6 +273,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                   : rawCount > 0
                   ? 'Boxes with raw readings = P25–P75 + 1.5 × IQR (points shown) · rows without raw readings show no box'
                   : 'No raw readings were uploaded, so no box is drawn — see the reasons below'}
+                {nominal !== null ? ` · blue dashed = ${nominalLabel.toLowerCase()}` : ''}
               </span>
             </div>
             <svg
@@ -275,6 +296,30 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                   </text>
                 </g>
               ))}
+
+              {nominal !== null && (
+                <g>
+                  <line
+                    x1={boxPadL}
+                    y1={yTo(nominal)}
+                    x2={boxW - boxPadR}
+                    y2={yTo(nominal)}
+                    stroke="#2563eb"
+                    strokeDasharray="2 3"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x={boxW - boxPadR}
+                    y={yTo(nominal) - 4}
+                    textAnchor="end"
+                    fontSize="9"
+                    fontWeight="700"
+                    fill="#1d4ed8"
+                  >
+                    {nominalLabel} {fmt(nominal)}
+                  </text>
+                </g>
+              )}
 
               {specLimits.map((limit) => (
                 <g key={limit.label}>
@@ -412,7 +457,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 Distribution vs specification ({spec.unit})
               </span>
               <span className="text-slate-500 dark:text-slate-400">
-                Identified fit per row (Normal or best-fit family) · shaded red = outside the spec · no curve when identification fails
+                Bars = uploaded readings · curve = identified fit (Normal or best-fit family) · shaded red = outside the spec · no curve when identification fails
+                {nominal !== null ? ` · blue dashed = ${nominalLabel.toLowerCase()}` : ''}
               </span>
             </div>
             <svg
@@ -445,6 +491,21 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 const color = CPK_CHART_COLORS[row.tone.key];
                 const stroke = color.stroke;
                 const path = identifiedCurvePoints(row, baseY);
+                // Histogram of this row's own readings, binned over the shared axis so
+                // every context sits on the same scale.
+                const BIN_COUNT = 24;
+                const binWidth = spanX / BIN_COUNT;
+                const rowBins = row.samples.length
+                  ? Array.from({ length: BIN_COUNT }, (_, binIdx) => {
+                      const start = minX + binIdx * binWidth;
+                      const end = start + binWidth;
+                      const count = row.samples.filter((v) =>
+                        binIdx === BIN_COUNT - 1 ? v >= start && v <= end : v >= start && v < end
+                      ).length;
+                      return { start, end, count };
+                    })
+                  : [];
+                const maxBinCount = Math.max(1, ...rowBins.map((bin) => bin.count));
                 const contextLabel = `${row.model} ${phaseLabel(row.phase)} ${row.side} · ${row.config}`;
                 const title = row.noResult
                   ? `${contextLabel}: no capability — ${row.skippedReason}. ${row.identification.reason}`
@@ -461,6 +522,22 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       className="text-slate-200 dark:text-slate-700"
                       strokeWidth="1"
                     />
+                    {rowBins.map((bin, binIdx) =>
+                      bin.count > 0 ? (
+                        <rect
+                          key={`bin-${binIdx}`}
+                          x={xTo(bin.start) + 0.5}
+                          y={baseY - (bin.count / maxBinCount) * (ridgeH * 0.78)}
+                          width={Math.max(1, xTo(bin.end) - xTo(bin.start) - 1)}
+                          height={(bin.count / maxBinCount) * (ridgeH * 0.78)}
+                          fill={color.fill}
+                          fillOpacity="0.4"
+                          stroke={stroke}
+                          strokeOpacity="0.35"
+                          strokeWidth="0.6"
+                        />
+                      ) : null
+                    )}
                     {path ? (
                       <g>
                         <polyline
@@ -519,6 +596,30 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 </g>
               ))}
 
+              {nominal !== null && (
+                <g>
+                  <line
+                    x1={xTo(nominal)}
+                    y1={distTop}
+                    x2={xTo(nominal)}
+                    y2={distTop + rows.length * ridgeH}
+                    stroke="#2563eb"
+                    strokeDasharray="2 3"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x={xTo(nominal)}
+                    y={distTop - 16}
+                    textAnchor="middle"
+                    fontSize="9"
+                    fontWeight="700"
+                    fill="#1d4ed8"
+                  >
+                    {nominalLabel} {fmt(nominal)}
+                  </text>
+                </g>
+              )}
+
               {ticks.map((tick, idx) => (
                 <text
                   key={`axis-${idx}`}
@@ -552,6 +653,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 <tr>
                   <th className="py-2 px-3">Stage · Config · Side</th>
                   <th className="py-2 px-2 text-right">n (raw)</th>
+                  <th className="py-2 px-2 text-right">Min</th>
+                  <th className="py-2 px-2 text-right">Max</th>
                   <th className="py-2 px-2 text-right">Mean</th>
                   <th className="py-2 px-2 text-right">σ</th>
                   <th className="py-2 px-2 text-right">Fit</th>
@@ -568,6 +671,12 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                     </td>
                     <td className="py-1.5 px-2 text-right text-slate-600 dark:text-slate-400">
                       {row.identification.sampleSize}
+                    </td>
+                    <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
+                      {row.samples.length ? fmtValue(Math.min(...row.samples)) : '—'}
+                    </td>
+                    <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
+                      {row.samples.length ? fmtValue(Math.max(...row.samples)) : '—'}
                     </td>
                     <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">
                       {fmtValue(row.identification.mean)}
@@ -663,6 +772,19 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   const hasUsl = flagged.hasUsl;
   const lslVal = flagged.lsl;
   const uslVal = flagged.usl;
+  // The target the process is aimed at. Without a nominal, the midpoint of the
+  // tolerance band is the neutral centre line; a missing one must not render at 0.
+  const specNominal = Number(specInForce.nominal);
+  const hasSpecNominal =
+    specInForce.nominal !== null &&
+    specInForce.nominal !== '' &&
+    specInForce.nominal !== undefined &&
+    Number.isFinite(specNominal);
+  const nominalVal = hasSpecNominal
+    ? specNominal
+    : hasLsl && hasUsl && Number.isFinite(lslVal) && Number.isFinite(uslVal)
+    ? (lslVal + uslVal) / 2
+    : null;
 
   // Domain follows the uploaded readings and any usable limit, so no reading is
   // clipped out of the histogram.
@@ -673,6 +795,10 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   const domainMaxCandidates = hasChart ? [dataMax + pad] : [1];
   if (hasLsl && Number.isFinite(lslVal)) domainMinCandidates.push(lslVal);
   if (hasUsl && Number.isFinite(uslVal)) domainMaxCandidates.push(uslVal);
+  if (nominalVal !== null) {
+    domainMinCandidates.push(nominalVal);
+    domainMaxCandidates.push(nominalVal);
+  }
   const minX = Math.min(...domainMinCandidates);
   const maxX = Math.max(...domainMaxCandidates);
   const spanX = Math.max(1e-6, maxX - minX);
@@ -803,7 +929,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
               )}
             </p>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1051,28 +1177,30 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                   </g>
                 )}
 
-                {/* Nominal Target Line */}
-                <g>
-                  <line
-                    x1={xToPx(Number(specInForce.nominal))}
-                    y1={padT}
-                    x2={xToPx(Number(specInForce.nominal))}
-                    y2={padT + plotH}
-                    stroke="#2563eb"
-                    strokeWidth="1.25"
-                    strokeDasharray="2 3"
-                  />
-                  <text
-                    x={xToPx(Number(specInForce.nominal))}
-                    y={svgH - 8}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fontWeight="600"
-                    fill="#2563eb"
-                  >
-                    Nom {formatSpecNum(specInForce.nominal, specInForce)}
-                  </text>
-                </g>
+                {/* Nominal / centre target line */}
+                {nominalVal !== null && (
+                  <g>
+                    <line
+                      x1={xToPx(nominalVal)}
+                      y1={padT}
+                      x2={xToPx(nominalVal)}
+                      y2={padT + plotH}
+                      stroke="#2563eb"
+                      strokeWidth="1.25"
+                      strokeDasharray="2 3"
+                    />
+                    <text
+                      x={xToPx(nominalVal)}
+                      y={svgH - 8}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="600"
+                      fill="#2563eb"
+                    >
+                      {hasSpecNominal ? 'Nom' : 'Center'} {formatSpecNum(nominalVal, specInForce)}
+                    </text>
+                  </g>
+                )}
 
                 {/* Sample Mean Line */}
                 <g>
@@ -1134,7 +1262,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                 </strong>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400 block">Nominal</span>
+                <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.nominal')}</span>
                 <strong className="text-blue-700 dark:text-blue-300">
                   {specInForce.nominal ?? '—'} {spec.unit}
                 </strong>
@@ -1163,9 +1291,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Close
-          </button>
+          >{tr('ui.close')}</button>
         </div>
       </div>
     </div>
@@ -1247,7 +1373,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
           <h3 id="dialog-master-spec-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEditing ? 'Edit Master Specification' : 'Add Parameter Master Specification'}
           </h3>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1263,7 +1389,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Param Code *</label>
-              <input aria-label="Param Code"
+              <input aria-label={tr('ui.paramCode')}
                 required
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
@@ -1272,7 +1398,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
             </div>
             <div className="col-span-2">
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Parameter Name *</label>
-              <input aria-label="Parameter Name"
+              <input aria-label={tr('ui.paramName')}
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -1282,8 +1408,8 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
           </div>
 
           <div>
-            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Model</label>
-            <input aria-label="Model"
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.model')}</label>
+            <input aria-label={tr('ui.model')}
               list="master-spec-model-options"
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
@@ -1302,7 +1428,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
 
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Station / Process</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.stationProcess')}</label>
               <select
                 value={form.station}
                 onChange={(e) => setForm({ ...form, station: e.target.value })}
@@ -1316,8 +1442,8 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Unit</label>
-              <input aria-label="Unit"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.unit')}</label>
+              <input aria-label={tr('ui.unit')}
                 value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
@@ -1327,7 +1453,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
 
           <div className="grid grid-cols-4 gap-2.5">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Spec Type</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.specType')}</label>
               <select
                 value={form.specType}
                 onChange={(e) => setForm({ ...form, specType: e.target.value })}
@@ -1349,8 +1475,8 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Nominal</label>
-              <input aria-label="Nominal"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.nominal')}</label>
+              <input aria-label={tr('ui.nominal')}
                 type="number"
                 step="any"
                 value={form.nominal}
@@ -1452,8 +1578,8 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               </p>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Target Cpk</label>
-              <input aria-label="Target Cpk"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.targetCpk')}</label>
+              <input aria-label={tr('ui.targetCpk')}
                 type="number"
                 step="0.01"
                 value={form.cpkTarget}
@@ -1462,24 +1588,24 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Metrology / Gage</label>
-              <input aria-label="Metrology / Gage"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.metrology')}</label>
+              <input aria-label={tr('ui.metrology')}
                 value={form.metrology}
                 onChange={(e) => setForm({ ...form, metrology: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Control Plan Doc</label>
-              <input aria-label="Control Plan Doc"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.controlPlanDoc')}</label>
+              <input aria-label={tr('ui.controlPlanDoc')}
                 value={form.docRef}
                 onChange={(e) => setForm({ ...form, docRef: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Limit owner</label>
-              <input aria-label="Limit owner"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.limitOwner')}</label>
+              <input aria-label={tr('ui.limitOwner')}
                 value={form.limitsOwner}
                 onChange={(e) => setForm({ ...form, limitsOwner: e.target.value })}
                 placeholder="Who is confirming this limit"
@@ -1506,9 +1632,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
@@ -1541,7 +1665,7 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
             <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">{task.id}</span>
             <StatusBadge status={task.priority} />
           </div>
-          <button aria-label="Close dialog"
+          <button aria-label={tr('ui.closeDialog')}
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 dark:dark:hover:bg-slate-600"
@@ -1558,13 +1682,13 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
 
           <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block">Program</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.program')}</span>
               <strong className="text-slate-800 dark:text-slate-200">
                 {project?.model} {project?.phase}
               </strong>
             </div>
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block">Linked NPI Gate</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.linkedGate')}</span>
               <button
                 type="button"
                 onClick={onJumpToGate}
@@ -1574,11 +1698,11 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
               </button>
             </div>
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block">Process Step</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.processStep')}</span>
               <strong className="text-slate-800 dark:text-slate-200">{task.processStep}</strong>
             </div>
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block">Category (AIL)</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.categoryAil')}</span>
               <select
                 value={TASK_CATEGORY_STYLES[task.category] ? task.category : TASK_UNCATEGORISED}
                 onChange={(e) => onUpdateCategory(e.target.value)}
@@ -1689,7 +1813,7 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
         className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Initialize NPI Program (PEN-81-0002)</h3>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.initProgram')}</h3>
 
         </div>
 
@@ -1788,16 +1912,16 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Program Leader</label>
-              <input aria-label="Program Leader"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.programLeader')}</label>
+              <input aria-label={tr('ui.programLeader')}
                 value={form.leader}
                 onChange={(e) => setForm({ ...form, leader: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Lead Engineer</label>
-              <input aria-label="Lead Engineer"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.leadEngineer')}</label>
+              <input aria-label={tr('ui.leadEngineer')}
                 value={form.owner}
                 onChange={(e) => setForm({ ...form, owner: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
@@ -1817,9 +1941,7 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
-          >
-            Initialize Program
-          </button>
+          >{tr('view.initProgramBtn')}</button>
         </div>
       </form>
   );
@@ -1880,12 +2002,12 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 id="dialog-project-settings-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Program Settings</h3>
+            <h3 id="dialog-project-settings-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.programSettings')}</h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {project?.id} · changes save with the workspace; the record id and build matrix stay as they are.
             </p>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1930,7 +2052,7 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Program Status</label>
+              <label className={labelClass}>{tr('ui.programStatus')}</label>
               <select value={form.status} onChange={set('status')} className={inputClass}>
                 {statuses.map((status) => (
                   <option key={status} value={status}>
@@ -1980,16 +2102,16 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className={labelClass}>Program Manager</label>
-              <input aria-label="Program Manager" value={form.pm} onChange={set('pm')} className={inputClass} />
+              <label className={labelClass}>{tr('ui.programManager')}</label>
+              <input aria-label={tr('ui.programManager')} value={form.pm} onChange={set('pm')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Program Leader</label>
-              <input aria-label="Program Leader" value={form.leader} onChange={set('leader')} className={inputClass} />
+              <label className={labelClass}>{tr('ui.programLeader')}</label>
+              <input aria-label={tr('ui.programLeader')} value={form.leader} onChange={set('leader')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Lead Engineer</label>
-              <input aria-label="Lead Engineer" value={form.owner} onChange={set('owner')} className={inputClass} />
+              <label className={labelClass}>{tr('ui.leadEngineer')}</label>
+              <input aria-label={tr('ui.leadEngineer')} value={form.owner} onChange={set('owner')} className={inputClass} />
             </div>
           </div>
 
@@ -2010,15 +2132,11 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
-          >
-            Save Program
-          </button>
+          >{tr('view.saveProgram')}</button>
         </div>
       </form>
     </div>
@@ -2043,9 +2161,9 @@ function DeleteProjectModal({ project, impact, onClose, onConfirm }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 id="dialog-delete-project-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete NPI Program</h3>
+            <h3 id="dialog-delete-project-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.deleteProgram')}</h3>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2082,16 +2200,12 @@ function DeleteProjectModal({ project, impact, onClose, onConfirm }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            Delete Program
-          </button>
+          >{tr('view.deleteProgramBtn')}</button>
         </div>
       </div>
     </div>
@@ -2188,7 +2302,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               Total Production = Shipment Req. (FBU + Main + REL) + Additional Req. (MBO + IQC + OQC + DOE + Est. Loss)
             </p>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2196,8 +2310,8 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Config *</label>
-              <input aria-label="Config"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.configStar')}</label>
+              <input aria-label={tr('ui.config')}
                 required
                 value={form.config}
                 onChange={(e) => setForm({ ...form, config: e.target.value })}
@@ -2206,7 +2320,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Side *</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.sideStar')}</label>
               <select
                 value={form.side}
                 onChange={(e) => setForm({ ...form, side: e.target.value })}
@@ -2389,9 +2503,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
@@ -2418,9 +2530,9 @@ function DeleteBuildMatrixRowModal({ project, row, onClose, onConfirm }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 id="dialog-delete-build-matrix-row-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Build Matrix Line</h3>
+            <h3 id="dialog-delete-build-matrix-row-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.deleteLine')}</h3>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2445,16 +2557,12 @@ function DeleteBuildMatrixRowModal({ project, row, onClose, onConfirm }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            Delete Line
-          </button>
+          >{tr('view.deleteLineBtn')}</button>
         </div>
       </div>
     </div>
@@ -2497,8 +2605,8 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
         className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 id="dialog-new-task-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Create Tasks &amp; AIL Item</h3>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <h3 id="dialog-new-task-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.createTasks')}</h3>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2520,7 +2628,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Linked NPI Gate</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.linkedGate')}</label>
               <select
                 value={form.gateId}
                 onChange={(e) => setForm({ ...form, gateId: e.target.value })}
@@ -2537,7 +2645,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Process Step</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.processStep')}</label>
               <select
                 value={form.processStep}
                 onChange={(e) => setForm({ ...form, processStep: e.target.value })}
@@ -2551,7 +2659,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Category (AIL)</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.categoryAil')}</label>
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -2567,8 +2675,8 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
           </div>
 
           <div>
-            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Task Title *</label>
-            <input aria-label="Task Title"
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.taskTitleStar')}</label>
+            <input aria-label={tr('ui.taskTitle')}
               required
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -2609,7 +2717,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               )}
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Priority</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.priority')}</label>
               <select
                 value={form.priority}
                 onChange={(e) => setForm({ ...form, priority: e.target.value })}
@@ -2621,8 +2729,8 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Due Date</label>
-              <input aria-label="Due Date"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.dueDate')}</label>
+              <input aria-label={tr('ui.dueDate')}
                 type="date"
                 value={form.dueDate}
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
@@ -2632,7 +2740,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
           </div>
 
           <div>
-            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Details / Action Notes (AIL)</label>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.detailsAil')}</label>
             <textarea
               rows={2}
               value={form.description}
@@ -2647,15 +2755,11 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
-          >
-            Create Task
-          </button>
+          >{tr('view.createTaskBtn')}</button>
         </div>
       </form>
     </div>
@@ -2815,7 +2919,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               FPY = (Input − Fallout) / Input · FY = (Input − Fallout + Salvage) / Input
             </p>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2823,8 +2927,8 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Product *</label>
-              <input aria-label="Product"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.productStar')}</label>
+              <input aria-label={tr('ui.product')}
                 required
                 value={form.model}
                 onChange={(e) => setForm({ ...form, model: e.target.value })}
@@ -2832,7 +2936,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Family</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.family')}</label>
               <select
                 value={form.familyGroup}
                 onChange={(e) => setForm({ ...form, familyGroup: e.target.value })}
@@ -2846,7 +2950,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Phase</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.phase')}</label>
               <select
                 value={form.phase}
                 onChange={(e) => setForm({ ...form, phase: e.target.value })}
@@ -2860,8 +2964,8 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Date</label>
-              <input aria-label="Date"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.date')}</label>
+              <input aria-label={tr('ui.date')}
                 type="date"
                 value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })}
@@ -2872,7 +2976,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="col-span-2">
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Station / Process</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.stationProcess')}</label>
               <select
                 value={form.station}
                 onChange={(e) => setForm({ ...form, station: e.target.value })}
@@ -2886,15 +2990,15 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Config</label>
-              <input aria-label="Config"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.config')}</label>
+              <input aria-label={tr('ui.config')}
                 value={form.config}
                 onChange={(e) => setForm({ ...form, config: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg uppercase"
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Side</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.side')}</label>
               <select
                 value={form.side}
                 onChange={(e) => setForm({ ...form, side: e.target.value })}
@@ -2906,8 +3010,8 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Input Qty</label>
-              <input aria-label="Input Qty"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.inputQty')}</label>
+              <input aria-label={tr('ui.inputQty')}
                 type="number"
                 min="1"
                 value={form.input}
@@ -2961,7 +3065,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
             <table className="table-freeze-first w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="py-2 px-3">Defect Mode</th>
+                  <th className="py-2 px-3">{tr('ui.defectMode')}</th>
                   <th className="py-2 px-2 text-right text-rose-700 dark:text-rose-300 w-24">Fallout (Initial)</th>
                   <th className="py-2 px-2 text-right text-emerald-700 dark:text-emerald-300 w-24">Salvage (Recov.)</th>
                   <th className="py-2 px-2 text-right w-20">Net Reject</th>
@@ -3124,9 +3228,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             disabled={blockingIssues.length > 0}
@@ -3155,9 +3257,9 @@ function DeleteProductionRecordModal({ record, onClose, onConfirm }) {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <h3 id="dialog-delete-production-record-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete Production Record</h3>
+            <h3 id="dialog-delete-production-record-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.deleteRecord')}</h3>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -3181,16 +3283,12 @@ function DeleteProductionRecordModal({ record, onClose, onConfirm }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            Delete Record
-          </button>
+          >{tr('view.deleteRecordBtn')}</button>
         </div>
       </div>
     </div>
@@ -3225,7 +3323,7 @@ function EditScheduleModal({ target, onClose, onSubmit }) {
               {target.rowKeys.length === 1 ? 'line' : 'lines'})
             </p>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -3362,15 +3460,11 @@ function EditScheduleModal({ target, onClose, onSubmit }) {
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
-          >
-            Save Timeline
-          </button>
+          >{tr('view.saveTimeline')}</button>
         </div>
       </form>
     </div>
@@ -3598,9 +3692,7 @@ function ApproverSignOffModal({
             type="button"
             onClick={onClose}
             className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            Cancel
-          </button>
+          >{tr('ui.cancel')}</button>
           <button
             type="submit"
             disabled={!decision || !signerEmail || targetKeys.length === 0}
@@ -3794,7 +3886,7 @@ function CpkImportPipelineModal({
               </p>
             </div>
           </div>
-          <button aria-label="Close dialog" type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -4017,11 +4109,11 @@ function CpkImportPipelineModal({
                         <tr>
                           <th className="py-1.5 px-2.5 w-8">Use</th>
                           <th className="py-1.5 px-2">Uploaded Column</th>
-                          <th className="py-1.5 px-2">Spec Code</th>
+                          <th className="py-1.5 px-2">{tr('ui.specCode')}</th>
                           <th className="py-1.5 px-2 text-right">LSL</th>
-                          <th className="py-1.5 px-2 text-right">Nominal</th>
+                          <th className="py-1.5 px-2 text-right">{tr('ui.nominal')}</th>
                           <th className="py-1.5 px-2 text-right">USL</th>
-                          <th className="py-1.5 px-2 w-16">Unit</th>
+                          <th className="py-1.5 px-2 w-16">{tr('ui.unit')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -4236,9 +4328,7 @@ function CpkImportPipelineModal({
               type="button"
               onClick={onClose}
               className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              Cancel
-            </button>
+            >{tr('ui.cancel')}</button>
             <button
               type="button"
               disabled={!parsedPayload || parsedPayload.records.length === 0}
