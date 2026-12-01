@@ -2454,9 +2454,9 @@ function App() {
     const effectiveFrom = String(form.effectiveFrom || todayIso()).slice(0, 10);
     const limits = {
       specType: form.specType || 'two-sided',
-      lsl: form.specType === 'upper' ? 0 : Number(form.lsl),
-      nominal: Number(form.nominal),
-      usl: form.specType === 'lower' ? null : Number(form.usl),
+      lsl: form.lsl !== '' ? Number(form.lsl) : 0,
+      nominal: Number(form.nominal) || 0,
+      usl: form.usl !== '' ? Number(form.usl) : null,
       cpkTarget: Number(form.cpkTarget) || 1.33,
       // Confirming or un-confirming limits is a limit-status change: it is
       // revisioned like any other limit edit, so old readings keep their status.

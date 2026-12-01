@@ -4015,28 +4015,23 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
     return [number, rate.label].filter(Boolean).join(' ');
   };
 
-  // Cap the table to the vital few: contributors up to ~80% cumulative, plus two
-  // rows for context — but never more than PARETO_MAX_ROWS rows, because a long
-  // flat tail (FPY spreads its loss over ~20 modes) makes the list taller than the
-  // desktop screen it sits in. Everything past the cap is folded into "Others".
-  const shown = [];
+  // Where to stop listing. The list starts where the loss does, so it ends once the
+  // running total passes ~80%, plus two rows of context so the reader sees the curve
+  // flattening instead of a cut at the crossing — and never past PARETO_MAX_ROWS, the
+  // bound that keeps a long flat tail (FPY spreads its loss over ~20 modes) from making
+  // the card taller than the desktop it sits in. Past the cut, everything is "Others".
+  const CONTEXT_ROWS = 2;
   let running = 0;
   let cut = rows.length;
   for (let i = 0; i < rows.length; i += 1) {
-    shown.push(rows[i]);
     running += rows[i].value;
-    if (total > 0 && running / total >= 0.8) {
-      const contextRows = rows.slice(i + 1, Math.min(i + 3, PARETO_MAX_ROWS));
-      shown.push(...contextRows);
-      cut = i + 1 + contextRows.length;
-      break;
-    }
-    if (shown.length >= PARETO_MAX_ROWS) {
-      cut = i + 1;
-      break;
-    }
+    const vitalFewReached = total > 0 && running / total >= 0.8;
+    if (!vitalFewReached && i + 1 < PARETO_MAX_ROWS) continue;
+    cut = Math.min(vitalFewReached ? i + 1 + CONTEXT_ROWS : i + 1, PARETO_MAX_ROWS);
+    break;
   }
 
+  const shown = rows.slice(0, cut);
   const tail = rows.slice(cut);
   const displayRows =
     tail.length > 0
@@ -4170,13 +4165,20 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
  * card and the modal render this one block so their figures and labels cannot
  * drift apart.
  */
-function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading = 'h3' }) {
+function KpiEfficiencyDiagnostics({
+  analysis,
+  headingClass,
+  headingTag: Heading = 'h3',
+  // The five tiles fit one row across the page; in the deep dive's third column
+  // there is only ~495px for them, so that call passes three per row instead.
+  tilesClass = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+}) {
   if (!analysis) return null;
   const singleLine = analysis.lines.length === 1;
   return (
     <section>
       <Heading className={`${headingClass} mb-1.5`}>UPH, Cycle Time &amp; Line Balance</Heading>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+      <div className={`grid ${tilesClass} gap-2`}>
         {[
           ['Actual UPH', analysis.uph.toFixed(0), 'net good ÷ planned hr'],
           ['Run-rate UPH', analysis.runUph.toFixed(0), 'input ÷ run hr'],
@@ -4197,7 +4199,10 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
         ))}
       </div>
 
-      <div className="mt-2 space-y-1">
+      {/* Capped in the deep dive's third column: the per-line balance list is the
+          tallest thing in the block, and the block no longer sits below the lists
+          where all of it could grow the card. */}
+      <div className="mt-2 space-y-1 max-h-56 overflow-y-auto pr-1">
         {analysis.lines.map((line) => {
           const bottleneck = line.key === analysis.bottleneckKey;
           return (
@@ -4530,8 +4535,15 @@ function KpiDeepDiveSection({
         </section>
 
         {/* grid-cols-1 keeps the implicit track shrinkable: without it the auto
-            track sized to the rows' min-content and pushed 58px past the card. */}
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            track sized to the rows' min-content and pushed 58px past the card.
+            The diagnostics block joins the row as a third column when the tab has
+            one: stacked below the two lists it added 388px, which is what pushed
+            the Efficiency tab past a 1080px screen. */}
+        <div
+          className={`grid grid-cols-1 gap-4 ${
+            view.effAnalysis ? 'xl:grid-cols-3' : 'xl:grid-cols-2'
+          }`}
+        >
           <section>
             <h3 className={chartHeading}>{meta.variantHeading}</h3>
             <p className="mb-1.5 mt-0.5 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">
@@ -4556,9 +4568,16 @@ function KpiDeepDiveSection({
               base={view.paretoBase}
             />
           </section>
+          {view.effAnalysis && (
+            <div className="min-w-0">
+              <KpiEfficiencyDiagnostics
+                analysis={view.effAnalysis}
+                headingClass={chartHeading}
+                tilesClass="grid-cols-2 sm:grid-cols-3"
+              />
+            </div>
+          )}
         </div>
-
-        <KpiEfficiencyDiagnostics analysis={view.effAnalysis} headingClass={chartHeading} />
         <p className="hidden print:block mt-4 pt-2 border-t border-slate-200 text-[11px] text-slate-500">
           {meta.title} deep dive · {scopeLabel} · printed {printedAt} · {describeAppBuild()}
         </p>
