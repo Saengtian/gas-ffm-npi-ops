@@ -157,7 +157,7 @@ function OverviewView({
 
     // mode 'max' = at-or-above target is good, 'min' = at-or-below target is good.
     const build = (key, label, value, target, opts = {}) => {
-      const { unit = '', digits = 1, mode = 'max', format, targetFormat, footnote, drivers = [], trust = null } = opts;
+      const { unit = '', digits = 1, mode = 'max', format, targetFormat, footnote, trust = null } = opts;
       const fmt = format || ((v) => `${v.toFixed(digits)}${unit}`);
       const onTarget = mode === 'max' ? value >= target : value <= target;
       const headroom = mode === 'max' ? value - target : target - value;
@@ -173,18 +173,11 @@ function OverviewView({
         onTarget,
         barPct: Math.max(0, Math.min(100, target > 0 ? (value / target) * 100 : 0)),
         footnote,
-        drivers,
         trust
       };
     };
 
     const mihForecastText = `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`;
-    // The tile now reads Actual Ship against the plan's ETD, so the drivers name
-    // those two inputs instead of the gate approvals it no longer uses.
-    const mihDrivers = [
-      { text: `${mihSummary.due} line${mihSummary.due === 1 ? '' : 's'} due`, ok: mihSummary.due > 0 },
-      { text: `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`, ok: true }
-    ];
     // Coverage is the one provenance this KPI can honestly report: how many lines
     // carry an entered figure. It stays out of the sentence when every line does.
     const mihCoverage =
@@ -207,7 +200,6 @@ function OverviewView({
           digits: 0,
           unit: '%',
           footnote: mihFootnote,
-          drivers: mihDrivers,
           trust: mihTrust
         })
       : {
@@ -220,7 +212,6 @@ function OverviewView({
           tone: 'good',
           barPct: 100,
           footnote: mihFootnote,
-          drivers: mihDrivers,
           trust: mihTrust
         };
 
@@ -228,48 +219,29 @@ function OverviewView({
       build('fpy', 'First Pass Yield (FPY)', kpiResults.fpy, KPI_TARGETS.fpy, {
         unit: '%',
         footnote: `${kpiResults.runs} runs in scope`,
-        trust: dataTrust.fpy,
-        drivers: [
-          { text: `${kpiResults.runs} production run${kpiResults.runs === 1 ? '' : 's'}`, ok: kpiResults.runs > 0 },
-          { text: `${kpiResults.totalInput.toLocaleString()} units input`, ok: kpiResults.totalInput > 0 }
-        ]
+        trust: dataTrust.fpy
       }),
       build('fy', 'Final Yield (FY)', kpiResults.fy, KPI_TARGETS.fy, {
         unit: '%',
         footnote: `${kpiResults.totalInput.toLocaleString()} units input`,
-        trust: dataTrust.fy,
-        drivers: [
-          { text: `${Math.round(kpiResults.salvage).toLocaleString()} salvage pcs`, ok: kpiResults.runs > 0 },
-          { text: `${kpiResults.totalInput.toLocaleString()} units input`, ok: kpiResults.totalInput > 0 }
-        ]
+        trust: dataTrust.fy
       }),
       build('eff', 'Line Efficiency', kpiResults.efficiency, KPI_TARGETS.efficiency, {
         unit: '%',
         footnote: 'Input UPH vs net-good UPH',
-        trust: dataTrust.eff,
-        drivers: [
-          { text: `${kpiResults.plannedHr.toFixed(1)} h planned`, ok: kpiResults.plannedHr > 0 },
-          { text: `${Math.round(kpiResults.downtimeMin).toLocaleString()} min downtime`, ok: kpiResults.downtimeMin > 0 }
-        ]
+        trust: dataTrust.eff
       }),
       build('claims', `Customer Claims FY${currentFiscalYear()}`, claimsFy2026, KPI_TARGETS.customerClaims, {
         digits: 0,
         mode: 'min',
         targetFormat: (v) => `\u2264 ${v}`,
         footnote: kpiFiscalScopeLabel(),
-        trust: dataTrust.claims,
-        drivers: [
-          { text: `${feedbackFyCount} feedback case${feedbackFyCount === 1 ? '' : 's'}`, ok: feedbackFyCount > 0 },
-          { text: `${claimsFy2026} claim${claimsFy2026 === 1 ? '' : 's'}`, ok: true }
-        ]
+        trust: dataTrust.claims
       }),
       build('saving', `Annual Cost Saving FY${currentFiscalYear()}`, annualSavingThb, KPI_TARGETS.annualSavingThb, {
         format: formatThbCompact,
         footnote: `${fySavingProjects.length} saving initiatives tagged FY${currentFiscalYear()}`,
-        trust: dataTrust.saving,
-        drivers: [
-          { text: `${fySavingProjects.length} initiative${fySavingProjects.length === 1 ? '' : 's'} tagged FY${currentFiscalYear()}`, ok: fySavingProjects.length > 0 }
-        ]
+        trust: dataTrust.saving
       }),
       mihTile
     ];
