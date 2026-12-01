@@ -702,11 +702,11 @@ function OverviewView({
             {capability.total === 0 ? (
               <span className="text-slate-500 dark:text-slate-400">
                 {capability.skipped > 0
-                  ? `${capability.skipped} reading${capability.skipped === 1 ? '' : 's'} not identified (${formatCpkSkippedReasons(capability.skippedReasons)})${capability.provisional > 0 ? ` · ${capability.provisional} provisional excluded` : ''}${capability.reference > 0 ? ` · ${capability.reference} for reference (†)` : ''} — no capability count`
+                  ? `${tr('overview.notIdentified', { count: capability.skipped })} (${formatCpkSkippedReasons(capability.skippedReasons)})${capability.provisional > 0 ? ` · ${tr('overview.provisionalExcluded', { count: capability.provisional })}` : ''}${capability.reference > 0 ? ` · ${tr('overview.forReference', { count: capability.reference })}` : ''} — ${tr('overview.noCapabilityCount')}`
                   : capability.reference > 0
-                  ? `${capability.reference} reading${capability.reference === 1 ? '' : 's'} shown for reference (†) — no accepted distribution, so no capability count`
+                  ? tr('overview.referenceNoCount', { count: capability.reference })
                   : capability.provisional > 0
-                  ? `${capability.provisional} reading${capability.provisional === 1 ? '' : 's'} on provisional limits — no valid Cpk yet`
+                  ? tr('overview.provisionalNoCpk', { count: capability.provisional })
                   : t('overview.noCpk')}
               </span>
             ) : (
@@ -732,7 +732,7 @@ function OverviewView({
                 </span>
                 {capability.provisional > 0 && (
                   <span className="text-slate-500 dark:text-slate-400">
-                    · {capability.provisional} provisional excluded
+                    · {tr('overview.provisionalExcluded', { count: capability.provisional })}
                   </span>
                 )}
                 {capability.reference > 0 && (
@@ -740,12 +740,12 @@ function OverviewView({
                     title={tr('overview.referenceOnlyNote')}
                     className="text-slate-500 dark:text-slate-400"
                   >
-                    · {capability.reference} for reference (†)
+                    · {tr('overview.forReference', { count: capability.reference })}
                   </span>
                 )}
                 {capability.skipped > 0 && (
                   <span className="text-slate-500 dark:text-slate-400">
-                    · skipped: {formatCpkSkippedReasons(capability.skippedReasons)}
+                    · {tr('overview.skipped', { reasons: formatCpkSkippedReasons(capability.skippedReasons) })}
                   </span>
                 )}
               </>
@@ -790,7 +790,7 @@ function OverviewView({
                     </span>
                     <StatusBadge status={row.project.status} />
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {row.lineCount} config/side lines ·{' '}
+                      {tr('overview.configSideLines', { count: row.lineCount })} ·{' '}
                       <span className="font-semibold text-blue-700 dark:text-blue-300">
                         {row.currentGate?.code} {row.currentGate?.short}
                       </span>
@@ -898,7 +898,7 @@ function OverviewView({
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {r.station || 'Fan Assembly'}
+                          {stationLabel(r.station || 'Fan Assembly')}
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">
                           {r.config} · {r.side}
@@ -952,28 +952,28 @@ function OverviewView({
                 {t('overview.noTasks')}
               </div>
             ) : (
-              blockedOrHighTasks.map((t) => (
+              blockedOrHighTasks.map((task) => (
                 <button
-                  key={t.id}
+                  key={task.id}
                   type="button"
-                  onClick={() => onSelectTask(t.id)}
+                  onClick={() => onSelectTask(task.id)}
                   className="w-full text-left px-5 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 dark:dark:hover:bg-slate-600 transition-colors flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">{t.id}</span>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{task.id}</span>
                       <span>·</span>
-                      <span>{t.projectId.replace('PRJ-', '')}</span>
+                      <span>{task.projectId.replace('PRJ-', '')}</span>
                       <span>·</span>
-                      <span>{t.owner}</span>
+                      <span>{task.owner}</span>
                     </div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                      {t.title}
+                      {task.title}
                     </div>
                   </div>
                   <div className="shrink-0 flex flex-col items-end gap-1">
-                    <StatusBadge status={t.status} />
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{t.dueDate}</span>
+                    <StatusBadge status={task.status} />
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{task.dueDate}</span>
                   </div>
                 </button>
               ))
@@ -1374,15 +1374,13 @@ function SignOffLedgerView({ gateRecords, projects }) {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.gateLedger')}</h2>
               <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300">
-                Read-only
+                {tr('ledger.readOnly')}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Every gate decision recorded in <span className="font-mono">SignOffLog</span>, one row per changed
-              approver decision. Decision rows are append-only; the app only stamps their commit marker
-              after the state save succeeds.
+              {tr('ledger.intro')}
               {ledger.status === 'ready' && ledger.readAt && (
-                <> Read at {String(ledger.readAt).slice(11, 19)} UTC.</>
+                <> {tr('ledger.readAt', { time: String(ledger.readAt).slice(11, 19) })}</>
               )}
             </p>
           </div>
@@ -1395,7 +1393,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                Open SignOffLog
+                {tr('ledger.openSheet')}
               </a>
             )}
             <button
@@ -1405,7 +1403,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${ledger.status === 'loading' ? 'animate-spin' : ''}`} />
-              Refresh
+              {tr('ledger.refresh')}
             </button>
             <button
               type="button"
@@ -1414,7 +1412,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-[11px] font-semibold hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Download className="w-3.5 h-3.5" />
-              Export CSV ({visibleRows.length})
+              {tr('ledger.exportCsv', { count: visibleRows.length })}
             </button>
           </div>
         </div>
@@ -1430,7 +1428,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
           </div>
         )}
         {ledger.status === 'loading' && (
-          <div className="px-5 py-4 text-[11px] text-slate-500 dark:text-slate-400">Reading SignOffLog…</div>
+          <div className="px-5 py-4 text-[11px] text-slate-500 dark:text-slate-400">{tr('ledger.reading')}</div>
         )}
       </section>
 
@@ -1455,9 +1453,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
               ) : (
                 <AlertTriangle className="w-4 h-4" />
               )}
-              {reconciliation.inSync
-                ? 'Ledger and saved state agree'
-                : 'Ledger and saved state disagree'}
+              {reconciliation.inSync ? tr('ledger.inSync') : tr('ledger.outOfSync')}
             </h3>
             <p
               className={`text-[11px] mt-1 ${
@@ -1466,23 +1462,25 @@ function SignOffLedgerView({ gateRecords, projects }) {
                   : 'text-amber-800 dark:text-amber-200'
               }`}
             >
-              {reconciliation.stateDecisionCount} decision(s) in the saved state ·{' '}
-              {reconciliation.ledgerDecisionCount} in the ledger · {reconciliation.matched} matched
+              {tr('ledger.counts', {
+                state: reconciliation.stateDecisionCount,
+                ledger: reconciliation.ledgerDecisionCount,
+                matched: reconciliation.matched
+              })}
               {reconciliation.missingFromLedger.length > 0 &&
-                ` · ${reconciliation.missingFromLedger.length} missing from the ledger`}
+                tr('ledger.missingFromLedgerCount', { count: reconciliation.missingFromLedger.length })}
               {reconciliation.missingFromState.length > 0 &&
-                ` · ${reconciliation.missingFromState.length} in the ledger with no decision in state`}
+                tr('ledger.missingFromStateCount', { count: reconciliation.missingFromState.length })}
             </p>
           </div>
 
           {reconciliation.missingFromLedger.length > 0 && (
             <div className="px-5 py-3 space-y-1.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-100">
-                In the saved state, missing from SignOffLog
+                {tr('ledger.missingFromLedgerHeading')}
               </div>
               <p className="text-[11px] text-amber-800 dark:text-amber-200">
-                These decisions were saved but never appended — the failed import this view exists to catch. Add
-                them to the tab by hand, or re-save the gate after fixing the append.
+                {tr('ledger.missingFromLedgerBody')}
               </p>
               {reconciliation.missingFromLedger.slice(0, 40).map((entry, idx) => (
                 <div
@@ -1500,7 +1498,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
               ))}
               {reconciliation.missingFromLedger.length > 40 && (
                 <div className="text-[11px] text-amber-700 dark:text-amber-300">
-                  +{reconciliation.missingFromLedger.length - 40} more — export the CSV for the full list.
+                  {tr('ledger.moreRows', { count: reconciliation.missingFromLedger.length - 40 })}
                 </div>
               )}
             </div>
@@ -1509,11 +1507,10 @@ function SignOffLedgerView({ gateRecords, projects }) {
           {reconciliation.missingFromState.length > 0 && (
             <div className="px-5 py-3 space-y-1.5 border-t border-amber-200 dark:border-amber-800">
               <div className="text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-100">
-                In SignOffLog, no decision in the saved state
+                {tr('ledger.missingFromStateHeading')}
               </div>
               <p className="text-[11px] text-amber-800 dark:text-amber-200">
-                The ledger records a decision the saved state no longer holds — the gate was reopened, or the
-                program / line / approver was removed. History, not necessarily an error, but it is a divergence.
+                {tr('ledger.missingFromStateBody')}
               </p>
               {reconciliation.missingFromState.slice(0, 40).map((entry, idx) => (
                 <div
@@ -1540,7 +1537,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
           <select
             value={programFilter}
             onChange={(e) => setProgramFilter(e.target.value)}
-            aria-label="Filter ledger by program"
+            aria-label={tr('ledger.filterProgram')}
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold"
           >
             <option value="ALL">{tr('ui.allPrograms')}</option>
@@ -1553,13 +1550,13 @@ function SignOffLedgerView({ gateRecords, projects }) {
           <select
             value={decisionFilter}
             onChange={(e) => setDecisionFilter(e.target.value)}
-            aria-label="Filter ledger by decision"
+            aria-label={tr('ledger.filterDecision')}
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold"
           >
             <option value="ALL">{tr('ui.allDecisions')}</option>
             {SIGN_OFF_LEDGER_DECISIONS.map((decision) => (
               <option key={decision} value={decision}>
-                {decision}
+                {statusLabel(decision)}
               </option>
             ))}
           </select>
@@ -1568,32 +1565,32 @@ function SignOffLedgerView({ gateRecords, projects }) {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search approver, gate, remark…"
-              aria-label="Search the ledger"
+              placeholder={tr('ledger.searchPlaceholder')}
+              aria-label={tr('ledger.searchAria')}
               className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px]"
             />
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {visibleRows.length} of {ledger.rows.length} row(s)
+            {tr('ledger.rowsOf', { visible: visibleRows.length, total: ledger.rows.length })}
           </span>
         </div>
 
         {ledger.status === 'ready' && visibleRows.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
             {ledger.rows.length === 0
-              ? 'SignOffLog has no gate decisions yet. A save that changes a decision appends one row per approver.'
-              : 'No ledger rows match these filters.'}
+              ? tr('ledger.emptyNone')
+              : tr('ledger.emptyFiltered')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="table-freeze-first w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="py-2.5 px-3 whitespace-nowrap">When</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ledger.colWhen')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.program')}</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Line</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ledger.colLine')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.gate')}</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Approver</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ledger.colApprover')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.role')}</th>
                   <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('ui.decision')}</th>
                   <th className="py-2.5 px-3">{tr('ui.remark')}</th>
@@ -1626,7 +1623,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
                           ledger scans the same way: Pass 11/21. */}
                       <span
                         className={`inline-flex px-1.5 py-0.5 rounded border text-[11px] font-bold tabular-nums ${decisionChip(row.decision)}`}
-                        title={`${row.decision} · ${String(row.timestamp).replace('T', ' ').slice(0, 16)}`}
+                        title={`${statusLabel(row.decision)} · ${String(row.timestamp).replace('T', ' ').slice(0, 16)}`}
                       >
                         {gateStatusPrefix(row.decision)} {formatMonthDay(row.timestamp)}
                       </span>
@@ -3580,18 +3577,18 @@ function GateSignOffView({
     const dossier = projectLineGates[key]?.[selectedGateId];
     const reasons = [];
     if (!dossier) {
-      reasons.push('no gate dossier');
+      reasons.push(tr('gate.reasonNoDossier'));
     } else if (dossier.status === 'Approved') {
-      reasons.push('already approved');
+      reasons.push(tr('gate.reasonApproved'));
     } else {
       const open = (dossier.criteria || []).filter((c) => !c.checked).length;
-      if (open > 0) reasons.push(`${open} criteria open`);
+      if (open > 0) reasons.push(tr('gate.reasonCriteriaOpen', { count: open }));
       const rejected = (dossier.approvers || []).some((a) => a.decision === 'Rejected');
-      if (rejected) reasons.push('signature rejected');
+      if (rejected) reasons.push(tr('gate.reasonSignatureRejected'));
       const missing = (dossier.approvers || []).filter(
         (a) => a.decision !== 'Approved' && a.decision !== 'Conditional'
       ).length;
-      if (missing > 0) reasons.push(`${missing} signature${missing === 1 ? '' : 's'} missing`);
+      if (missing > 0) reasons.push(tr('gate.reasonSignaturesMissing', { count: missing }));
     }
     return { key, status: dossier?.status || 'Pending', reasons, ready: reasons.length === 0 };
   });
@@ -3792,7 +3789,7 @@ function GateSignOffView({
                 onClick={() => onSelectGate(g.id)}
                 title={
                   locked
-                    ? `Opens after ${prevGate.code} (${prevGate.short}) is approved on every selected line`
+                    ? tr('gate.opensAfter', { gate: prevGate.code, short: prevGate.short })
                     : `${g.code} ${g.label}`
                 }
                 className={`p-2 rounded-lg border text-left transition-colors ${
@@ -3908,7 +3905,7 @@ function GateSignOffView({
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                       }`}
                     >
-                      {lineSt}
+                      {statusLabel(lineSt)}
                     </span>
                   </button>
                 );
@@ -3978,11 +3975,11 @@ function GateSignOffView({
                             : 'text-slate-800 dark:text-slate-200'
                         }`}
                       >
-                        {c.label}
+                        {gateCriterionLabel(c.label)}
                       </div>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                          {c.category}
+                          {gateCriterionCategoryLabel(c.category)}
                         </span>
                         {validKeys.length > 1 && (
                           <span
@@ -4051,7 +4048,10 @@ function GateSignOffView({
                 <button
                   type="button"
                   onClick={() => onFinalizeGate(selectedProject.id, readyKeys, selectedGateId)}
-                  title={`Approve & lock ${readyKeys.length} of ${validKeys.length} selected line(s)`}
+                  title={tr('gate.approveLock', {
+                    ready: readyKeys.length,
+                    selected: validKeys.length
+                  })}
                   style={{ minHeight: 44 }}
                   className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
@@ -4455,7 +4455,7 @@ function ProductionRecordsView({
             {totals.input.toLocaleString()} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{tr('gate.pcs')}</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Fallout {totals.fallout} · Salvage {totals.salvage}
+            {tr('production.falloutSalvage', { fallout: totals.fallout, salvage: totals.salvage })}
           </div>
         </div>
 
@@ -4484,17 +4484,20 @@ function ProductionRecordsView({
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Calculated Output UPH</div>
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('production.calcUph')}</div>
           <div className="text-xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
             {totals.uph.toFixed(1)}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Planned {totals.plannedTimeHr.toFixed(1)}h · DT {totals.downtimeHr.toFixed(2)}h
+            {tr('production.plannedDowntime', {
+              planned: totals.plannedTimeHr.toFixed(1),
+              downtime: totals.downtimeHr.toFixed(2)
+            })}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1 col-span-2 lg:col-span-1">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Calculated Efficiency</div>
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('production.calcEff')}</div>
           <div
             className={`text-xl font-bold tabular-nums ${
               totals.efficiency >= KPI_TARGETS.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
@@ -4502,7 +4505,7 @@ function ProductionRecordsView({
           >
             {totals.efficiency.toFixed(1)}%
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Output UPH / Input UPH</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.uphRatio')}</div>
         </div>
       </div>
 
@@ -4521,13 +4524,13 @@ function ProductionRecordsView({
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('view.productionRecords')}</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Expand any row to inspect multi-item Fallout / Salvage defects and Downtime events by Station / Process
+              {tr('production.expandHint')}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Filter by Station or Process"
+              aria-label={tr('production.filterStation')}
               value={stationFilter}
               onChange={(e) => setStationFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-medium"
@@ -4535,25 +4538,25 @@ function ProductionRecordsView({
               <option value="ALL">{tr('ui.allStations')}</option>
               {PRODUCTION_STATIONS.map((st) => (
                 <option key={st} value={st}>
-                  {st}
+                  {stationLabel(st)}
                 </option>
               ))}
             </select>
 
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input aria-label="Search defect, downtime, config..."
+              <input aria-label={tr('production.searchPlaceholder')}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search defect, downtime, config..."
+                placeholder={tr('production.searchPlaceholder')}
                 className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500 w-52"
               />
             </div>
             {typeof onImportFile === 'function' && (
               <label
                 className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                title="Every row goes through the same rules as the form; refused rows are named with their reason."
+                title={tr('production.importTitle')}
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{tr('ui.importCsvExcel')}</span>
@@ -4561,7 +4564,7 @@ function ProductionRecordsView({
                   type="file"
                   accept=".csv,.xlsx,.xls"
                   className="hidden"
-                  aria-label="Import production records from CSV or Excel"
+                  aria-label={tr('production.importAria')}
                   onChange={(e) => {
                     const picked = e.target.files && e.target.files[0];
                     if (picked) onImportFile(picked);
@@ -4584,7 +4587,7 @@ function ProductionRecordsView({
         <div className="overflow-x-auto">
           {filteredRecords.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
-              No production records match the current scope, station, or search filter.
+              {tr('production.empty')}
             </div>
           ) : (
             <table className="table-freeze-first-two w-full text-left border-collapse text-xs">
@@ -4643,7 +4646,7 @@ function ProductionRecordsView({
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
-                            {r.station || 'Fan Assembly'}
+                            {stationLabel(r.station || 'Fan Assembly')}
                           </span>
                         </td>
                         <td className="py-2.5 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">
@@ -4665,11 +4668,11 @@ function ProductionRecordsView({
                         </td>
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                           <div className="font-semibold text-rose-600 dark:text-rose-400">{m.fallout.toLocaleString()}</div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{falloutCount} modes</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.modes', { count: falloutCount })}</div>
                         </td>
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/70">
                           <div className="font-medium text-amber-700 dark:text-amber-300">{m.salvage.toLocaleString()}</div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{salvageCount} modes</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.modes', { count: salvageCount })}</div>
                         </td>
                         <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
                           {r.plannedTimeHr.toFixed(2)}
@@ -4677,7 +4680,9 @@ function ProductionRecordsView({
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/70">
                           <div className="font-medium text-slate-700 dark:text-slate-300">{m.downtimeHr.toFixed(2)}h</div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {downtimeList.length} {downtimeList.length === 1 ? 'event' : 'events'}
+                            {tr(downtimeList.length === 1 ? 'production.eventOne' : 'production.eventOther', {
+                              count: downtimeList.length
+                            })}
                           </div>
                         </td>
                         <td
@@ -4712,8 +4717,8 @@ function ProductionRecordsView({
                             <button
                               type="button"
                               onClick={() => onEditRecord(r)}
-                              title="Edit Record"
-                              aria-label={`Edit ${r.model} ${r.config} ${r.side}`}
+                              title={tr('production.editTitle')}
+                              aria-label={tr('production.editAria', { model: r.model, config: r.config, side: r.side })}
                               className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 transition-colors"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -4721,8 +4726,8 @@ function ProductionRecordsView({
                             <button
                               type="button"
                               onClick={() => onDeleteRecord(r)}
-                              title="Delete Record"
-                              aria-label={`Delete ${r.model} ${r.config} ${r.side}`}
+                              title={tr('production.deleteTitle')}
+                              aria-label={tr('production.deleteAria', { model: r.model, config: r.config, side: r.side })}
                               className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -4740,12 +4745,12 @@ function ProductionRecordsView({
                               <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
                                 <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                    Defects Breakdown ({defectList.length} Defects)
+                                    {tr('production.defectsHeading', { count: defectList.length })}
                                   </span>
                                   <span className="text-[11px] font-semibold tabular-nums">
-                                    <span className="text-rose-600 dark:text-rose-400">Fallout: {m.fallout}</span>
+                                    <span className="text-rose-600 dark:text-rose-400">{tr('production.falloutLabel', { count: m.fallout })}</span>
                                     <span className="mx-1.5 text-slate-300 dark:text-slate-300">|</span>
-                                    <span className="text-amber-700 dark:text-amber-300">Salvage: {m.salvage}</span>
+                                    <span className="text-amber-700 dark:text-amber-300">{tr('production.salvageLabel', { count: m.salvage })}</span>
                                   </span>
                                 </div>
                                 {defectList.length === 0 ? (
@@ -4755,9 +4760,9 @@ function ProductionRecordsView({
                                     <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                       <tr>
                                         <th className="py-2 px-3.5">{tr('ui.defectMode')}</th>
-                                        <th className="py-2 px-2.5 text-right text-rose-700 dark:text-rose-300">Fallout (Initial)</th>
-                                        <th className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-300">Salvage (Recov.)</th>
-                                        <th className="py-2 px-3.5 text-right">Net Reject</th>
+                                        <th className="py-2 px-2.5 text-right text-rose-700 dark:text-rose-300">{tr('production.colFalloutInitial')}</th>
+                                        <th className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-300">{tr('production.colSalvageRecov')}</th>
+                                        <th className="py-2 px-3.5 text-right">{tr('production.colNetReject')}</th>
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -4798,10 +4803,13 @@ function ProductionRecordsView({
                               <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
                                 <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                    Downtime Events ({downtimeList.length} Events)
+                                    {tr('production.downtimeHeading', { count: downtimeList.length })}
                                   </span>
                                   <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                                    Total: {m.downtimeMin.toFixed(0)} min ({m.downtimeHr.toFixed(2)} hr)
+                                    {tr('production.downtimeTotal', {
+                                      minutes: m.downtimeMin.toFixed(0),
+                                      hours: m.downtimeHr.toFixed(2)
+                                    })}
                                   </span>
                                 </div>
                                 {downtimeList.length === 0 ? (
@@ -4820,7 +4828,7 @@ function ProductionRecordsView({
                                           <span className="text-slate-800 dark:text-slate-200">{ev.reason}</span>
                                         </div>
                                         <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
-                                          {ev.durationMin} min
+                                          {tr('production.minutes', { count: ev.durationMin })}
                                         </span>
                                       </div>
                                     ))}
@@ -4838,7 +4846,7 @@ function ProductionRecordsView({
               <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 <tr>
                   <td className="py-3 pl-4 pr-3" colSpan={6}>
-                    Weighted Total ({filteredRecords.length} records)
+                    {tr('production.weightedTotal', { count: filteredRecords.length })}
                   </td>
                   <td className="py-3 px-2.5 text-right">{totals.input.toLocaleString()}</td>
                   <td className="py-3 px-2.5 text-right text-rose-700 dark:text-rose-300">{totals.fallout.toLocaleString()}</td>
@@ -5295,8 +5303,8 @@ function CpkMasterSpecsView({
                         {spec.code} · {spec.name}
                       </span>
                       <span className="block text-[11px] text-amber-800/80 dark:text-amber-200/70 truncate">
-                        {spec.station}
-                        {spec.model ? ` · ${spec.model}` : ' · all models'}
+                        {stationLabel(spec.station)}
+                        {spec.model ? ` · ${spec.model}` : tr('ui.allModelsShort')}
                       </span>
                     </span>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
@@ -5697,7 +5705,7 @@ function CpkMasterSpecsView({
                             colSpan={1 + cpkColumns.length}
                             className="py-1.5 px-3.5 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
                           >
-                            {group.station}
+                            {stationLabel(group.station)}
                           </td>
                         </tr>
                         {group.specs.map((spec) => (
@@ -5758,7 +5766,7 @@ function CpkMasterSpecsView({
                               const titleResult = noResult
                                 ? `Capability not counted — ${skippedReason}: ${identification.reason}`
                                 : provisional
-                                ? 'PROVISIONAL LIMITS — capability not counted'
+                                ? tr('cpk.provisionalNotCounted')
                                 : `Cpk ${displayCpk.toFixed(2)} (${identification.distribution}${
                                     identification.method === 'percentile' ? ' · percentile fit' : ''
                                   })` +
@@ -5890,7 +5898,7 @@ function CpkMasterSpecsView({
                         <span className="text-slate-500 dark:text-slate-400">{tr('ui.allModels')}</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">{spec.station}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">{stationLabel(spec.station)}</td>
                     <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
                       {spec.specType === 'upper' ? '0 (1-sided)' : `${spec.lsl ?? '—'}`}
                     </td>

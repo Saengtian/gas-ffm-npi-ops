@@ -3640,7 +3640,7 @@ function App() {
 
     if (eligibleKeys.length === 0) {
       showToast(
-        'Complete all exit criteria and resolve pending/rejected sign-offs on the selected line(s) first.',
+        t('gate.completeFirst'),
         'warning'
       );
       return;
@@ -4420,12 +4420,16 @@ function App() {
 
             <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums flex items-center gap-3">
               <span>
-                Scope: <strong className="text-slate-800 dark:text-slate-200">{scopedProjects.length}</strong> prog ·{' '}
-                <strong className="text-slate-800 dark:text-slate-200">{globalStats.activeLineCount}</strong> lines
+                {t('shell.scope')} <strong className="text-slate-800 dark:text-slate-200">{scopedProjects.length}</strong>{' '}
+                {t('shell.programsShort')} ·{' '}
+                <strong className="text-slate-800 dark:text-slate-200">{globalStats.activeLineCount}</strong>{' '}
+                {t('shell.linesShort')}
               </span>
               <span className="text-slate-300 dark:text-slate-300">|</span>
               <span>
-                Prod Records: <strong className="text-slate-800 dark:text-slate-200">{scopedProductionRecords.length}</strong> rows
+                {t('shell.prodRecords')}{' '}
+                <strong className="text-slate-800 dark:text-slate-200">{scopedProductionRecords.length}</strong>{' '}
+                {t('shell.rowsShort')}
               </span>
             </div>
             </div>
@@ -4492,8 +4496,10 @@ function App() {
               <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-4 py-3 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-xs font-bold text-amber-900 dark:text-amber-100">
-                    {pendingEmail.length} of {teamMembers.length} roster entries have no email — those people
-                    cannot save a program or sign a gate
+                    {t('shell.rosterNoEmail', {
+                      pending: pendingEmail.length,
+                      total: teamMembers.length
+                    })}
                   </h2>
                   {banner.mode === 'owner' ? (
                     <button

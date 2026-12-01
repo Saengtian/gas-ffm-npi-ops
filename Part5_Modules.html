@@ -4086,7 +4086,7 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
                         className="text-emerald-700 dark:text-emerald-400"
                         title={tr('kpi.headcountSaving')}
                       >
-                        {Number(row.hc).toLocaleString()} HC saved
+                        {tr('kpi.hcSaved', { count: Number(row.hc).toLocaleString() })}
                       </span>
                     )}
                     {rate && (
@@ -4094,8 +4094,8 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
                         className="truncate text-slate-500 dark:text-slate-400"
                         title={
                           Number(base) > 0
-                            ? `loss rate = ${rate.formula}`
-                            : `No denominator on file in this scope — ${rate.label} cannot be computed`
+                            ? tr('kpi.lossRateTip', { formula: kpiFormulaLabel(rate.formula) })
+                            : tr('kpi.noDenominator', { rate: rate.label })
                         }
                       >
                         {rateText(row.value)}
@@ -4131,14 +4131,12 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
       })}
       <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1 max-w-[75ch]">
         {tail.length > 0
-          ? `Showing the top ${shown.length} of ${rows.length} contributors — bars are scaled to the largest row (including Others); solid bars cover the vital few (first 80% of loss)`
-          : 'Bars are scaled to the largest row; solid bars are the vital few — the modes/categories making up the first 80% of total loss'}
-        <span className="hidden sm:inline">; percentages are share of total and the last column is cumulative</span>
-        {rate ? `; the line under each label is that row's loss rate (${rate.formula})` : ''}
-        {rows.some((row) => Number(row.hc) > 0)
-          ? "; the head-count saving a category takes off the line is printed beside it, and Others keeps its share"
-          : ''}
-        {tail.length > 0 ? `; the remaining ${tail.length} are grouped as Others.` : '.'}
+          ? tr('kpi.footerTop', { shown: shown.length, total: rows.length })
+          : tr('kpi.footerBase')}
+        <span className="hidden sm:inline">{tr('kpi.footerPct')}</span>
+        {rate ? tr('kpi.footerRateTip', { formula: kpiFormulaLabel(rate.formula) }) : ''}
+        {rows.some((row) => Number(row.hc) > 0) ? tr('kpi.footerHc') : ''}
+        {tail.length > 0 ? tr('kpi.footerOthers', { count: tail.length }) : '.'}
       </div>
     </div>
   );

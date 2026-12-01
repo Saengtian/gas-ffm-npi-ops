@@ -225,7 +225,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              {spec.station} · {lsl !== null ? `LSL ${fmt(lsl)}` : 'no LSL'} /{' '}
+              {stationLabel(spec.station)} · {lsl !== null ? `LSL ${fmt(lsl)}` : 'no LSL'} /{' '}
               {usl !== null ? `USL ${fmt(usl)}` : 'no USL'}
               {nominal !== null ? ` · ${nominalLabel} ${fmt(nominal)}` : ''} {spec.unit} · target Cpk ≥{' '}
               {Number(spec.cpkTarget || 1.33).toFixed(2)} · {spec.metrology}
@@ -559,7 +559,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       </g>
                     ) : (
                       <text x={distPlotL + 6} y={baseY - 2} fontSize="9" fontWeight="700" fill={stroke}>
-                        No capability · {row.skippedReason || 'no identified distribution'}
+                        {tr('cpk.noCapability')} · {row.skippedReason || tr('cpk.reason.unidentified')}
                       </text>
                     )}
                     <text x={6} y={baseY - 12} fontSize="9" fontWeight="700" fill="#334155">
@@ -902,7 +902,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                 title={`Limits of revision ${specInForce.revisionNumber || 1} of ${
                   specInForce.revisionCount || 1
                 }, in force from ${specInForce.effectiveFrom || 'the recorded baseline'}${
-                  provisionalLimits ? ' — PROVISIONAL, not the released specification' : ''
+                  provisionalLimits ? tr('cpk.provisionalSpec') : ''
                 }`}
                 className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums ${
                   provisionalLimits
@@ -915,7 +915,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              {record.model} {phaseLabel(record.phase)} ({record.side} · {record.config}) · {spec.station} ·{' '}
+              {record.model} {phaseLabel(record.phase)} ({record.side} · {record.config}) · {stationLabel(spec.station)} ·{' '}
               {spec.metrology} · {spec.docRef}
               {specInForce.predatesFirstRevision && (
                 <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 font-semibold">
@@ -1381,14 +1381,12 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
         <div className="p-5 space-y-3.5 min-h-0 overflow-y-auto">
           {isEditing && initialSpec.limitsProvisional === true && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] text-amber-900 dark:text-amber-100">
-              <strong>Provisional limits.</strong> These values are placeholders, so Cpk on this parameter is
-              excluded from the matrix share and is not valid capability. Enter the confirmed specification
-              and tick “Limits confirmed” below.
+              <strong>{tr('spec.provisionalWarnTitle')}</strong> {tr('spec.provisionalWarnBody')}
             </div>
           )}
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Param Code *</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('spec.paramCode')}</label>
               <input aria-label={tr('ui.paramCode')}
                 required
                 value={form.code}
@@ -1397,7 +1395,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               />
             </div>
             <div className="col-span-2">
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Parameter Name *</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('spec.paramName')}</label>
               <input aria-label={tr('ui.paramName')}
                 required
                 value={form.name}
@@ -1413,7 +1411,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               list="master-spec-model-options"
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
-              placeholder="All models (leave blank)"
+              placeholder={tr('spec.modelPlaceholder')}
               className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
             />
             <datalist id="master-spec-model-options">
@@ -1422,7 +1420,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               ))}
             </datalist>
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Leave blank to apply this specification to every model.
+              {tr('spec.modelHelp')}
             </p>
           </div>
 
@@ -1436,7 +1434,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               >
                 {PRODUCTION_STATIONS.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {stationLabel(st)}
                   </option>
                 ))}
               </select>
@@ -1459,9 +1457,9 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
                 onChange={(e) => setForm({ ...form, specType: e.target.value })}
                 className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
               >
-                <option value="two-sided">Two-Sided</option>
-                <option value="upper">Upper Only</option>
-                <option value="lower">Lower Only</option>
+                <option value="two-sided">{tr('spec.typeTwoSided')}</option>
+                <option value="upper">{tr('spec.typeUpperOnly')}</option>
+                <option value="lower">{tr('spec.typeLowerOnly')}</option>
               </select>
             </div>
             <div>
@@ -1501,11 +1499,10 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <label className="font-semibold text-slate-700 dark:text-slate-300 block">
-                  Limits effective from *
+                  {tr('spec.effectiveFrom')}
                 </label>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Applies to LSL / Nominal / USL / Target Cpk. Cpk measured before this date keeps the
-                  limits that were in force then.
+                  {tr('spec.effectiveHelp')}
                 </p>
               </div>
               <input
@@ -1520,7 +1517,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
             {revisionHistory.length > 0 && (
               <div className="border-t border-slate-200 dark:border-slate-700 pt-2 space-y-1">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Limit revisions ({revisionHistory.length})
+                  {tr('spec.revisionsHeading', { count: revisionHistory.length })}
                 </div>
                 {revisionHistory.slice(0, 4).map((rev, idx) => (
                   <div
@@ -1529,15 +1526,15 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
                   >
                     <span className="font-semibold">
                       {rev.effectiveFrom} · R{revisionHistory.length - idx}
-                      {rev.baseline ? ' (baseline)' : ''}
-                      {rev.limitsProvisional === true ? ' · provisional' : ''}
+                      {rev.baseline ? tr('spec.baseline') : ''}
+                      {rev.limitsProvisional === true ? tr('spec.provisional') : ''}
                     </span>
                     <span className="font-mono">{describeRevisionLimits(rev)}</span>
                   </div>
                 ))}
                 {revisionHistory.length > 4 && (
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    +{revisionHistory.length - 4} earlier revision(s)
+                    {tr('spec.moreRevisions', { count: revisionHistory.length - 4 })}
                   </div>
                 )}
               </div>
@@ -1553,28 +1550,27 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
             />
             <span>
               <span className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Limits confirmed — count capability
+                {tr('spec.confirmedHeading')}
               </span>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed block">
-                Leave unticked while the values are placeholders. Cpk against unconfirmed limits is shown for
-                reference only and excluded from the Cpk ≥ 1.33 share and family rollups.
+                {tr('spec.confirmedHelp')}
               </span>
             </span>
           </label>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">CTQ Parameter</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('spec.ctq')}</label>
               <select
                 value={form.ctq ? 'yes' : 'no'}
                 onChange={(e) => setForm({ ...form, ctq: e.target.value === 'yes' })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 font-semibold"
               >
-                <option value="yes">Yes — monitor in Cpk Matrix</option>
-                <option value="no">No — hide from Cpk Matrix</option>
+                <option value="yes">{tr('spec.ctqYes')}</option>
+                <option value="no">{tr('spec.ctqNo')}</option>
               </select>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Only parameters defined as CTQ appear in the Station × Variable matrix.
+                {tr('spec.ctqHelp')}
               </p>
             </div>
             <div>
@@ -1608,20 +1604,20 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
               <input aria-label={tr('ui.limitOwner')}
                 value={form.limitsOwner}
                 onChange={(e) => setForm({ ...form, limitsOwner: e.target.value })}
-                placeholder="Who is confirming this limit"
+                placeholder={tr('spec.ownerPlaceholder')}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Confirm by</label>
-              <input aria-label="Confirm by"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('spec.confirmBy')}</label>
+              <input aria-label={tr('spec.confirmBy')}
                 type="date"
                 value={form.limitsDueDate}
                 onChange={(e) => setForm({ ...form, limitsDueDate: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 tabular-nums"
               />
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Recorded on the spec so the confirmation carries an owner and a date until the limit is released.
+                {tr('spec.confirmByHelp')}
               </p>
             </div>
           </div>
@@ -1820,8 +1816,8 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
         <div className="p-5 space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Model Code *</label>
-              <input aria-label="Model Code"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.modelCodeStar')}</label>
+              <input aria-label={tr('drawer.modelCode')}
                 required
                 value={form.model}
                 onChange={(e) =>
@@ -1835,7 +1831,7 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Build Phase</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.buildPhase')}</label>
               <select
                 value={form.phase}
                 onChange={(e) => setForm({ ...form, phase: e.target.value })}
@@ -1852,12 +1848,12 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
           </div>
 
           <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-            Active NPI models: {ACTIVE_NPI_MODELS.join(' · ')}. Any other model is saved as MP.
+            {tr('program.activeNpiHelp', { models: ACTIVE_NPI_MODELS.join(' · ') })}
           </p>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Product Family</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.productFamily')}</label>
               <select
                 value={form.familyGroup}
                 onChange={(e) =>
@@ -1877,32 +1873,32 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel' }) {
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Fan Side</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.fanSide')}</label>
               <select
                 value={form.side}
                 onChange={(e) => setForm({ ...form, side: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
               >
-                <option value="RHS & LHS">RHS &amp; LHS</option>
-                <option value="LHS">LHS Only</option>
-                <option value="RHS">RHS Only</option>
-                <option value="Single">Single</option>
+                <option value="RHS & LHS">{tr('program.sideBoth')}</option>
+                <option value="LHS">{tr('program.sideLhsOnly')}</option>
+                <option value="RHS">{tr('program.sideRhsOnly')}</option>
+                <option value="Single">{tr('program.sideSingle')}</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MO (SPP Range)</label>
-              <input aria-label="MO (SPP Range)"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.mo')}</label>
+              <input aria-label={tr('drawer.mo')}
                 value={form.moRange}
                 onChange={(e) => setForm({ ...form, moRange: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Customer / FATP</label>
-              <input aria-label="Customer / FATP"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.customerFatp')}</label>
+              <input aria-label={tr('drawer.customerFatp')}
                 value={form.customer}
                 onChange={(e) => setForm({ ...form, customer: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
@@ -2004,7 +2000,7 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
           <div>
             <h3 id="dialog-project-settings-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.programSettings')}</h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              {project?.id} · changes save with the workspace; the record id and build matrix stay as they are.
+              {project?.id} · {tr('program.settingsHelp')}
             </p>
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
@@ -2047,7 +2043,7 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
           </div>
 
           <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-            Active NPI models: {ACTIVE_NPI_MODELS.join(' · ')}. Any other model is saved as MP.
+            {tr('program.activeNpiHelp', { models: ACTIVE_NPI_MODELS.join(' · ') })}
           </p>
 
           <div className="grid grid-cols-2 gap-3">
@@ -2056,7 +2052,7 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
               <select value={form.status} onChange={set('status')} className={inputClass}>
                 {statuses.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {statusLabel(status)}
                   </option>
                 ))}
               </select>
@@ -2080,23 +2076,23 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>MO (SPP Range)</label>
-              <input aria-label="MO (SPP Range)" value={form.moRange} onChange={set('moRange')} className={inputClass} />
+              <label className={labelClass}>{tr('drawer.mo')}</label>
+              <input aria-label={tr('drawer.mo')} value={form.moRange} onChange={set('moRange')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Customer / FATP</label>
-              <input aria-label="Customer / FATP" value={form.customer} onChange={set('customer')} className={inputClass} />
+              <label className={labelClass}>{tr('drawer.customerFatp')}</label>
+              <input aria-label={tr('drawer.customerFatp')} value={form.customer} onChange={set('customer')} className={inputClass} />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Customer ETD</label>
-              <input aria-label="Customer ETD" type="date" value={form.etdDate} onChange={set('etdDate')} className={inputClass} />
+              <label className={labelClass}>{tr('program.customerEtd')}</label>
+              <input aria-label={tr('program.customerEtd')} type="date" value={form.etdDate} onChange={set('etdDate')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>FATP MIH</label>
-              <input aria-label="FATP MIH" type="date" value={form.mihDate} onChange={set('mihDate')} className={inputClass} />
+              <label className={labelClass}>{tr('program.fatpMih')}</label>
+              <input aria-label={tr('program.fatpMih')} type="date" value={form.mihDate} onChange={set('mihDate')} className={inputClass} />
             </div>
           </div>
 
@@ -2913,10 +2909,13 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
           <div>
             <h3 id="dialog-new-production-record-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isEditing ? 'Edit Production Record' : 'Log Production Record'}
+              {tr(isEditing ? 'production.editTitle' : 'production.logTitle')}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              FPY = (Input − Fallout) / Input · FY = (Input − Fallout + Salvage) / Input
+              {tr('production.formulaCaption', {
+                fpy: tr('gate.fpyFormula'),
+                fy: tr('gate.fyFormula')
+              })}
             </p>
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -2984,7 +2983,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               >
                 {PRODUCTION_STATIONS.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {stationLabel(st)}
                   </option>
                 ))}
               </select>
@@ -3006,7 +3005,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               >
                 <option value="RHS">RHS</option>
                 <option value="LHS">LHS</option>
-                <option value="Single">Single</option>
+                <option value="Single">{tr('program.sideSingle')}</option>
               </select>
             </div>
             <div>
@@ -3024,8 +3023,8 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Planned Time (hr)</label>
-              <input aria-label="Planned Time (hr)"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('production.plannedTime')}</label>
+              <input aria-label={tr('production.plannedTime')}
                 type="number"
                 min="0.05"
                 step="0.05"
@@ -3036,14 +3035,17 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               />
             </div>
             <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex flex-col justify-center">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">Auto-Summed Downtime</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.autoDowntime')}</span>
               <strong className="text-slate-800 dark:text-slate-200 tabular-nums">
-                {preview.downtimeMin.toFixed(0)} min ({preview.downtimeHr.toFixed(2)} hr)
+                {tr('production.durationMinHr', {
+                  minutes: preview.downtimeMin.toFixed(0),
+                  hours: preview.downtimeHr.toFixed(2)
+                })}
               </strong>
             </div>
             <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex flex-col justify-center">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">Net Run Time</span>
-              <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{preview.runTimeHr.toFixed(2)} hr</strong>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.netRunTime')}</span>
+              <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{preview.runTimeHr.toFixed(2)} {tr('production.hoursUnit')}</strong>
             </div>
           </div>
 
@@ -3051,7 +3053,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Defects Breakdown (1 Row per Defect)
+                {tr('production.defectsEditorHeading')}
               </span>
               <button
                 type="button"
@@ -3059,16 +3061,16 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
                 className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1"
               >
                 <Plus className="w-3 h-3" />
-                <span>Add Defect</span>
+                <span>{tr('production.addDefect')}</span>
               </button>
             </div>
             <table className="table-freeze-first w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="py-2 px-3">{tr('ui.defectMode')}</th>
-                  <th className="py-2 px-2 text-right text-rose-700 dark:text-rose-300 w-24">Fallout (Initial)</th>
-                  <th className="py-2 px-2 text-right text-emerald-700 dark:text-emerald-300 w-24">Salvage (Recov.)</th>
-                  <th className="py-2 px-2 text-right w-20">Net Reject</th>
+                  <th className="py-2 px-2 text-right text-rose-700 dark:text-rose-300 w-24">{tr('production.colFalloutInitial')}</th>
+                  <th className="py-2 px-2 text-right text-emerald-700 dark:text-emerald-300 w-24">{tr('production.colSalvageRecov')}</th>
+                  <th className="py-2 px-2 text-right w-20">{tr('production.colNetReject')}</th>
                   <th className="py-2 px-2 w-8" />
                 </tr>
               </thead>
@@ -3079,10 +3081,10 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
                   return (
                     <tr key={d.id || idx}>
                       <td className="p-2">
-                        <input aria-label="e.g., Z Para OOS"
+                        <input aria-label={tr('production.defectModePh')}
                           value={d.mode}
                           onChange={(e) => updateDefectRow(idx, 'mode', e.target.value)}
-                          placeholder="e.g., Z Para OOS"
+                          placeholder={tr('production.defectModePh')}
                           className="w-full px-2 py-1 border border-slate-200 dark:border-slate-800 rounded"
                         />
                       </td>
@@ -3127,7 +3129,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Downtime Events ({form.downtimeEvents.length})
+                {tr('production.downtimeEditorHeading', { count: form.downtimeEvents.length })}
               </span>
               <button
                 type="button"
@@ -3135,7 +3137,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
                 className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1"
               >
                 <Plus className="w-3 h-3" />
-                <span>Add Event</span>
+                <span>{tr('production.addEvent')}</span>
               </button>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -3148,14 +3150,14 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
                   >
                     {DOWNTIME_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {downtimeCategoryLabel(cat)}
                       </option>
                     ))}
                   </select>
-                  <input aria-label="Downtime cause / stop description"
+                  <input aria-label={tr('production.downtimeReasonPh')}
                     value={ev.reason}
                     onChange={(e) => updateDowntimeRow(idx, 'reason', e.target.value)}
-                    placeholder="Downtime cause / stop description"
+                    placeholder={tr('production.downtimeReasonPh')}
                     className="flex-1 min-w-[140px] px-2 py-1 border border-slate-200 dark:border-slate-800 rounded"
                   />
                   <div className="flex items-center gap-1 shrink-0">
@@ -3166,7 +3168,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
                       onChange={(e) => updateDowntimeRow(idx, 'durationMin', e.target.value)}
                       className="w-16 px-2 py-1 border border-slate-200 dark:border-slate-800 rounded text-right tabular-nums"
                     />
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">min</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.minUnit')}</span>
                   </div>
                   <button
                     type="button"
@@ -3183,19 +3185,19 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
           {/* Live Calculated Preview Bar */}
           <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white tabular-nums text-center">
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. FPY</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.calcFpy')}</div>
               <div className="text-sm font-bold text-blue-300 dark:text-blue-300">{preview.fpy.toFixed(2)}%</div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. FY</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.calcFy')}</div>
               <div className="text-sm font-bold text-emerald-400 dark:text-emerald-400">{preview.fy.toFixed(2)}%</div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. UPH</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.calcUph')}</div>
               <div className="text-sm font-bold text-white">{preview.uph.toFixed(1)}</div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Calc. Eff.</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.calcEffShort')}</div>
               <div className="text-sm font-bold text-amber-300 dark:text-amber-300">{preview.efficiency.toFixed(1)}%</div>
             </div>
           </div>
@@ -3932,7 +3934,7 @@ function CpkImportPipelineModal({
               >
                 <option value="RHS">RHS</option>
                 <option value="LHS">LHS</option>
-                <option value="Single">Single</option>
+                <option value="Single">{tr('program.sideSingle')}</option>
               </select>
             </div>
             <div>
