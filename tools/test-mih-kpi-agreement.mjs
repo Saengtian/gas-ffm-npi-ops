@@ -79,6 +79,28 @@ check('the KPI verdict matches the matrix rule for every line', () => {
   assert.equal(lines[2].mihStatus, MIH_SHIPMENT_STATUS.pending);
 });
 
+check('a reported shipment date drives the verdict, and the KPI follows it', () => {
+  const withDates = {
+    ...project(),
+    buildMatrix: [
+      // full quantity, but it left 3 days after MIH
+      { config: 'ME11', side: 'LHS', fbu: 300, main: 100, rel: 85, fatpMih: MIH, actualShip: 485, actualShipDate: '2027-01-15' },
+      // plan slipped past MIH, but it actually shipped on time
+      { config: 'ME12', side: 'LHS', fbu: 300, main: 100, rel: 85, fatpMih: MIH, actualShip: 485, actualShipDate: '2027-01-09' },
+      { config: 'ME13', side: 'LHS', fbu: 100, main: 50, rel: 0, fatpMih: MIH }
+    ]
+  };
+  const lines = mihShipmentKpiLines([withDates], {});
+  assert.equal(lines[0].mihStatus, MIH_SHIPMENT_STATUS.late);
+  assert.equal(lines[1].mihStatus, MIH_SHIPMENT_STATUS.achieved);
+
+  const summary = summarizeMihAchievement(lines, { today: '2027-01-20' });
+  assert.equal(summary.due, 3);
+  assert.equal(summary.onTime, 1);
+  assert.equal(summary.late, 2);
+  assert.equal(summary.shipped, 1);
+});
+
 check('a dragged ETD past MIH turns an otherwise achieved line into a miss', () => {
   const overrides = { 'P1::ME11-LHS': { etd: '2027-01-20', mih: MIH } };
   assert.equal(verdicts([project()], overrides)['ME11-LHS'], MIH_SHIPMENT_STATUS.late);

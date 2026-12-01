@@ -5998,7 +5998,18 @@ const SEEDED_GATE_APPROVERS = {
 };
 
 /** Application setup that travels with the workspace instead of the browser. */
-const APP_SETTINGS_DEFAULTS = { defaultPortfolio: 'ALL', gateApprovers: SEEDED_GATE_APPROVERS };
+const APP_SETTINGS_DEFAULTS = {
+  defaultPortfolio: 'ALL',
+  gateApprovers: SEEDED_GATE_APPROVERS,
+  // 'google' authorizes saves/signs by matching the signed-in Google Workspace
+  // email against member.email. 'internal' authorizes by matching an internally
+  // selected roster member id — no Google sign-in, no email sync, everything
+  // stays inside the app.
+  identityMode: 'google',
+  // In 'internal' mode only: the roster member id whose owner rights allow them
+  // to change the roster, settings and products. Empty means no designated owner.
+  ownerMemberId: ''
+};
 
 /** Every gate has at most two signatures: a primary and a second reviewer. */
 const GATE_APPROVER_SLOTS = 2;
@@ -6028,6 +6039,9 @@ function normalizeGateApprovers(raw) {
 function normalizeAppSettings(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const portfolio = String(source.defaultPortfolio || '').toUpperCase();
+  // One of the two known modes reaches the app; a hand-edited value or a store
+  // that predates the field falls back to Google sign-in.
+  const identityMode = source.identityMode === 'internal' ? 'internal' : 'google';
   return {
     defaultPortfolio: ['ALL', 'NPI', 'MP'].includes(portfolio)
       ? portfolio
@@ -6036,8 +6050,15 @@ function normalizeAppSettings(raw) {
     // already carries one — even an emptied one — keeps what it holds.
     gateApprovers: normalizeGateApprovers(
       source.gateApprovers === undefined ? APP_SETTINGS_DEFAULTS.gateApprovers : source.gateApprovers
-    )
+    ),
+    identityMode: identityMode,
+    ownerMemberId: String(source.ownerMemberId == null ? '' : source.ownerMemberId).trim()
   };
+}
+
+/** True when the workspace authorizes by an internally selected roster member. */
+function isInternalIdentity(settings) {
+  return Boolean(settings && settings.identityMode === 'internal');
 }
 
 function normalizeProductRegistry(rows) {
@@ -6163,7 +6184,10 @@ function membersWithoutEmail(members) {
  * a note to ask the owner otherwise. It is a helper because the preview always runs
  * as the owner, so the view alone would never exercise the other branch.
  */
-function rosterBanner(members, canEdit) {
+function rosterBanner(members, canEdit, settings) {
+  // In internal identity mode there is no email to collect — no sign-in, no
+  // sync — so the banner that nags people for an address is hidden entirely.
+  if (isInternalIdentity(settings)) return { mode: 'hidden', missing: [] };
   const missing = membersWithoutEmail(members);
   return {
     mode: missing.length === 0 ? 'hidden' : canEdit ? 'owner' : 'member',
@@ -7816,11 +7840,18 @@ const MIH_SHIPMENT_STATUS = {
   pending: 'Pending'
 };
 
-function mihShipmentStatus({ actualShip, hasActualShip, shipmentReq, etd, mih }) {
+function mihShipmentStatus({ actualShip, hasActualShip, actualShipDate, shipmentReq, etd, mih }) {
   const etdIso = firstIsoDateIn(etd);
   const mihIso = firstIsoDateIn(mih);
-  if (etdIso && mihIso && etdIso > mihIso) return MIH_SHIPMENT_STATUS.late;
-  if (!etdIso || !mihIso) return MIH_SHIPMENT_STATUS.pending;
+  // The reported shipment date is the fact; the plan's ETD only ever stands in for it.
+  const shippedIso = firstIsoDateIn(actualShipDate);
+
+  if (shippedIso && mihIso && shippedIso > mihIso) return MIH_SHIPMENT_STATUS.late;
+  // With no shipment date on file, a plan that lands after MIH is still a miss.
+  if (!shippedIso && etdIso && mihIso && etdIso > mihIso) return MIH_SHIPMENT_STATUS.late;
+  if (!mihIso) return MIH_SHIPMENT_STATUS.pending;
+  // No shipment date and no planned one leaves nothing to judge on-time against.
+  if (!shippedIso && !etdIso) return MIH_SHIPMENT_STATUS.pending;
   const shipped = hasActualShip ? Number(actualShip) || 0 : 0;
   const required = Number(shipmentReq) || 0;
   return hasActualShip && shipped >= required
@@ -7858,9 +7889,11 @@ function mihShipmentKpiLines(projects, scheduleOverrides, side = 'ALL') {
           lineKey: variant.key,
           fatpMih: mih,
           hasActualShip: calc.hasActualShip,
+          actualShipDate: calc.actualShipDate,
           mihStatus: mihShipmentStatus({
             actualShip: calc.actualShip,
             hasActualShip: calc.hasActualShip,
+            actualShipDate: calc.actualShipDate,
             shipmentReq: calc.shipmentReq,
             etd: schedule?.etd,
             mih
@@ -8937,6 +8970,9 @@ function computeBuildMatrixRow(row) {
     row?.actualShip !== undefined &&
     String(row.actualShip).trim() !== '';
   const actualShip = hasActualShip ? Math.max(0, Number(row.actualShip) || 0) : 0;
+  // When the shipment left is recorded, the MIH verdict is measured on that date
+  // instead of the plan's ETD; a blank stays blank rather than turning into today.
+  const actualShipDate = firstIsoDateIn(row?.actualShipDate);
 
   const shipmentReq = fbu + main + rel;
   const additionalReq = mbo + iqc + oqc + doe + estYieldLoss;
@@ -8953,6 +8989,8 @@ function computeBuildMatrixRow(row) {
     estYieldLoss,
     hasActualShip,
     actualShip,
+    hasActualShipDate: Boolean(actualShipDate),
+    actualShipDate,
     shipmentReq,
     additionalReq,
     totalProduction

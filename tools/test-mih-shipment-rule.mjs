@@ -5,8 +5,10 @@
  * ways to fail (late plan, short shipment), the three ways to stay open (nothing
  * reported, no ETD, no MIH), and the date formats the plan actually stores.
  *
- * Rule: late ETD beats quantity; then both dates must exist; then a reported
- * Actual Ship must cover the requirement. Equality counts as on time.
+ * Rule: a reported shipment date is the fact and outranks the plan's ETD in both
+ * directions; with no shipment date on file a plan that lands after MIH is still a
+ * miss; then both dates must exist; then a reported Actual Ship must cover the
+ * requirement. Equality counts as on time on either date.
  */
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -79,6 +81,44 @@ check('Achieved: ETD on the MIH date itself is on time, not late', () => {
 
 check('Not meet: a plan landing after MIH fails even with the full quantity', () => {
   assert.equal(verdict({ etd: '2027-01-13' }), MIH_SHIPMENT_STATUS.late);
+});
+
+check('Not meet: a reported shipment date after MIH outranks a clean plan', () => {
+  // The plan said the 8th and the quantity is complete, but the material left on
+  // the 15th, so shipment to MIH was late and the tile has to count it.
+  assert.equal(verdict({ actualShipDate: '2027-01-15' }), MIH_SHIPMENT_STATUS.late);
+});
+
+check('Achieved: an on-time shipment date outranks a late plan', () => {
+  // The plan drifted past MIH but the line actually shipped in time; the reported
+  // date is the fact, so the line is not a miss.
+  assert.equal(
+    verdict({ etd: '2027-01-20', actualShipDate: '2027-01-09' }),
+    MIH_SHIPMENT_STATUS.achieved
+  );
+});
+
+check('Achieved: a shipment date exactly on the MIH date is on time', () => {
+  assert.equal(verdict({ actualShipDate: MIH }), MIH_SHIPMENT_STATUS.achieved);
+});
+
+check('Pending: an on-time shipment date still needs the full quantity', () => {
+  assert.equal(
+    verdict({ actualShipDate: '2027-01-09', actualShip: REQ - 1 }),
+    MIH_SHIPMENT_STATUS.pending
+  );
+});
+
+check('Pending: a shipment date with no quantity reported cannot be judged', () => {
+  assert.equal(
+    verdict({ actualShipDate: '2027-01-09', actualShip: 0, hasActualShip: false }),
+    MIH_SHIPMENT_STATUS.pending
+  );
+});
+
+check('A shipment date stored as a range is read from its first day', () => {
+  assert.equal(verdict({ actualShipDate: '2027-01-06 – 2027-01-09' }), MIH_SHIPMENT_STATUS.achieved);
+  assert.equal(verdict({ actualShipDate: '2027-01-14 – 2027-01-16' }), MIH_SHIPMENT_STATUS.late);
 });
 
 check('Not meet: a late plan fails before quantity is even considered', () => {

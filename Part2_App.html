@@ -509,6 +509,17 @@ function App() {
     INITIAL_CUSTOMER_FEEDBACK.map(withCanonicalModelPhase)
   );
   const [teamMembers, setTeamMembers] = useState(INITIAL_TEAM_MEMBERS);
+  // In internal identity mode the person saving/signing is chosen from the roster
+  // instead of read from the Google account. The selection lives here and travels
+  // with every save as `teamMemberId`.
+  const [selectedActorId, setSelectedActorId] = useState(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        return localStorage.getItem('ffm-selected-actor') || '';
+      } catch (e) { /* ignore */ }
+    }
+    return '';
+  });
   // Load persisted teamMembers edits from localStorage on mount (when not synced with Google Sheets).
   useEffect(() => {
     if (typeof window !== 'undefined' && !isGasEnv) {
@@ -526,6 +537,15 @@ function App() {
       } catch (e) { /* ignore */ }
     }
   }, [teamMembers]);
+  // Persist the selected actor (internal identity mode) to localStorage.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        if (selectedActorId) localStorage.setItem('ffm-selected-actor', selectedActorId);
+        else localStorage.removeItem('ffm-selected-actor');
+      } catch (e) { /* ignore */ }
+    }
+  }, [selectedActorId]);
   const [products, setProducts] = useState(INITIAL_PRODUCTS);
   const [appSettings, setAppSettings] = useState(() => normalizeAppSettings(null));
   const [selectedProjectId, setSelectedProjectId] = useState('PRJ-X4151');
@@ -619,6 +639,9 @@ function App() {
     userEmail: serverCfg.userEmail || '',
     sheetUrl: serverCfg.sheetUrl,
     isOwner: false,
+    identityMode: 'google',
+    selectedActorId: '',
+    teamMembers: INITIAL_TEAM_MEMBERS,
     errorMsg: null
   });
   // App settings belong to the spreadsheet owner; a local preview has no shared
@@ -654,7 +677,11 @@ function App() {
     teamMembers,
     products,
     settings: appSettings,
-    scheduleOverrides
+    scheduleOverrides,
+    // In internal identity mode the selected roster member id identifies the
+    // person saving/signing. In Google mode this is ignored (authorization uses
+    // the signed-in Workspace email instead).
+    teamMemberId: (appSettings && appSettings.identityMode === 'internal') ? selectedActorId : ''
   });
 
   const hydrateFromPayload = (data) => {
@@ -952,6 +979,7 @@ function App() {
             userEmail: res.userEmail || prev.userEmail,
             sheetUrl: res.sheetUrl || prev.sheetUrl,
             isOwner: res.isOwner === true,
+            identityMode: (res.data && res.data.settings && res.data.settings.identityMode) || prev.identityMode,
             errorMsg: null
           }));
           // A loaded copy that needed cleaning is saved back without waiting for
@@ -2041,6 +2069,9 @@ function App() {
       // Blank is kept blank: saving a line nobody has shipped from must not turn
       // "not reported" into a real 0 in the Actual Shipment column.
       actualShip: calc.hasActualShip ? calc.actualShip : '',
+      // The reported shipment date, when someone entered one: the MIH verdict is
+      // measured on it instead of the plan's ETD.
+      actualShipDate: calc.hasActualShipDate ? calc.actualShipDate : '',
       fatpMih: form.fatpMih || project.mihDate || '',
       total: calc.totalProduction
     };
@@ -4011,11 +4042,35 @@ function App() {
                   Open Sheet <ExternalLink className="w-2.5 h-2.5" />
                 </a>
               </div>
-              {cloudSync.userEmail && (
+              {cloudSync.identityMode === 'internal' ? (
+                <div className="text-[11px] text-slate-400 dark:text-slate-400 flex items-center gap-1">
+                  <span className="text-slate-300 dark:text-slate-400" title="Signing as">Signing as</span>
+                  <select
+                    aria-label="Signing as"
+                    value={cloudSync.selectedActorId || ''}
+                    onChange={(e) => {
+                      const selectedId = e.target.value;
+                      setSelectedActorId(selectedId);
+                      setCloudSync((prev) => ({ ...prev, selectedActorId: selectedId }));
+                      if (selectedId) {
+                        try { localStorage.setItem('ffm-selected-actor', selectedId); } catch (err) {}
+                      } else {
+                        try { localStorage.removeItem('ffm-selected-actor'); } catch (err) {}
+                      }
+                    }}
+                    className="ml-1 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-300 px-1 py-0.5"
+                  >
+                    <option value="">— Select —</option>
+                    {teamMembers.map((member) => (
+                      <option key={member.id} value={member.id}>{member.name}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : cloudSync.userEmail ? (
                 <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate" title={cloudSync.userEmail}>
                   {cloudSync.userEmail}
                 </div>
-              )}
+              ) : null}
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <button
                   type="button"
@@ -4389,7 +4444,7 @@ function App() {
           {/* Onboarding banner: an entry with no address cannot save or sign, so the
               people who are blocked are named on every view, not only in the roster. */}
           {(() => {
-            const banner = rosterBanner(teamMembers, canEditWorkspace);
+            const banner = rosterBanner(teamMembers, canEditWorkspace, appSettings);
             if (banner.mode === 'hidden') return null;
             const pendingEmail = banner.missing;
             return (

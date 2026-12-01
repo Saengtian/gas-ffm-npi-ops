@@ -2140,6 +2140,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
             initialRow.actualShip === null || initialRow.actualShip === undefined
               ? ''
               : initialRow.actualShip,
+          actualShipDate: initialRow.actualShipDate || '',
           fatpMih: initialRow.fatpMih || project?.mihDate || ''
         }
       : {
@@ -2157,6 +2158,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           doe: 20,
           estYieldLoss: 25,
           actualShip: '',
+          actualShipDate: '',
           fatpMih: project?.mihDate?.split('/')[0]?.trim() || '2027-01-15'
         }
   );
@@ -2313,6 +2315,22 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
                 {String(form.actualShip).trim() === ''
                   ? 'Blank stays blank in the matrix'
                   : `${(Number(form.actualShip) - preview.shipmentReq).toLocaleString()} vs Ship Req.`}
+              </div>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                Actual Shipment Date
+              </label>
+              <input aria-label="Actual Shipment Date"
+                type="date"
+                value={form.actualShipDate}
+                onChange={(e) => setForm({ ...form, actualShipDate: e.target.value })}
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg tabular-nums"
+              />
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {form.actualShipDate
+                  ? 'MIH Status is measured on this date, not the plan ETD'
+                  : 'Blank: the plan\u2019s ETD stands in for it'}
               </div>
             </div>
           </div>
