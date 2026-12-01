@@ -856,10 +856,10 @@ function App() {
           lastSavedAt: res?.lastSavedAt || new Date().toISOString(),
           lastSavedBy: res?.lastSavedBy || prev.userEmail,
           userEmail: res?.userEmail || prev.userEmail,
-          errorMsg: outcome.warnings.length ? outcome.warnings.join(' ') : null
+          errorMsg: null
         }));
-        if (outcome.warnings.length) {
-          showToast(outcome.warnings[0], 'error');
+        if (outcome.warnings.length > 0) {
+          showToast(outcome.warnings.join(' '), 'warning', { durationMs: 20000 });
         } else if (toast) {
           showToast(`Synced to Google Sheet (Rev #${outcome.revision})`, 'success');
         }
