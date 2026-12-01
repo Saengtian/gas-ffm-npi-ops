@@ -2613,7 +2613,7 @@ function syncMirrorSheets_(ss, payload) {
     const sh = getOrCreateSheet_(ss, tabName);
     sh.clearContents();
     // Row 1 is a permanent warning: these tabs are derived reports, not inputs.
-    sh.getRange(1, 1, 1, headers.length).setValues([[MIRROR_WARNING_TEXT]]);
+    sh.getRange(1, 1).setValue(MIRROR_WARNING_TEXT);
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');
     sh.getRange(2, 1, 1, headers.length).setValues([headers]);
     sh.getRange(2, 1, 1, headers.length).setFontWeight('bold').setBackground('#1e293b').setFontColor('#ffffff');

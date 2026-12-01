@@ -17,10 +17,25 @@ function fakeSheet() {
   const sheet = {
     clearContents: function() { calls.push({ kind: 'clear' }); },
     getRange: function(row, column, numRows, numCols) {
-      const call = { kind: 'range', row: row, column: column, numRows: numRows, numCols: numCols, values: null, styles: {} };
+      const cols = numCols || 1;
+      const rows = numRows || 1;
+      const call = { kind: 'range', row: row, column: column, numRows: rows, numCols: cols, values: null, styles: {} };
       calls.push(call);
       const chain = {
-        setValues: function(values) { call.values = values; return chain; },
+        setValues: function(values) {
+          if (values.length !== rows || (values[0] && values[0].length !== cols)) {
+            throw new Error(`setValues dimension mismatch: values are ${values.length}x${values[0] ? values[0].length : 0}, expected ${rows}x${cols}`);
+          }
+          call.values = values;
+          return chain;
+        },
+        setValue: function(value) {
+          if (rows !== 1 || cols !== 1) {
+            throw new Error(`setValue can only be used on a 1x1 range, got ${rows}x${cols}`);
+          }
+          call.values = [[value]];
+          return chain;
+        },
         setFontWeight: function(value) { call.styles.weight = value; return chain; },
         setBackground: function(value) { call.styles.background = value; return chain; },
         setFontColor: function(value) { call.styles.color = value; return chain; }
@@ -68,6 +83,9 @@ const banner = rangeAt(populated.calls, 1);
 const headerRow = rangeAt(populated.calls, 2);
 const firstData = rangeAt(populated.calls, 3);
 const freeze = populated.calls.filter(function(call) { return call.kind === 'freeze'; })[0];
+
+assert.equal(banner.numRows, 1, 'the warning is written as a single cell');
+assert.equal(banner.numCols, 1, 'the warning is written as a single cell');
 
 assert.deepEqual(banner.values, [[warning]], 'row 1 holds the warning, not the headers');
 assert.equal(styleAt(populated.calls, 1).styles.background, '#fef3c7', 'row 1 is amber');
