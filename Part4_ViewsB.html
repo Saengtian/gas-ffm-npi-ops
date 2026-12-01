@@ -646,7 +646,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   });
   const { hasNumber, tone, capLabel } = display;
   // Only a counted capability paints the histogram as a verified fit; an
-  // unverified approximation keeps its grey bars while the cards quote its index.
+  // reference-only approximation keeps its grey bars while the cards quote its index.
   const hasCapability = display.counted;
   const skippedReason = cpkSkippedReason(identification);
   const hasRawData = values.length > 0;
@@ -821,12 +821,12 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
               </button>
             </div>
           )}
-          {identification.remark && (
+          {display.reference && identification.remark && (
             <div
               role="status"
-              className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100"
+              className="rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-[11px] leading-relaxed text-slate-700 dark:text-slate-200"
             >
-              <strong>Unverified fit.</strong> {identification.remark}
+              <strong>For reference.</strong> {identification.remark}
             </div>
           )}
           {/* Identification basis: a read-only view of this record's uploaded data. */}
@@ -4108,7 +4108,7 @@ function CpkImportPipelineModal({
                                 <span
                                   title={
                                     identification.reason +
-                                    (display.unverified
+                                    (display.reference
                                       ? ' Shown for information only; excluded from the matrix share.'
                                       : '')
                                   }
@@ -4121,9 +4121,9 @@ function CpkImportPipelineModal({
                                     : '—'}
                                 </span>
                                 {display.hasNumber &&
-                                  (display.capLabel === 'Cpk_np' || display.unverified) && (
+                                  (display.capLabel === 'Cpk_np' || display.reference) && (
                                     <span className="block text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
-                                      {display.unverified ? '⚠ unverified' : display.capLabel}
+                                      {display.reference ? '† for reference' : display.capLabel}
                                     </span>
                                   )}
                               </td>

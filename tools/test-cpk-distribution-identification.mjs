@@ -256,9 +256,10 @@ test('positive data can still fail every candidate distribution', () => {
   assert.equal(out.method, 'percentile');
   assert.ok(out.fit.candidates.length > 0, 'candidate evidence must be reported');
   assert.ok(out.fit.candidates.every((candidate) => !candidate.passed), 'all candidates rejected');
-  assert.equal(out.counted, true, 'unverified fit is still counted');
-  assert.match(out.reason, /unverified/i, 'reason must explain the fit is unverified');
-  assert.ok(out.remark, 'remark must explain the unverified fit');
+  assert.equal(out.counted, true, 'a least-unsuitable percentile fit is still counted');
+  assert.match(out.reason, /least unsuitable/i, 'reason must say the fit was the least unsuitable');
+  assert.doesNotMatch(out.reason, /reference only/i, 'a counted fit must not claim it is reference only');
+  assert.ok(out.remark, 'remark must explain the rejected candidates');
 });
 
 test('an unverified fallback shows in the matrix with no warning styling or wording', () => {
@@ -279,8 +280,8 @@ test('an unverified fallback shows in the matrix with no warning styling or word
     getCpkTone(cell.displayCpk).key,
     'the cell takes the ordinary Cpk tone, not a warning tone'
   );
-  assert.notEqual(cell.tone.key, 'unverified');
-  assert.match(cell.identification.reason, /unverified/i);
+  assert.notEqual(cell.tone.key, 'reference', 'the matrix keeps the value tone, not the reference tone');
+  assert.match(cell.identification.reason, /shown for reference/i);
   assert.ok(cell.identification.remark, 'the reason must still be available to the chart');
   assert.equal(cell.stats.cpk, null, 'exported stats stay empty for an uncounted row');
   assert.doesNotMatch(viewsASource, /⚠ unverified/, 'the matrix must not render an unverified badge');
@@ -382,9 +383,9 @@ test('no acceptable fit still reports a capability from the least unsuitable opt
   assert.ok(Number.isFinite(out.cpk), 'a capability must still be reported');
   assert.equal(out.cp, null, 'no Cp is quoted from an unverified approximation');
   assert.equal(out.ppm, null, 'no fallout figure is quoted from an unverified approximation');
-  assert.equal(out.counted, false, 'an unverified number must not be counted');
+  assert.equal(out.counted, false, 'a reference number must not be counted');
   assert.equal(out.fit.passed, false, 'the fit is reported, not accepted');
-  assert.match(out.reason, /unverified/i);
+  assert.match(out.reason, /shown for reference/i);
   assert.ok(out.remark, 'the fallback must be explained');
   assert.ok(out.fit.candidates.every((candidate) => !candidate.passed));
   assert.ok(out.curve && typeof out.curve.pdf === 'function', 'the chart still gets a curve');
@@ -654,6 +655,18 @@ test('every Cpk surface takes its display decision from one helper', () => {
   );
 });
 
+test('the charts use the matrix wording for a reference-only Cpk', () => {
+  assert.doesNotMatch(viewsBSource, /Unverified fit|⚠ unverified/, 'no user-facing "unverified" wording may remain');
+  assert.match(
+    chartModalSource,
+    /display\.reference && identification\.remark/,
+    'the banner follows the counted flag, so a counted least-unsuitable fit is not banner-flagged'
+  );
+  assert.match(chartModalSource, /<strong>For reference\.<\/strong>/, 'the banner uses the matrix wording');
+  assert.match(viewsBSource, /† for reference/, 'the import preview marks reference rows like the matrix');
+  assert.doesNotMatch(compareModalSource, /\(unverified\)/, 'the compare label uses the reference wording');
+});
+
 test('the import preview identifies each parsed row instead of quoting a mean/σ Cpk', () => {
   const previewSource = viewsBSource.slice(viewsBSource.indexOf('function CpkImportPipelineModal('));
   assert.ok(previewSource.length > 1000, 'the import pipeline modal source was not found');
@@ -698,17 +711,23 @@ test('cpkDisplayState is the one place that decides what a Cpk surface shows', (
   const limits = spec({ lsl: -20, usl: 20 });
   const identified = identifyCpkDistribution(recordWith(bimodal), limits);
 
-  const unverified = cpkDisplayState(identified);
-  assert.equal(unverified.hasNumber, true, 'the number is still shown');
-  assert.equal(unverified.counted, false, 'an unverified number is never counted');
-  assert.equal(unverified.unverified, true);
-  assert.equal(unverified.displayPpm, null, 'no fallout figure from an unverified fit');
-  assert.equal(unverified.tone.key, 'unverified');
-  assert.equal(unverified.label, `${identified.cpk.toFixed(2)} Cpk (unverified)`);
+  const reference = cpkDisplayState(identified);
+  assert.equal(reference.hasNumber, true, 'the number is still shown');
+  assert.equal(reference.counted, false, 'a reference number is never counted');
+  assert.equal(reference.reference, true);
+  assert.equal(reference.displayPpm, null, 'no fallout figure from a reference-only fit');
+  assert.equal(reference.tone.key, 'reference');
+  assert.equal(reference.tone.label, 'For reference');
+  assert.equal(reference.label, `${identified.cpk.toFixed(2)} Cpk (for reference)`);
+
+  const counted = cpkDisplayState(
+    identifyCpkDistribution(recordWith(normalish(103, 200, 10, 0.4)), spec())
+  );
+  assert.equal(counted.reference, false, 'a counted fit is not reference-only');
 
   const provisional = cpkDisplayState(identified, { provisional: true });
   assert.equal(provisional.hasNumber, false, 'provisional limits withhold the number');
-  assert.equal(provisional.unverified, false, 'provisional limits are not an unverified fit');
+  assert.equal(provisional.reference, false, 'provisional limits are not reference-only');
   assert.equal(provisional.tone.key, 'provisional');
   assert.equal(provisional.label, '—');
 

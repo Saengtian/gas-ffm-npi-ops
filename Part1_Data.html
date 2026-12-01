@@ -4581,14 +4581,17 @@ function getProvisionalLimitTone() {
 
 // A row whose distribution could not be identified gets no capability number and
 // no capability colour. It is reported apart from the buckets, never as one.
-// A capability shown from a fit no candidate passed: visible, clearly not counted.
-function getUnverifiedFitTone() {
+// A number reported without an accepted fit: visible, neutral, and outside every
+// total. Same wording as the matrix's reference dagger, so a reading cannot read
+// as a warning on one surface and as an ordinary cell on another.
+function getReferenceCpkTone() {
   return {
-    key: 'unverified',
-    label: 'Unverified fit',
+    key: 'reference',
+    label: 'For reference',
     cellClass:
-      'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-600 border-dashed hover:bg-amber-100 dark:hover:bg-amber-900',
-    badgeClass: 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-600'
+      'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700',
+    badgeClass:
+      'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600'
   };
 }
 
@@ -4596,45 +4599,43 @@ function getUnverifiedFitTone() {
  * The one decision about how a Cpk identification is displayed. The matrix cell,
  * the compare chart, the single-record chart and the import preview all read
  * this, so they cannot disagree about whether a number is shown, counted, or
- * toned as unverified.
+ * reported for reference.
  */
 function cpkDisplayState(identification, options = {}) {
   const provisional = options.provisional === true;
   const identified = Boolean(identification) && identification.status === 'ok';
   const noResult = !identified;
-  // A number from a fit no candidate passed is reported, but never as a verified
-  // capability. Provisional limits suppress the number entirely, so they are not
-  // "unverified" — they are simply not counted yet.
-  const unverified =
-    identified && !provisional && Boolean(identification.fit) && identification.fit.passed === false;
   // Number.isFinite rejects null, so no separate null check is needed.
   const hasNumber = identified && !provisional && Number.isFinite(identification.cpk);
   // Every identification path sets counted true whenever it reports a finite,
-  // non-provisional number, so this is false only for the unverified fallback.
+  // non-provisional number, so this is false only for the fallback.
   const counted = hasNumber && identification.counted === true;
+  // Driven by counting, not by fit.passed: a least-unsuitable percentile fit is
+  // counted, so it must not be labelled here as if it were excluded.
+  const reference = hasNumber && !counted;
   const capLabel = identification && identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
   const numberText = hasNumber ? identification.cpk.toFixed(2) : '—';
   return {
     noResult,
     provisional,
-    unverified,
+    reference,
     hasNumber,
     counted,
     capLabel,
     numberText,
     displayCpk: hasNumber ? identification.cpk : null,
     displayPpm: counted && Number.isFinite(identification.ppm) ? identification.ppm : null,
-    // Tones are ordered by cause, so an unverified fit can never borrow the
+    // Tones are ordered by cause, so a reference-only fit can never borrow the
     // green/yellow of a capability someone might act on.
     tone: noResult
       ? getCpkNoResultTone()
       : provisional
       ? getProvisionalLimitTone()
-      : unverified
-      ? getUnverifiedFitTone()
+      : reference
+      ? getReferenceCpkTone()
       : getCpkTone(identification.cpk, options.target),
     label: hasNumber
-      ? `${numberText} ${capLabel}${unverified ? ' (unverified)' : ''}`
+      ? `${numberText} ${capLabel}${reference ? ' (for reference)' : ''}`
       : noResult
       ? cpkSkippedReason(identification)
       : '—'
@@ -5462,7 +5463,7 @@ function identifyCpkDistribution(record, spec) {
   // nothing could be fitted (non-positive readings, or every family failed), or
   // the chosen fit's quantiles are not finite. Withholding a number leaves the
   // operator with an empty cell, so the normal approximation is reported on the
-  // "least unsuitable, unverified" footing and explicitly not counted.
+  // "least unsuitable, shown for reference" footing and explicitly not counted.
   if (!best || !capability) {
     const normalizedLimits = { ...limits, lsl: flagged.lsl, usl: flagged.usl };
     const stats = computeCapabilityStats({ mean, stdDev, sampleSize }, normalizedLimits);
@@ -5475,7 +5476,7 @@ function identifyCpkDistribution(record, spec) {
       status: 'ok',
       reason: provisional
         ? provisionalReason
-        : 'No acceptable fit; capability uses the normal approximation and is unverified.',
+        : 'No acceptable fit; capability uses the normal approximation and is shown for reference only.',
       method: 'normal',
       distribution: 'Normal',
       fit: best
@@ -5493,8 +5494,8 @@ function identifyCpkDistribution(record, spec) {
       counted: false,
       ...common,
       remark: best
-        ? `Capability falls back to the normal approximation because the ${best.family} fit could not produce finite quantiles. It is unverified, so it is shown but not counted.`
-        : `Anderson-Darling rejected normality (${statisticText}) and no non-normal family could be fitted to these readings. Capability is the normal approximation on the least unsuitable assumption and is unverified, so it is shown but not counted.`
+        ? `Capability falls back to the normal approximation because the ${best.family} fit could not produce finite quantiles. It is shown for reference only and is not counted.`
+        : `Anderson-Darling rejected normality (${statisticText}) and no non-normal family could be fitted to these readings. Capability is the normal approximation on the least unsuitable assumption, shown for reference only and not counted.`
     });
   }
 
@@ -5505,7 +5506,7 @@ function identifyCpkDistribution(record, spec) {
     : 'A² unavailable';
   const remark = isAcceptableFit
     ? null
-    : `Anderson-Darling rejected all candidates at 5% (best ${best.family} ${bestStatisticText}). Capability is based on the least unsuitable fit and is unverified.`;
+    : `Anderson-Darling rejected all candidates at 5% (best ${best.family} ${bestStatisticText}). Capability is based on the least unsuitable fit.`;
 
   return cpkIdentificationResult({
     status: 'ok',
@@ -5513,7 +5514,7 @@ function identifyCpkDistribution(record, spec) {
       ? provisionalReason
       : isAcceptableFit
         ? `${best.family} accepted by Anderson-Darling at 5%; percentile capability.`
-        : `${best.family} selected as least unsuitable (AD > 0.05). Percentile capability, unverified.`,
+        : `${best.family} selected as least unsuitable (AD > 0.05). Percentile capability.`,
     method: 'percentile',
     distribution: best.family,
     fit: { statistic: best.statistic, passed: isAcceptableFit, candidates },
