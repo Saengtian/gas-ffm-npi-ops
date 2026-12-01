@@ -9035,10 +9035,14 @@ function computeProgramGateDependency(project, gateId, lineGateMap) {
     else if (st === 'In Review' || st === 'Conditional') activeLines.push(v.key);
   });
 
+  // `In Review` means a line is actually in review. A gate with some lines cleared
+  // and the rest untouched is `Partial`, so a program rail never claims review work
+  // nobody started just because one line got through.
   let status = 'Pending';
   if (approvedCount === variants.length) status = 'Approved';
   else if (blockedLines.length > 0) status = 'Blocked';
-  else if (activeLines.length > 0 || approvedCount > 0) status = 'In Review';
+  else if (activeLines.length > 0) status = 'In Review';
+  else if (approvedCount > 0) status = 'Partial';
 
   return { status, approvedCount, totalCount: variants.length, blockedLines, activeLines };
 }

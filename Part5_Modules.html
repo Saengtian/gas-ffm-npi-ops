@@ -3941,6 +3941,11 @@ function KpiTrendPointDetail({ point, onClose }) {
   );
 }
 
+// How many Pareto rows the deep dive shows before folding the rest into Others.
+// The list is read on a 1080px-tall screen beside the variant list, so the vital
+// few plus Others has to stay short.
+const PARETO_MAX_ROWS = 8;
+
 function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
   if (!rows || rows.length === 0) {
     return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || 'No data in this range.'}</div>;
@@ -4011,7 +4016,9 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
   };
 
   // Cap the table to the vital few: contributors up to ~80% cumulative, plus two
-  // rows for context — the long tail is folded into a single "Others" row.
+  // rows for context — but never more than PARETO_MAX_ROWS rows, because a long
+  // flat tail (FPY spreads its loss over ~20 modes) makes the list taller than the
+  // desktop screen it sits in. Everything past the cap is folded into "Others".
   const shown = [];
   let running = 0;
   let cut = rows.length;
@@ -4019,9 +4026,13 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
     shown.push(rows[i]);
     running += rows[i].value;
     if (total > 0 && running / total >= 0.8) {
-      const contextRows = rows.slice(i + 1, i + 3);
+      const contextRows = rows.slice(i + 1, Math.min(i + 3, PARETO_MAX_ROWS));
       shown.push(...contextRows);
       cut = i + 1 + contextRows.length;
+      break;
+    }
+    if (shown.length >= PARETO_MAX_ROWS) {
+      cut = i + 1;
       break;
     }
   }
