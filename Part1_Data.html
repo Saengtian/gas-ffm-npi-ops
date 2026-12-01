@@ -4535,8 +4535,12 @@ function computeCapabilityStats(rec, spec) {
   };
 }
 
-function getCpkTone(cpk) {
-  if (cpk > 1.33) {
+// Bands are read against the specification's own Cpk target: capable above it,
+// marginal within 0.33 below it, incapable beyond that. The 1.33 default keeps
+// the historical green/yellow/orange thresholds for specs that do not set one.
+function getCpkTone(cpk, target) {
+  const goal = Number.isFinite(Number(target)) && Number(target) > 0 ? Number(target) : 1.33;
+  if (Number(cpk) > goal) {
     return {
       key: 'green',
       label: 'Capable',
@@ -4544,7 +4548,7 @@ function getCpkTone(cpk) {
       badgeClass: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
     };
   }
-  if (cpk >= 1.0) {
+  if (Number(cpk) >= goal - 0.33) {
     return {
       key: 'yellow',
       label: 'Marginal',
@@ -4628,7 +4632,7 @@ function cpkDisplayState(identification, options = {}) {
       ? getProvisionalLimitTone()
       : unverified
       ? getUnverifiedFitTone()
-      : getCpkTone(identification.cpk),
+      : getCpkTone(identification.cpk, options.target),
     label: hasNumber
       ? `${numberText} ${capLabel}${unverified ? ' (unverified)' : ''}`
       : noResult
@@ -4648,6 +4652,13 @@ function getCpkNoResultTone() {
 
 // Short matrix/rollup wording for the explicit no-result statuses. The full
 // sentence stays on the identification result and in the cell tooltip.
+// A row that carries a displayed Cpk without an accepted fit. It is reported apart
+// from rows that have no number at all, so a rollup can say "shown for reference"
+// instead of claiming the reading was never identified.
+function cpkReferenceSkipEntry() {
+  return { status: 'reference', reason: 'No distribution was accepted; Cpk shown for reference, not counted.' };
+}
+
 function cpkSkippedReason(identification) {
   if (!identification || identification.status === 'ok') return '';
   if (identification.status === 'needs_raw_data') return 'needs raw data';
@@ -4707,6 +4718,8 @@ function summarizeCpkCapability(records, specs) {
 
   const counts = { green: 0, yellow: 0, orange: 0, provisional: 0 };
   const skippedIdentifications = [];
+  // Rows with a reported index but no accepted distribution: shown, not counted.
+  const referenceIdentifications = [];
   Object.keys(latest).forEach((key) => {
     const record = latest[key];
     const spec = specMap[record.specId];
@@ -4724,16 +4737,16 @@ function summarizeCpkCapability(records, specs) {
       return;
     }
     if (!identification.counted) {
-      // An unverified number is reported but excluded, and its reason is kept so
-      // the rollup can explain the skip instead of showing a bare count.
-      skippedIdentifications.push(
-        identification.fit && identification.fit.passed === false
-          ? { ...identification, status: 'unverified' }
-          : identification
-      );
+      // Reported but excluded. These are not "skipped": the grid shows their Cpk,
+      // so the rollup keeps them apart instead of implying no capability exists.
+      if (identification.fit && identification.fit.passed === false) {
+        referenceIdentifications.push(cpkReferenceSkipEntry());
+      } else {
+        skippedIdentifications.push(identification);
+      }
       return;
     }
-    const tone = getCpkTone(identification.cpk);
+    const tone = getCpkTone(identification.cpk, spec.cpkTarget);
     if (counts[tone.key] !== undefined) counts[tone.key] += 1;
   });
 
@@ -4743,6 +4756,8 @@ function summarizeCpkCapability(records, specs) {
     ...counts,
     skipped,
     skippedReasons: cpkSkippedReasons(skippedIdentifications),
+    reference: referenceIdentifications.length,
+    referenceReasons: cpkSkippedReasons(referenceIdentifications),
     total,
     passRate: total > 0 ? (counts.green / total) * 100 : 0
   };

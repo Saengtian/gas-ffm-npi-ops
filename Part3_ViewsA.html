@@ -524,7 +524,9 @@ function OverviewView({
             {capability.total === 0 ? (
               <span className="text-slate-500 dark:text-slate-400">
                 {capability.skipped > 0
-                  ? `${capability.skipped} reading${capability.skipped === 1 ? '' : 's'} not identified (${formatCpkSkippedReasons(capability.skippedReasons)})${capability.provisional > 0 ? ` · ${capability.provisional} provisional excluded` : ''} — no capability count`
+                  ? `${capability.skipped} reading${capability.skipped === 1 ? '' : 's'} not identified (${formatCpkSkippedReasons(capability.skippedReasons)})${capability.provisional > 0 ? ` · ${capability.provisional} provisional excluded` : ''}${capability.reference > 0 ? ` · ${capability.reference} for reference (†)` : ''} — no capability count`
+                  : capability.reference > 0
+                  ? `${capability.reference} reading${capability.reference === 1 ? '' : 's'} shown for reference (†) — no accepted distribution, so no capability count`
                   : capability.provisional > 0
                   ? `${capability.provisional} reading${capability.provisional === 1 ? '' : 's'} on provisional limits — no valid Cpk yet`
                   : 'No Cpk readings yet — import capability data to populate this'}
@@ -550,6 +552,14 @@ function OverviewView({
                 {capability.provisional > 0 && (
                   <span className="text-slate-500 dark:text-slate-400">
                     · {capability.provisional} provisional excluded
+                  </span>
+                )}
+                {capability.reference > 0 && (
+                  <span
+                    title="Shown in the matrix with their Cpk, but excluded from the share and totals"
+                    className="text-slate-500 dark:text-slate-400"
+                  >
+                    · {capability.reference} for reference (†)
                   </span>
                 )}
                 {capability.skipped > 0 && (
@@ -4581,8 +4591,16 @@ function buildCpkCell(record, spec) {
   const limits = effectiveSpecForRecord(spec, record);
   const identification = identifyCpkDistribution(record, limits);
   const provisional = hasProvisionalLimits(limits);
-  const display = cpkDisplayState(identification, { provisional });
+  const target = limits && limits.cpkTarget;
+  const display = cpkDisplayState(identification, { provisional, target });
   const counted = display.counted;
+  // The matrix shows an unverified index like any other cell: tone by value, no
+  // warning styling. `counted` is unchanged, so the rollup still excludes it and
+  // says why. Any cell with a number takes the ordinary tone; provisional and
+  // no-result cells have no number and keep the helper's tone.
+  const tone = display.hasNumber ? getCpkTone(display.displayCpk, target) : display.tone;
+  // Shown in the grid but deliberately outside the share and family totals.
+  const referenceOnly = !counted && display.hasNumber;
   return {
     rec: record,
     limits,
@@ -4596,11 +4614,10 @@ function buildCpkCell(record, spec) {
     },
     provisional,
     counted,
-    unverified: display.unverified,
+    referenceOnly,
     displayCpk: display.displayCpk,
-    displayLabel: display.label,
     skippedReason: display.noResult ? cpkSkippedReason(identification) : '',
-    tone: display.tone
+    tone
   };
 }
 
@@ -4608,6 +4625,8 @@ function summarizeCpkCells(cells) {
   const list = cells instanceof Map ? Array.from(cells.values()) : Array.isArray(cells) ? cells : [];
   const counts = { green: 0, yellow: 0, orange: 0, provisional: 0 };
   const skipped = [];
+  // Rows that carry a displayed index without an accepted fit: shown, not counted.
+  const reference = [];
   list.forEach((cell) => {
     if (!cell) return;
     const identification = cell.identification || { status: 'unknown', reason: cell.skippedReason };
@@ -4620,11 +4639,17 @@ function summarizeCpkCells(cells) {
       return;
     }
     if (!cell.counted) {
-      // Keep a reason for the skip; an unverified number is excluded, not lost.
-      skipped.push(cell.unverified ? { ...identification, status: 'unverified' } : identification);
+      // A colour-coded cell that is not counted must be reported as such, separately
+      // from rows that have no number at all: the footer cannot claim these were
+      // never identified when the grid shows their Cpk.
+      if (cell.referenceOnly) {
+        reference.push(cpkReferenceSkipEntry());
+        return;
+      }
+      skipped.push(identification);
       return;
     }
-    const tone = getCpkTone(cell.displayCpk);
+    const tone = cell.tone;
     if (counts[tone.key] !== undefined) counts[tone.key] += 1;
   });
   const total = counts.green + counts.yellow + counts.orange;
@@ -4632,6 +4657,8 @@ function summarizeCpkCells(cells) {
     ...counts,
     skipped: skipped.length,
     skippedReasons: cpkSkippedReasons(skipped),
+    reference: reference.length,
+    referenceReasons: cpkSkippedReasons(reference),
     total,
     passRate: total > 0 ? (counts.green / total) * 100 : 0
   };
@@ -4998,19 +5025,23 @@ function CpkMasterSpecsView({
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-800 p-4 space-y-1">
-          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Capable (Cpk &gt; 1.33)</div>
+          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Capable (Cpk above target)</div>
           <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">{cpkRollup.green}</div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Green · Meets FFM ramp floor</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Green · Above the spec target (default 1.33)</div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-yellow-300 dark:border-yellow-700 p-4 space-y-1">
-          <div className="text-xs font-semibold text-yellow-800 dark:text-yellow-200">Marginal (1.0 ≤ Cpk ≤ 1.33)</div>
+          <div className="text-xs font-semibold text-yellow-800 dark:text-yellow-200">
+            Marginal (target − 0.33 ≤ Cpk ≤ target)
+          </div>
           <div className="text-2xl font-bold text-yellow-700 dark:text-yellow-300 tabular-nums">{cpkRollup.yellow}</div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Yellow · Tight monitoring / centering</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Yellow · Within 0.33 of target · tight monitoring</div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-orange-300 dark:border-orange-700 p-4 space-y-1">
-          <div className="text-xs font-semibold text-orange-800 dark:text-orange-200">Incapable (Cpk &lt; 1.0)</div>
+          <div className="text-xs font-semibold text-orange-800 dark:text-orange-200">
+            Incapable (Cpk below target − 0.33)
+          </div>
           <div className="text-2xl font-bold text-orange-700 dark:text-orange-300 tabular-nums">{cpkRollup.orange}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Orange · FACA / 100% screening required</div>
         </div>
@@ -5204,6 +5235,14 @@ function CpkMasterSpecsView({
                     )}
                   </span>
                 )}
+                {cpkRollup.reference > 0 && (
+                  <span
+                    title="Shown in the grid with their Cpk, but excluded from the share and family totals"
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold tabular-nums"
+                  >
+                    † {cpkRollup.reference} for reference
+                  </span>
+                )}
                 {cpkRollup.skipped > 0 && (
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold tabular-nums">
                     Skipped: {formatCpkSkippedReasons(cpkRollup.skippedReasons)}
@@ -5276,6 +5315,12 @@ function CpkMasterSpecsView({
                             <span className="font-medium text-slate-500 dark:text-slate-400">
                               {' '}
                               · {rollup.provisional} provisional
+                            </span>
+                          )}
+                          {rollup.reference > 0 && (
+                            <span className="font-medium text-slate-500 dark:text-slate-400">
+                              {' '}
+                              · {rollup.reference} for reference (†), not counted
                             </span>
                           )}
                           {rollup.skipped > 0 && (
@@ -5387,7 +5432,7 @@ function CpkMasterSpecsView({
                                 tone,
                                 provisional,
                                 counted,
-                                unverified,
+                                referenceOnly,
                                 displayCpk,
                                 skippedReason
                               } = cell;
@@ -5400,9 +5445,8 @@ function CpkMasterSpecsView({
                                 ? 'PROVISIONAL LIMITS — capability not counted'
                                 : `${identification.method === 'percentile' ? 'Cpk_np' : 'Cpk'} ${displayCpk.toFixed(
                                     2
-                                  )} (${identification.distribution})${
-                                    unverified ? ' — UNVERIFIED FIT, no candidate distribution passed' : ''
-                                  }`;
+                                  )} (${identification.distribution})` +
+                                  (referenceOnly ? ' · shown for reference, not counted' : '');
                               return (
                                 <td key={col.key} className="py-1.5 px-1.5 text-center">
                                   <button
@@ -5418,16 +5462,17 @@ function CpkMasterSpecsView({
                                     {displayCpk !== null ? (
                                       <>
                                         {displayCpk.toFixed(2)}
-                                        {(identification.method === 'percentile' || unverified) && (
+                                        {referenceOnly && (
                                           <span
-                                            className="block text-[10px] font-semibold leading-tight"
-                                            title={
-                                              unverified
-                                                ? 'Unverified fit: no distribution was accepted by Anderson-Darling at 5%'
-                                                : undefined
-                                            }
+                                            className="align-super text-[9px] font-bold opacity-70"
+                                            title="Shown for reference only: no distribution was accepted for this reading, so it stays out of the Cpk share and family totals"
                                           >
-                                            {unverified ? '⚠ unverified' : 'Cpk_np'}
+                                            †
+                                          </span>
+                                        )}
+                                        {identification.method === 'percentile' && (
+                                          <span className="block text-[10px] font-semibold leading-tight">
+                                            Cpk_np
                                           </span>
                                         )}
                                       </>
@@ -5451,7 +5496,7 @@ function CpkMasterSpecsView({
                   );
                 })
               )}
-              {(cpkRollup.provisional > 0 || cpkRollup.skipped > 0) && (
+              {(cpkRollup.provisional > 0 || cpkRollup.skipped > 0 || cpkRollup.reference > 0) && (
                 <p className="px-5 py-2.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800">
                   {cpkRollup.provisional > 0 && (
                     <>
@@ -5460,10 +5505,16 @@ function CpkMasterSpecsView({
                       confirmed.{' '}
                     </>
                   )}
+                  {cpkRollup.reference > 0 && (
+                    <>
+                      † Reference rows — {formatCpkSkippedReasons(cpkRollup.referenceReasons)} Their Cpk is
+                      colour-coded like every other cell but kept out of the Cpk share and family totals.{' '}
+                    </>
+                  )}
                   {cpkRollup.skipped > 0 && (
                     <>
-                      Skipped rows — {formatCpkSkippedReasons(cpkRollup.skippedReasons)} — have no identifiable
-                      distribution, so they are excluded from every capability bucket and share.
+                      Skipped rows — {formatCpkSkippedReasons(cpkRollup.skippedReasons)} — have no number to
+                      show, so they are excluded from every capability bucket and share.
                     </>
                   )}
                 </p>

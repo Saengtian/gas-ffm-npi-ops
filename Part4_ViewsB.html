@@ -72,7 +72,10 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
     // a compare row cannot disagree with them about a family or a Cpk.
     const identification = identifyCpkDistribution(g.record, limits);
     const provisional = hasProvisionalLimits(limits);
-    const display = cpkDisplayState(identification, { provisional });
+    const display = cpkDisplayState(identification, {
+      provisional,
+      target: limits && limits.cpkTarget
+    });
     const { noResult, counted, displayCpk, displayPpm, tone } = display;
     const skippedReason = display.noResult ? cpkSkippedReason(identification) : '';
     // Only readings that fed the identification are plotted. A no-result row may
@@ -637,7 +640,10 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   const values = identification.values;
   const provisionalLimits = hasProvisionalLimits(specInForce);
   const noResult = identification.status !== 'ok';
-  const display = cpkDisplayState(identification, { provisional: provisionalLimits });
+  const display = cpkDisplayState(identification, {
+    provisional: provisionalLimits,
+    target: specInForce.cpkTarget
+  });
   const { hasNumber, tone, capLabel } = display;
   // Only a counted capability paints the histogram as a verified fit; an
   // unverified approximation keeps its grey bars while the cards quote its index.
@@ -4050,7 +4056,8 @@ function CpkImportPipelineModal({
                           // count. Rows with no raw readings come back as needs_raw_data.
                           const identification = identifyCpkDistribution(rec, limits);
                           const display = cpkDisplayState(identification, {
-                            provisional: hasProvisionalLimits(limits || {})
+                            provisional: hasProvisionalLimits(limits || {}),
+                            target: limits && limits.cpkTarget
                           });
                           const shownMean = Number.isFinite(identification.mean)
                             ? identification.mean

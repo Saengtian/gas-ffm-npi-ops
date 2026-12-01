@@ -21,6 +21,7 @@ const scriptBody = (file) => {
   return source.match(/<script[^>]*>([\s\S]*)<\/script>/)[1];
 };
 const viewsBSource = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
+const viewsASource = readFileSync(join(ROOT, 'Part3_ViewsA.html'), 'utf8');
 const appSource = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
 const chartModalSource = viewsBSource.slice(
   viewsBSource.indexOf('function ProcessCapabilityChartModal('),
@@ -49,6 +50,7 @@ new Function(
     'cpkSkippedReasons: typeof cpkSkippedReasons !== "undefined" ? cpkSkippedReasons : undefined,' +
     'getCpkNoResultTone: typeof getCpkNoResultTone !== "undefined" ? getCpkNoResultTone : undefined,' +
     'cpkDisplayState: typeof cpkDisplayState !== "undefined" ? cpkDisplayState : undefined,' +
+    'getCpkTone: typeof getCpkTone !== "undefined" ? getCpkTone : undefined,' +
     'formatCpkSkippedReasons: typeof formatCpkSkippedReasons !== "undefined" ? formatCpkSkippedReasons : undefined,' +
     'cleanCpkRawValues: typeof cleanCpkRawValues !== "undefined" ? cleanCpkRawValues : undefined,' +
     'cpkSampleQuantile: typeof cpkSampleQuantile !== "undefined" ? cpkSampleQuantile : undefined' +
@@ -64,6 +66,7 @@ const {
   cpkSkippedReasons,
   getCpkNoResultTone,
   cpkDisplayState,
+  getCpkTone,
   formatCpkSkippedReasons,
   cleanCpkRawValues,
   cpkSampleQuantile
@@ -258,7 +261,7 @@ test('positive data can still fail every candidate distribution', () => {
   assert.ok(out.remark, 'remark must explain the unverified fit');
 });
 
-test('an unverified fallback is marked in the matrix cell', () => {
+test('an unverified fallback shows in the matrix with no warning styling or wording', () => {
   const values = [
     ...normalish(404, 35, -12, 0.4),
     ...normalish(405, 35, 12, 0.4)
@@ -268,21 +271,32 @@ test('an unverified fallback is marked in the matrix cell', () => {
   const cell = buildCpkCell(record, limits);
 
   assert.equal(cell.counted, false, 'an unverified number must not be counted');
-  assert.equal(cell.unverified, true, 'the cell must flag the fit as unverified');
+  assert.equal(cell.referenceOnly, true, 'the cell marks itself as shown-but-not-counted');
+  assert.equal(cell.identification.fit.passed, false, 'the fit behind it was rejected');
   assert.ok(Number.isFinite(cell.displayCpk), 'the number is still shown');
-  assert.match(cell.displayLabel, /unverified/, 'the cell label must not look verified');
+  assert.equal(
+    cell.tone.key,
+    getCpkTone(cell.displayCpk).key,
+    'the cell takes the ordinary Cpk tone, not a warning tone'
+  );
+  assert.notEqual(cell.tone.key, 'unverified');
   assert.match(cell.identification.reason, /unverified/i);
-  assert.ok(cell.identification.remark, 'the reason must be available to the chart');
+  assert.ok(cell.identification.remark, 'the reason must still be available to the chart');
   assert.equal(cell.stats.cpk, null, 'exported stats stay empty for an uncounted row');
+  assert.doesNotMatch(viewsASource, /⚠ unverified/, 'the matrix must not render an unverified badge');
 
   const rollup = summarizeCpkCells([cell]);
   assert.equal(rollup.total, 0, 'an unverified row must not enter the pass-rate total');
-  assert.equal(rollup.skipped, 1);
-  assert.match(
-    formatCpkSkippedReasons(rollup.skippedReasons),
-    /unverified/i,
-    'the rollup must say why the row was excluded'
-  );
+  assert.equal(rollup.reference, 1, 'it is counted as a reference row, matching the colour in the grid');
+  assert.equal(rollup.skipped, 0, 'it must not be reported as a row with no distribution');
+  const refReason = formatCpkSkippedReasons(rollup.referenceReasons);
+  assert.match(refReason, /shown for reference/i, 'the rollup must say why the row is excluded');
+  assert.doesNotMatch(refReason, /unverified/i, 'the matrix footer must not use the unverified wording');
+
+  const header = moduleObj.exports.summarizeCpkCapability([record], [limits]);
+  assert.equal(header.reference, 1, 'the landing card reports it as reference, not as unidentified');
+  assert.equal(header.skipped, 0);
+  assert.equal(header.total, 0);
 });
 
 test('the fallback with provisional limits reports no number and stays uncounted', () => {
@@ -413,7 +427,7 @@ test('a non-normal raw record contributes a counted percentile capability', () =
   assert.equal(cell.counted, true);
   assert.equal(cell.identification.method, 'percentile');
   assert.equal(cell.displayCpk, identified.cpk);
-  assert.match(cell.displayLabel, /Cpk_np/, 'non-normal cell must mark percentile Cpk');
+  assert.equal(cell.identification.method, 'percentile', 'a non-normal cell is identified by percentile');
   assert.equal(cell.skippedReason, '');
 
   const rollup = summarizeCpkCells([cell]);
@@ -587,7 +601,7 @@ test('compare modal keeps provisional rows neutral and uncounted', () => {
   assert.match(compareModalSource, /hasProvisionalLimits\(limits\)/, 'row limits must be checked individually');
   assert.match(
     compareModalSource,
-    /cpkDisplayState\(identification, \{ provisional \}\)/,
+    /cpkDisplayState\(identification, \{\s*provisional,/,
     'provisional rows must be handed to the shared helper'
   );
   assert.doesNotMatch(
@@ -604,7 +618,7 @@ test('compare modal and matrix share one identification result per record', () =
   const cell = buildCpkCell(nonNormal, limits);
   assert.equal(cell.displayCpk, identified.cpk);
   assert.equal(cell.identification.distribution, identified.distribution);
-  assert.match(cell.displayLabel, /Cpk_np/);
+  assert.equal(cell.identification.method, 'percentile');
 
   const summaryOnly = Object.assign(recordWith([], { id: 'COMPARE-SUMMARY' }), {
     rawValues: undefined,
@@ -656,6 +670,27 @@ test('the import preview identifies each parsed row instead of quoting a mean/σ
     'no mean/σ capability may be shown in the import preview'
   );
   assert.doesNotMatch(previewSource, /stats\.cpk|stats\.ppm/, 'no raw stat display path may remain');
+});
+
+test('matrix colours follow the Cpk value against the spec target', () => {
+  // Bands: green above target, yellow within 0.33 below it, orange beyond that.
+  assert.equal(getCpkTone(1.5, 1.33).key, 'green');
+  assert.equal(getCpkTone(1.5, 1.67).key, 'yellow', 'a stricter target demotes a 1.5 Cpk');
+  assert.equal(getCpkTone(1.35, 1.67).key, 'yellow', 'inside 0.33 below target');
+  assert.equal(getCpkTone(1.33, 1.67).key, 'orange', 'more than 0.33 below target');
+  assert.equal(getCpkTone(1.2, 1.67).key, 'orange');
+  assert.equal(getCpkTone(1.1).key, 'yellow', 'no target falls back to the 1.33 floor');
+  assert.equal(getCpkTone(0.9).key, 'orange');
+
+  const values = normalish(103, 200, 10, 0.4);
+  const standard = buildCpkCell(recordWith(values), spec());
+  assert.ok(Number.isFinite(standard.displayCpk));
+  assert.equal(standard.tone.key, getCpkTone(standard.displayCpk, 1.33).key);
+
+  // The same reading under a target above its Cpk must not stay green.
+  const strict = buildCpkCell(recordWith(values), spec({ cpkTarget: standard.displayCpk + 0.05 }));
+  assert.equal(strict.tone.key, 'yellow');
+  assert.notEqual(strict.tone.key, standard.tone.key);
 });
 
 test('cpkDisplayState is the one place that decides what a Cpk surface shows', () => {
