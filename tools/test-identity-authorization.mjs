@@ -127,6 +127,64 @@ test('Exact signature for foreignSignOffEdits_', () => {
   assert.match(src, /function foreignSignOffEdits_\(previousGateRecords, nextGateRecords, actorName, actorEmail\)/);
 });
 
+console.log('\n=== Test 4: Client source assertions (Task 5) ===');
+
+const settingsSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8');
+const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8');
+const modulesSrc = readFileSync(ROOT + '/Part5_Modules.html', 'utf8');
+
+test('No identityMode in Part1_Data.html', () => {
+  assert.ok(!settingsSrc.includes('identityMode:'), 'settings still emit identityMode');
+});
+
+test('No ownerMemberId in Part1_Data.html', () => {
+  assert.ok(!settingsSrc.includes('ownerMemberId:'), 'settings still emit ownerMemberId');
+});
+
+test('No isInternalIdentity in Part1_Data.html', () => {
+  assert.ok(!settingsSrc.includes('function isInternalIdentity('), 'isInternalIdentity still present');
+});
+
+test('No shell.signingAs in Part1_Data.html', () => {
+  assert.ok(!settingsSrc.includes('shell.signingAs'), 'dead actor-selection copy remains');
+});
+
+test('rosterBanner has (members, canEdit) signature in Part1_Data.html', () => {
+  assert.match(settingsSrc, /function rosterBanner\(members, canEdit\)/);
+});
+
+test('No teamMemberId in Part2_App.html', () => {
+  assert.ok(!appSrc.includes('teamMemberId'), 'a save still carries a client-chosen actor');
+});
+
+test('No "Signing as" in Part2_App.html', () => {
+  assert.ok(!appSrc.includes('Signing as'), 'the deployed sidebar still offers actor selection');
+});
+
+test('No shell.signingAs in Part2_App.html', () => {
+  assert.ok(!appSrc.includes('shell.signingAs'), 'shell.signingAs still present');
+});
+
+test('No cloudSync.identityMode in Part2_App.html', () => {
+  assert.ok(!appSrc.includes('cloudSync.identityMode'), 'cloudSync.identityMode still present');
+});
+
+test('Local preview identity is simulated text present in Part2_App.html', () => {
+  assert.match(appSrc, /Local preview \u2014 identity is simulated/);
+});
+
+test('aria-label="Simulate user" present in Part2_App.html', () => {
+  assert.match(appSrc, /aria-label="Simulate user"/);
+});
+
+test('No "Identity Mode" in Part5_Modules.html', () => {
+  assert.ok(!modulesSrc.includes('Identity Mode'), 'Settings still offers identity modes');
+});
+
+test('No ownerMemberId in Part5_Modules.html', () => {
+  assert.ok(!modulesSrc.includes('ownerMemberId'), 'ownerMemberId still present');
+});
+
 console.log('\n=== All tests complete ===');
 
 if (failures > 0) {

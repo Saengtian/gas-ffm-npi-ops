@@ -5311,6 +5311,23 @@ function cpkSpecLimitFlags(limits) {
   };
 }
 
+/**
+ * The reference line a Cpk chart draws: the spec's nominal, or — when the spec
+ * carries none — the midpoint of a two-sided tolerance band. Returns null when
+ * neither is known, so a missing nominal never renders as a real 0.
+ */
+function cpkNominalReference(spec, lsl, usl) {
+  const raw = spec ? spec.nominal : null;
+  const fromSpec =
+    raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw));
+  const value = fromSpec
+    ? Number(raw)
+    : Number.isFinite(lsl) && Number.isFinite(usl)
+    ? (lsl + usl) / 2
+    : null;
+  return { value, fromSpec, label: fromSpec ? 'Nominal' : 'Center' };
+}
+
 // ISO 22514-3 percentile method: read the median and the 0.135%/99.865%
 // quantiles off the fitted distribution. The quantile distances are 3σ on a
 // normal, so the resulting index stays on the familiar Cpk scale.
@@ -6070,15 +6087,7 @@ const SEEDED_GATE_APPROVERS = {
 /** Application setup that travels with the workspace instead of the browser. */
 const APP_SETTINGS_DEFAULTS = {
   defaultPortfolio: 'ALL',
-  gateApprovers: SEEDED_GATE_APPROVERS,
-  // 'google' authorizes saves/signs by matching the signed-in Google Workspace
-  // email against member.email. 'internal' authorizes by matching an internally
-  // selected roster member id — no Google sign-in, no email sync, everything
-  // stays inside the app.
-  identityMode: 'google',
-  // In 'internal' mode only: the roster member id whose owner rights allow them
-  // to change the roster, settings and products. Empty means no designated owner.
-  ownerMemberId: ''
+  gateApprovers: SEEDED_GATE_APPROVERS
 };
 
 /** Every gate has at most two signatures: a primary and a second reviewer. */
@@ -6109,9 +6118,6 @@ function normalizeGateApprovers(raw) {
 function normalizeAppSettings(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const portfolio = String(source.defaultPortfolio || '').toUpperCase();
-  // One of the two known modes reaches the app; a hand-edited value or a store
-  // that predates the field falls back to Google sign-in.
-  const identityMode = source.identityMode === 'internal' ? 'internal' : 'google';
   return {
     defaultPortfolio: ['ALL', 'NPI', 'MP'].includes(portfolio)
       ? portfolio
@@ -6120,9 +6126,7 @@ function normalizeAppSettings(raw) {
     // already carries one — even an emptied one — keeps what it holds.
     gateApprovers: normalizeGateApprovers(
       source.gateApprovers === undefined ? APP_SETTINGS_DEFAULTS.gateApprovers : source.gateApprovers
-    ),
-    identityMode: identityMode,
-    ownerMemberId: String(source.ownerMemberId == null ? '' : source.ownerMemberId).trim()
+    )
   };
 }
 
@@ -6249,15 +6253,7 @@ function membersWithoutEmail(members) {
  * a note to ask the owner otherwise. It is a helper because the preview always runs
  * as the owner, so the view alone would never exercise the other branch.
  */
-/** True when the workspace authorizes by an internally selected roster member. */
-function isInternalIdentity(settings) {
-  return Boolean(settings && settings.identityMode === 'internal');
-}
-
-function rosterBanner(members, canEdit, settings) {
-  // In internal identity mode there is no email to collect — no sign-in, no
-  // sync — so the banner that nags people for an address is hidden entirely.
-  if (isInternalIdentity(settings)) return { mode: 'hidden', missing: [] };
+function rosterBanner(members, canEdit) {
   const missing = membersWithoutEmail(members);
   return {
     mode: missing.length === 0 ? 'hidden' : canEdit ? 'owner' : 'member',
@@ -9529,7 +9525,7 @@ const LANGUAGE_MESSAGES = {
     'shell.activePrograms': 'Active NPI Programs',
     'shell.targetFloors': 'FFM NPI Target Floors',
     'shell.openSheet': 'Open Sheet',
-    'shell.signingAs': 'Signing as',
+    'signoff.signingAs': 'Signing as',
     'shell.backup': 'Backup',
     'shell.copy': 'Copy',
     'shell.restore': 'Restore',
@@ -9580,11 +9576,6 @@ const LANGUAGE_MESSAGES = {
     'settings.scopeNpi': 'NPI only',
     'settings.scopeMp': 'MP only',
     'settings.scopeApplied': 'Applied the next time the app opens.',
-    'settings.identityNote': 'How people are recognised when saving or signing a gate. Google Workspace matches the signed-in email against the roster; Internal lets anyone pick their name from the roster \u2014 no email required, everything stays inside the app.',
-    'settings.identityGoogle': 'Google Workspace',
-    'settings.identityInternal': 'Internal (no email)',
-    'settings.ownerLabel': 'Workspace Owner',
-    'settings.ownerNote': 'The owner can change the roster, settings and products. Leave blank if nobody should have owner rights in internal mode.',
     'settings.matrixNote': 'Who must sign each PEN-81-0002 gate. Signers come from the team directory, and a signature only counts when it comes from the person the gate names. Leave both slots blank to keep the seeded Engineering Manager + QA Manager pair.',
     'settings.defaultPair': 'Default pair',
     'settings.signature': 'Signature {n}',
@@ -9618,8 +9609,7 @@ const LANGUAGE_MESSAGES = {
     'overview.viewAll': 'View all {n}',
     'overview.productionLedger': 'Production Ledger',
     'overview.tileAction': 'Show {label} in the KPI deep dive',
-    'overview.trendUp': 'Trend rising over 7 days',
-    'overview.trendDown': 'Trend falling over 7 days',
+
     'overview.trendOne': '1 data point \u2014 need 2+ for a trend',
     'overview.noTrend': 'No trend data yet',
     'overview.deepDive': 'KPI deep dive',
@@ -9702,7 +9692,7 @@ const LANGUAGE_MESSAGES = {
     'gate.plan': 'Plan {date}',
     'gate.planDate': 'Plan date {date}',
     'gate.scopeTitle': 'Config \u00d7 Side Scope ({selected} of {total} selected)',
-    'gate.scopeNote': 'Criteria ticks, sign-offs and evidence apply to every selected line. Sign-offs are recorded per line.',
+    'gate.criteriaNote': 'Criteria ticks, sign-offs and evidence apply to every selected line. Sign-offs are recorded per line.',
     'gate.criteria': 'Gate Exit Criteria',
     'gate.mixedStatus': 'Mixed status',
     'gate.linesRatio': '{checked}/{total} lines',
@@ -9774,6 +9764,23 @@ const LANGUAGE_MESSAGES = {
     'status.Critical': 'Critical',
     'status.High': 'High',
     'status.Medium': 'Medium',
+    'status.Major': 'Major',
+    'status.Minor': 'Minor',
+    'costStage.proposal': 'Proposal',
+    'costStage.rfp': 'RFP',
+    'costStage.dfm': 'DFM',
+    'costStage.quotation': 'Quotation',
+    'costStage.costRoi': 'Cost & ROI',
+    'costStage.ok2tool': 'OK2Tool',
+    'costStage.makingDebug': 'Making & Debug',
+    'costStage.sampleBuild': 'Sample Build (FAT / SAT / MBO / Main Build)',
+    'costStage.shipment': 'Shipment',
+    'costStage.qualification': 'Qualification (MI / System)',
+    'costCategory.fdb': 'FDB Sub-Assy Retrofit',
+    'costCategory.automation': 'Assembly Automation',
+    'costCategory.inspection': 'Inspection / AOI Auto',
+    'costCategory.accessory': 'Accessory / Foam Auto',
+    'costCategory.design': 'Design / Material VA/VE',
     'status.Achieved': 'Achieved',
     'status.NotMeet': 'Not meet',
     'status.Go': 'Go',
@@ -9848,8 +9855,8 @@ const LANGUAGE_MESSAGES = {
     'ledger.inSync': 'Ledger and saved state agree',
     'ledger.outOfSync': 'Ledger and saved state disagree',
     'ledger.counts': '{state} decision(s) in the saved state · {ledger} in the ledger · {matched} matched',
-    'ledger.missingFromLedgerCount': ' · {count} missing from the ledger',
-    'ledger.missingFromStateCount': ' · {count} in the ledger with no decision in state',
+    'ledger.missingFromLedgerCount': '{count} missing from the ledger',
+    'ledger.missingFromStateCount': '{count} in the ledger with no decision in state',
     'ledger.missingFromLedgerHeading': 'In the saved state, missing from SignOffLog',
     'ledger.missingFromLedgerBody': 'These decisions were saved but never appended — the failed import this view exists to catch. Add them to the tab by hand, or re-save the gate after fixing the append.',
     'ledger.moreRows': '+{count} more — export the CSV for the full list.',
@@ -9899,7 +9906,7 @@ const LANGUAGE_MESSAGES = {
     'production.hoursUnit': 'hr',
     'production.calcFpy': 'Calc. FPY',
     'production.calcFy': 'Calc. FY',
-    'production.calcUph': 'Calc. UPH',
+    'production.calcUphShort': 'Calc. UPH',
     'production.calcEffShort': 'Calc. Eff.',
     'production.autoDowntime': 'Auto-Summed Downtime',
     'production.netRunTime': 'Net Run Time',
@@ -9921,7 +9928,7 @@ const LANGUAGE_MESSAGES = {
     'spec.effectiveHelp': 'Applies to LSL / Nominal / USL / Target Cpk. Cpk measured before this date keeps the limits that were in force then.',
     'spec.revisionsHeading': 'Limit revisions ({count})',
     'spec.baseline': '(baseline)',
-    'spec.provisional': ' · provisional',
+    'spec.provisional': 'provisional',
     'spec.moreRevisions': '+{count} earlier revision(s)',
     'spec.confirmedHeading': 'Limits confirmed — count capability',
     'spec.confirmedHelp': 'Leave unticked while the values are placeholders. Cpk against unconfirmed limits is shown for reference only and excluded from the Cpk ≥ 1.33 share and family rollups.',
@@ -9978,8 +9985,8 @@ const LANGUAGE_MESSAGES = {
     'trust.rows': '{count} rows',
     'trust.fyTag': 'FY tag',
     'trust.staleDetail': 'The newest entry is {date} ({count} rows on file), so anything the KPIs read from this source may not describe the current month.',
-    'overview.trendUp': 'Trend: ↑ rising',
-    'overview.trendDown': 'Trend: ↓ falling',
+    'overview.trendUp': 'Rising over 7 days',
+    'overview.trendDown': 'Falling over 7 days',
     'overview.nextMih': 'Next MIH due {date}',
     'overview.noMihDate': 'No MIH date scheduled',
     'overview.shippedInFull': '{shipped} of {tracked} lines shipped in full',
@@ -10056,12 +10063,13 @@ const LANGUAGE_MESSAGES = {
     'gate.opensAfter': 'Opens after {gate} ({short}) is approved on every selected line',
     'gatePrefix.rejected': 'Rej.',
     'gatePrefix.conditional': 'Cond.',
-    'shell.scope': 'Scope:',
+
     'shell.prodRecords': 'Prod Records:',
     'shell.rowsShort': 'rows',
     'shell.rosterNoEmail': '{pending} of {total} roster entries have no email — those people cannot save a program or sign a gate',
-    'gate.approveLock': 'Approve & lock {ready} of {selected} selected line(s)',
+    'gate.approveLockTitle': 'Approve & lock {ready} of {selected} selected line(s)',
     'cpk.provisionalNotCounted': 'PROVISIONAL LIMITS — capability not counted',
+    'cpk.compareAction': 'Compare build contexts',
     'cpk.provisionalSpec': ' — PROVISIONAL, not the released specification',
     'cpk.noCapability': 'No capability',
     'criterionCategory.Equipment': 'Equipment',
@@ -10196,7 +10204,6 @@ const LANGUAGE_MESSAGES = {
     'ui.loadingRevision': 'Loading revision\u2026',
     'ui.readingRevisions': 'Reading saved revisions\u2026',
     'ui.allModels': 'All models',
-    'ui.allModelsShort': ' · all models',
     'ui.allFamilies': 'All Families',
     'ui.allProducts': 'All products',
     'ui.allRoles': 'All roles',
@@ -10212,7 +10219,6 @@ const LANGUAGE_MESSAGES = {
     'ui.none': 'None',
     'ui.blank': '(blank)',
     'ui.unassigned': '\u2014 Unassigned \u2014',
-    'ui.noOwner': '\u2014 No designated owner \u2014',
     'ui.member': 'Member',
     'ui.teamMembers': 'Team Members',
     'ui.workload': 'Workload',
@@ -10263,7 +10269,6 @@ const LANGUAGE_MESSAGES = {
     'view.dataQuality': 'Data Quality Queue',
     'view.application': 'Application',
     'view.scopeDefault': 'Scope default',
-    'view.identityMode': 'Identity Mode',
     'view.gateMatrix': 'Gate approval matrix',
     'view.dataMaintenance': 'Data & maintenance',
     'view.kpiSnapshot': 'KPI Performance Snapshot',
@@ -10338,7 +10343,7 @@ const LANGUAGE_MESSAGES = {
     'shell.activePrograms': 'โปรแกรม NPI ที่ใช้งาน',
     'shell.targetFloors': 'เป้าหมายขั้นต่ำ FFM NPI',
     'shell.openSheet': 'เปิดชีต',
-    'shell.signingAs': 'ลงชื่อในนาม',
+    'signoff.signingAs': 'ลงชื่อในนาม',
     'shell.backup': 'สำรองข้อมูล',
     'shell.copy': 'คัดลอก',
     'shell.restore': 'กู้คืน',
@@ -10389,11 +10394,6 @@ const LANGUAGE_MESSAGES = {
     'settings.scopeNpi': 'NPI เท่านั้น',
     'settings.scopeMp': 'MP เท่านั้น',
     'settings.scopeApplied': 'มีผลเมื่อเปิดแอปครั้งถัดไป',
-    'settings.identityNote': 'วิธีระบุตัวคนเมื่อบันทึกหรือลงนามเกต Google Workspace ตรวจสอบอีเมลที่ลงชื่อเข้าใช้กับทะเบียนทีม ส่วน Internal ให้เลือกชื่อจากทะเบียนเอง \u2014 ไม่ต้องใช้อีเมล ทุกอย่างอยู่ในแอป',
-    'settings.identityGoogle': 'Google Workspace',
-    'settings.identityInternal': 'Internal (ไม่ใช้อีเมล)',
-    'settings.ownerLabel': 'เจ้าของเวิร์กสเปซ',
-    'settings.ownerNote': 'เจ้าของสามารถเปลี่ยนทะเบียนทีม การตั้งค่า และสินค้า เว้นว่างไว้หากไม่ต้องการให้ใครมีสิทธิ์เจ้าของในโหมด Internal',
     'settings.matrixNote': 'ใครต้องลงนามในแต่ละเกต PEN-81-0002 ผู้ลงนามมาจากทะเบียนทีม และลายเซ็นจะนับเฉพาะเมื่อมาจากผู้ที่เกตระบุ เว้นทั้งสองช่องเพื่อใช้คู่เริ่มต้น Engineering Manager + QA Manager',
     'settings.defaultPair': 'คู่เริ่มต้น',
     'settings.signature': 'ลายเซ็น {n}',
@@ -10427,8 +10427,7 @@ const LANGUAGE_MESSAGES = {
     'overview.viewAll': 'ดูทั้งหมด {n}',
     'overview.productionLedger': 'บันทึกการผลิต',
     'overview.tileAction': 'แสดง {label} ในเจาะลึก KPI',
-    'overview.trendUp': 'แนวโน้มเพิ่มขึ้นใน 7 วัน',
-    'overview.trendDown': 'แนวโน้มลดลงใน 7 วัน',
+
     'overview.trendOne': 'มีข้อมูล 1 จุด \u2014 ต้องมี 2+ จุดจึงเห็นแนวโน้ม',
     'overview.noTrend': 'ยังไม่มีข้อมูลแนวโน้ม',
     'overview.deepDive': 'เจาะลึก KPI',
@@ -10511,7 +10510,7 @@ const LANGUAGE_MESSAGES = {
     'gate.plan': 'แผน {date}',
     'gate.planDate': 'วันที่ตามแผน {date}',
     'gate.scopeTitle': 'ขอบเขตคอนฟิก \u00d7 ด้าน (เลือก {selected} จาก {total})',
-    'gate.scopeNote': 'การติ๊กเกณฑ์ การลงนาม และหลักฐานมีผลกับทุกไลน์ที่เลือก การลงนามบันทึกแยกตามไลน์',
+    'gate.criteriaNote': 'การติ๊กเกณฑ์ การลงนาม และหลักฐานมีผลกับทุกไลน์ที่เลือก การลงนามบันทึกแยกตามไลน์',
     'gate.criteria': 'เกณฑ์ผ่านเกต',
     'gate.mixedStatus': 'สถานะผสม',
     'gate.linesRatio': '{checked}/{total} ไลน์',
@@ -10583,6 +10582,23 @@ const LANGUAGE_MESSAGES = {
     'status.Critical': 'วิกฤต',
     'status.High': 'สูง',
     'status.Medium': 'ปานกลาง',
+    'status.Major': 'ร้ายแรง',
+    'status.Minor': 'เล็กน้อย',
+    'costStage.proposal': 'ข้อเสนอ',
+    'costStage.rfp': 'RFP',
+    'costStage.dfm': 'DFM',
+    'costStage.quotation': 'ใบเสนอราคา',
+    'costStage.costRoi': 'ต้นทุนและ ROI',
+    'costStage.ok2tool': 'OK2Tool',
+    'costStage.makingDebug': 'ผลิตและดีบัก',
+    'costStage.sampleBuild': 'สร้างตัวอย่าง (FAT / SAT / MBO / Main Build)',
+    'costStage.shipment': 'จัดส่ง',
+    'costStage.qualification': 'รับรองคุณสมบัติ (MI / System)',
+    'costCategory.fdb': 'ปรับปรุงชุดประกอบย่อย FDB',
+    'costCategory.automation': 'ระบบอัตโนมัติการประกอบ',
+    'costCategory.inspection': 'ตรวจสอบ / AOI อัตโนมัติ',
+    'costCategory.accessory': 'อุปกรณ์เสริม / โฟมอัตโนมัติ',
+    'costCategory.design': 'ออกแบบ / วัสดุ VA/VE',
     'status.Achieved': 'บรรลุ',
     'status.NotMeet': 'ไม่ผ่าน',
     'status.Go': 'ไปได้',
@@ -10657,8 +10673,8 @@ const LANGUAGE_MESSAGES = {
     'ledger.inSync': 'บันทึกและสถานะที่บันทึกไว้ตรงกัน',
     'ledger.outOfSync': 'บันทึกและสถานะที่บันทึกไว้ไม่ตรงกัน',
     'ledger.counts': '{state} คำตัดสินในสถานะที่บันทึกไว้ · {ledger} ในบันทึก · ตรงกัน {matched}',
-    'ledger.missingFromLedgerCount': ' · ขาดในบันทึก {count}',
-    'ledger.missingFromStateCount': ' · ในบันทึก {count} รายการไม่มีคำตัดสินในสถานะ',
+    'ledger.missingFromLedgerCount': 'ขาดในบันทึก {count}',
+    'ledger.missingFromStateCount': 'ในบันทึก {count} รายการไม่มีคำตัดสินในสถานะ',
     'ledger.missingFromLedgerHeading': 'มีในสถานะที่บันทึกไว้ แต่ขาดใน SignOffLog',
     'ledger.missingFromLedgerBody': 'คำตัดสินเหล่านี้ถูกบันทึกแล้วแต่ไม่ถูกต่อท้าย — คือการนำเข้าที่ล้มเหลวซึ่งหน้านี้มีไว้จับ เพิ่มด้วยมือในแท็บ หรือบันทึกเกตซ้ำหลังแก้การต่อท้าย',
     'ledger.moreRows': '+อีก {count} รายการ — ส่งออก CSV เพื่อดูทั้งหมด',
@@ -10708,7 +10724,7 @@ const LANGUAGE_MESSAGES = {
     'production.hoursUnit': 'ชม.',
     'production.calcFpy': 'FPY คำนวณ',
     'production.calcFy': 'FY คำนวณ',
-    'production.calcUph': 'UPH คำนวณ',
+    'production.calcUphShort': 'UPH คำนวณ',
     'production.calcEffShort': 'ประสิทธิภาพคำนวณ',
     'production.autoDowntime': 'เวลาหยุดรวมอัตโนมัติ',
     'production.netRunTime': 'เวลารันสุทธิ',
@@ -10730,7 +10746,7 @@ const LANGUAGE_MESSAGES = {
     'spec.effectiveHelp': 'ใช้กับ LSL / Nominal / USL / Cpk เป้าหมาย Cpk ที่วัดก่อนวันนี้ยังใช้ขีดจำกัดที่บังคับใช้ตอนนั้น',
     'spec.revisionsHeading': 'การแก้ไขขีดจำกัด ({count})',
     'spec.baseline': '(ฐานเดิม)',
-    'spec.provisional': ' · ชั่วคราว',
+    'spec.provisional': 'ชั่วคราว',
     'spec.moreRevisions': '+{count} ฉบับก่อนหน้า',
     'spec.confirmedHeading': 'ยืนยันขีดจำกัดแล้ว — นับเป็นความสามารถ',
     'spec.confirmedHelp': 'เว้นไม่ติ๊กไว้ขณะที่ค่าเป็นค่าชั่วคราว Cpk ที่เทียบกับขีดจำกัดที่ยังไม่ยืนยันจะแสดงเพื่ออ้างอิงเท่านั้น และไม่ถูกนับในสัดส่วน Cpk ≥ 1.33 และการรวมตามกลุ่มผลิตภัณฑ์',
@@ -10787,8 +10803,8 @@ const LANGUAGE_MESSAGES = {
     'trust.rows': '{count} แถว',
     'trust.fyTag': 'แท็กปีงบ',
     'trust.staleDetail': 'รายการล่าสุดคือ {date} (มี {count} แถวในระบบ) ข้อมูลที่ KPI อ่านจากแหล่งนี้อาจไม่ตรงกับเดือนปัจจุบัน',
-    'overview.trendUp': 'แนวโน้ม: ↑ เพิ่มขึ้น',
-    'overview.trendDown': 'แนวโน้ม: ↓ ลดลง',
+    'overview.trendUp': 'เพิ่มขึ้นในช่วง 7 วัน',
+    'overview.trendDown': 'ลดลงในช่วง 7 วัน',
     'overview.nextMih': 'MIH ถัดไป {date}',
     'overview.noMihDate': 'ยังไม่มีกำหนด MIH',
     'overview.shippedInFull': 'ส่งครบแล้ว {shipped} จาก {tracked} ไลน์',
@@ -10865,12 +10881,13 @@ const LANGUAGE_MESSAGES = {
     'gate.opensAfter': 'เปิดหลัง {gate} ({short}) ได้รับอนุมัติในทุกไลน์ที่เลือก',
     'gatePrefix.rejected': 'ปฏิเสธ',
     'gatePrefix.conditional': 'มีเงื่อนไข',
-    'shell.scope': 'ขอบเขต:',
+
     'shell.prodRecords': 'บันทึกการผลิต:',
     'shell.rowsShort': 'แถว',
     'shell.rosterNoEmail': '{pending} จาก {total} รายชื่อทีมยังไม่มีอีเมล — บุคคลเหล่านี้บันทึกโปรแกรมหรือลงนามเกตไม่ได้',
-    'gate.approveLock': 'อนุมัติและล็อก {ready} จาก {selected} ไลน์ที่เลือก',
+    'gate.approveLockTitle': 'อนุมัติและล็อก {ready} จาก {selected} ไลน์ที่เลือก',
     'cpk.provisionalNotCounted': 'ขีดจำกัดชั่วคราว — ไม่นับเป็นความสามารถ',
+    'cpk.compareAction': 'เปรียบเทียบบริบทการผลิต',
     'cpk.provisionalSpec': ' — ชั่วคราว ไม่ใช่ข้อกำหนดที่ปล่อยใช้',
     'cpk.noCapability': 'ไม่มีความสามารถกระบวนการ',
     'criterionCategory.Equipment': 'เครื่องจักร',
@@ -11005,7 +11022,6 @@ const LANGUAGE_MESSAGES = {
     'ui.loadingRevision': 'กำลังโหลด revision\u2026',
     'ui.readingRevisions': 'กำลังอ่าน revision ที่บันทึกไว้\u2026',
     'ui.allModels': 'ทุกรุ่น',
-    'ui.allModelsShort': ' · ทุกรุ่น',
     'ui.allFamilies': 'ทุกครอบครัวสินค้า',
     'ui.allProducts': 'สินค้าทั้งหมด',
     'ui.allRoles': 'บทบาททั้งหมด',
@@ -11021,7 +11037,6 @@ const LANGUAGE_MESSAGES = {
     'ui.none': 'ไม่มี',
     'ui.blank': '(ว่าง)',
     'ui.unassigned': '\u2014 ยังไม่มอบหมาย \u2014',
-    'ui.noOwner': '\u2014 ไม่มีผู้รับผิดชอบ \u2014',
     'ui.member': 'สมาชิก',
     'ui.teamMembers': 'สมาชิกทีม',
     'ui.workload': 'ภาระงาน',
@@ -11072,7 +11087,6 @@ const LANGUAGE_MESSAGES = {
     'view.dataQuality': 'คิวคุณภาพข้อมูล',
     'view.application': 'แอปพลิเคชัน',
     'view.scopeDefault': 'ขอบเขตเริ่มต้น',
-    'view.identityMode': 'โหมดระบุตัวตน',
     'view.gateMatrix': 'เมทริกซ์การอนุมัติเกต',
     'view.dataMaintenance': 'ข้อมูลและการบำรุงรักษา',
     'view.kpiSnapshot': 'สแนปช็อตผล KPI',
@@ -11147,7 +11161,7 @@ const LANGUAGE_MESSAGES = {
     'shell.activePrograms': '稼働中のNPIプログラム',
     'shell.targetFloors': 'FFM NPI目標フロア',
     'shell.openSheet': 'シートを開く',
-    'shell.signingAs': '署名者',
+    'signoff.signingAs': '署名者',
     'shell.backup': 'バックアップ',
     'shell.copy': 'コピー',
     'shell.restore': '復元',
@@ -11198,11 +11212,6 @@ const LANGUAGE_MESSAGES = {
     'settings.scopeNpi': 'NPIのみ',
     'settings.scopeMp': 'MPのみ',
     'settings.scopeApplied': '次回アプリ起動時に適用されます。',
-    'settings.identityNote': '保存やゲート署名時に人を識別する方法。Google Workspace はサインイン中のメールを名簿と照合し、Internal は名簿から名前を選ぶ方式です（メール不要、すべてアプリ内で完結）。',
-    'settings.identityGoogle': 'Google Workspace',
-    'settings.identityInternal': 'Internal（メールなし）',
-    'settings.ownerLabel': 'ワークスペース所有者',
-    'settings.ownerNote': '所有者は名簿、設定、製品を変更できます。Internalモードで所有者権限が必要ない場合は空欄にします。',
     'settings.matrixNote': '各PEN-81-0002ゲートに署名が必要な人。署名者はチーム名簿から選ばれ、ゲートが指定する本人の署名のみ有効です。両方空欄にすると既定の Engineering Manager + QA Manager の組を維持します。',
     'settings.defaultPair': '既定の組',
     'settings.signature': '署名 {n}',
@@ -11236,8 +11245,7 @@ const LANGUAGE_MESSAGES = {
     'overview.viewAll': 'すべて表示（{n}）',
     'overview.productionLedger': '生産台帳',
     'overview.tileAction': '{label}をKPI詳細で表示',
-    'overview.trendUp': '7日間で上昇傾向',
-    'overview.trendDown': '7日間で下降傾向',
+
     'overview.trendOne': 'データ1点 \u2014 傾向には2点以上必要',
     'overview.noTrend': '傾向データはまだありません',
     'overview.deepDive': 'KPI詳細',
@@ -11320,7 +11328,7 @@ const LANGUAGE_MESSAGES = {
     'gate.plan': '計画 {date}',
     'gate.planDate': '計画日 {date}',
     'gate.scopeTitle': '構成 \u00d7 側スコープ（{total}中{selected}件選択）',
-    'gate.scopeNote': '基準のチェック、署名、証跡は選択したすべてのラインに適用されます。署名はラインごとに記録されます。',
+    'gate.criteriaNote': '基準のチェック、署名、証跡は選択したすべてのラインに適用されます。署名はラインごとに記録されます。',
     'gate.criteria': 'ゲート退出基準',
     'gate.mixedStatus': '状態混在',
     'gate.linesRatio': '{checked}/{total}ライン',
@@ -11392,6 +11400,23 @@ const LANGUAGE_MESSAGES = {
     'status.Critical': '重大',
     'status.High': '高',
     'status.Medium': '中',
+    'status.Major': '中程度',
+    'status.Minor': '軽微',
+    'costStage.proposal': '提案',
+    'costStage.rfp': 'RFP',
+    'costStage.dfm': 'DFM',
+    'costStage.quotation': '見積',
+    'costStage.costRoi': 'コストとROI',
+    'costStage.ok2tool': 'OK2Tool',
+    'costStage.makingDebug': '製作・デバッグ',
+    'costStage.sampleBuild': 'サンプルビルド（FAT / SAT / MBO / Main Build）',
+    'costStage.shipment': '出荷',
+    'costStage.qualification': '認定（MI / System）',
+    'costCategory.fdb': 'FDBサブアッシ改造',
+    'costCategory.automation': '組立自動化',
+    'costCategory.inspection': '検査・AOI自動化',
+    'costCategory.accessory': '付属品・フォーム自動化',
+    'costCategory.design': '設計・材料VA/VE',
     'status.Achieved': '達成',
     'status.NotMeet': '未達',
     'status.Go': '可',
@@ -11466,8 +11491,8 @@ const LANGUAGE_MESSAGES = {
     'ledger.inSync': '台帳と保存状態は一致しています',
     'ledger.outOfSync': '台帳と保存状態が一致しません',
     'ledger.counts': '保存状態 {state} 件 · 台帳 {ledger} 件 · 一致 {matched} 件',
-    'ledger.missingFromLedgerCount': ' · 台帳にない {count} 件',
-    'ledger.missingFromStateCount': ' · 状態に判断がない台帳行 {count} 件',
+    'ledger.missingFromLedgerCount': '台帳にない {count} 件',
+    'ledger.missingFromStateCount': '状態に判断がない台帳行 {count} 件',
     'ledger.missingFromLedgerHeading': '保存状態にあり SignOffLog にない',
     'ledger.missingFromLedgerBody': 'これらの判断は保存されましたが追記されていません — この画面が捕まえるための取り込み失敗です。タブに手で追加するか、追記を直してからゲートを再保存してください。',
     'ledger.moreRows': '他 {count} 件 — 全件は CSV を書き出してください。',
@@ -11517,7 +11542,7 @@ const LANGUAGE_MESSAGES = {
     'production.hoursUnit': '時間',
     'production.calcFpy': 'FPY 計算',
     'production.calcFy': 'FY 計算',
-    'production.calcUph': 'UPH 計算',
+    'production.calcUphShort': 'UPH 計算',
     'production.calcEffShort': '効率 計算',
     'production.autoDowntime': '停止時間の自動合計',
     'production.netRunTime': '正味稼働時間',
@@ -11539,7 +11564,7 @@ const LANGUAGE_MESSAGES = {
     'spec.effectiveHelp': 'LSL / 公称値 / USL / 目標Cpk に適用されます。この日より前のCpkは当時の限度で判定されます。',
     'spec.revisionsHeading': '限度改訂（{count}）',
     'spec.baseline': '（基準）',
-    'spec.provisional': ' · 暫定',
+    'spec.provisional': '暫定',
     'spec.moreRevisions': '以前の改訂 +{count} 件',
     'spec.confirmedHeading': '限度確認済み — 能力値に算入',
     'spec.confirmedHelp': '値が暫定の間はチェックしないでください。未確認の限度に対するCpkは参考表示のみで、Cpk ≥ 1.33 の比率やファミリー集計には算入されません。',
@@ -11596,8 +11621,8 @@ const LANGUAGE_MESSAGES = {
     'trust.rows': '{count} 行',
     'trust.fyTag': 'FYタグ',
     'trust.staleDetail': '最新の記録は {date}（{count} 行）です。このソースからKPIが読む値は当月を表していない可能性があります。',
-    'overview.trendUp': '傾向: ↑ 上昇',
-    'overview.trendDown': '傾向: ↓ 下降',
+    'overview.trendUp': '7日間で上昇傾向',
+    'overview.trendDown': '7日間で下降傾向',
     'overview.nextMih': '次回MIH {date}',
     'overview.noMihDate': 'MIH日程は未定',
     'overview.shippedInFull': '{tracked} ライン中 {shipped} ラインが完了出荷',
@@ -11674,12 +11699,13 @@ const LANGUAGE_MESSAGES = {
     'gate.opensAfter': '{gate}（{short}）が選択全ラインで承認されると開きます',
     'gatePrefix.rejected': '却下',
     'gatePrefix.conditional': '条件付',
-    'shell.scope': 'スコープ:',
+
     'shell.prodRecords': '生産記録:',
     'shell.rowsShort': '行',
     'shell.rosterNoEmail': '名簿 {total} 件中 {pending} 件にメール未登録 — これらの人はプログラム保存やゲート署名ができません',
-    'gate.approveLock': '選択 {selected} ライン中 {ready} を承認してロック',
+    'gate.approveLockTitle': '選択 {selected} ライン中 {ready} を承認してロック',
     'cpk.provisionalNotCounted': '暫定限度 — 能力値には算入しません',
+    'cpk.compareAction': 'ビルド条件を比較',
     'cpk.provisionalSpec': ' — 暫定（正式リリース仕様ではありません）',
     'cpk.noCapability': '能力なし',
     'criterionCategory.Equipment': '設備',
@@ -11814,7 +11840,6 @@ const LANGUAGE_MESSAGES = {
     'ui.loadingRevision': 'リビジョンを読み込み中\u2026',
     'ui.readingRevisions': '保存済みリビジョンを読み込み中\u2026',
     'ui.allModels': 'すべてのモデル',
-    'ui.allModelsShort': ' · 全モデル',
     'ui.allFamilies': 'すべてのファミリー',
     'ui.allProducts': 'すべての製品',
     'ui.allRoles': 'すべての役割',
@@ -11830,7 +11855,6 @@ const LANGUAGE_MESSAGES = {
     'ui.none': 'なし',
     'ui.blank': '（空白）',
     'ui.unassigned': '\u2014 未割当 \u2014',
-    'ui.noOwner': '\u2014 担当者未設定 \u2014',
     'ui.member': 'メンバー',
     'ui.teamMembers': 'チームメンバー',
     'ui.workload': '作業負荷',
@@ -11881,7 +11905,6 @@ const LANGUAGE_MESSAGES = {
     'view.dataQuality': 'データ品質キュー',
     'view.application': 'アプリケーション',
     'view.scopeDefault': '既定のスコープ',
-    'view.identityMode': '本人確認モード',
     'view.gateMatrix': 'ゲート承認マトリクス',
     'view.dataMaintenance': 'データとメンテナンス',
     'view.kpiSnapshot': 'KPIパフォーマンススナップショット',
@@ -11976,6 +11999,8 @@ const STATUS_MESSAGE_KEYS = {
   Critical: 'status.Critical',
   High: 'status.High',
   Medium: 'status.Medium',
+  Major: 'status.Major',
+  Minor: 'status.Minor',
   Achieved: 'status.Achieved',
   'Not meet': 'status.NotMeet',
   Go: 'status.Go',
@@ -12055,6 +12080,42 @@ function kpiFormulaLabel(formula) {
   return key ? tr(key) : formula;
 }
 
+const COST_STAGE_MESSAGE_KEYS = {
+  Proposal: 'costStage.proposal',
+  RFP: 'costStage.rfp',
+  DFM: 'costStage.dfm',
+  Quotation: 'costStage.quotation',
+  'Cost & ROI': 'costStage.costRoi',
+  OK2Tool: 'costStage.ok2tool',
+  'Making & Debug': 'costStage.makingDebug',
+  'Sample Build (FAT / SAT / MBO / Main Build)': 'costStage.sampleBuild',
+  Shipment: 'costStage.shipment',
+  'Qualification (MI / System)': 'costStage.qualification'
+};
+
+function costStageLabel(stage) {
+  const key = COST_STAGE_MESSAGE_KEYS[stage];
+  return key ? tr(key) : stage;
+}
+
+const COST_CATEGORY_MESSAGE_KEYS = {
+  'FDB Sub-Assy Retrofit': 'costCategory.fdb',
+  'Assembly Automation': 'costCategory.automation',
+  'Inspection / AOI Auto': 'costCategory.inspection',
+  'Accessory / Foam Auto': 'costCategory.accessory',
+  'Design / Material VA/VE': 'costCategory.design'
+};
+
+function costCategoryLabel(category) {
+  const key = COST_CATEGORY_MESSAGE_KEYS[category];
+  return key ? tr(key) : category;
+}
+
+/** Sheet cells can carry stray spacing or line breaks; match on squeezed text. */
+function normalizedLabel(label) {
+  return String(label || '').replace(/\s+/g, ' ').trim();
+}
+
 const GATE_CRITERION_MESSAGE_KEYS = {
   'Stage-Kickoff Checklist (10-Step Spindle BOM, IC & +R Label CL)': 'criterion.prep.0',
   'FAT / SAT Machine Qualification (PMM-85-0003) & PIOE Line Layout': 'criterion.prep.1',
@@ -12086,8 +12147,9 @@ const GATE_CRITERION_MESSAGE_KEYS = {
 };
 
 function gateCriterionLabel(label) {
-  const key = GATE_CRITERION_MESSAGE_KEYS[label];
-  return key ? tr(key) : label;
+  const text = normalizedLabel(label);
+  const key = GATE_CRITERION_MESSAGE_KEYS[text];
+  return key ? tr(key) : text;
 }
 
 const GATE_CRITERION_CATEGORY_KEYS = {
@@ -12107,8 +12169,9 @@ const GATE_CRITERION_CATEGORY_KEYS = {
 };
 
 function gateCriterionCategoryLabel(category) {
-  const key = GATE_CRITERION_CATEGORY_KEYS[category];
-  return key ? tr(key) : category;
+  const text = normalizedLabel(category);
+  const key = GATE_CRITERION_CATEGORY_KEYS[text];
+  return key ? tr(key) : text;
 }
 
 const ISSUE_CATEGORY_MESSAGE_KEYS = {

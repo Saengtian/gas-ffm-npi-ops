@@ -26,33 +26,14 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
     groups[0]
   );
   const limitSpec = effectiveSpecForRecord(spec, newest.record) || spec;
-  const lsl =
-    limitSpec.specType !== 'upper' && limitSpec.lsl !== null && limitSpec.lsl !== ''
-      ? Number(limitSpec.lsl)
-      : null;
-  const usl =
-    limitSpec.specType !== 'lower' && limitSpec.usl !== null && limitSpec.usl !== ''
-      ? Number(limitSpec.usl)
-      : null;
+  const flagged = cpkSpecLimitFlags(limitSpec);
+  const lsl = limitSpec.specType !== 'upper' && flagged.hasLsl ? flagged.lsl : null;
+  const usl = limitSpec.specType !== 'lower' && flagged.hasUsl ? flagged.usl : null;
   const specLimits = [
     { label: 'LSL', value: lsl },
     { label: 'USL', value: usl }
   ].filter((limit) => limit.value !== null);
-  // The target the process is aimed at. A master spec without a nominal still
-  // gets a centre line when both limits exist: the midpoint of the tolerance
-  // band is the only neutral reference left.
-  const specNominal = Number(limitSpec.nominal);
-  const hasSpecNominal =
-    limitSpec.nominal !== null &&
-    limitSpec.nominal !== '' &&
-    limitSpec.nominal !== undefined &&
-    Number.isFinite(specNominal);
-  const nominal = hasSpecNominal
-    ? specNominal
-    : lsl !== null && usl !== null
-    ? (lsl + usl) / 2
-    : null;
-  const nominalLabel = hasSpecNominal ? 'Nominal' : 'Center';
+  const nominal = cpkNominalReference(limitSpec, lsl, usl);
   const provisionalLimits = hasProvisionalLimits(limitSpec);
 
   let limitsDrift = false;
@@ -131,9 +112,9 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   const highs = rows.flatMap((r) => (r.box ? [...r.samples, r.box.high] : []));
   if (lsl !== null) lows.push(lsl);
   if (usl !== null) highs.push(usl);
-  if (nominal !== null) {
-    lows.push(nominal);
-    highs.push(nominal);
+  if (nominal.value !== null) {
+    lows.push(nominal.value);
+    highs.push(nominal.value);
   }
   if (lows.length === 0) lows.push(lsl !== null ? lsl : 0);
   if (highs.length === 0) highs.push(usl !== null ? usl : lows[0] + 1);
@@ -227,7 +208,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               {stationLabel(spec.station)} · {lsl !== null ? `LSL ${fmt(lsl)}` : 'no LSL'} /{' '}
               {usl !== null ? `USL ${fmt(usl)}` : 'no USL'}
-              {nominal !== null ? ` · ${nominalLabel} ${fmt(nominal)}` : ''} {spec.unit} · target Cpk ≥{' '}
+              {nominal.value !== null ? ` · ${nominal.label} ${fmt(nominal.value)}` : ''} {spec.unit} · target Cpk ≥{' '}
               {Number(spec.cpkTarget || 1.33).toFixed(2)} · {spec.metrology}
             </p>
           </div>
@@ -273,7 +254,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                   : rawCount > 0
                   ? 'Boxes with raw readings = P25–P75 + 1.5 × IQR (points shown) · rows without raw readings show no box'
                   : 'No raw readings were uploaded, so no box is drawn — see the reasons below'}
-                {nominal !== null ? ` · blue dashed = ${nominalLabel.toLowerCase()}` : ''}
+                {nominal.value !== null ? ` · blue dashed = ${nominal.label.toLowerCase()}` : ''}
               </span>
             </div>
             <svg
@@ -296,30 +277,6 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                   </text>
                 </g>
               ))}
-
-              {nominal !== null && (
-                <g>
-                  <line
-                    x1={boxPadL}
-                    y1={yTo(nominal)}
-                    x2={boxW - boxPadR}
-                    y2={yTo(nominal)}
-                    stroke="#2563eb"
-                    strokeDasharray="2 3"
-                    strokeWidth="1.2"
-                  />
-                  <text
-                    x={boxW - boxPadR}
-                    y={yTo(nominal) - 4}
-                    textAnchor="end"
-                    fontSize="9"
-                    fontWeight="700"
-                    fill="#1d4ed8"
-                  >
-                    {nominalLabel} {fmt(nominal)}
-                  </text>
-                </g>
-              )}
 
               {specLimits.map((limit) => (
                 <g key={limit.label}>
@@ -447,6 +404,30 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                   </g>
                 );
               })}
+
+              {nominal.value !== null && (
+                <g>
+                  <line
+                    x1={boxPadL}
+                    y1={yTo(nominal.value)}
+                    x2={boxW - boxPadR}
+                    y2={yTo(nominal.value)}
+                    stroke="#2563eb"
+                    strokeDasharray="2 3"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x={boxW - boxPadR}
+                    y={yTo(nominal.value) - 4}
+                    textAnchor="end"
+                    fontSize="9"
+                    fontWeight="700"
+                    fill="#1d4ed8"
+                  >
+                    {nominal.label} {fmt(nominal.value)}
+                  </text>
+                </g>
+              )}
             </svg>
           </div>
 
@@ -458,7 +439,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
               </span>
               <span className="text-slate-500 dark:text-slate-400">
                 Bars = uploaded readings · curve = identified fit (Normal or best-fit family) · shaded red = outside the spec · no curve when identification fails
-                {nominal !== null ? ` · blue dashed = ${nominalLabel.toLowerCase()}` : ''}
+                {nominal.value !== null ? ` · blue dashed = ${nominal.label.toLowerCase()}` : ''}
               </span>
             </div>
             <svg
@@ -596,26 +577,26 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 </g>
               ))}
 
-              {nominal !== null && (
+              {nominal.value !== null && (
                 <g>
                   <line
-                    x1={xTo(nominal)}
+                    x1={xTo(nominal.value)}
                     y1={distTop}
-                    x2={xTo(nominal)}
+                    x2={xTo(nominal.value)}
                     y2={distTop + rows.length * ridgeH}
                     stroke="#2563eb"
                     strokeDasharray="2 3"
                     strokeWidth="1.2"
                   />
                   <text
-                    x={xTo(nominal)}
-                    y={distTop - 16}
+                    x={xTo(nominal.value)}
+                    y={distTop + rows.length * ridgeH + 12}
                     textAnchor="middle"
                     fontSize="9"
                     fontWeight="700"
                     fill="#1d4ed8"
                   >
-                    {nominalLabel} {fmt(nominal)}
+                    {nominal.label} {fmt(nominal.value)}
                   </text>
                 </g>
               )}
@@ -772,19 +753,15 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
   const hasUsl = flagged.hasUsl;
   const lslVal = flagged.lsl;
   const uslVal = flagged.usl;
-  // The target the process is aimed at. Without a nominal, the midpoint of the
-  // tolerance band is the neutral centre line; a missing one must not render at 0.
-  const specNominal = Number(specInForce.nominal);
-  const hasSpecNominal =
-    specInForce.nominal !== null &&
-    specInForce.nominal !== '' &&
-    specInForce.nominal !== undefined &&
-    Number.isFinite(specNominal);
-  const nominalVal = hasSpecNominal
-    ? specNominal
-    : hasLsl && hasUsl && Number.isFinite(lslVal) && Number.isFinite(uslVal)
-    ? (lslVal + uslVal) / 2
-    : null;
+  // Same reference rule as the compare modal: spec nominal, else the tolerance
+  // band's midpoint, else no line at all (never a line at zero).
+  const nominalRef = cpkNominalReference(
+    specInForce,
+    hasLsl ? lslVal : null,
+    hasUsl ? uslVal : null
+  );
+  const nominalVal = nominalRef.value;
+  const nominalLabel = nominalRef.label;
 
   // Domain follows the uploaded readings and any usable limit, so no reading is
   // clipped out of the histogram.
@@ -1191,13 +1168,13 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                     />
                     <text
                       x={xToPx(nominalVal)}
-                      y={svgH - 8}
+                      y={svgH - 6}
                       textAnchor="middle"
                       fontSize="10"
                       fontWeight="600"
                       fill="#2563eb"
                     >
-                      {hasSpecNominal ? 'Nom' : 'Center'} {formatSpecNum(nominalVal, specInForce)}
+                      {nominalLabel} {formatSpecNum(nominalVal, specInForce)}
                     </text>
                   </g>
                 )}
@@ -1213,9 +1190,9 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                     stroke="currentColor"
                     strokeWidth="1.5"
                   />
-                  <text
-                    x={xToPx(identification.mean)}
-                    y={svgH - 20}
+                                      <text
+                      x={xToPx(identification.mean)}
+                      y={svgH - 22}
                     textAnchor="middle"
                     fontSize="10"
                     fontWeight="700"
@@ -1527,7 +1504,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
                     <span className="font-semibold">
                       {rev.effectiveFrom} · R{revisionHistory.length - idx}
                       {rev.baseline ? tr('spec.baseline') : ''}
-                      {rev.limitsProvisional === true ? tr('spec.provisional') : ''}
+                      {rev.limitsProvisional === true ? ` · ${tr('spec.provisional')}` : ''}
                     </span>
                     <span className="font-mono">{describeRevisionLimits(rev)}</span>
                   </div>
@@ -3193,7 +3170,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
               <div className="text-sm font-bold text-emerald-400 dark:text-emerald-400">{preview.fy.toFixed(2)}%</div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.calcUph')}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.calcUphShort')}</div>
               <div className="text-sm font-bold text-white">{preview.uph.toFixed(1)}</div>
             </div>
             <div>
@@ -3547,7 +3524,7 @@ function ApproverSignOffModal({
         <div className="p-5 space-y-4">
           {/* Signer identity is taken from the Google session, never a typed name */}
           <div>
-            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">{tr('shell.signingAs')}</label>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">{tr('signoff.signingAs')}</label>
             <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60">
               <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">
                 {signerEmail || tr('signoff.identityUnavailable')}

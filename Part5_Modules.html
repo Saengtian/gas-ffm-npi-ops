@@ -628,7 +628,7 @@ function CostSavingView({
                           >
                             {FEASIBILITY_STATUSES.map((fs) => (
                               <option key={fs} value={fs}>
-                                {fs}
+                                {statusLabel(fs)}
                               </option>
                             ))}
                           </select>
@@ -642,7 +642,7 @@ function CostSavingView({
                           >
                             {COST_SAVING_STAGES.map((st) => (
                               <option key={st} value={st}>
-                                {st}
+                                {costStageLabel(st)}
                               </option>
                             ))}
                           </select>
@@ -852,7 +852,7 @@ function CostSavingModal({
               >
                 {COST_SAVING_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {costCategoryLabel(c)}
                   </option>
                 ))}
               </select>
@@ -866,7 +866,7 @@ function CostSavingModal({
               >
                 {FEASIBILITY_STATUSES.map((fs) => (
                   <option key={fs} value={fs}>
-                    {fs}
+                    {statusLabel(fs)}
                   </option>
                 ))}
               </select>
@@ -880,7 +880,7 @@ function CostSavingModal({
               >
                 {COST_SAVING_STAGES.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {costStageLabel(st)}
                   </option>
                 ))}
               </select>
@@ -1631,7 +1631,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
               >
                 {FEEDBACK_SEVERITIES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {statusLabel(s)}
                   </option>
                 ))}
               </select>
@@ -7216,66 +7216,6 @@ function SettingsView({
             })}
           </div>
           <p className={`mt-2 ${noteClass}`}>{t('settings.scopeApplied')}</p>
-        </div>
-      </section>
-
-      <section className={cardClass}>
-        <div className={headClass}>
-          <h3 className={titleClass}>{tr('view.identityMode')}</h3>
-          <p className={`mt-0.5 ${noteClass}`}>
-            {t('settings.identityNote')}
-          </p>
-        </div>
-        <div className="px-4 py-3 space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {[
-              { value: 'google', label: t('settings.identityGoogle') },
-              { value: 'internal', label: t('settings.identityInternal') }
-            ].map((option) => {
-              const selected = (settings && settings.identityMode) === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={!canEdit}
-                  onClick={() => onChange({ identityMode: option.value })}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                    selected
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-          {(settings && settings.identityMode) === 'internal' && (
-            <div>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {t('settings.ownerLabel')}
-                </span>
-                <select
-                  value={(settings && settings.ownerMemberId) || ''}
-                  disabled={!canEdit}
-                  onChange={(event) => onChange({ ownerMemberId: event.target.value })}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                >
-                  <option value="">{tr('ui.noOwner')}</option>
-                  {memberOptions.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className={`mt-1.5 ${noteClass}`}>
-                {t('settings.ownerNote')}
-              </p>
-            </div>
-          )}
         </div>
       </section>
 
