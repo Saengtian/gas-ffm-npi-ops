@@ -151,6 +151,9 @@ function OverviewView({
     const mihToday = todayIso();
     const mihLines = mihShipmentKpiLines(projects, scheduleOverrides, globalSide);
     const mihSummary = summarizeMihAchievement(mihLines, { today: mihToday });
+    // How much of the tile rests on an entered figure, which is the only provenance
+    // this KPI has: an Actual Ship quantity carries no report date of its own.
+    const mihReported = mihLines.filter((line) => line.hasActualShip).length;
 
     // mode 'max' = at-or-above target is good, 'min' = at-or-below target is good.
     const build = (key, label, value, target, opts = {}) => {
@@ -180,26 +183,25 @@ function OverviewView({
     // those two inputs instead of the gate approvals it no longer uses.
     const mihDrivers = [
       { text: `${mihSummary.due} line${mihSummary.due === 1 ? '' : 's'} due`, ok: mihSummary.due > 0 },
-      { text: `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`, ok: true },
-      ...(mihSummary.unreported > 0
-        ? [
-            {
-              text: `${mihSummary.unreported} due line${mihSummary.unreported === 1 ? '' : 's'} with no Actual Ship reported`,
-              ok: false
-            }
-          ]
-        : [])
+      { text: `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`, ok: true }
     ];
+    // Coverage is the one provenance this KPI can honestly report: how many lines
+    // carry an entered figure. It stays out of the sentence when every line does.
+    const mihCoverage =
+      mihSummary.tracked > 0 && mihReported < mihSummary.tracked
+        ? ` \u00b7 ${mihReported}/${mihSummary.tracked} lines report an Actual Ship`
+        : '';
     const mihFootnote = mihSummary.due > 0
-      ? `${mihSummary.onTime} of ${mihSummary.due} due lines shipped to MIH on time \u00b7 ${mihForecastText}`
-      : `${mihSummary.nextDue ? `Next MIH due ${mihSummary.nextDue}` : 'No MIH date scheduled'} \u00b7 ${mihForecastText}`;
-    // An Actual Ship figure carries no report date of its own, so the tile reports
-    // itself as undated rather than borrowing the gate approval it no longer reads.
-    const mihTrust = dataTrustFreshness({
-      asOf: '',
-      rows: mihSummary.tracked,
-      today: mihToday
-    });
+      ? `${mihSummary.onTime} of ${mihSummary.due} due lines shipped to MIH on time \u00b7 ${mihForecastText}${mihCoverage}`
+      : `${mihSummary.nextDue ? `Next MIH due ${mihSummary.nextDue}` : 'No MIH date scheduled'} \u00b7 ${mihForecastText}${mihCoverage}`;
+    // No provenance badge on this tile: a freshness badge needs a date on the source,
+    // and the only date behind Shipment to MIH is the plan's ETD — which says when a
+    // line should ship, not when anyone last reported that it did. Marking the tile
+    // "no date" on every programme read as a data gap; borrowing the gate approval
+    // date would label shipment progress with an unrelated event. The coverage clause
+    // in the footnote is the honest substitute: it says how many lines actually carry
+    // a reported figure.
+    const mihTrust = null;
     const mihTile = mihSummary.due > 0
       ? build('mih', 'Shipment to MIH Achieved', mihSummary.pct, KPI_TARGETS.mihAchievement, {
           digits: 0,
