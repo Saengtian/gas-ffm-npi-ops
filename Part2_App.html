@@ -295,6 +295,174 @@ function globalRangePresetBounds(days) {
   return { from: iso(start), to: iso(today) };
 }
 
+/**
+ * The header's one place for "what needs me now": the open tasks an owner owes.
+ * It replaced the toolbar's New Task button, so raising a task and reading the
+ * ones already owed happen behind the same bell.
+ */
+function NotificationBell({ tasks, today, onSelectTask, onNewTask, onOpenTasks }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const { openTasks, overdueTasks, blockedTasks, shown } = useMemo(() => {
+    const isOverdue = (task) => Boolean(task.dueDate) && task.dueDate < today;
+    const openWork = (tasks || []).filter((task) => task.status !== 'Done');
+    // Blocked and overdue first, then the soonest due date: the order an owner
+    // should pick the work up in.
+    const rank = (task) => (task.status === 'Blocked' || isOverdue(task) ? 0 : 1);
+    const ordered = [...openWork].sort((a, b) => {
+      const byRank = rank(a) - rank(b);
+      if (byRank !== 0) return byRank;
+      return String(a.dueDate || '9999-99-99').localeCompare(String(b.dueDate || '9999-99-99'));
+    });
+    return {
+      openTasks: openWork,
+      overdueTasks: openWork.filter(isOverdue),
+      blockedTasks: openWork.filter((task) => task.status === 'Blocked'),
+      shown: ordered.slice(0, 6)
+    };
+  }, [tasks, today]);
+
+  const urgent = overdueTasks.length + blockedTasks.length;
+  const badge = openTasks.length > 9 ? '9+' : String(openTasks.length);
+
+  return (
+    <div className="relative" ref={wrapRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-label={`Notifications — ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'}${
+          urgent > 0 ? `, ${urgent} needing attention` : ''
+        }`}
+        aria-expanded={open}
+        title="Notifications: tasks you owe"
+        style={{ minHeight: 44, minWidth: 44 }}
+        className="relative p-2 rounded-lg inline-flex items-center justify-center border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+      >
+        <Bell className="w-4 h-4" />
+        {openTasks.length > 0 && (
+          <span
+            className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-white tabular-nums text-center ${
+              urgent > 0 ? 'bg-rose-600' : 'bg-blue-600'
+            }`}
+          >
+            {badge}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Notifications"
+          className="absolute right-0 top-full mt-2 z-40 w-[min(92vw,22rem)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+        >
+          <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Notifications</h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {openTasks.length} open task{openTasks.length === 1 ? '' : 's'}
+                {overdueTasks.length > 0 && ` · ${overdueTasks.length} overdue`}
+                {blockedTasks.length > 0 && ` · ${blockedTasks.length} blocked`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close notifications"
+              className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto">
+            {shown.length === 0 ? (
+              <p className="px-3.5 py-6 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                No open tasks.
+              </p>
+            ) : (
+              shown.map((task) => {
+                const overdue = Boolean(task.dueDate) && task.dueDate < today;
+                return (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onSelectTask(task.id);
+                    }}
+                    className="w-full text-left px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[11px] font-semibold leading-snug text-slate-800 dark:text-slate-100">
+                        {task.title}
+                      </span>
+                      <StatusBadge status={task.status} />
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold tabular-nums">{task.id}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">{task.owner}</span>
+                      {task.dueDate && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className={overdue ? 'font-semibold text-rose-600 dark:text-rose-400' : ''}>
+                            {task.dueDate}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="px-3.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onNewTask();
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
+            >
+              <Plus className="w-3 h-3" /> New Task
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onOpenTasks();
+              }}
+              className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline"
+            >
+              Open Tasks &amp; AIL
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [activeView, setActiveView] = useState('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -3956,6 +4124,13 @@ function App() {
                   </>
                 )}
               </div>
+              <NotificationBell
+                tasks={tasks}
+                today={todayIso()}
+                onSelectTask={(id) => setActiveTaskDrawerId(id)}
+                onNewTask={() => setNewTaskModalOpen(true)}
+                onOpenTasks={() => setActiveView('tasks')}
+              />
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -3976,28 +4151,6 @@ function App() {
                 className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 ?
-              </button>
-              <button
-                type="button"
-                onClick={() => setNewTaskModalOpen(true)}
-                aria-label="New Task"
-                style={{ minHeight: 44 }}
-                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">New Task</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSetupOpen(true);
-                  setMobileMenuOpen(false);
-                }}
-                aria-label="New Program"
-                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-xs font-semibold text-white items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">New Program</span>
               </button>
             </div>
           </div>
