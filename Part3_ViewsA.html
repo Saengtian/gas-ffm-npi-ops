@@ -1838,8 +1838,26 @@ function ProjectsMatrixView({
                         <td className="py-1.5 px-2 text-right text-blue-900 dark:text-blue-100">
                           {totals.shipmentReq.toLocaleString()}
                         </td>
-                        <td className="py-1.5 px-2.5 text-right text-blue-900 dark:text-blue-100 border-r border-slate-200 dark:border-slate-800">
-                          {totals.linesWithActual > 0 ? totals.actualShip.toLocaleString() : '—'}
+                        <td
+                          className="py-1.5 px-2.5 text-right text-blue-900 dark:text-blue-100 border-r border-slate-200 dark:border-slate-800"
+                          title={
+                            totals.linesWithActual === 0
+                              ? 'No line has reported an actual shipment'
+                              : `${totals.linesWithActual} of ${visibleRows.length} lines reported — a blank line is not counted as 0`
+                          }
+                        >
+                          {totals.linesWithActual > 0 ? (
+                            <>
+                              {totals.actualShip.toLocaleString()}
+                              {totals.linesWithActual < visibleRows.length && (
+                                <span className="ml-1 text-[11px] font-medium text-blue-700 dark:text-blue-300">
+                                  ({totals.linesWithActual}/{visibleRows.length} lines)
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="py-1.5 px-2 text-right">{totals.mbo.toLocaleString()}</td>
                         <td className="py-1.5 px-2 text-right">{totals.iqc.toLocaleString()}</td>
