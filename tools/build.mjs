@@ -13,16 +13,24 @@
  */
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, "..");
+// The pre-commit bundle guard builds the staged tree, which this script
+// reaches through BUILD_ROOT; normal builds keep ROOT at the project root.
+const ROOT = process.env.BUILD_ROOT
+  ? resolve(process.env.BUILD_ROOT)
+  : join(HERE, "..");
 const PARTS = ["Icons", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
 const BUNDLE = join(ROOT, "Bundle.html");
 
-const LOCAL_DEPS = join(ROOT, "node_modules");
+// The pre-commit bundle guard builds the staged tree from a temp directory;
+// point dependency resolution at the real install there.
+const LOCAL_DEPS = process.env.BUILD_NODE_MODULES
+  ? resolve(process.env.BUILD_NODE_MODULES)
+  : join(ROOT, "node_modules");
 const DEPS_HELP =
   "Build dependencies are missing. Run `npm install` (or `bun install`) in the project root, then re-run `node tools/build.mjs`.";
 

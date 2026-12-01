@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuses a commit whose Bundle.html does not match a build of the staged sources.
+#
+# Installed automatically by `npm install` (prepare script); re-run any time
+# with `npm run hooks:install`.
+#
+# Bundle.html embeds a digest of the sources it was built from; a bundle built
+# from a different source state must never enter history (commit 62cfe4c did).
+set -eu
+
+root="$(git rev-parse --show-toplevel)"
+exec node "$root/tools/check-staged-bundle.mjs"

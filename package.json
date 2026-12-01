@@ -6,7 +6,9 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "preview": "python build_local_preview.py",
-    "test": "node tools/run-tests.mjs"
+    "test": "node tools/run-tests.mjs",
+    "prepare": "node tools/install-hooks.mjs",
+    "hooks:install": "node tools/install-hooks.mjs"
   },
   "devDependencies": {
     "esbuild": "0.24.2",
