@@ -11,7 +11,7 @@ const HTTPS_PREFIX = "https:" + "/".repeat(2);
 // a gradient area under a two-tone Signal Blue line. No axes or labels — it reads
 // as a movement indicator next to Target, not a chart. Signal Blue keeps the One
 // Accent Rule intact (green/amber/red stay reserved for state reporting).
-function KpiMicroTrend({ points, tileKey, target, height = 22 }) {
+function KpiMicroTrend({ points, tileKey, target, tone, height = 22 }) {
   if (!points || points.length < 2) return null;
   const W = 100;
   const H = height;
@@ -32,12 +32,19 @@ function KpiMicroTrend({ points, tileKey, target, height = 22 }) {
   const gradId = `kpi-micro-${tileKey}`;
   const hasTarget = Number.isFinite(target);
   const targetY = hasTarget ? yOf(target) : null;
+  // Tone-aware colors: emerald for on-target, amber for off-target, slate for neutral.
+  // Reinforces the state already shown by value color and delta badge.
+  const toneColors = tone === 'good'
+    ? { start: '#10b981', end: '#047857' }
+    : tone === 'bad'
+    ? { start: '#f59e0b', end: '#b45309' }
+    : { start: '#64748b', end: '#475569' };
   return (
     <svg width="100%" height={height} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-hidden="true">
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2563eb" stopOpacity={0.9} />
-          <stop offset="100%" stopColor="#1d4ed8" stopOpacity={0.9} />
+          <stop offset="0%" stopColor={toneColors.start} stopOpacity={0.9} />
+          <stop offset="100%" stopColor={toneColors.end} stopOpacity={0.9} />
         </linearGradient>
       </defs>
       {hasTarget && (
@@ -554,7 +561,7 @@ function OverviewView({
                 </div>
                 <div className="w-[60px] shrink-0 flex items-center min-h-[22px]">
                   {tile.trendPoints && tile.trendPoints.length >= 2 ? (
-                    <KpiMicroTrend points={tile.trendPoints} tileKey={tile.key} target={tile.target} />
+                    <KpiMicroTrend points={tile.trendPoints} tileKey={tile.key} target={tile.target} tone={tone} />
                   ) : (
                     <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                       <div
