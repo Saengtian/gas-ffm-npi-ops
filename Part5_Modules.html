@@ -3656,7 +3656,7 @@ const TARGET_LABEL_WIDEST = { trend: 25.95, deck: 26.5 };
 const targetLabelGutter = (widestLineWidth) =>
   Math.ceil(widestLineWidth + TARGET_LABEL_INSET + TARGET_LABEL_AIR);
 
-function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fillClass, thinNote, onSelect, selectedIndex }) {
+function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fillClass, thinNote, onSelect, selectedIndex, height = 190 }) {
   // A count of one takes the singular unit where a meta offers one, so the axis and
   // the point label say "1 line" instead of "1 lines".
   const unitFor = (value) => (unitOne && Math.abs(value) === 1 ? unitOne : unit);
@@ -3673,7 +3673,9 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
       const width = Math.round(el.getBoundingClientRect().width);
       // The floor follows the narrowest panel the chart can sit in: the modal's
       // 320px viewport leaves ~250px of content, and a 280 floor overflowed it.
-      if (width > 0) setChartW(Math.max(240, Math.min(960, width)));
+      // Upper cap covers a desktop monitor: the viewBox width follows the panel,
+      // so capping at 960 made a 1600px panel scale a 190px chart up to ~317px.
+      if (width > 0) setChartW(Math.max(240, Math.min(1680, width)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -3684,7 +3686,8 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
   if (!points || points.length === 0) return null;
   const hasThin = points.some((p) => p.thin);
   const W = chartW;
-  const H = 190;
+  // The viewBox width is the rendered width, so this is also the chart's height.
+  const H = height;
   const padL = 38;
   // The target label takes a right gutter so it never prints over the newest point
   // or the dashed line; targetLabelGutter (above) resolves it to the 43 units this
@@ -3905,7 +3908,7 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
   }
   const interactive = typeof onSelect === 'function';
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       {rows.map((row) => {
         const active = activeKey === row.key;
         const Row = interactive ? 'button' : 'div';
@@ -3918,9 +3921,9 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
             title={interactive ? (active ? 'Clear variant scope' : `Scope the deep dive to ${row.label}`) : undefined}
             className={`w-full flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2 text-[11px] text-left rounded-md break-inside-avoid ${
               active
-                ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-1 -mx-1.5'
+                ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-0.5 -mx-1.5'
                 : interactive
-                ? 'px-1.5 py-1 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                ? 'px-1.5 py-0.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                 : ''
             }`}
           >
@@ -3931,7 +3934,7 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
               {row.label}
             </span>
             <span className="flex w-full min-w-0 items-center gap-2 sm:flex-1">
-              <div className="flex-1 min-w-[3rem] h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div className="flex-1 min-w-[3rem] h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div className={`h-full ${row.barClass}`} style={{ width: `${Math.max(1, Math.min(100, row.pct))}%` }} />
               </div>
               <span className="w-14 sm:w-20 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{row.valueText}</span>
@@ -4011,7 +4014,7 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
   let cumulative = 0;
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       {displayRows.map((row) => {
         const share = total > 0 ? (row.value / total) * 100 : 0;
         const barShare = barMax > 0 ? (row.value / barMax) * 100 : 0;
@@ -4029,9 +4032,9 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
             title={interactive ? `Show the production records behind ${row.label}` : undefined}
             className={`w-full text-left flex flex-col gap-1 text-[11px] break-inside-avoid rounded-md ${
               active
-                ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-1 -mx-1.5'
+                ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-0.5 -mx-1.5'
                 : interactive
-                ? 'px-1.5 py-1 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                ? 'px-1.5 py-0.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                 : ''
             }`}
           >
@@ -4122,7 +4125,7 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
   const singleLine = analysis.lines.length === 1;
   return (
     <section>
-      <Heading className={`${headingClass} mb-2`}>UPH, Cycle Time &amp; Line Balance</Heading>
+      <Heading className={`${headingClass} mb-1.5`}>UPH, Cycle Time &amp; Line Balance</Heading>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
         {[
           ['Actual UPH', analysis.uph.toFixed(0), 'net good ÷ planned hr'],
@@ -4133,7 +4136,7 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
         ].map(([label, value, sub]) => (
           <div
             key={label}
-            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-2.5"
+            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-2"
           >
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</div>
             <div className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{value}</div>
@@ -4144,7 +4147,7 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
         ))}
       </div>
 
-      <div className="mt-3 space-y-1.5">
+      <div className="mt-2 space-y-1">
         {analysis.lines.map((line) => {
           const bottleneck = line.key === analysis.bottleneckKey;
           return (
@@ -4155,7 +4158,7 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
               >
                 {line.label}
               </span>
-              <div className="flex-1 min-w-[3rem] h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div className="flex-1 min-w-[3rem] h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
                   className={`h-full ${bottleneck ? 'bg-rose-500' : 'bg-blue-500 dark:bg-blue-600'}`}
                   style={{ width: `${Math.max(1, (line.ctSec / analysis.maxCt) * 100)}%` }}
@@ -4173,7 +4176,7 @@ function KpiEfficiencyDiagnostics({ analysis, headingClass, headingTag: Heading 
         })}
       </div>
 
-      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
         {singleLine
           ? `Cycle time = planned hours × 3,600 ÷ net good units for ${analysis.bottleneckLabel}.`
           : `Cycle time = planned hours × 3,600 ÷ net good units, across ${analysis.lines.length} lines. The bottleneck (${analysis.bottleneckLabel}) sets the pace at ${analysis.maxCt.toFixed(
@@ -4394,13 +4397,13 @@ function KpiDeepDiveSection({
 
   const pane = (
 
-      <div className="p-5 space-y-5">
+      <div className="p-4 space-y-3">
         <div className="hidden print:block">
           <div className="text-sm font-bold text-slate-900">{meta.title} · Deep Dive</div>
           <div className="text-[11px] text-slate-500">{scopeLabel}</div>
         </div>
         <section>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <h3 className={chartHeading}>{meta.trendHeading || 'Trend'}</h3>
             {meta.hasTrend !== false && (
               <div
@@ -4442,6 +4445,7 @@ function KpiDeepDiveSection({
                 digits={meta.trendDigits !== undefined ? meta.trendDigits : meta.digits}
                 colorClass={meta.lineClass}
                 fillClass={meta.fillClass}
+                height={160}
                 thinNote={meta.thinNote}
                 onSelect={(index) => setTrendPointIdx((prev) => (prev === index ? null : index))}
                 selectedIndex={trendPointIdx}
@@ -4462,10 +4466,10 @@ function KpiDeepDiveSection({
 
         {/* grid-cols-1 keeps the implicit track shrinkable: without it the auto
             track sized to the rows' min-content and pushed 58px past the card. */}
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <section>
             <h3 className={chartHeading}>{meta.variantHeading}</h3>
-            <p className="mb-2 mt-1 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">
+            <p className="mb-1.5 mt-0.5 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">
               Click a row to scope the deep dive.
             </p>
             <KpiBarRows
@@ -4476,7 +4480,7 @@ function KpiDeepDiveSection({
             />
           </section>
           <section>
-            <h3 className={`${chartHeading} mb-2`}>
+            <h3 className={`${chartHeading} mb-1.5`}>
               {meta.paretoHeading}
             </h3>
             <KpiParetoRows
@@ -4503,7 +4507,7 @@ function KpiDeepDiveSection({
       ref={sectionRef}
       className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden"
     >
-      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
+      <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">KPI Deep Dive</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
@@ -4513,7 +4517,7 @@ function KpiDeepDiveSection({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="text-right">
-            <div className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{view.headline.text}</div>
+            <div className="text-lg font-bold tabular-nums leading-tight text-slate-900 dark:text-slate-100">{view.headline.text}</div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               {activeVariant === 'ALL'
                 ? meta.targetText
@@ -4543,7 +4547,7 @@ function KpiDeepDiveSection({
         </div>
       </div>
 
-      <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-5 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px]">
           {kpiTabs.map((tab) => (
             <button

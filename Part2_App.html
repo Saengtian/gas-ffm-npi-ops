@@ -1866,6 +1866,9 @@ function App() {
       oqc: calc.oqc,
       doe: calc.doe,
       estYieldLoss: calc.estYieldLoss,
+      // Blank is kept blank: saving a line nobody has shipped from must not turn
+      // "not reported" into a real 0 in the Actual Shipment column.
+      actualShip: calc.hasActualShip ? calc.actualShip : '',
       fatpMih: form.fatpMih || project.mihDate || '',
       total: calc.totalProduction
     };
@@ -4306,6 +4309,7 @@ function App() {
                 return (
                   <ProjectsMatrixView
                     projects={scopedProjects}
+                    gateRecords={scopedGateRecords}
                     globalSide={globalSide}
                     onOpenGate={navigateToGate}
                     onAddMatrixRow={(project) =>

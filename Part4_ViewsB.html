@@ -88,7 +88,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
     const points = samples
       .map((value, index) => ({ value, index }))
       .filter((point) => point.index % step === 0);
-    const capLabel = display.capLabel;
+    const percentile = display.percentile;
     return {
       ...g,
       identification,
@@ -97,7 +97,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
       counted,
       displayCpk,
       displayPpm,
-      capLabel,
+      percentile,
       displayLabel: display.label,
       skippedReason,
       tone,
@@ -578,13 +578,12 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                     <td className="py-1.5 px-2 text-right text-slate-600 dark:text-slate-400">
                       {row.noResult
                         ? '—'
-                        : `${row.identification.distribution}${row.capLabel === 'Cpk_np' ? ' (np)' : ''}`}
+                        : `${row.identification.distribution}${
+                            row.percentile ? ' · percentile' : ''
+                          }`}
                     </td>
                     <td className="py-1.5 px-2 text-right font-bold text-slate-900 dark:text-slate-100">
                       {row.displayCpk === null ? '—' : row.displayCpk.toFixed(2)}
-                      {row.displayCpk !== null && row.capLabel === 'Cpk_np' && (
-                        <span className="align-super text-[10px]">np</span>
-                      )}
                       {row.provisional && <span className="align-super text-[11px]">*</span>}
                     </td>
                     <td
@@ -644,7 +643,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
     provisional: provisionalLimits,
     target: specInForce.cpkTarget
   });
-  const { hasNumber, tone, capLabel } = display;
+  const { hasNumber, tone, percentile } = display;
   // Only a counted capability paints the histogram as a verified fit; an
   // reference-only approximation keeps its grey bars while the cards quote its index.
   const hasCapability = display.counted;
@@ -763,7 +762,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
               </h3>
               <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${tone.badgeClass}`}>
                 {hasNumber
-                  ? `${capLabel} ${display.numberText} · ${tone.label}`
+                  ? `Cpk ${display.numberText} · ${tone.label}`
                   : noResult
                   ? `No capability · ${tone.label}`
                   : 'Provisional · no capability'}
@@ -858,7 +857,9 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
           {/* Statistical Summary Strip — every value comes from the identification result. */}
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 tabular-nums text-center">
             <div className={`p-2.5 rounded-lg border ${tone.badgeClass}`}>
-              <div className="text-[11px] opacity-80">{capLabel}</div>
+              <div className="text-[11px] opacity-80">
+                {percentile ? 'Cpk (percentile)' : 'Cpk'}
+              </div>
               <div className="text-base font-extrabold">
                 {display.numberText}
               </div>
@@ -2114,6 +2115,10 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           oqc: initialRow.oqc ?? 0,
           doe: initialRow.doe ?? 0,
           estYieldLoss: initialRow.estYieldLoss ?? 0,
+          actualShip:
+            initialRow.actualShip === null || initialRow.actualShip === undefined
+              ? ''
+              : initialRow.actualShip,
           fatpMih: initialRow.fatpMih || project?.mihDate || ''
         }
       : {
@@ -2130,6 +2135,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           oqc: 15,
           doe: 20,
           estYieldLoss: 25,
+          actualShip: '',
           fatpMih: project?.mihDate?.split('/')[0]?.trim() || '2027-01-15'
         }
   );
@@ -2265,6 +2271,24 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
                   onChange={(e) => setForm({ ...form, rel: e.target.value })}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
                 />
+              </div>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                Actual Shipment Qty
+              </label>
+              <input aria-label="Actual Shipment Qty"
+                type="number"
+                min="0"
+                placeholder="Not reported"
+                value={form.actualShip}
+                onChange={(e) => setForm({ ...form, actualShip: e.target.value })}
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+              />
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {String(form.actualShip).trim() === ''
+                  ? 'Blank stays blank in the matrix'
+                  : `${(Number(form.actualShip) - preview.shipmentReq).toLocaleString()} vs Ship Req.`}
               </div>
             </div>
           </div>
@@ -4120,12 +4144,11 @@ function CpkImportPipelineModal({
                                     ? display.label
                                     : '—'}
                                 </span>
-                                {display.hasNumber &&
-                                  (display.capLabel === 'Cpk_np' || display.reference) && (
-                                    <span className="block text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
-                                      {display.reference ? '† for reference' : display.capLabel}
-                                    </span>
-                                  )}
+                                {display.hasNumber && display.reference && (
+                                  <span className="block text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
+                                    † for reference
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           );

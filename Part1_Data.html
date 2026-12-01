@@ -4613,7 +4613,11 @@ function cpkDisplayState(identification, options = {}) {
   // Driven by counting, not by fit.passed: a least-unsuitable percentile fit is
   // counted, so it must not be labelled here as if it were excluded.
   const reference = hasNumber && !counted;
-  const capLabel = identification && identification.method === 'percentile' ? 'Cpk_np' : 'Cpk';
+  // No surface prints a percentile-only label: the matrix cell shows the value
+  // alone, so a frame or badge naming the formula would be the one place it
+  // appeared. The fact survives as a flag, spelled out in words where there is
+  // room for them.
+  const percentile = identified && identification.method === 'percentile';
   const numberText = hasNumber ? identification.cpk.toFixed(2) : '—';
   return {
     noResult,
@@ -4621,7 +4625,7 @@ function cpkDisplayState(identification, options = {}) {
     reference,
     hasNumber,
     counted,
-    capLabel,
+    percentile,
     numberText,
     displayCpk: hasNumber ? identification.cpk : null,
     displayPpm: counted && Number.isFinite(identification.ppm) ? identification.ppm : null,
@@ -4635,7 +4639,9 @@ function cpkDisplayState(identification, options = {}) {
       ? getReferenceCpkTone()
       : getCpkTone(identification.cpk, options.target),
     label: hasNumber
-      ? `${numberText} ${capLabel}${reference ? ' (for reference)' : ''}`
+      ? `${numberText} Cpk${percentile ? ' (percentile)' : ''}${
+          reference ? ' (for reference)' : ''
+        }`
       : noResult
       ? cpkSkippedReason(identification)
       : '—'
@@ -8837,6 +8843,13 @@ function computeBuildMatrixRow(row) {
   const oqc = Math.max(0, Number(row?.oqc) || 0);
   const doe = Math.max(0, Number(row?.doe) || 0);
   const estYieldLoss = Math.max(0, Number(row?.estYieldLoss) || 0);
+  // Actual shipment is an entered outcome, not a computed requirement, so a line
+  // nobody has reported on stays blank instead of reading as a real zero.
+  const hasActualShip =
+    row?.actualShip !== null &&
+    row?.actualShip !== undefined &&
+    String(row.actualShip).trim() !== '';
+  const actualShip = hasActualShip ? Math.max(0, Number(row.actualShip) || 0) : 0;
 
   const shipmentReq = fbu + main + rel;
   const additionalReq = mbo + iqc + oqc + doe + estYieldLoss;
@@ -8851,6 +8864,8 @@ function computeBuildMatrixRow(row) {
     oqc,
     doe,
     estYieldLoss,
+    hasActualShip,
+    actualShip,
     shipmentReq,
     additionalReq,
     totalProduction

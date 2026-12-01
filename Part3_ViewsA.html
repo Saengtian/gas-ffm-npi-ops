@@ -1475,6 +1475,7 @@ function SignOffLedgerView({ gateRecords, projects }) {
 
 function ProjectsMatrixView({
   projects,
+  gateRecords,
   globalSide,
   onOpenGate,
   onAddMatrixRow,
@@ -1493,7 +1494,7 @@ function ProjectsMatrixView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {projects.map((p) => {
         const visibleRows = [...(p.buildMatrix || [])]
           .filter((r) => globalSide === 'ALL' || (r.side || 'RHS') === globalSide)
@@ -1519,7 +1520,9 @@ function ProjectsMatrixView({
               doe: acc.doe + c.doe,
               estYieldLoss: acc.estYieldLoss + c.estYieldLoss,
               additionalReq: acc.additionalReq + c.additionalReq,
-              totalProduction: acc.totalProduction + c.totalProduction
+              totalProduction: acc.totalProduction + c.totalProduction,
+              actualShip: acc.actualShip + c.actualShip,
+              linesWithActual: acc.linesWithActual + (c.hasActualShip ? 1 : 0)
             };
           },
           {
@@ -1533,13 +1536,23 @@ function ProjectsMatrixView({
             doe: 0,
             estYieldLoss: 0,
             additionalReq: 0,
-            totalProduction: 0
+            totalProduction: 0,
+            actualShip: 0,
+            linesWithActual: 0
           }
         );
 
+        // The gate column reports each line's dossier for the gate the program is
+        // currently in, and this counts how many lines have cleared it.
+        const gateApprovedLines = visibleRows.filter(
+          (row) =>
+            gateRecords?.[p.id]?.[`${row.config}-${row.side || 'RHS'}`]?.[p.currentGateId]
+              ?.status === 'Approved'
+        ).length;
+
         return (
           <section key={p.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -1613,7 +1626,7 @@ function ProjectsMatrixView({
               </div>
             </div>
 
-            <div className="p-5 space-y-2.5">
+            <div className="p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Multi-Vendor Split Build Matrix ({visibleRows.length} Config × Side Lines)
@@ -1629,7 +1642,7 @@ function ProjectsMatrixView({
                     No Config × Side lines match the current filter. Click <strong>Add Config / Side</strong> to create one.
                   </div>
                 ) : (
-                  <table className="table-freeze-first-two table-freeze-first-wide w-full text-left border-collapse text-xs">
+                  <table className="table-freeze-first-two table-freeze-first-wide w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
                         <th colSpan={2} className="py-1.5 px-3 whitespace-nowrap">
@@ -1638,41 +1651,45 @@ function ProjectsMatrixView({
                         <th colSpan={3} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
                           Part Identification &amp; Vendor Split
                         </th>
-                        <th colSpan={4} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-blue-50/70 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200">
-                          Shipment Requirement
+                        <th colSpan={5} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-blue-50/70 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200">
+                          Shipment Requirement &amp; Actual
                         </th>
                         <th colSpan={6} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-amber-50/70 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200">
                           Additional Requirement
                         </th>
-                        <th colSpan={3} className="py-1.5 px-2.5 text-center bg-emerald-50/70 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200">
-                          Production &amp; Schedule
+                        <th colSpan={4} className="py-1.5 px-2.5 text-center bg-emerald-50/70 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200">
+                          Production &amp; Gate
                         </th>
                       </tr>
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <th className="py-2 px-2.5 whitespace-nowrap">Config</th>
-                        <th className="py-2 px-2 whitespace-nowrap">Side</th>
-                        <th className="py-2 px-2.5 whitespace-nowrap">APN / Rev</th>
-                        <th className="py-2 px-2.5 whitespace-nowrap">7E Code</th>
-                        <th className="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">Vendor Split / DOE</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">FBU</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">Main</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">REL</th>
-                        <th className="py-2 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-bold">
+                        <th className="py-1.5 px-2.5 whitespace-nowrap">Config</th>
+                        <th className="py-1.5 px-2 whitespace-nowrap">Side</th>
+                        <th className="py-1.5 px-2.5 whitespace-nowrap">APN / Rev</th>
+                        <th className="py-1.5 px-2.5 whitespace-nowrap">7E Code</th>
+                        <th className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">Vendor Split / DOE</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">FBU</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Main</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">REL</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">
                           Ship Req.
                         </th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">MBO</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">IQC</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">OQC</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">DOE</th>
-                        <th className="py-2 px-2 text-right whitespace-nowrap">Est. Loss</th>
-                        <th className="py-2 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-amber-50/40 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 font-bold">
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-bold">
+                          Actual Ship
+                        </th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">MBO</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">IQC</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">OQC</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">DOE</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Est. Loss</th>
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-amber-50/40 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 font-bold">
                           Add. Req.
                         </th>
-                        <th className="py-2 px-2.5 text-right whitespace-nowrap bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100 font-bold">
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100 font-bold">
                           Total Prod.
                         </th>
-                        <th className="py-2 px-2.5 text-center whitespace-nowrap">FATP MIH</th>
-                        <th className="py-2 px-2.5 text-right whitespace-nowrap">Actions</th>
+                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">FATP MIH</th>
+                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">Gate</th>
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="tabular-nums">
@@ -1681,6 +1698,9 @@ function ProjectsMatrixView({
                         const prevRow = idx > 0 ? visibleRows[idx - 1] : null;
                         const isNewConfigGroup = prevRow && prevRow.config !== row.config;
                         const rowSide = row.side || 'RHS';
+                        const lineKey = `${row.config}-${rowSide}`;
+                        const lineGate = gateRecords?.[p.id]?.[lineKey]?.[p.currentGateId];
+                        const gateStatus = lineGate?.status || 'Pending';
 
                         return (
                           <tr
@@ -1691,12 +1711,12 @@ function ProjectsMatrixView({
                                 : 'border-t border-slate-100 dark:border-slate-800'
                             }`}
                           >
-                            <td className="py-2.5 px-2.5 font-bold text-slate-900 dark:text-slate-100">
+                            <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-slate-100">
                               <span className="config-cell-clamp" title={row.config}>
                                 {row.config}
                               </span>
                             </td>
-                            <td className="py-2.5 px-2 whitespace-nowrap">
+                            <td className="py-1.5 px-2 whitespace-nowrap">
                               <span
                                 className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border ${
                                   rowSide === 'RHS'
@@ -1709,38 +1729,76 @@ function ProjectsMatrixView({
                                 {rowSide}
                               </span>
                             </td>
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                            <td className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                               {row.apnRev || '—'}
                             </td>
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap">
+                            <td className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap">
                               {row.code7E || '—'}
                             </td>
-                            <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-800/80">
+                            <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-800/80">
                               {row.vendors}
                             </td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.fbu.toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.main.toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.rel.toLocaleString()}</td>
-                            <td className="py-2.5 px-2.5 text-right font-bold text-blue-800 dark:text-blue-200 bg-blue-50/20 dark:bg-blue-950/20 border-r border-slate-200/80 dark:border-slate-800/80">
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.fbu.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.main.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.rel.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right font-bold text-blue-800 dark:text-blue-200 bg-blue-50/20 dark:bg-blue-950/20">
                               {c.shipmentReq.toLocaleString()}
                             </td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.mbo.toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.iqc.toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.oqc.toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.doe.toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-rose-600 dark:text-rose-400 font-medium">
+                            <td
+                              className="py-1.5 px-2.5 text-right font-semibold text-blue-900 dark:text-blue-100 bg-blue-50/20 dark:bg-blue-950/20 border-r border-slate-200/80 dark:border-slate-800/80"
+                              title={
+                                c.hasActualShip
+                                  ? `Shipped ${c.actualShip.toLocaleString()} of ${c.shipmentReq.toLocaleString()} required`
+                                  : 'No actual shipment reported for this line'
+                              }
+                            >
+                              {c.hasActualShip ? (
+                                <>
+                                  {c.actualShip.toLocaleString()}
+                                  {c.actualShip !== c.shipmentReq && (
+                                    <span
+                                      className={`ml-1 text-[11px] font-medium ${
+                                        c.actualShip > c.shipmentReq
+                                          ? 'text-emerald-700 dark:text-emerald-300'
+                                          : 'text-rose-600 dark:text-rose-400'
+                                      }`}
+                                    >
+                                      {c.actualShip > c.shipmentReq ? '+' : '−'}
+                                      {Math.abs(c.actualShip - c.shipmentReq).toLocaleString()}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500 font-normal">—</span>
+                              )}
+                            </td>
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.mbo.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.iqc.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.oqc.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.doe.toLocaleString()}</td>
+                            <td className="py-1.5 px-2 text-right text-rose-600 dark:text-rose-400 font-medium">
                               {c.estYieldLoss.toLocaleString()}
                             </td>
-                            <td className="py-2.5 px-2.5 text-right font-bold text-amber-800 dark:text-amber-200 bg-amber-50/20 dark:bg-amber-950/20 border-r border-slate-200/80 dark:border-slate-800/80">
+                            <td className="py-1.5 px-2.5 text-right font-bold text-amber-800 dark:text-amber-200 bg-amber-50/20 dark:bg-amber-950/20 border-r border-slate-200/80 dark:border-slate-800/80">
                               {c.additionalReq.toLocaleString()}
                             </td>
-                            <td className="py-2.5 px-2.5 text-right font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/30">
+                            <td className="py-1.5 px-2.5 text-right font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/30">
                               {c.totalProduction.toLocaleString()}
                             </td>
-                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
+                            <td className="py-1.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
                               {row.fatpMih || p.mihDate || '—'}
                             </td>
-                            <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                            <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => onOpenGate(p.id, p.currentGateId)}
+                                title={`${NPI_GATES.find((g) => g.id === p.currentGateId)?.label || 'Current gate'} for ${lineKey}: ${gateStatus}`}
+                                className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              >
+                                <StatusBadge status={gateStatus} />
+                              </button>
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
@@ -1768,29 +1826,39 @@ function ProjectsMatrixView({
                     </tbody>
                     <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                       <tr>
-                        <td colSpan={5} className="py-2.5 px-3 border-r border-slate-200 dark:border-slate-800">
+                        <td colSpan={5} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
                           Grand Total ({visibleRows.length} Config × Side Lines)
                         </td>
-                        <td className="py-2.5 px-2 text-right">{totals.fbu.toLocaleString()}</td>
-                        <td className="py-2.5 px-2 text-right">{totals.main.toLocaleString()}</td>
-                        <td className="py-2.5 px-2 text-right">{totals.rel.toLocaleString()}</td>
-                        <td className="py-2.5 px-2.5 text-right text-blue-900 dark:text-blue-100 border-r border-slate-200 dark:border-slate-800">
+                        <td className="py-1.5 px-2 text-right">{totals.fbu.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right">{totals.main.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right">{totals.rel.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right text-blue-900 dark:text-blue-100">
                           {totals.shipmentReq.toLocaleString()}
                         </td>
-                        <td className="py-2.5 px-2 text-right">{totals.mbo.toLocaleString()}</td>
-                        <td className="py-2.5 px-2 text-right">{totals.iqc.toLocaleString()}</td>
-                        <td className="py-2.5 px-2 text-right">{totals.oqc.toLocaleString()}</td>
-                        <td className="py-2.5 px-2 text-right">{totals.doe.toLocaleString()}</td>
-                        <td className="py-2.5 px-2 text-right text-rose-700 dark:text-rose-300">
+                        <td className="py-1.5 px-2.5 text-right text-blue-900 dark:text-blue-100 border-r border-slate-200 dark:border-slate-800">
+                          {totals.linesWithActual > 0 ? totals.actualShip.toLocaleString() : '—'}
+                        </td>
+                        <td className="py-1.5 px-2 text-right">{totals.mbo.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right">{totals.iqc.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right">{totals.oqc.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right">{totals.doe.toLocaleString()}</td>
+                        <td className="py-1.5 px-2 text-right text-rose-700 dark:text-rose-300">
                           {totals.estYieldLoss.toLocaleString()}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right text-amber-900 dark:text-amber-100 border-r border-slate-200 dark:border-slate-800">
+                        <td className="py-1.5 px-2.5 text-right text-amber-900 dark:text-amber-100 border-r border-slate-200 dark:border-slate-800">
                           {totals.additionalReq.toLocaleString()}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right text-emerald-800 dark:text-emerald-200">
+                        <td className="py-1.5 px-2.5 text-right text-emerald-800 dark:text-emerald-200">
                           {totals.totalProduction.toLocaleString()}
                         </td>
-                        <td colSpan={2} className="py-2.5 px-3" />
+                        <td className="py-1.5 px-2.5" />
+                        <td
+                          className="py-1.5 px-2.5 text-center text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                          title={`${gateApprovedLines} of ${visibleRows.length} lines approved at the current gate`}
+                        >
+                          {gateApprovedLines}/{visibleRows.length}
+                        </td>
+                        <td className="py-1.5 px-3" />
                       </tr>
                     </tfoot>
                   </table>
@@ -5443,9 +5511,9 @@ function CpkMasterSpecsView({
                                 ? `Capability not counted — ${skippedReason}: ${identification.reason}`
                                 : provisional
                                 ? 'PROVISIONAL LIMITS — capability not counted'
-                                : `${identification.method === 'percentile' ? 'Cpk_np' : 'Cpk'} ${displayCpk.toFixed(
-                                    2
-                                  )} (${identification.distribution})` +
+                                : `Cpk ${displayCpk.toFixed(2)} (${identification.distribution}${
+                                    identification.method === 'percentile' ? ' · percentile fit' : ''
+                                  })` +
                                   (referenceOnly ? ' · shown for reference, not counted' : '');
                               return (
                                 <td key={col.key} className="py-1.5 px-1.5 text-center">

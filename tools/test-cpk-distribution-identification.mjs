@@ -667,6 +667,31 @@ test('the charts use the matrix wording for a reference-only Cpk', () => {
   assert.doesNotMatch(compareModalSource, /\(unverified\)/, 'the compare label uses the reference wording');
 });
 
+test('no surface prints the Cpk_np token; a percentile Cpk is named in words', () => {
+  for (const file of ['Part1_Data.html', 'Part3_ViewsA.html', 'Part4_ViewsB.html']) {
+    assert.doesNotMatch(
+      readFileSync(join(ROOT, file), 'utf8'),
+      /Cpk_np/,
+      `${file} still renders the Cpk_np token`
+    );
+  }
+  assert.match(
+    viewsASource,
+    /percentile fit/,
+    'the matrix cell tooltip names the percentile fit in words'
+  );
+  assert.match(
+    chartModalSource,
+    /'Cpk \(percentile\)' : 'Cpk'/,
+    'the chart summary card names a percentile Cpk in words, not as Cpk_np'
+  );
+  assert.match(
+    compareModalSource,
+    /row\.percentile \? ' · percentile' : ''/,
+    'the compare Fit column names the percentile method instead of a (np) suffix'
+  );
+});
+
 test('the import preview identifies each parsed row instead of quoting a mean/σ Cpk', () => {
   const previewSource = viewsBSource.slice(viewsBSource.indexOf('function CpkImportPipelineModal('));
   assert.ok(previewSource.length > 1000, 'the import pipeline modal source was not found');
@@ -725,6 +750,21 @@ test('cpkDisplayState is the one place that decides what a Cpk surface shows', (
   );
   assert.equal(counted.reference, false, 'a counted fit is not reference-only');
 
+  const percentile = cpkDisplayState(
+    identifyCpkDistribution(
+      recordWith(lognormalish(202, 240, 0.8)),
+      spec({ lsl: null, usl: 4, specType: 'one-sided' })
+    )
+  );
+  assert.equal(percentile.percentile, true, 'a percentile fit is flagged as such');
+  assert.equal(percentile.counted, true, 'a percentile fit that passed is counted');
+  assert.equal(
+    percentile.label,
+    `${percentile.displayCpk.toFixed(2)} Cpk (percentile)`,
+    'the helper label names the method in words'
+  );
+  assert.equal(percentile.capLabel, undefined, 'the opaque capLabel is gone from the display state');
+
   const provisional = cpkDisplayState(identified, { provisional: true });
   assert.equal(provisional.hasNumber, false, 'provisional limits withhold the number');
   assert.equal(provisional.reference, false, 'provisional limits are not reference-only');
@@ -753,7 +793,7 @@ test('the app no longer wires measurement updates into the chart modal', () => {
 test('generated clients carry the read-only identification build', () => {
   for (const file of ['Bundle.html', 'LocalPreview.html']) {
     const source = readFileSync(join(ROOT, file), 'utf8');
-    assert.match(source, /Cpk_np/, `${file} is missing the percentile capability label`);
+    assert.doesNotMatch(source, /Cpk_np/, `${file} still prints the Cpk_np token`);
     assert.match(source, /needs raw data/i, `${file} is missing the no-result reason`);
     assert.match(source, /SPC stability/i, `${file} is missing the identification-strip caveat`);
     assert.doesNotMatch(source, /Save Telemetry Update/, `${file} still has the removed save action`);
