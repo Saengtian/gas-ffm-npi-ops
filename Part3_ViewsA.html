@@ -305,16 +305,25 @@ function OverviewView({
       return out;
     })();
 
-    const mihForecastText = `${mihSummary.shipped} of ${mihSummary.tracked} lines shipped in full`;
+    const mihForecastText = tr('overview.shippedInFull', {
+      shipped: mihSummary.shipped,
+      tracked: mihSummary.tracked
+    });
     // Coverage is the one provenance this KPI can honestly report: how many lines
     // carry an entered figure. It stays out of the sentence when every line does.
     const mihCoverage =
       mihSummary.tracked > 0 && mihReported < mihSummary.tracked
-        ? ` \u00b7 ${mihReported}/${mihSummary.tracked} lines report an Actual Ship`
+        ? ` \u00b7 ${tr('overview.shipCoverage', {
+            reported: mihReported,
+            tracked: mihSummary.tracked
+          })}`
         : '';
     const mihFootnote = mihSummary.due > 0
-      ? `${mihSummary.onTime} of ${mihSummary.due} due lines shipped to MIH on time \u00b7 ${mihForecastText}${mihCoverage}`
-      : `${mihSummary.nextDue ? `Next MIH due ${mihSummary.nextDue}` : 'No MIH date scheduled'} \u00b7 ${mihForecastText}${mihCoverage}`;
+      ? `${tr('overview.onTime', {
+          onTime: mihSummary.onTime,
+          due: mihSummary.due
+        })} \u00b7 ${mihForecastText}${mihCoverage}`
+      : `${mihSummary.nextDue ? tr('overview.nextMih', { date: mihSummary.nextDue }) : tr('overview.noMihDate')} \u00b7 ${mihForecastText}${mihCoverage}`;
     // No provenance badge on this tile: a freshness badge needs a date on the source,
     // and the only date behind Shipment to MIH is the plan's ETD — which says when a
     // line should ship, not when anyone last reported that it did. Marking the tile
@@ -628,7 +637,7 @@ function OverviewView({
                   </div>
                   {tile.trendDir && tile.trendDir !== 'flat' && (
                     <div className="mt-0.5 text-slate-400 dark:text-slate-500">
-                      Trend: {tile.trendDir === 'up' ? '↑ rising' : '↓ falling'}
+                      {tile.trendDir === 'up' ? tr('overview.trendUp') : tr('overview.trendDown')}
                     </div>
                   )}
                 </div>
@@ -685,7 +694,7 @@ function OverviewView({
         <button
           type="button"
           onClick={() => onSwitchView('cpk')}
-          title="Open the Cpk matrix"
+          title={tr('overview.openCpkMatrix')}
           className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
         >
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
@@ -728,7 +737,7 @@ function OverviewView({
                 )}
                 {capability.reference > 0 && (
                   <span
-                    title="Shown in the matrix with their Cpk, but excluded from the share and totals"
+                    title={tr('overview.referenceOnlyNote')}
                     className="text-slate-500 dark:text-slate-400"
                   >
                     · {capability.reference} for reference (†)
@@ -3230,11 +3239,11 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input aria-label="Search task ID, title, DRI..."
+            <input aria-label={tr('tasks.searchPlaceholder')}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search task ID, title, DRI..."
+              placeholder={tr('tasks.searchPlaceholder')}
               className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500 w-52"
             />
           </div>
@@ -3247,7 +3256,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
             <option value="ALL">{tr('ui.allProcessSteps')}</option>
             {PROCESS_STEPS.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {processStepLabel(s)}
               </option>
             ))}
           </select>
@@ -3255,16 +3264,16 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter tasks by category"
+            aria-label={tr('tasks.filterCategory')}
             className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"
           >
             <option value="ALL">{tr('ui.allCategories')}</option>
             {TASK_CATEGORIES.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {taskCategoryLabel(c)}
               </option>
             ))}
-            <option value={TASK_UNCATEGORISED}>{TASK_UNCATEGORISED}</option>
+            <option value={TASK_UNCATEGORISED}>{taskCategoryLabel(TASK_UNCATEGORISED)}</option>
           </select>
         </div>
 
@@ -3277,7 +3286,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
                 viewMode === 'list' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              List
+              {tr('tasks.list')}
             </button>
             <button
               type="button"
@@ -3286,7 +3295,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
                 viewMode === 'board' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              Kanban
+              {tr('tasks.kanban')}
             </button>
           </div>
           <button
@@ -3305,7 +3314,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
           <div className="flex items-baseline gap-1.5 mr-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('ui.openAil')}</span>
             <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">{openByCategory.total}</span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">items not yet Done</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('tasks.itemsNotDone')}</span>
           </div>
           {openByCategory.rows.map(({ category, open }) => {
             const active = categoryFilter === category;
@@ -3315,7 +3324,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
                 type="button"
                 onClick={() => setCategoryFilter(active ? 'ALL' : category)}
                 aria-pressed={active}
-                title={`${open} open ${category} item${open === 1 ? '' : 's'} — click to filter`}
+                title={tr('tasks.openItemTitle', { count: open, category: taskCategoryLabel(category) })}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-1.5 py-1 transition-colors ${
                   active
                     ? 'border-blue-400 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/60'
@@ -3332,7 +3341,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
               type="button"
               onClick={() => setCategoryFilter(categoryFilter === TASK_UNCATEGORISED ? 'ALL' : TASK_UNCATEGORISED)}
               aria-pressed={categoryFilter === TASK_UNCATEGORISED}
-              title="Open items without a category — click to filter"
+              title={tr('tasks.openNoCategory')}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-1.5 py-1 transition-colors ${
                 categoryFilter === TASK_UNCATEGORISED
                   ? 'border-blue-400 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/60'
@@ -3352,8 +3361,8 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
             <table className="table-freeze-first w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="py-3 px-4">ID / Program</th>
-                  <th className="py-3 px-3">Task &amp; Process Step</th>
+                  <th className="py-3 px-4">{tr('tasks.idProgram')}</th>
+                  <th className="py-3 px-3">{tr('tasks.taskProcess')}</th>
                   <th className="py-3 px-3">{tr('ui.category')}</th>
                   <th className="py-3 px-3">DRI</th>
                   <th className="py-3 px-3">{tr('ui.priority')}</th>
@@ -3374,7 +3383,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-semibold text-slate-900 dark:text-slate-100">{t.title}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{t.processStep}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{processStepLabel(t.processStep)}</div>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
                       <TaskCategoryBadge category={t.category} />
@@ -3402,7 +3411,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
             return (
               <div key={col} className="bg-slate-100/80 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{col}</span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{statusLabel(col)}</span>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 tabular-nums">
                     {colTasks.length}
                   </span>
@@ -3434,7 +3443,7 @@ function TasksManagerView({ tasks, onSelectTask, onUpdateTaskStatus, onOpenNewTa
                         >
                           {columns.map((c) => (
                             <option key={c} value={c}>
-                              {c}
+                              {statusLabel(c)}
                             </option>
                           ))}
                         </select>
@@ -3808,7 +3817,11 @@ function GateSignOffView({
                     active ? 'text-white/80' : locked ? 'text-slate-500 dark:text-slate-400' : 'opacity-70'
                   }`}
                 >
-                  {roll.status === 'Approved' ? t('gate.cleared') : locked ? t('gate.locked') : roll.status}
+                  {roll.status === 'Approved'
+                    ? t('gate.cleared')
+                    : locked
+                    ? t('gate.locked')
+                    : statusLabel(roll.status)}
                 </div>
               </button>
             );
@@ -4437,9 +4450,9 @@ function ProductionRecordsView({
       {/* Calculated Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Input Qty</div>
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('gate.totalInputQty')}</div>
           <div className="text-xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-            {totals.input.toLocaleString()} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">pcs</span>
+            {totals.input.toLocaleString()} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{tr('gate.pcs')}</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             Fallout {totals.fallout} · Salvage {totals.salvage}
@@ -4447,7 +4460,7 @@ function ProductionRecordsView({
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Calculated FPY</div>
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('gate.calcFpy')}</div>
           <div
             className={`text-xl font-bold tabular-nums ${
               totals.fpy >= KPI_TARGETS.fpy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
@@ -4455,11 +4468,11 @@ function ProductionRecordsView({
           >
             {totals.fpy.toFixed(2)}%
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">(Input − Fallout) / Input</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('gate.fpyFormula')}</div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Calculated FY</div>
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('gate.calcFy')}</div>
           <div
             className={`text-xl font-bold tabular-nums ${
               totals.fy >= KPI_TARGETS.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
@@ -4467,7 +4480,7 @@ function ProductionRecordsView({
           >
             {totals.fy.toFixed(2)}%
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">(Input − Fallout + Salvage) / Input</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('gate.fyFormula')}</div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">

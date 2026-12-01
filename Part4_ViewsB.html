@@ -1699,26 +1699,26 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
             </div>
             <div>
               <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.processStep')}</span>
-              <strong className="text-slate-800 dark:text-slate-200">{task.processStep}</strong>
+              <strong className="text-slate-800 dark:text-slate-200">{processStepLabel(task.processStep)}</strong>
             </div>
             <div>
               <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.categoryAil')}</span>
               <select
                 value={TASK_CATEGORY_STYLES[task.category] ? task.category : TASK_UNCATEGORISED}
                 onChange={(e) => onUpdateCategory(e.target.value)}
-                aria-label="Task category"
+                aria-label={tr('drawer.taskCategory')}
                 className="mt-1 w-full px-2 py-1 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
               >
                 {TASK_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {taskCategoryLabel(c)}
                   </option>
                 ))}
-                <option value={TASK_UNCATEGORISED}>{TASK_UNCATEGORISED}</option>
+                <option value={TASK_UNCATEGORISED}>{taskCategoryLabel(TASK_UNCATEGORISED)}</option>
               </select>
             </div>
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block">DRI / Due Date</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('drawer.driDue')}</span>
               <strong className="text-slate-800 dark:text-slate-200">
                 {task.owner} · {task.dueDate}
               </strong>
@@ -1726,7 +1726,7 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
           </div>
 
           <div className="space-y-1.5">
-            <label className="font-semibold text-slate-700 dark:text-slate-300">Update Task Status</label>
+            <label className="font-semibold text-slate-700 dark:text-slate-300">{tr('drawer.updateStatus')}</label>
             <div className="grid grid-cols-4 gap-1.5">
               {TASK_STATUS_OPTIONS.map((st) => (
                 <button
@@ -1739,20 +1739,20 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {st}
+                  {statusLabel(st)}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
-            <div className="font-semibold text-slate-800 dark:text-slate-200">Engineering Activity Log</div>
+            <div className="font-semibold text-slate-800 dark:text-slate-200">{tr('drawer.activityLog')}</div>
             <div className="flex gap-2">
-              <input aria-label="Log OMM result, FACA progress, or containment note..."
+              <input aria-label={tr('drawer.logPlaceholder')}
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Log OMM result, FACA progress, or containment note..."
+                placeholder={tr('drawer.logPlaceholder')}
                 className="flex-1 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500"
               />
               <button
@@ -1763,7 +1763,7 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
                 }}
                 className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 text-white font-semibold hover:bg-slate-800 dark:hover:bg-slate-600"
               >
-                Post
+                {tr('drawer.post')}
               </button>
             </div>
 
@@ -2614,7 +2614,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
         <div className="p-5 space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">NPI Program</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('newTask.program')}</label>
               <select
                 value={form.projectId}
                 onChange={(e) => setForm({ ...form, projectId: e.target.value })}
@@ -2653,7 +2653,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               >
                 {PROCESS_STEPS.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {processStepLabel(s)}
                   </option>
                 ))}
               </select>
@@ -2667,7 +2667,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               >
                 {TASK_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {taskCategoryLabel(c)}
                   </option>
                 ))}
               </select>
@@ -2680,14 +2680,14 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
               required
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="e.g., Verify 100% OMM flatness gate on Ka Shui cover lot"
+              placeholder={tr('newTask.titlePlaceholder')}
               className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">DRI Owner</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('newTask.driOwner')}</label>
               <select
                 value={form.ownerId}
                 onChange={(e) => {
@@ -2700,7 +2700,7 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
                 }}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
               >
-                <option value="">Not on the roster</option>
+                <option value="">{tr('newTask.notOnRoster')}</option>
                 {members.map((member) => (
                   <option key={member.id} value={member.id}>
                     {member.name} · {member.role}
@@ -2708,10 +2708,10 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
                 ))}
               </select>
               {!form.ownerId && (
-                <input aria-label="e.g. Kanya R."
+                <input aria-label={tr('newTask.ownerPlaceholder')}
                   value={form.owner}
                   onChange={(e) => setForm({ ...form, owner: e.target.value })}
-                  placeholder="e.g. Kanya R."
+                  placeholder={tr('newTask.ownerPlaceholder')}
                   className="w-full mt-1 px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
                 />
               )}
@@ -2723,9 +2723,9 @@ function NewTaskModal({ projects, members = [], onClose, onSubmit }) {
                 onChange={(e) => setForm({ ...form, priority: e.target.value })}
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
               >
-                <option value="Critical">Critical</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
+                <option value="Critical">{statusLabel('Critical')}</option>
+                <option value="High">{statusLabel('High')}</option>
+                <option value="Medium">{statusLabel('Medium')}</option>
               </select>
             </div>
             <div>
@@ -3506,11 +3506,11 @@ function ApproverSignOffModal({
 
   const decisionNoun =
     decision === 'Approved'
-      ? 'approval'
+      ? tr('signoff.nounApproval')
       : decision === 'Conditional'
-      ? 'conditional approval'
+      ? tr('signoff.nounConditional')
       : decision === 'Rejected'
-      ? 'rejection'
+      ? tr('signoff.nounRejection')
       : '';
 
   return (
@@ -3525,14 +3525,14 @@ function ApproverSignOffModal({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
             <h3 id="ffm-signoff-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Functional Gate Sign-Off · {approver?.role}
+              {tr('signoff.title', { role: approver?.role || '' })}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {project?.model} {project?.phase} · {gate?.code} ({gate?.label})
             </p>
           </div>
           <button
-            aria-label="Close sign-off dialog"
+            aria-label={tr('signoff.close')}
             type="button"
             onClick={onClose}
             style={{ minHeight: 44, minWidth: 44 }}
@@ -3545,26 +3545,26 @@ function ApproverSignOffModal({
         <div className="p-5 space-y-4">
           {/* Signer identity is taken from the Google session, never a typed name */}
           <div>
-            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Signing as</label>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">{tr('shell.signingAs')}</label>
             <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60">
               <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                {signerEmail || 'Google identity unavailable'}
+                {signerEmail || tr('signoff.identityUnavailable')}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {approver?.role} · recorded from your Google Workspace session
+                {tr('signoff.identitySource', { role: approver?.role || '' })}
               </div>
             </div>
             {!signerEmail && (
               <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
-                Reload and grant access to your email address before signing off.
+                {tr('signoff.reload')}
               </p>
             )}
           </div>
 
           {/* Decision Selector — nothing is preselected; the record is permanent. */}
           <div>
-            <div className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Sign-Off Decision</div>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Sign-Off Decision">
+            <div className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">{tr('signoff.decision')}</div>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label={tr('signoff.decision')}>
               {[
                 { id: 'Approved', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
                 { id: 'Conditional', activeCls: 'bg-amber-600 text-white border-amber-600' },
@@ -3582,7 +3582,7 @@ function ApproverSignOffModal({
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {opt.id}
+                  {statusLabel(opt.id)}
                 </button>
               ))}
             </div>
@@ -3591,8 +3591,8 @@ function ApproverSignOffModal({
               className={`mt-1.5 text-[11px] ${decision ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300'}`}
             >
               {decision
-                ? `${decision} will be appended to the gate record and cannot be undone.`
-                : 'Choose a decision. Sign-offs are appended to the gate record and cannot be undone.'}
+                ? tr('signoff.hintChosen', { decision: statusLabel(decision) })
+                : tr('signoff.hintPending')}
             </p>
           </div>
 
@@ -3600,7 +3600,7 @@ function ApproverSignOffModal({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <div className="font-semibold text-slate-700 dark:text-slate-300">
-                Apply to Config × Side Lines ({targetKeys.length} selected)
+                {tr('signoff.linesSelected', { count: targetKeys.length })}
               </div>
               <button
                 type="button"
@@ -3614,7 +3614,7 @@ function ApproverSignOffModal({
                 style={{ minHeight: 44 }}
                 className="px-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:underline"
               >
-                Select All ({allLineVariants.length})
+                {tr('signoff.selectAll', { count: allLineVariants.length })}
               </button>
             </div>
             {selectAllConfirm && (
@@ -3623,9 +3623,9 @@ function ApproverSignOffModal({
                 className="mb-2 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
               >
                 <p className="font-semibold">
-                  Apply this decision to all {allLineVariants.length} lines, not just {targetKeys.length}?
+                  {tr('signoff.confirmAll', { total: allLineVariants.length, selected: targetKeys.length })}
                 </p>
-                <p className="mt-0.5">Each line gets its own permanent, identity-stamped record.</p>
+                <p className="mt-0.5">{tr('signoff.perLine')}</p>
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
@@ -3635,14 +3635,14 @@ function ApproverSignOffModal({
                     }}
                     className="px-2.5 py-1 rounded-md bg-amber-900 text-white font-semibold"
                   >
-                    Apply to all {allLineVariants.length} lines
+                    {tr('signoff.applyAll', { count: allLineVariants.length })}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectAllConfirm(false)}
                     className="px-2.5 py-1 rounded-md border border-amber-400 font-semibold"
                   >
-                    Keep {targetKeys.length} line{targetKeys.length === 1 ? '' : 's'}
+                    {tr('signoff.keepLines', { count: targetKeys.length })}
                   </button>
                 </div>
               </div>
@@ -3674,14 +3674,14 @@ function ApproverSignOffModal({
           {/* Engineering Remark */}
           <div>
             <label htmlFor="ffm-signoff-remark" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-              Sign-Off Remarks / Conditions
+              {tr('signoff.remarks')}
             </label>
             <textarea
               id="ffm-signoff-remark"
               rows={2}
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
-              placeholder="Enter verification evidence, Cpk note, or hold condition..."
+              placeholder={tr('signoff.remarkPlaceholder')}
               className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -3700,8 +3700,8 @@ function ApproverSignOffModal({
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {decision
-              ? `Record ${decisionNoun} · ${targetKeys.length} line${targetKeys.length === 1 ? '' : 's'} (append-only)`
-              : 'Choose a decision to record'}
+              ? tr('signoff.record', { decision: decisionNoun, count: targetKeys.length })
+              : tr('signoff.choose')}
           </button>
         </div>
       </form>

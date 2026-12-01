@@ -1894,24 +1894,6 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
       }
     }
 
-    // Mirror tabs are derived reports: rebuild them only on an explicit save.
-    if (refreshMirrors) {
-      syncMirrorSheets_(ss, payload);
-      markMirrorsRefreshed_(nextRevision, nowIso);
-    }
-
-    // Append AuditLog entry. Sanitize the whole row against formula injection,
-    // not just the free-text summary.
-    const auditSheet = getOrCreateSheet_(ss, CONFIG.AUDIT_SHEET);
-    auditSheet.appendRow(safeSheetRow_([
-      nowIso,
-      actorLabel,
-      nextRevision,
-      'SAVE',
-      summary || 'Workspace sync',
-      executorEmail
-    ]));
-
     // The ledger row is already in place. Update the count only after the store
     // commits; carrying the pre-existing gap forward keeps a legacy repair visible
     // instead of hiding it behind this successful save.
@@ -1922,6 +1904,33 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
       warnings.push(
         'The signed-off decisions are saved, but their ledger commit marker could not be written (' +
         commitMarkerError + '). They will be reported as uncommitted until the ledger can be repaired.'
+      );
+    }
+
+    // Mirror tabs are derived reports: rebuild them only on an explicit save.
+    try {
+      syncMirrorSheets_(ss, payload);
+      markMirrorsRefreshed_(nextRevision, nowIso);
+    } catch (err) {
+      console.error('Mirror refresh failed: ' + errorMessage_(err));
+    }
+
+    // Append AuditLog entry. Sanitize the whole row against formula injection,
+    // not just the free-text summary.
+    const auditSheet = getOrCreateSheet_(ss, CONFIG.AUDIT_SHEET);
+    try {
+      auditSheet.appendRow(safeSheetRow_([
+        nowIso,
+        actorLabel,
+        nextRevision,
+        'SAVE',
+        summary || 'Workspace sync',
+        executorEmail
+      ]));
+    } catch (err) {
+      warnings.push(
+        'The workspace change was saved, but the AuditLog entry could not be written (' +
+          errorMessage_(err) + ').'
       );
     }
 

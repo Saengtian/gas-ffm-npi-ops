@@ -3073,7 +3073,7 @@ function dataTrustFreshness(options) {
     status,
     // A source with no record date of its own (a fiscal-year tag) says so.
     note: String(opts.note || ''),
-    coverageText: rows === 0 ? 'no rows in scope' : `${rows} row${rows === 1 ? '' : 's'}`
+    coverageText: rows === 0 ? tr('trust.noRows') : tr('trust.rows', { count: rows })
   };
 }
 
@@ -3088,12 +3088,12 @@ function dataTrustTone(status) {
 /** Short badge text: `as of 11/20`, `stale · 45d`, `no data`, `no date`. */
 function dataTrustBadgeText(freshness) {
   const trust = freshness || {};
-  if (trust.status === 'empty') return 'no data';
-  if (trust.status === 'undated') return trust.note || 'no date';
-  if (trust.status === 'future') return `future · ${Math.abs(trust.daysOld)}d ahead`;
-  if (trust.status === 'stale') return `stale · ${trust.daysOld}d`;
-  if (trust.status === 'aging') return `aging · ${trust.daysOld}d`;
-  return `as of ${dataTrustDayText(trust.asOf)}`;
+  if (trust.status === 'empty') return tr('trust.noData');
+  if (trust.status === 'undated') return trust.note || tr('trust.noDate');
+  if (trust.status === 'future') return tr('trust.future', { days: Math.abs(trust.daysOld) });
+  if (trust.status === 'stale') return tr('trust.stale', { days: trust.daysOld });
+  if (trust.status === 'aging') return tr('trust.aging', { days: trust.daysOld });
+  return tr('trust.asOf', { date: dataTrustDayText(trust.asOf) });
 }
 
 /** The badge's classes, kept together so every tile and queue row agrees. */
@@ -3148,7 +3148,7 @@ function kpiDataTrust(options) {
       rows: savingRows.length,
       today,
       // Cost initiatives are scored by fiscal-year tag, not a record date.
-      note: 'FY tag'
+      note: tr('trust.fyTag')
     }),
     { source: 'Cost-saving initiatives' }
   );
@@ -3383,7 +3383,10 @@ function dataQualityQueue(workspace, options) {
         severity: 'stale',
         refId: `stale:${area}`,
         title: `${label} ${freshness.daysOld === 1 ? 'is' : 'are'} ${freshness.daysOld} days old`,
-        detail: `The newest entry is ${dataTrustDayText(freshness.asOf)} (${freshness.rows} row${freshness.rows === 1 ? '' : 's'} on file), so anything the KPIs read from this source may not describe the current month.`,
+        detail: tr('trust.staleDetail', {
+          date: dataTrustDayText(freshness.asOf),
+          count: freshness.rows
+        }),
         count: freshness.rows
       })
     );
@@ -7820,8 +7823,9 @@ function isKpiFiscalYearTag(fyTarget, fiscalYear = currentFiscalYear()) {
 function kpiFiscalScopeLabel(suffix) {
   const fiscalYear = currentFiscalYear();
   const { start, end } = fiscalYearWindow(fiscalYear);
-  const window = `FY${fiscalYear} ${start} to ${end}`;
-  return suffix ? `All programs · ${window} · ${suffix}` : `All programs · ${window}`;
+  const window = tr('kpi.fyRange', { year: fiscalYear, start, end });
+  const allPrograms = tr('ui.allPrograms');
+  return suffix ? `${allPrograms} · ${window} · ${suffix}` : `${allPrograms} · ${window}`;
 }
 
 /** The only fields a committed stage drag sends to the schedule updater. */
@@ -9777,6 +9781,129 @@ const LANGUAGE_MESSAGES = {
     'taskCategory.feedback': 'Customer feedback',
     'taskCategory.doe': 'DOE',
     'taskCategory.uncategorised': 'Uncategorised',
+    'tasks.searchPlaceholder': 'Search task ID, title, DRI...',
+    'tasks.filterCategory': 'Filter tasks by category',
+    'tasks.list': 'List',
+    'tasks.kanban': 'Kanban',
+    'tasks.itemsNotDone': 'items not yet Done',
+    'tasks.openNoCategory': 'Open items without a category — click to filter',
+    'tasks.openItemTitle': '{count} open {category} · click to filter',
+    'tasks.idProgram': 'ID / Program',
+    'tasks.taskProcess': 'Task & Process Step',
+    'processStep.prep': '1. Preparation & IQC',
+    'processStep.rotor': '2. Rotor Assembly',
+    'processStep.stator': '3. Pillow Stator Assy',
+    'processStep.fan': '4. Fan Assembly',
+    'processStep.fanTest': '5. Fan Test & Accessory',
+    'processStep.oqc': '6. Final Inspection (OQC)',
+    'drawer.buildPhase': 'Build Phase',
+    'drawer.customerFatp': 'Customer / FATP',
+    'drawer.fanSide': 'Fan Side',
+    'drawer.mo': 'MO (SPP Range)',
+    'drawer.modelCode': 'Model Code',
+    'drawer.modelCodeStar': 'Model Code *',
+    'drawer.productFamily': 'Product Family',
+    'drawer.display': 'Display',
+    'drawer.driDue': 'DRI / Due Date',
+    'drawer.activityLog': 'Engineering Activity Log',
+    'drawer.logPlaceholder': 'Log OMM result, FACA progress, or containment note...',
+    'drawer.updateStatus': 'Update Task Status',
+    'drawer.post': 'Post',
+    'drawer.taskCategory': 'Task category',
+    'newTask.program': 'NPI Program',
+    'newTask.driOwner': 'DRI Owner',
+    'newTask.notOnRoster': 'Not on the roster',
+    'newTask.ownerPlaceholder': 'e.g. Kanya R.',
+    'newTask.titlePlaceholder': 'e.g., Verify 100% OMM flatness gate on Ka Shui cover lot',
+    'signoff.title': 'Functional Gate Sign-Off · {role}',
+    'signoff.close': 'Close sign-off dialog',
+    'signoff.identityUnavailable': 'Google identity unavailable',
+    'signoff.identitySource': '{role} · recorded from your Google Workspace session',
+    'signoff.reload': 'Reload and grant access to your email address before signing off.',
+    'signoff.decision': 'Sign-Off Decision',
+    'signoff.hintPending': 'Choose a decision. Sign-offs are appended to the gate record and cannot be undone.',
+    'signoff.hintChosen': '{decision} will be appended to the gate record and cannot be undone.',
+    'signoff.linesSelected': 'Apply to Config × Side Lines ({count} selected)',
+    'signoff.selectAll': 'Select All ({count})',
+    'signoff.confirmAll': 'Apply this decision to all {total} lines, not just {selected}?',
+    'signoff.perLine': 'Each line gets its own permanent, identity-stamped record.',
+    'signoff.applyAll': 'Apply to all {count} lines',
+    'signoff.keepLines': 'Keep {count} lines',
+    'signoff.remarks': 'Sign-Off Remarks / Conditions',
+    'signoff.remarkPlaceholder': 'Enter verification evidence, Cpk note, or hold condition...',
+    'signoff.record': 'Record {decision} · {count} lines (append-only)',
+    'signoff.choose': 'Choose a decision to record',
+    'signoff.nounApproval': 'approval',
+    'signoff.nounConditional': 'conditional approval',
+    'signoff.nounRejection': 'rejection',
+    'gate.calcFpy': 'Calculated FPY',
+    'gate.calcFy': 'Calculated FY',
+    'gate.pcs': 'pcs',
+    'gate.totalInputQty': 'Total Input Qty',
+    'gate.fpyFormula': '(Input − Fallout) / Input',
+    'gate.fyFormula': '(Input − Fallout + Salvage) / Input',
+    'overview.openCpkMatrix': 'Open the Cpk matrix',
+    'overview.referenceOnlyNote': 'Shown in the matrix with their Cpk, but excluded from the share and totals',
+    'trust.noData': 'no data',
+    'trust.noDate': 'no date',
+    'trust.future': 'future · {days}d ahead',
+    'trust.stale': 'stale · {days}d',
+    'trust.aging': 'aging · {days}d',
+    'trust.asOf': 'as of {date}',
+    'trust.noRows': 'no rows in scope',
+    'trust.rows': '{count} rows',
+    'trust.fyTag': 'FY tag',
+    'trust.staleDetail': 'The newest entry is {date} ({count} rows on file), so anything the KPIs read from this source may not describe the current month.',
+    'overview.trendUp': 'Trend: ↑ rising',
+    'overview.trendDown': 'Trend: ↓ falling',
+    'overview.nextMih': 'Next MIH due {date}',
+    'overview.noMihDate': 'No MIH date scheduled',
+    'overview.shippedInFull': '{shipped} of {tracked} lines shipped in full',
+    'overview.shipCoverage': '{reported}/{tracked} lines report an Actual Ship',
+    'overview.onTime': '{onTime} of {due} due lines shipped to MIH on time',
+    'ui.all': 'All',
+    'ui.allCount': 'All ({count})',
+    'issueCategory.Function': 'Function',
+    'issueCategory.Cosmetic': 'Cosmetic',
+    'issueCategory.Noise': 'Noise',
+    'issueCategory.Dimension': 'Dimension',
+    'issueCategory.Packaging': 'Packaging',
+    'feedback.casesAllDates': 'Feedback Cases (all dates)',
+    'feedback.totalNg': 'Total NG Qty',
+    'feedback.acrossSites': 'Across {count} FATP sites',
+    'feedback.openAction': 'Open Action Cases',
+    'feedback.openSplit': 'NMB Open: {nmb} · Cust Open: {customer}',
+    'feedback.typeSplit': 'Type Split (FA / FB / Claim)',
+    'feedback.claimCeiling': 'Annual Claim Ceiling: ≤ {ceiling}',
+    'feedback.claimInFy': '{count} in FY{year}',
+    'feedback.closureRate': '8D Closure Rate',
+    'feedback.bothClosed': 'Both NMB & Customer Closed',
+    'feedback.byIssueCategory': 'By Issue Category',
+    'feedback.byLocation': 'By FATP / Customer Location',
+    'feedback.log': 'Log Feedback',
+    'feedback.empty': 'No customer feedback records match the active scope or filters.',
+    'feedback.colDateSite': 'Date · Site',
+    'feedback.colModelBuild': 'Model · Build',
+    'feedback.colIssue': 'Issue Category & Item',
+    'feedback.colNgQty': 'NG Qty',
+    'feedback.colTypeFaca': 'Type / FACA#',
+    'feedback.col8d': '8D Progress (Click to Toggle)',
+    'feedback.colNmbStatus': 'NMB Status',
+    'feedback.search': 'Search FACA#, model, issue...',
+    'feedback.editCase': 'Edit Case',
+    'feedback.deleteCase': 'Delete Case',
+    'feedback.nmbStatusFor': 'NMB Status for {id}',
+    'feedback.customerStatusFor': 'Customer Status for {id}',
+    'feedback.toggle8d': 'Toggle {step} ({state})',
+    'kpi.clickPoint': 'Click a point to open the production rows behind it.',
+    'kpi.closeRows': 'Close the rows behind this trend point',
+    'kpi.headcountSaving': "Head-count saving carried by this category's initiatives",
+    'kpi.cumulativeShare': 'cumulative share',
+    'kpi.efficiencyHeading': 'UPH, Cycle Time & Line Balance',
+    'kpi.trendGrain': 'Trend grain',
+    'kpi.fyRange': 'FY{year} {start} to {end}',
+    'status.Open': 'Open',
+    'status.Closed': 'Closed',
     'ui.owner': 'Owner',
     'ui.status': 'Status',
     'ui.phase': 'Phase',
@@ -10262,6 +10389,129 @@ const LANGUAGE_MESSAGES = {
     'taskCategory.feedback': 'ข้อคิดเห็นลูกค้า',
     'taskCategory.doe': 'DOE',
     'taskCategory.uncategorised': 'ไม่จัดหมวดหมู่',
+    'tasks.searchPlaceholder': 'ค้นหารหัสงาน ชื่องาน หรือ DRI...',
+    'tasks.filterCategory': 'กรองงานตามหมวดหมู่',
+    'tasks.list': 'รายการ',
+    'tasks.kanban': 'คัมบัง',
+    'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
+    'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
+    'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
+    'tasks.idProgram': 'ID / โปรแกรม',
+    'tasks.taskProcess': 'งานและขั้นตอนกระบวนการ',
+    'processStep.prep': '1. การเตรียมงานและ IQC',
+    'processStep.rotor': '2. ประกอบโรเตอร์',
+    'processStep.stator': '3. ประกอบสเตเตอร์แบบพิลโลว์',
+    'processStep.fan': '4. ประกอบพัดลม',
+    'processStep.fanTest': '5. ทดสอบพัดลมและอุปกรณ์เสริม',
+    'processStep.oqc': '6. การตรวจสอบขั้นสุดท้าย (OQC)',
+    'drawer.buildPhase': 'เฟสการผลิต',
+    'drawer.customerFatp': 'ลูกค้า / FATP',
+    'drawer.fanSide': 'ด้านพัดลม',
+    'drawer.mo': 'MO (ช่วง SPP)',
+    'drawer.modelCode': 'รหัสรุ่น',
+    'drawer.modelCodeStar': 'รหัสรุ่น *',
+    'drawer.productFamily': 'กลุ่มผลิตภัณฑ์',
+    'drawer.display': 'หน้าจอ',
+    'drawer.driDue': 'DRI / กำหนดส่ง',
+    'drawer.activityLog': 'บันทึกกิจกรรมวิศวกรรม',
+    'drawer.logPlaceholder': 'บันทึกผล OMM ความคืบหน้า FACA หรือหมายเหตุการกักกัน...',
+    'drawer.updateStatus': 'อัปเดตสถานะงาน',
+    'drawer.post': 'โพสต์',
+    'drawer.taskCategory': 'หมวดหมู่งาน',
+    'newTask.program': 'โปรแกรม NPI',
+    'newTask.driOwner': 'เจ้าของงาน (DRI)',
+    'newTask.notOnRoster': 'ไม่อยู่ในรายชื่อทีม',
+    'newTask.ownerPlaceholder': 'เช่น Kanya R.',
+    'newTask.titlePlaceholder': 'เช่น ตรวจสอบเกตความเรียบ OMM 100% ของล็อตฝา Ka Shui',
+    'signoff.title': 'การลงนามเกตฟังก์ชัน · {role}',
+    'signoff.close': 'ปิดกล่องลงนาม',
+    'signoff.identityUnavailable': 'ไม่พบข้อมูลตัวตน Google',
+    'signoff.identitySource': '{role} · บันทึกจากเซสชัน Google Workspace ของคุณ',
+    'signoff.reload': 'โหลดหน้าใหม่และอนุญาตการเข้าถึงอีเมลของคุณก่อนลงนาม',
+    'signoff.decision': 'ผลการลงนาม',
+    'signoff.hintPending': 'เลือกผลการลงนาม การลงนามจะถูกบันทึกต่อท้ายในเกตและไม่สามารถยกเลิกได้',
+    'signoff.hintChosen': '{decision} จะถูกบันทึกต่อท้ายในเกตและไม่สามารถยกเลิกได้',
+    'signoff.linesSelected': 'ใช้กับไลน์ Config × Side ({count} รายการที่เลือก)',
+    'signoff.selectAll': 'เลือกทั้งหมด ({count})',
+    'signoff.confirmAll': 'ใช้ผลนี้กับทั้ง {total} ไลน์ ไม่ใช่แค่ {selected} ไลน์?',
+    'signoff.perLine': 'แต่ละไลน์จะมีบันทึกถาวรที่ประทับตัวตนแยกกัน',
+    'signoff.applyAll': 'ใช้กับทั้ง {count} ไลน์',
+    'signoff.keepLines': 'เก็บไว้ {count} ไลน์',
+    'signoff.remarks': 'หมายเหตุ / เงื่อนไขการลงนาม',
+    'signoff.remarkPlaceholder': 'กรอกหลักฐานการตรวจสอบ หมายเหตุ Cpk หรือเงื่อนไขการพัก...',
+    'signoff.record': 'บันทึก {decision} · {count} ไลน์ (ต่อท้ายเท่านั้น)',
+    'signoff.choose': 'เลือกผลการลงนามเพื่อบันทึก',
+    'signoff.nounApproval': 'การอนุมัติ',
+    'signoff.nounConditional': 'การอนุมัติแบบมีเงื่อนไข',
+    'signoff.nounRejection': 'การปฏิเสธ',
+    'gate.calcFpy': 'FPY ที่คำนวณ',
+    'gate.calcFy': 'FY ที่คำนวณ',
+    'gate.pcs': 'ชิ้น',
+    'gate.totalInputQty': 'จำนวนอินพุตรวม',
+    'gate.fpyFormula': '(อินพุต − ของเสีย) / อินพุต',
+    'gate.fyFormula': '(อินพุต − ของเสีย + ของกู้คืน) / อินพุต',
+    'overview.openCpkMatrix': 'เปิดเมทริกซ์ Cpk',
+    'overview.referenceOnlyNote': 'แสดงในเมทริกซ์พร้อม Cpk แต่ไม่รวมในส่วนแบ่งและยอดรวม',
+    'trust.noData': 'ไม่มีข้อมูล',
+    'trust.noDate': 'ไม่มีวันที่',
+    'trust.future': 'ล่วงหน้า · อีก {days} วัน',
+    'trust.stale': 'ข้อมูลเก่า · {days} วัน',
+    'trust.aging': 'ข้อมูลเริ่มเก่า · {days} วัน',
+    'trust.asOf': 'ณ {date}',
+    'trust.noRows': 'ไม่มีแถวในขอบเขต',
+    'trust.rows': '{count} แถว',
+    'trust.fyTag': 'แท็กปีงบ',
+    'trust.staleDetail': 'รายการล่าสุดคือ {date} (มี {count} แถวในระบบ) ข้อมูลที่ KPI อ่านจากแหล่งนี้อาจไม่ตรงกับเดือนปัจจุบัน',
+    'overview.trendUp': 'แนวโน้ม: ↑ เพิ่มขึ้น',
+    'overview.trendDown': 'แนวโน้ม: ↓ ลดลง',
+    'overview.nextMih': 'MIH ถัดไป {date}',
+    'overview.noMihDate': 'ยังไม่มีกำหนด MIH',
+    'overview.shippedInFull': 'ส่งครบแล้ว {shipped} จาก {tracked} ไลน์',
+    'overview.shipCoverage': 'รายงานการส่งจริง {reported}/{tracked} ไลน์',
+    'overview.onTime': 'ส่งทันเวลา {onTime} จาก {due} ไลน์ที่ครบกำหนด',
+    'ui.all': 'ทั้งหมด',
+    'ui.allCount': 'ทั้งหมด ({count})',
+    'issueCategory.Function': 'การทำงาน',
+    'issueCategory.Cosmetic': 'ภายนอก',
+    'issueCategory.Noise': 'เสียงรบกวน',
+    'issueCategory.Dimension': 'ขนาด',
+    'issueCategory.Packaging': 'บรรจุภัณฑ์',
+    'feedback.casesAllDates': 'เคสข้อคิดเห็นลูกค้า (ทุกวันที่)',
+    'feedback.totalNg': 'จำนวน NG รวม',
+    'feedback.acrossSites': 'ครอบคลุม {count} ไซต์ FATP',
+    'feedback.openAction': 'เคสที่ยังเปิดดำเนินการ',
+    'feedback.openSplit': 'NMB เปิด: {nmb} · ลูกค้าเปิด: {customer}',
+    'feedback.typeSplit': 'สัดส่วนประเภท (FA / FB / Claim)',
+    'feedback.claimCeiling': 'เพดาน Claim ต่อปี: ≤ {ceiling}',
+    'feedback.claimInFy': '{count} ในปีงบ {year}',
+    'feedback.closureRate': 'อัตราปิด 8D',
+    'feedback.bothClosed': 'ปิดทั้ง NMB และลูกค้า',
+    'feedback.byIssueCategory': 'ตามหมวดหมู่ปัญหา',
+    'feedback.byLocation': 'ตาม FATP / ที่ตั้งลูกค้า',
+    'feedback.log': 'บันทึกข้อคิดเห็น',
+    'feedback.empty': 'ไม่มีบันทึกข้อคิดเห็นลูกค้าที่ตรงกับขอบเขตหรือตัวกรองที่ใช้งาน',
+    'feedback.colDateSite': 'วันที่ · ไซต์',
+    'feedback.colModelBuild': 'รุ่น · การผลิต',
+    'feedback.colIssue': 'หมวดหมู่และรายการปัญหา',
+    'feedback.colNgQty': 'จำนวน NG',
+    'feedback.colTypeFaca': 'ประเภท / FACA#',
+    'feedback.col8d': 'ความคืบหน้า 8D (คลิกเพื่อสลับ)',
+    'feedback.colNmbStatus': 'สถานะ NMB',
+    'feedback.search': 'ค้นหา FACA# รุ่น หรือปัญหา...',
+    'feedback.editCase': 'แก้ไขเคส',
+    'feedback.deleteCase': 'ลบเคส',
+    'feedback.nmbStatusFor': 'สถานะ NMB ของ {id}',
+    'feedback.customerStatusFor': 'สถานะลูกค้าของ {id}',
+    'feedback.toggle8d': 'สลับ {step} ({state})',
+    'kpi.clickPoint': 'คลิกจุดเพื่อเปิดแถวการผลิตที่อยู่เบื้องหลัง',
+    'kpi.closeRows': 'ปิดแถวที่อยู่เบื้องหลังจุดแนวโน้มนี้',
+    'kpi.headcountSaving': 'การประหยัดกำลังคนจากโครงการในหมวดหมู่นี้',
+    'kpi.cumulativeShare': 'ส่วนแบ่งสะสม',
+    'kpi.efficiencyHeading': 'UPH เวลารอบ และความสมดุลไลน์',
+    'kpi.trendGrain': 'ความละเอียดแนวโน้ม',
+    'kpi.fyRange': 'ปีงบ {year} {start} ถึง {end}',
+    'status.Open': 'เปิด',
+    'status.Closed': 'ปิด',
     'ui.owner': 'เจ้าของ',
     'ui.status': 'สถานะ',
     'ui.phase': 'เฟส',
@@ -10747,6 +10997,129 @@ const LANGUAGE_MESSAGES = {
     'taskCategory.feedback': '顧客フィードバック',
     'taskCategory.doe': 'DOE',
     'taskCategory.uncategorised': '未分類',
+    'tasks.searchPlaceholder': 'タスクID・タイトル・DRIを検索...',
+    'tasks.filterCategory': 'カテゴリーでタスクを絞り込む',
+    'tasks.list': 'リスト',
+    'tasks.kanban': 'カンバン',
+    'tasks.itemsNotDone': '未完了の項目',
+    'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
+    'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',
+    'tasks.idProgram': 'ID / プログラム',
+    'tasks.taskProcess': 'タスクと工程ステップ',
+    'processStep.prep': '1. 準備・IQC',
+    'processStep.rotor': '2. ローター組立',
+    'processStep.stator': '3. ピローステーター組立',
+    'processStep.fan': '4. ファン組立',
+    'processStep.fanTest': '5. ファン試験・付属品',
+    'processStep.oqc': '6. 最終検査（OQC）',
+    'drawer.buildPhase': 'ビルドフェーズ',
+    'drawer.customerFatp': '顧客 / FATP',
+    'drawer.fanSide': 'ファン側',
+    'drawer.mo': 'MO（SPP範囲）',
+    'drawer.modelCode': 'モデルコード',
+    'drawer.modelCodeStar': 'モデルコード *',
+    'drawer.productFamily': '製品ファミリー',
+    'drawer.display': 'ディスプレイ',
+    'drawer.driDue': 'DRI / 期限日',
+    'drawer.activityLog': 'エンジニアリング活動ログ',
+    'drawer.logPlaceholder': 'OMM結果・FACA進捗・封じ込めメモを記録...',
+    'drawer.updateStatus': 'タスク状態を更新',
+    'drawer.post': '投稿',
+    'drawer.taskCategory': 'タスクカテゴリー',
+    'newTask.program': 'NPIプログラム',
+    'newTask.driOwner': 'DRI担当',
+    'newTask.notOnRoster': '名簿にない',
+    'newTask.ownerPlaceholder': '例: Kanya R.',
+    'newTask.titlePlaceholder': '例: Ka Shui カバーロットのOMM平面度ゲートを100%検証',
+    'signoff.title': '機能ゲート署名 · {role}',
+    'signoff.close': '署名ダイアログを閉じる',
+    'signoff.identityUnavailable': 'Google IDを取得できません',
+    'signoff.identitySource': '{role} · Google Workspace セッションから記録',
+    'signoff.reload': '再読み込みしてメールアドレスへのアクセスを許可してから署名してください。',
+    'signoff.decision': '署名の判断',
+    'signoff.hintPending': '判断を選択してください。署名はゲート記録に追記され、取り消せません。',
+    'signoff.hintChosen': '{decision} はゲート記録に追記され、取り消せません。',
+    'signoff.linesSelected': 'コンフィグ×サイドのラインに適用（{count} 件選択）',
+    'signoff.selectAll': 'すべて選択（{count}）',
+    'signoff.confirmAll': 'この判断を {selected} ラインだけでなく全 {total} ラインに適用しますか？',
+    'signoff.perLine': '各ラインに本人確認済みの恒久記録が個別に作成されます。',
+    'signoff.applyAll': '全 {count} ラインに適用',
+    'signoff.keepLines': '{count} ラインを保持',
+    'signoff.remarks': '署名の備考 / 条件',
+    'signoff.remarkPlaceholder': '検証エビデンス、Cpk注記、保留条件を入力...',
+    'signoff.record': '{decision} を記録 · {count} ライン（追記のみ）',
+    'signoff.choose': '記録する判断を選択',
+    'signoff.nounApproval': '承認',
+    'signoff.nounConditional': '条件付き承認',
+    'signoff.nounRejection': '却下',
+    'gate.calcFpy': '算出FPY',
+    'gate.calcFy': '算出FY',
+    'gate.pcs': '個',
+    'gate.totalInputQty': '総投入数',
+    'gate.fpyFormula': '（投入 − 不良）/ 投入',
+    'gate.fyFormula': '（投入 − 不良 + 救済）/ 投入',
+    'overview.openCpkMatrix': 'Cpkマトリクスを開く',
+    'overview.referenceOnlyNote': 'Cpkとともにマトリクスに表示されますが、シェアと合計には含まれません',
+    'trust.noData': 'データなし',
+    'trust.noDate': '日付なし',
+    'trust.future': '将来 · {days}日先',
+    'trust.stale': '古いデータ · {days}日',
+    'trust.aging': '経過 · {days}日',
+    'trust.asOf': '{date} 時点',
+    'trust.noRows': '対象に行がありません',
+    'trust.rows': '{count} 行',
+    'trust.fyTag': 'FYタグ',
+    'trust.staleDetail': '最新の記録は {date}（{count} 行）です。このソースからKPIが読む値は当月を表していない可能性があります。',
+    'overview.trendUp': '傾向: ↑ 上昇',
+    'overview.trendDown': '傾向: ↓ 下降',
+    'overview.nextMih': '次回MIH {date}',
+    'overview.noMihDate': 'MIH日程は未定',
+    'overview.shippedInFull': '{tracked} ライン中 {shipped} ラインが完了出荷',
+    'overview.shipCoverage': '実出荷を報告 {reported}/{tracked} ライン',
+    'overview.onTime': '期限到来 {due} ライン中 {onTime} ラインが定時出荷',
+    'ui.all': 'すべて',
+    'ui.allCount': 'すべて（{count}）',
+    'issueCategory.Function': '機能',
+    'issueCategory.Cosmetic': '外観',
+    'issueCategory.Noise': '騒音',
+    'issueCategory.Dimension': '寸法',
+    'issueCategory.Packaging': '梱包',
+    'feedback.casesAllDates': '顧客フィードバック件数（全期間）',
+    'feedback.totalNg': 'NG数量合計',
+    'feedback.acrossSites': 'FATP {count} サイト全体',
+    'feedback.openAction': '対応中の案件',
+    'feedback.openSplit': 'NMB 未完了: {nmb} · 顧客 未完了: {customer}',
+    'feedback.typeSplit': '種類別内訳（FA / FB / Claim）',
+    'feedback.claimCeiling': '年間クレーム上限: ≤ {ceiling}',
+    'feedback.claimInFy': 'FY{year} で {count} 件',
+    'feedback.closureRate': '8Dクローズ率',
+    'feedback.bothClosed': 'NMBと顧客の両方が完了',
+    'feedback.byIssueCategory': '問題カテゴリー別',
+    'feedback.byLocation': 'FATP / 顧客拠点別',
+    'feedback.log': 'フィードバックを記録',
+    'feedback.empty': '現在のスコープまたはフィルターに一致する顧客フィードバックはありません。',
+    'feedback.colDateSite': '日付 · 拠点',
+    'feedback.colModelBuild': 'モデル · ビルド',
+    'feedback.colIssue': '問題カテゴリーと項目',
+    'feedback.colNgQty': 'NG数量',
+    'feedback.colTypeFaca': '種類 / FACA#',
+    'feedback.col8d': '8D進捗（クリックで切替）',
+    'feedback.colNmbStatus': 'NMBステータス',
+    'feedback.search': 'FACA#・モデル・問題を検索...',
+    'feedback.editCase': '案件を編集',
+    'feedback.deleteCase': '案件を削除',
+    'feedback.nmbStatusFor': '{id} のNMBステータス',
+    'feedback.customerStatusFor': '{id} の顧客ステータス',
+    'feedback.toggle8d': '{step} を切替（{state}）',
+    'kpi.clickPoint': 'ポイントをクリックすると、その背後の生産行が開きます。',
+    'kpi.closeRows': 'このトレンドポイントの内訳行を閉じる',
+    'kpi.headcountSaving': 'このカテゴリーの施策による人員削減効果',
+    'kpi.cumulativeShare': '累積シェア',
+    'kpi.efficiencyHeading': 'UPH・サイクルタイム・ライン編成',
+    'kpi.trendGrain': 'トレンドの集計単位',
+    'kpi.fyRange': 'FY{year} {start} ～ {end}',
+    'status.Open': '未完了',
+    'status.Closed': '完了',
     'ui.owner': '担当者',
     'ui.status': 'ステータス',
     'ui.phase': 'フェーズ',
@@ -10969,6 +11342,10 @@ function setActiveLanguage(value) {
   ACTIVE_LANGUAGE = normalizeLanguage(value);
 }
 
+// Start on the stored preference, so a hook-free `tr()` agrees with the shell
+// before the first render. `changeLanguage` keeps it in step after that.
+setActiveLanguage(readStoredLanguage());
+
 /** Hook-free translator for helpers and components that do not read context. */
 function tr(key, params) {
   return translateMessage(ACTIVE_LANGUAGE, key, params);
@@ -10997,7 +11374,9 @@ const STATUS_MESSAGE_KEYS = {
   Achieved: 'status.Achieved',
   'Not meet': 'status.NotMeet',
   Go: 'status.Go',
-  'No-go': 'status.NoGo'
+  'No-go': 'status.NoGo',
+  Open: 'status.Open',
+  Closed: 'status.Closed'
 };
 
 /** The stored value stays English; only the label it prints changes. */
@@ -11010,6 +11389,40 @@ function statusLabel(status) {
 // SHARED UI ATOMS
 // ============================================================================
 
+const PROCESS_STEP_MESSAGE_KEYS = {
+  '1. Preparation & IQC': 'processStep.prep',
+  '2. Rotor Assembly': 'processStep.rotor',
+  '3. Pillow Stator Assy': 'processStep.stator',
+  '4. Fan Assembly': 'processStep.fan',
+  '5. Fan Test & Accessory': 'processStep.fanTest',
+  '6. Final Inspection (OQC)': 'processStep.oqc'
+};
+
+/** The stored step stays English; only the label a surface prints changes. */
+function processStepLabel(step) {
+  const key = PROCESS_STEP_MESSAGE_KEYS[step];
+  return key ? tr(key) : step;
+}
+
+const ISSUE_CATEGORY_MESSAGE_KEYS = {
+  Function: 'issueCategory.Function',
+  Cosmetic: 'issueCategory.Cosmetic',
+  Noise: 'issueCategory.Noise',
+  Dimension: 'issueCategory.Dimension',
+  Packaging: 'issueCategory.Packaging'
+};
+
+/** The stored category stays English; only the label the table prints changes. */
+function issueCategoryLabel(category) {
+  const key = ISSUE_CATEGORY_MESSAGE_KEYS[category];
+  return key ? tr(key) : category;
+}
+
+/** Feedback types keep their short codes in every language; `Feedback` prints as FB. */
+function feedbackTypeLabel(type) {
+  return type === 'Feedback' ? 'FB' : type;
+}
+
 const TASK_CATEGORY_MESSAGE_KEYS = {
   'Yield and Scrap': 'taskCategory.yield',
   'Cost reduction': 'taskCategory.cost',
@@ -11017,6 +11430,12 @@ const TASK_CATEGORY_MESSAGE_KEYS = {
   DOE: 'taskCategory.doe',
   [TASK_UNCATEGORISED]: 'taskCategory.uncategorised'
 };
+
+/** The stored category stays English; only its display label is translated. */
+function taskCategoryLabel(category) {
+  const label = TASK_CATEGORY_STYLES[category] ? category : TASK_UNCATEGORISED;
+  return tr(TASK_CATEGORY_MESSAGE_KEYS[label]);
+}
 
 function TaskCategoryBadge({ category }) {
   const label = TASK_CATEGORY_STYLES[category] ? category : TASK_UNCATEGORISED;

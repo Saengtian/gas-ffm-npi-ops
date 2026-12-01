@@ -233,7 +233,7 @@ function ScopeFilterSelect({
         }`}
       >
         <option value="ALL" className={optionClass}>
-          All ({optionCount})
+          {tr('ui.allCount', { count: optionCount })}
         </option>
         {familyGroups
           ? familyGroups.map((group) => (
@@ -500,8 +500,15 @@ function App() {
   // immediately and never writes to the shared workspace.
   const [language, setLanguage] = useState(() => readStoredLanguage());
 
+  // One translator for the shell. App renders the LanguageContext provider, so it
+  // is above its own context and must bind the language state directly instead of
+  // calling useTranslate() here.
+  const t = (key, params) => translateMessage(language, key, params);
+
   const changeLanguage = (code) => {
     const next = normalizeLanguage(code);
+    // Keep the hook-free translators in step before the re-render reads them.
+    setActiveLanguage(next);
     setLanguage(next);
     try {
       localStorage.setItem('ffm-language', next);
@@ -3757,86 +3764,86 @@ function App() {
   );
 
   const navItems = [
-    { id: 'overview', label: translateMessage(language, 'nav.overview'), icon: LayoutDashboard },
+    { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     {
       id: 'actions',
-      label: translateMessage(language, 'nav.actions'),
+      label: t('nav.actions'),
       icon: Flag,
       badge: myActions.summary.urgent
     },
-    { id: 'projects', label: translateMessage(language, 'nav.projects'), icon: FolderKanban },
-    { id: 'setup', label: translateMessage(language, 'nav.setup'), icon: SlidersHorizontal },
-    { id: 'timeline', label: translateMessage(language, 'nav.timeline'), icon: Calendar },
+    { id: 'projects', label: t('nav.projects'), icon: FolderKanban },
+    { id: 'setup', label: t('nav.setup'), icon: SlidersHorizontal },
+    { id: 'timeline', label: t('nav.timeline'), icon: Calendar },
     {
       id: 'tasks',
-      label: translateMessage(language, 'nav.tasks'),
+      label: t('nav.tasks'),
       icon: CheckSquare,
       badge: globalStats.openTasks,
       help: 'AIL = Action Item List — open corrective actions with an owner and due date'
     },
-    { id: 'gates', label: translateMessage(language, 'nav.gates'), icon: ShieldCheck, badge: globalStats.pendingSignOffs },
-    { id: 'ledger', label: translateMessage(language, 'nav.ledger'), icon: FileSpreadsheet },
+    { id: 'gates', label: t('nav.gates'), icon: ShieldCheck, badge: globalStats.pendingSignOffs },
+    { id: 'ledger', label: t('nav.ledger'), icon: FileSpreadsheet },
     {
       id: 'cpk',
-      label: translateMessage(language, 'nav.cpk'),
+      label: t('nav.cpk'),
       icon: BarChart3,
       help: 'Cpk = process capability index; it compares a measured spread with the master specification'
     },
-    { id: 'costs', label: translateMessage(language, 'nav.costs'), icon: DollarSign, badge: scopedCostProjects.length },
+    { id: 'costs', label: t('nav.costs'), icon: DollarSign, badge: scopedCostProjects.length },
     {
       id: 'feedback',
-      label: translateMessage(language, 'nav.feedback'),
+      label: t('nav.feedback'),
       icon: MessageSquareWarning,
       badge: scopedCustomerFeedback.filter(
         (c) => c.nmbStatus === 'Open' || c.customerStatus === 'Open'
       ).length
     },
-    { id: 'production', label: translateMessage(language, 'nav.production'), icon: Database },
+    { id: 'production', label: t('nav.production'), icon: Database },
     {
       id: 'quality',
-      label: translateMessage(language, 'nav.quality'),
+      label: t('nav.quality'),
       icon: AlertTriangle,
       badge: dataQuality.summary.total
     },
     {
       id: 'forecast',
-      label: translateMessage(language, 'nav.forecast'),
+      label: t('nav.forecast'),
       icon: Clock,
       badge: mihForecast.summary.atRisk
     },
-    { id: 'team', label: translateMessage(language, 'nav.team'), icon: Users },
-    { id: 'reports', label: translateMessage(language, 'nav.reports'), icon: ClipboardCheck },
-    { id: 'settings', label: translateMessage(language, 'nav.settings'), icon: Settings }
+    { id: 'team', label: t('nav.team'), icon: Users },
+    { id: 'reports', label: t('nav.reports'), icon: ClipboardCheck },
+    { id: 'settings', label: t('nav.settings'), icon: Settings }
   ];
 
   // Four task-based groups replace 17 flat siblings. One group is open at a time.
   const navGroups = [
-    { id: 'run', label: translateMessage(language, 'nav.run'), ids: ['overview', 'projects', 'timeline', 'production'] },
-    { id: 'decide', label: translateMessage(language, 'nav.decide'), ids: ['actions', 'gates', 'tasks', 'feedback'] },
-    { id: 'record', label: translateMessage(language, 'nav.record'), ids: ['setup', 'ledger', 'cpk', 'costs'] },
-    { id: 'review', label: translateMessage(language, 'nav.review'), ids: ['quality', 'forecast', 'team', 'reports', 'settings'] }
+    { id: 'run', label: t('nav.run'), ids: ['overview', 'projects', 'timeline', 'production'] },
+    { id: 'decide', label: t('nav.decide'), ids: ['actions', 'gates', 'tasks', 'feedback'] },
+    { id: 'record', label: t('nav.record'), ids: ['setup', 'ledger', 'cpk', 'costs'] },
+    { id: 'review', label: t('nav.review'), ids: ['quality', 'forecast', 'team', 'reports', 'settings'] }
   ];
   const groupOf = (id) => navGroups.find((g) => g.ids.includes(id))?.id || 'run';
   const openNavGroup = navGroupOverride || groupOf(activeView);
 
   const viewTitles = {
-    overview: translateMessage(language, 'title.overview'),
-    actions: translateMessage(language, 'title.actions'),
-    projects: translateMessage(language, 'title.projects'),
-    setup: translateMessage(language, 'title.setup'),
-    timeline: translateMessage(language, 'title.timeline'),
-    tasks: translateMessage(language, 'title.tasks'),
-    gates: translateMessage(language, 'title.gates'),
-    ledger: translateMessage(language, 'title.ledger'),
-    cpk: translateMessage(language, 'title.cpk'),
-    costs: translateMessage(language, 'title.costs'),
-    feedback: translateMessage(language, 'title.feedback'),
-    production: translateMessage(language, 'title.production'),
-    quality: translateMessage(language, 'title.quality'),
-    forecast: translateMessage(language, 'title.forecast'),
-    team: translateMessage(language, 'title.team'),
-    reports: translateMessage(language, 'title.reports'),
-    settings: translateMessage(language, 'title.settings')
+    overview: t('title.overview'),
+    actions: t('title.actions'),
+    projects: t('title.projects'),
+    setup: t('title.setup'),
+    timeline: t('title.timeline'),
+    tasks: t('title.tasks'),
+    gates: t('title.gates'),
+    ledger: t('title.ledger'),
+    cpk: t('title.cpk'),
+    costs: t('title.costs'),
+    feedback: t('title.feedback'),
+    production: t('title.production'),
+    quality: t('title.quality'),
+    forecast: t('title.forecast'),
+    team: t('title.team'),
+    reports: t('title.reports'),
+    settings: t('title.settings')
   };
 
   // One definition of the scope controls: the header renders them, and the
@@ -3844,7 +3851,7 @@ function App() {
   const scopeFilters = [
     {
       key: 'family',
-      label: translateMessage(language, 'filter.family'),
+      label: t('filter.family'),
       ariaLabel: 'Family filter',
       value: globalFamily,
       options: availableFamilies,
@@ -3852,7 +3859,7 @@ function App() {
     },
     {
       key: 'model',
-      label: translateMessage(language, 'filter.model'),
+      label: t('filter.model'),
       ariaLabel: 'Model filter',
       value: globalModel,
       options: availableModels,
@@ -3861,7 +3868,7 @@ function App() {
     },
     {
       key: 'phase',
-      label: translateMessage(language, 'filter.phase'),
+      label: t('filter.phase'),
       ariaLabel: 'Phase filter',
       value: globalPhase,
       options: availablePhases,
@@ -3869,7 +3876,7 @@ function App() {
     },
     {
       key: 'side',
-      label: translateMessage(language, 'filter.side'),
+      label: t('filter.side'),
       ariaLabel: 'Side filter',
       value: globalSide,
       options: availableSides,
@@ -3877,7 +3884,7 @@ function App() {
     },
     {
       key: 'process',
-      label: translateMessage(language, 'filter.process'),
+      label: t('filter.process'),
       ariaLabel: 'Process filter',
       value: globalProcess,
       options: availableProcesses,
@@ -3885,10 +3892,6 @@ function App() {
       fullWidthOnMobile: true
     }
   ];
-
-  // Publish the language before children render so hook-free `tr()` lookups
-  // (tables, chart builders, helpers) read the same language as the context.
-  setActiveLanguage(language);
 
   return (
     <ErrorBoundary>
@@ -3908,7 +3911,7 @@ function App() {
       <aside
         role={mobileMenuOpen ? 'dialog' : undefined}
         aria-modal={mobileMenuOpen ? 'true' : undefined}
-        aria-label={mobileMenuOpen ? translateMessage(language, 'shell.mainNav') : undefined}
+        aria-label={mobileMenuOpen ? t('shell.mainNav') : undefined}
         className={`fixed inset-y-0 left-0 z-40 bg-slate-950 dark:bg-slate-900 text-slate-200 dark:text-slate-200 border-r border-slate-800 flex flex-col transition-all duration-200 lg:static ${
           sidebarCollapsed ? 'w-[74px]' : 'w-64'
         } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
@@ -3918,7 +3921,7 @@ function App() {
             <button
               type="button"
               onClick={handleToggleSidebar}
-              aria-label={translateMessage(language, 'shell.toggleSidebar')}
+              aria-label={t('shell.toggleSidebar')}
               className="p-2 rounded-lg text-slate-300 dark:text-slate-300 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" />
@@ -3933,7 +3936,7 @@ function App() {
             )}
           </div>
           {mobileMenuOpen && (
-            <button aria-label={translateMessage(language, 'shell.closeNav')}
+            <button aria-label={t('shell.closeNav')}
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               style={{ minHeight: 44, minWidth: 44 }}
@@ -4017,7 +4020,7 @@ function App() {
           {!sidebarCollapsed && (
             <div className="pt-5 mt-5 border-t border-slate-800/80 space-y-1.5">
               <div className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                {translateMessage(language, 'shell.activePrograms')}
+                {t('shell.activePrograms')}
               </div>
               {activeNpiProjects.map((p) => (
                 <button
@@ -4047,7 +4050,7 @@ function App() {
 
         {!sidebarCollapsed && (
           <div className="p-3.5 border-t border-slate-800/90 bg-slate-900/60 text-[11px] space-y-1.5">
-            <div className="font-semibold text-slate-300 dark:text-slate-300">{translateMessage(language, 'shell.targetFloors')}</div>
+            <div className="font-semibold text-slate-300 dark:text-slate-300">{t('shell.targetFloors')}</div>
             <div className="flex justify-between text-slate-400 dark:text-slate-400 tabular-nums">
               <span>EVT FPY &gt; 95.0%</span>
               <span>FY &gt; 98.5%</span>
@@ -4068,14 +4071,14 @@ function App() {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-0.5 text-sky-400 dark:text-sky-400 hover:text-sky-300 dark:hover:text-sky-300"
                 >
-                  {translateMessage(language, 'shell.openSheet')} <ExternalLink className="w-2.5 h-2.5" />
+                  {t('shell.openSheet')} <ExternalLink className="w-2.5 h-2.5" />
                 </a>
               </div>
               {cloudSync.identityMode === 'internal' ? (
                 <div className="text-[11px] text-slate-400 dark:text-slate-400 flex items-center gap-1">
-                  <span className="text-slate-300 dark:text-slate-400" title={translateMessage(language, 'shell.signingAs')}>{translateMessage(language, 'shell.signingAs')}</span>
+                  <span className="text-slate-300 dark:text-slate-400" title={t('shell.signingAs')}>{t('shell.signingAs')}</span>
                   <select
-                    aria-label={translateMessage(language, 'shell.signingAs')}
+                    aria-label={t('shell.signingAs')}
                     value={cloudSync.selectedActorId || ''}
                     onChange={(e) => {
                       const selectedId = e.target.value;
@@ -4107,7 +4110,7 @@ function App() {
                   title="Download the workspace as a JSON file"
                   className="px-2 py-1 rounded bg-slate-800 dark:bg-slate-600 hover:bg-slate-700 text-slate-300 dark:text-slate-300 text-[11px] font-medium inline-flex items-center justify-center gap-1"
                 >
-                  <Download className="w-3 h-3" /> {translateMessage(language, 'shell.backup')}
+                  <Download className="w-3 h-3" /> {t('shell.backup')}
                 </button>
                 <button
                   type="button"
@@ -4115,14 +4118,14 @@ function App() {
                   title="Copy the loaded workspace as JSON (Rev #, slices) for the local preview"
                   className="px-2 py-1 rounded bg-slate-800 dark:bg-slate-600 hover:bg-slate-700 text-slate-300 dark:text-slate-300 text-[11px] font-medium inline-flex items-center justify-center gap-1"
                 >
-                  <ClipboardCheck className="w-3 h-3" /> {translateMessage(language, 'shell.copy')}
+                  <ClipboardCheck className="w-3 h-3" /> {t('shell.copy')}
                 </button>
                 <button
                   type="button"
                   onClick={() => restoreInputRef.current?.click()}
                   className="px-2 py-1 rounded bg-slate-800 dark:bg-slate-600 hover:bg-slate-700 text-slate-300 dark:text-slate-300 text-[11px] font-medium inline-flex items-center justify-center gap-1"
                 >
-                  <Upload className="w-3 h-3" /> {translateMessage(language, 'shell.restore')}
+                  <Upload className="w-3 h-3" /> {t('shell.restore')}
                 </button>
                 <input
                   ref={restoreInputRef}
@@ -4146,7 +4149,7 @@ function App() {
               <button
                 type="button"
                 onClick={handleToggleSidebar}
-                aria-label={translateMessage(language, 'shell.toggleNav')}
+                aria-label={t('shell.toggleNav')}
                 style={{ minHeight: 44, minWidth: 44 }}
                 className="p-2 rounded-lg inline-flex items-center justify-center text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors shrink-0"
               >
@@ -4220,13 +4223,13 @@ function App() {
               <button
                 type="button"
                 onClick={() => setNewTaskModalOpen(true)}
-                aria-label={translateMessage(language, 'shell.newTask')}
-                title={translateMessage(language, 'shell.newTaskTitle')}
+                aria-label={t('shell.newTask')}
+                title={t('shell.newTaskTitle')}
                 style={{ minHeight: 44 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                <span className="hidden sm:inline">{translateMessage(language, 'shell.newTask')}</span>
+                <span className="hidden sm:inline">{t('shell.newTask')}</span>
               </button>
               <NotificationBell
                 tasks={tasks}
@@ -4248,9 +4251,9 @@ function App() {
               <button
                 type="button"
                 onClick={() => setHelpOpen((open) => !open)}
-                aria-label={translateMessage(language, 'shell.help')}
+                aria-label={t('shell.help')}
                 aria-expanded={helpOpen}
-                title={translateMessage(language, 'shell.help')}
+                title={t('shell.help')}
                 style={{ minHeight: 44, minWidth: 44 }}
                 className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
@@ -4273,10 +4276,10 @@ function App() {
               >
                 <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  {translateMessage(language, 'shell.scope')}
+                  {t('shell.scope')}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                  {scopedProjects.length} {translateMessage(language, 'shell.programsShort')} · {globalStats.activeLineCount} {translateMessage(language, 'shell.linesShort')}
+                  {scopedProjects.length} {t('shell.programsShort')} · {globalStats.activeLineCount} {t('shell.linesShort')}
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${mobileScopeOpen ? 'rotate-180' : ''}`} />
                 </span>
               </button>
@@ -4314,7 +4317,7 @@ function App() {
                           : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-700'
                       }`}
                     >
-                      {portfolio === 'ALL' ? 'All' : portfolio}
+                      {portfolio === 'ALL' ? t('ui.all') : portfolio}
                     </button>
                   ))}
                 </div>
