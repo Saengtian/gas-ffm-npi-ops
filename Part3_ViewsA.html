@@ -11,14 +11,17 @@ const HTTPS_PREFIX = "https:" + "/".repeat(2);
 // a gradient area under a two-tone Signal Blue line. No axes or labels — it reads
 // as a movement indicator next to Target, not a chart. Signal Blue keeps the One
 // Accent Rule intact (green/amber/red stay reserved for state reporting).
-function KpiMicroTrend({ points, tileKey, height = 22 }) {
+function KpiMicroTrend({ points, tileKey, target, height = 22 }) {
   if (!points || points.length < 2) return null;
   const W = 100;
   const H = height;
   const pad = 1.5;
   const values = points.map((p) => p.value);
-  const minV = Math.min(...values);
-  const maxV = Math.max(...values);
+  // Include the target in the scale so the reference line is always visible,
+  // even when the trend sits entirely above or below the target.
+  const candidates = Number.isFinite(target) ? values.concat(target) : values;
+  const minV = Math.min(...candidates);
+  const maxV = Math.max(...candidates);
   const span = maxV - minV || 1;
   const xOf = (i) => pad + (i / (values.length - 1)) * (W - 2 * pad);
   const yOf = (v) => H - pad - ((v - minV) / span) * (H - 2 * pad);
@@ -27,6 +30,8 @@ function KpiMicroTrend({ points, tileKey, height = 22 }) {
     .join(' ');
   const areaD = `${lineD} L${xOf(values.length - 1).toFixed(1)},${H - pad} L${xOf(0).toFixed(1)},${H - pad} Z`;
   const gradId = `kpi-micro-${tileKey}`;
+  const hasTarget = Number.isFinite(target);
+  const targetY = hasTarget ? yOf(target) : null;
   return (
     <svg width="100%" height={height} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-hidden="true">
       <defs>
@@ -35,6 +40,18 @@ function KpiMicroTrend({ points, tileKey, height = 22 }) {
           <stop offset="100%" stopColor="#1d4ed8" stopOpacity={0.9} />
         </linearGradient>
       </defs>
+      {hasTarget && (
+        <line
+          x1={pad}
+          x2={W - pad}
+          y1={targetY}
+          y2={targetY}
+          stroke="#f43f5e"
+          strokeWidth={1}
+          strokeDasharray="3 2"
+          opacity={0.7}
+        />
+      )}
       <path d={areaD} fill={`url(#${gradId})`} fillOpacity={0.14} />
       <path d={lineD} fill="none" stroke={`url(#${gradId})`} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -206,6 +223,7 @@ function OverviewView({
             : `${Math.abs(headroom).toFixed(digits)} ${headroom >= 0 ? 'under limit' : 'over limit'}`,
         onTarget,
         barPct: Math.max(0, Math.min(100, target > 0 ? (value / target) * 100 : 0)),
+        target,
         trendPoints: trendPointsByKey[key] || [],
         footnote,
         trust
@@ -299,6 +317,7 @@ function OverviewView({
           onTarget: true,
           tone: 'good',
           barPct: 100,
+          target: KPI_TARGETS.mihAchievement,
           footnote: mihFootnote,
           trust: mihTrust
         };
@@ -503,7 +522,7 @@ function OverviewView({
                 </div>
                 <div className="w-[60px] shrink-0 flex items-center min-h-[22px]">
                   {tile.trendPoints && tile.trendPoints.length >= 2 ? (
-                    <KpiMicroTrend points={tile.trendPoints} tileKey={tile.key} />
+                    <KpiMicroTrend points={tile.trendPoints} tileKey={tile.key} target={tile.target} />
                   ) : (
                     <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                       <div
