@@ -1109,27 +1109,42 @@ function rosterMemberFor_(members, email) {
 }
 
 /**
- * The roster entry whose id matches, or null when it is not on the roster.
- * Used in 'internal' identity mode where the signed-in person is chosen from
- * the roster instead of read from their Google Workspace email.
+ * Normalizes the signed-in Google account's email for save authorization.
+ * Throws when Google exposes no email: without it a save cannot be attributed,
+ * checked against the roster, or signed, so it must fail closed rather than
+ * silently pass.
  */
-function rosterMemberForId_(members, memberId) {
-  const key = identityKey_(memberId);
-  if (!key) return null;
-  const list = Array.isArray(members) ? members : [];
-  for (let i = 0; i < list.length; i++) {
-    if (identityKey_(list[i] && list[i].id) === key) return list[i];
+function requireSaveActorEmail_(email) {
+  const normalized = String(email == null ? '' : email).trim();
+  if (!normalized) {
+    throw new Error(
+      'FFM NPI Ops could not read your Google Workspace identity. ' +
+      'Sign in with your Minebea account, grant the requested permissions, and reload.'
+    );
   }
-  return null;
+  return normalized;
 }
 
 /**
- * The roster entry for the actor: the member chosen in the header when the
- * workspace runs in 'internal' identity mode, or the one whose email matches
- * the signed-in Google account in 'google' mode.
+ * Removes identity-mode keys that the app no longer uses. A save payload or a
+ * stored settings slice written by an older client can carry `identityMode` /
+ * `ownerMemberId`; they are ignored for permission checks so legacy values
+ * cannot widen or narrow who may change shared settings.
  */
-function rosterMemberForActor_(members, actorId, actorEmail, identityMode) {
-  if (identityMode === 'internal') return rosterMemberForId_(members, actorId);
+function stripLegacyIdentitySettings_(settings) {
+  if (!settings || typeof settings !== 'object') return settings;
+  const copy = {};
+  Object.keys(settings).forEach(function(key) {
+    if (key !== 'identityMode' && key !== 'ownerMemberId') copy[key] = settings[key];
+  });
+  return copy;
+}
+
+/**
+ * The roster entry for the actor: the one whose email matches the signed-in
+ * Google account.
+ */
+function rosterMemberForActor_(members, actorEmail) {
   return rosterMemberFor_(members, actorEmail);
 }
 
@@ -1402,25 +1417,22 @@ function changedSettings_(previousSettings, nextSettings) {
 }
 
 /**
- * Whether `actorEmail` / `actorId` may save `payload` over `previous`.
+ * Whether `actorEmail` may save `payload` over `previous`.
  * Returns { ok: true, isOwner, actorName, actorRole } or { ok: false, error }.
  * `previous` is `{ projects, teamMembers, gateRecords }` from the store, or null
  * when nothing has been saved yet.
- * In 'internal' identity mode, `actorId` selects the roster member; in 'google'
- * mode `actorEmail` is matched against member.email instead.
+ * The signed-in Google account's email is matched against member.email via
+ * `rosterMemberFor_`. The spreadsheet owner (or the CONFIG fallback) is the owner.
+ * After owner checks, an exact unmapped-error is returned BEFORE roster/settings/program
+ * checks and before the `changes.length === 0` early return.
  */
-function authorizeWorkspaceSave_(previous, payload, actorEmail, isOwner, ownerEmail, actorId, identityMode, ownerMemberId) {
+function authorizeWorkspaceSave_(previous, payload, actorEmail, isOwner, ownerEmail) {
   const member = rosterMemberForActor_(
     previous && previous.teamMembers,
-    actorId,
-    actorEmail,
-    identityMode
+    actorEmail
   );
-  // In internal mode, owner rights belong to the member named by `ownerMemberId`.
-  // In Google mode, the spreadsheet owner (or the CONFIG fallback) is the owner.
-  const isInternalOwner = identityMode === 'internal' && !!ownerMemberId && !!member &&
-    identityKey_(member.id) === identityKey_(ownerMemberId);
-  const effectiveIsOwner = isOwner || isInternalOwner;
+  // The spreadsheet owner can repair any program or roster entry.
+  const effectiveIsOwner = isOwner || identityKey_(actorEmail) === identityKey_(ownerEmail);
   const allowed = {
     ok: true,
     isOwner: effectiveIsOwner,
@@ -1431,26 +1443,33 @@ function authorizeWorkspaceSave_(previous, payload, actorEmail, isOwner, ownerEm
   // Nothing on file yet: this is the first seed, which establishes the roster it
   // would otherwise have to be judged by. Gate it to the owner when an owner can
   // be determined, so a non-owner cannot seed (or overwrite) an empty store.
-  // In internal mode, when no ownerMemberId is configured, anyone may seed.
   if (!previous) {
-    const ownerKnown = identityMode === 'internal' ? !!ownerMemberId : !!ownerEmail;
-    if (ownerKnown && !effectiveIsOwner) {
-      return {
-        ok: false,
-        error: 'this workspace has no saved state yet, and seeding it is restricted ' +
-          'to the workspace owner. Ask the owner to open FFM NPI Ops and save once.'
-      };
+    if (effectiveIsOwner) {
+      return allowed;
     }
-    return allowed;
+    return {
+      ok: false,
+      error: 'this workspace has no saved state yet, and seeding it is restricted ' +
+        'to the workspace owner. Ask the owner to open FFM NPI Ops and save once.'
+    };
   }
 
   // The file's owner can repair any program or roster entry, and needs no roster
   // entry of their own to do it.
   if (effectiveIsOwner) return allowed;
 
+  // Exact unmapped error: account not on the roster, before any roster/settings/program checks.
+  if (!member) {
+    return {
+      ok: false,
+      error: 'your account (' + actorEmail + ') is not on the team roster, so it owns no program. ' +
+        'Ask the spreadsheet owner to add you in Team & Workload with the programs you own, then reload.'
+    };
+  }
+
   // The roster is owner data: who is on it, their role, the address the app
-  // recognises them by, and the programs they own. A signed-in person is found by
-  // that address, and only the spreadsheet owner can write it.
+  // recognises them by, and the programs they own. Only the spreadsheet owner can
+  // change who is on the roster, their role, their email or the programs they own.
   const rosterChanges = changedRosterEntries_(previous.teamMembers, payload && payload.teamMembers);
   if (rosterChanges.length > 0) {
     return {
@@ -1462,7 +1481,12 @@ function authorizeWorkspaceSave_(previous, payload, actorEmail, isOwner, ownerEm
     };
   }
 
-  const settingsChanges = changedSettings_(previous.settings, payload && payload.settings);
+  // Strip legacy identity-mode settings before checking shared-setting changes.
+  // Older payloads or stores can carry `identityMode` / `ownerMemberId` keys that
+  // must not affect permission decisions.
+  const previousSettings = previous && previous.settings ? stripLegacyIdentitySettings_(previous.settings) : null;
+  const nextSettings = payload && payload.settings ? stripLegacyIdentitySettings_(payload.settings) : {};
+  const settingsChanges = changedSettings_(previousSettings, nextSettings);
   if (settingsChanges.length > 0) {
     const named = settingsChanges.length === 1
       ? settingsChanges[0]
@@ -1493,11 +1517,8 @@ function authorizeWorkspaceSave_(previous, payload, actorEmail, isOwner, ownerEm
   if (!member) {
     return {
       ok: false,
-      error: identityMode === 'internal'
-        ? 'no roster member is selected, so this save has no owner of any program. ' +
-          'Choose who is signing in the header, then save again.'
-        : 'your account (' + actorEmail + ') is not on the team roster, so it owns no program. ' +
-          'Ask the spreadsheet owner to add you in Team & Workload with the programs you own, then reload.'
+      error: 'your account (' + actorEmail + ') is not on the team roster, so it owns no program. ' +
+        'Ask the spreadsheet owner to add you in Team & Workload with the programs you own, then reload.'
     };
   }
 
@@ -1638,9 +1659,9 @@ function signOffSignatureEdits_(previousGateRecords, nextGateRecords) {
  * rows and the roster use the member's name, so both are the actor's own; an
  * account with neither can record or erase nothing.
  */
-function foreignSignOffEdits_(previousGateRecords, nextGateRecords, actorName, actorEmail, actorMemberId) {
+function foreignSignOffEdits_(previousGateRecords, nextGateRecords, actorName, actorEmail) {
   const own = {};
-  [actorName, actorEmail, actorMemberId].forEach(function(value) {
+  [actorName, actorEmail].forEach(function(value) {
     const key = identityKey_(value);
     if (key) own[key] = true;
   });
@@ -1669,20 +1690,8 @@ function newSaveAttemptId_() {
 function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirrors, saveAttemptId) {
   // Reject unauthenticated saves server-side: the web app runs as the accessing
   // user, and a save with no identity could not be attributed or defended.
-  // Exception: in 'internal' identity mode the save carries an actorId (teamMemberId)
-  // instead of relying on Google Workspace email.
   const payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
-  const identityMode = (payload && payload.settings && payload.settings.identityMode) || 'google';
-  const actorId = payload && payload.teamMemberId;
-  const userEmail = identityMode === 'internal' && actorId
-    ? '' // internal mode uses actorId for attribution
-    : getActiveUserEmail_();
-  if (!userEmail && !(identityMode === 'internal' && actorId)) {
-    throw new Error(
-      'Save refused: FFM NPI Ops could not read your Google Workspace identity. ' +
-      'Sign in with your Minebea account, grant the requested permissions, and reload.'
-    );
-  }
+  const userEmail = requireSaveActorEmail_(getActiveUserEmail_());
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
@@ -1735,29 +1744,21 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
 
     // Permissions are judged on the store as it stands, never on the payload:
     // otherwise a save could grant itself the roster entry it needs to pass.
+    const previousSettings = previousRows.length > 0
+      ? {
+          projects: previousSlice_(previousRows, 'projects'),
+          teamMembers: previousSlice_(previousRows, 'teamMembers'),
+          products: previousSlice_(previousRows, 'products'),
+          settings: stripLegacyIdentitySettings_(previousSlice_(previousRows, 'settings')),
+          gateRecords: previousGateRecords
+        }
+      : null;
     const permissions = authorizeWorkspaceSave_(
-      previousRows.length > 0
-        ? {
-            projects: previousSlice_(previousRows, 'projects'),
-            teamMembers: previousSlice_(previousRows, 'teamMembers'),
-            products: previousSlice_(previousRows, 'products'),
-            settings: previousSlice_(previousRows, 'settings'),
-            gateRecords: previousGateRecords
-          }
-        : null,
+      previousSettings,
       payload,
       userEmail,
       isSpreadsheetOwner_(ss, userEmail),
-      spreadsheetOwnerEmail_(ss),
-      // In internal identity mode the save names an actor by roster id instead
-      // of by the signed-in Google email; otherwise actorId is ignored.
-      payload && payload.teamMemberId,
-      // Determine identity mode from the saved settings slice (previous wins if
-      // present, otherwise the payload's settings), falling back to 'google'.
-      (previousSlice_(previousRows, 'settings') && previousSlice_(previousRows, 'settings').identityMode) ||
-      (payload.settings && payload.settings.identityMode) ||
-      'google',
-      (payload.settings && payload.settings.ownerMemberId) || ''
+      spreadsheetOwnerEmail_(ss)
     );
     if (!permissions.ok) {
       throw new Error('Save refused: ' + permissions.error);
