@@ -5428,6 +5428,24 @@ function identifyCpkDistribution(record, spec) {
     });
   }
 
+  // A reading taken before the limits in force on it took effect must not be
+  // judged against those limits: the spec records effectiveFrom, so honour it
+  // here instead of silently scoring the old data against the new limits.
+  const recordDate = record && typeof record.date === 'string' ? record.date.slice(0, 10) : '';
+  const limitsEffectiveFrom = limits && typeof limits.effectiveFrom === 'string' ? limits.effectiveFrom.slice(0, 10) : '';
+  if (recordDate && limitsEffectiveFrom && recordDate < limitsEffectiveFrom) {
+    return cpkIdentificationResult({
+      status: 'no_fit',
+      reason: `Reading dated ${recordDate} predates the limits in force from ${limitsEffectiveFrom}; not judged against them.`,
+      sampleSize,
+      originalSampleSize: originalSize,
+      cleanedCount: cleaned.removedCount,
+      values,
+      mean: null,
+      stdDev: null
+    });
+  }
+
   const mean = values.reduce((a, b) => a + b, 0) / sampleSize;
   const variance = values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, sampleSize - 1);
   const stdDev = Math.sqrt(variance);

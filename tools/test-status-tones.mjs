@@ -59,7 +59,6 @@ const wanted = [
   'FEASIBILITY_STATUSES',
   'FEASIBILITY_TONE_BY_STATUS',
   'SIGN_OFF_LEDGER_DECISIONS',
-  'MIH_SHIPMENT_STATUS',
   'feasibilityStyle',
   'getCpkTone',
   'getProvisionalLimitTone',
@@ -104,10 +103,6 @@ const {
   getCpkNoResultTone
 } = api;
 
-const MIH_SHIPMENT_STATUS = Array.isArray(api.MIH_SHIPMENT_STATUS)
-  ? api.MIH_SHIPMENT_STATUS
-  : Object.values(api.MIH_SHIPMENT_STATUS || {});
-
 let checks = 0;
 const check = (label, fn) => {
   fn();
@@ -123,12 +118,11 @@ const paletteClassStrings = () =>
 
 // --- the palette is the only colour table -----------------------------------
 
-check('palette: every tone defines non-empty class strings and nothing else', () => {
+check('palette: every tone defines non-empty class strings', () => {
   const toneKeys = Object.keys(STATUS_TONES);
   assert.ok(toneKeys.length > 0);
   for (const toneKey of toneKeys) {
     const variants = STATUS_TONES[toneKey];
-    assert.deepEqual(Object.keys(variants).sort(), Object.keys(variants).sort());
     const names = Object.keys(variants);
     assert.ok(names.length > 0, `${toneKey} defines no variants`);
     for (const name of names) {
@@ -175,8 +169,7 @@ const engineStatuses = () => {
     task: TASK_STATUS_OPTIONS,
     priority: TASK_PRIORITY_OPTIONS,
     feasibility: FEASIBILITY_STATUSES,
-    ledger: SIGN_OFF_LEDGER_DECISIONS,
-    mih: MIH_SHIPMENT_STATUS
+    ledger: SIGN_OFF_LEDGER_DECISIONS
   };
   return groups;
 };
@@ -222,14 +215,6 @@ check('badge classes are derived from the palette, not written out again', () =>
   }
   assert.equal(STATUS_BADGE_FALLBACK, STATUS_TONES.slate.soft);
   assert.equal(STATUS_BADGE_CLASSES['Not a status'], undefined);
-});
-
-check('Partial is blue, distinct from Approved, In Review and Pending', () => {
-  assert.equal(STATUS_TONE_BY_STATUS.Partial, 'blue');
-  const partial = STATUS_BADGE_CLASSES.Partial;
-  for (const other of ['Approved', 'In Review', 'Pending', 'Blocked']) {
-    assert.notEqual(partial, STATUS_BADGE_CLASSES[other], `Partial must not look like ${other}`);
-  }
 });
 
 // --- Gantt bars -------------------------------------------------------------

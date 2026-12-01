@@ -3940,6 +3940,34 @@ function KpiTrendPointDetail({ point, onClose }) {
 // few plus Others has to stay short.
 const PARETO_MAX_ROWS = 8;
 
+// Plain, testable row selection for the Pareto deep dive. Sorted rows go in; the
+// cut index, the rows that stay visible and the folded tail come out. The
+// component turns the tail into the "Others" row (with its keys for drill-down).
+// Kept out of the component so the cap/crossing/context rule that bounds the
+// deep dive's height can be asserted without rendering.
+function selectParetoRows(rows, maxRows = 8, contextRows = 2, threshold = 0.8) {
+  const list = Array.isArray(rows) ? rows : [];
+  const total = list.reduce((sum, r) => sum + (Number(r && r.value) || 0), 0);
+  let running = 0;
+  let cut = list.length;
+  for (let i = 0; i < list.length; i += 1) {
+    running += Number(list[i].value) || 0;
+    const vitalFewReached = total > 0 && running / total >= threshold;
+    if (!vitalFewReached && i + 1 < maxRows) continue;
+    cut = Math.min(vitalFewReached ? i + 1 + contextRows : i + 1, maxRows);
+    break;
+  }
+  if (cut > list.length) cut = list.length;
+  const shown = list.slice(0, cut);
+  const tail = list.slice(cut);
+  return {
+    cut,
+    shown,
+    tail,
+    othersKeys: tail.map((r) => r.key)
+  };
+}
+
 function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
   if (!rows || rows.length === 0) {
     return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || 'No data in this range.'}</div>;
@@ -4015,18 +4043,7 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
   // bound that keeps a long flat tail (FPY spreads its loss over ~20 modes) from making
   // the card taller than the desktop it sits in. Past the cut, everything is "Others".
   const CONTEXT_ROWS = 2;
-  let running = 0;
-  let cut = rows.length;
-  for (let i = 0; i < rows.length; i += 1) {
-    running += rows[i].value;
-    const vitalFewReached = total > 0 && running / total >= 0.8;
-    if (!vitalFewReached && i + 1 < PARETO_MAX_ROWS) continue;
-    cut = Math.min(vitalFewReached ? i + 1 + CONTEXT_ROWS : i + 1, PARETO_MAX_ROWS);
-    break;
-  }
-
-  const shown = rows.slice(0, cut);
-  const tail = rows.slice(cut);
+  const { cut, shown, tail } = selectParetoRows(rows, PARETO_MAX_ROWS, CONTEXT_ROWS);
   const displayRows =
     tail.length > 0
       ? shown.concat([
