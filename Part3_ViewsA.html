@@ -224,7 +224,18 @@ function OverviewView({
         onTarget,
         barPct: Math.max(0, Math.min(100, target > 0 ? (value / target) * 100 : 0)),
         target,
+        mode,
         trendPoints: trendPointsByKey[key] || [],
+        trendDir: (() => {
+          const pts = trendPointsByKey[key] || [];
+          if (pts.length < 2) return null;
+          const first = pts[0].value;
+          const last = pts[pts.length - 1].value;
+          const threshold = Math.max(Math.abs(first) * 0.02, 0.5);
+          if (last - first > threshold) return 'up';
+          if (first - last > threshold) return 'down';
+          return 'flat';
+        })(),
         footnote,
         trust
       };
@@ -318,6 +329,9 @@ function OverviewView({
           tone: 'good',
           barPct: 100,
           target: KPI_TARGETS.mihAchievement,
+          mode: 'max',
+          trendPoints: [],
+          trendDir: null,
           footnote: mihFootnote,
           trust: mihTrust
         };
@@ -519,6 +533,24 @@ function OverviewView({
                   >
                     {tile.deltaText}
                   </span>
+                  {tile.trendDir && tile.trendDir !== 'flat' && (
+                    <span
+                      className={`text-[10px] font-bold leading-none self-start mt-1 ${
+                        (tile.mode === 'min'
+                          ? tile.trendDir === 'down'
+                          : tile.trendDir === 'up')
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                      title={
+                        tile.trendDir === 'up'
+                          ? 'Trend rising over 7 days'
+                          : 'Trend falling over 7 days'
+                      }
+                    >
+                      {tile.trendDir === 'up' ? '↑' : '↓'}
+                    </span>
+                  )}
                 </div>
                 <div className="w-[60px] shrink-0 flex items-center min-h-[22px]">
                   {tile.trendPoints && tile.trendPoints.length >= 2 ? (
