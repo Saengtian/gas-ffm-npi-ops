@@ -512,6 +512,10 @@ function App() {
   // In internal identity mode the person saving/signing is chosen from the roster
   // instead of read from the Google account. The selection lives here and travels
   // with every save as `teamMemberId`.
+  // Declared before the hooks that read it: `isGasEnv` used to sit further down
+  // the component body, which put these initialisers in its temporal dead zone
+  // and killed the whole render.
+  const isGasEnv = typeof window !== 'undefined' && !!(window.google && window.google.script && window.google.script.run);
   const [selectedActorId, setSelectedActorId] = useState(() => {
     if (typeof window !== 'undefined' && !isGasEnv) {
       try {
@@ -621,7 +625,7 @@ function App() {
   // ==========================================================================
   // GOOGLE APPS SCRIPT / GOOGLE SHEETS LIVE CLOUD SYNC ENGINE
   // ==========================================================================
-  const isGasEnv = typeof window !== 'undefined' && !!(window.google && window.google.script && window.google.script.run);
+  // `isGasEnv` is declared with the identity hooks at the top of the component.
   // Real IDs come only from the server-injected config; the local-preview
   // fallback must not duplicate deployment identifiers.
   const serverCfg = (typeof window !== 'undefined' && window.__FFM_GAS_CONFIG__) || {

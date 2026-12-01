@@ -1734,8 +1734,14 @@ function ProjectsMatrixView({
                                 {row.config} · {rowSide}
                               </span>
                             </td>
-                            <td className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                              {row.apnRev || '—'} · {row.code7E || '—'}
+                            <td
+                              className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-tight"
+                              title={`${row.apnRev || '—'} · ${row.code7E || '—'}`}
+                            >
+                              <div>{row.apnRev || '—'}</div>
+                              <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                {row.code7E || '—'}
+                              </div>
                             </td>
                             <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-800/80">
                               {row.vendors}
