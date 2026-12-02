@@ -3970,20 +3970,33 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
           >
             {/* Below sm the label gets its own line and the bar shares the second
                 with the numbers: in the 310px-wide deep-dive dialog the side-by-side
-                row squeezed the label to 105px and cut the bar to nothing. */}
-            <span className={`min-w-0 sm:w-44 truncate ${active ? 'font-semibold text-blue-800 dark:text-blue-200' : 'text-slate-600 dark:text-slate-400'}`} title={row.label}>
-              {row.label}
+                row squeezed the label to 105px and cut the bar to nothing.
+
+                The meta sits under the label rather than in a fixed 128px cell: at
+                xl the deep dive is three 410px columns, and label + bar + value +
+                meta reserve 432px, so the meta cell used to overflow into the
+                Pareto column and print over its rate line. */}
+            <span className="min-w-0 sm:flex-1">
+              <span
+                className={`block truncate ${active ? 'font-semibold text-blue-800 dark:text-blue-200' : 'text-slate-600 dark:text-slate-400'}`}
+                title={row.label}
+              >
+                {row.label}
+              </span>
+              {row.meta && (
+                <span
+                  className="hidden sm:inline-block w-full truncate text-[11px] text-slate-500 dark:text-slate-400"
+                  title={row.meta}
+                >
+                  {row.meta}
+                </span>
+              )}
             </span>
             <span className="flex w-full min-w-0 items-center gap-2 sm:flex-1">
               <div className="flex-1 min-w-[3rem] h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div className={`h-full ${row.barClass}`} style={{ width: `${Math.max(1, Math.min(100, row.pct))}%` }} />
               </div>
               <span className="w-14 sm:w-20 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{row.valueText}</span>
-              {row.meta && (
-                <span className="hidden sm:inline-block w-32 shrink-0 text-right text-[11px] text-slate-500 dark:text-slate-400 truncate" title={row.meta}>
-                  {row.meta}
-                </span>
-              )}
             </span>
           </Row>
         );
@@ -4189,27 +4202,33 @@ function KpiEfficiencyDiagnostics({
       <div className="mt-2 space-y-1 max-h-56 overflow-y-auto pr-1">
         {analysis.lines.map((line) => {
           const bottleneck = line.key === analysis.bottleneckKey;
+          // Two lines: the fixed label + bar + three numeric columns needed
+          // ~424px, more than the 303px column of the xl three-column layout,
+          // so the numbers spilled into a horizontal scrollbar. The label now
+          // uses its own line and the bar shares the second with the numbers.
           return (
-            <div key={line.key} className="flex items-center gap-2 text-[11px]">
+            <div key={line.key} className="flex flex-col gap-1 text-[11px]">
               <span
-                className={`w-28 sm:w-40 shrink-0 truncate ${bottleneck ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'}`}
+                className={`truncate ${bottleneck ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'}`}
                 title={line.label}
               >
                 {line.label}
               </span>
-              <div className="flex-1 min-w-[3rem] h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div
-                  className={`h-full ${bottleneck ? 'bg-rose-500' : 'bg-blue-500 dark:bg-blue-600'}`}
-                  style={{ width: `${Math.max(1, (line.ctSec / analysis.maxCt) * 100)}%` }}
-                />
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-[3rem] h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full ${bottleneck ? 'bg-rose-500' : 'bg-blue-500 dark:bg-blue-600'}`}
+                    style={{ width: `${Math.max(1, (line.ctSec / analysis.maxCt) * 100)}%` }}
+                  />
+                </div>
+                <span className="w-14 sm:w-16 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{line.ctSec.toFixed(1)} s</span>
+                <span className="hidden sm:inline-block w-16 shrink-0 text-right tabular-nums text-slate-500 dark:text-slate-400">{line.uph.toFixed(0)} UPH</span>
+                <span
+                  className={`hidden sm:inline-block w-14 shrink-0 text-right tabular-nums ${bottleneck ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}
+                >
+                  {line.vsFastestPct <= 0.05 ? 'best' : `+${line.vsFastestPct.toFixed(0)}%`}
+                </span>
               </div>
-              <span className="w-14 sm:w-16 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{line.ctSec.toFixed(1)} s</span>
-              <span className="hidden sm:inline-block w-16 shrink-0 text-right tabular-nums text-slate-500 dark:text-slate-400">{line.uph.toFixed(0)} UPH</span>
-              <span
-                className={`hidden sm:inline-block w-14 shrink-0 text-right tabular-nums ${bottleneck ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}
-              >
-                {line.vsFastestPct <= 0.05 ? 'best' : `+${line.vsFastestPct.toFixed(0)}%`}
-              </span>
             </div>
           );
         })}
