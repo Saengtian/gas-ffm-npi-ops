@@ -36,3 +36,11 @@ stable target for anything — do not pin it.
 - Ten version-pinned deployments of this project (`@21`, `@22`, `@26`, `@27`,
   `@28`, `@29`, `@30`, `@31`, `@34`, `@37`) were deleted on 2026-12-02. Nothing
   in the repository referenced their URLs.
+
+## Post-deploy smoke check
+
+After updating the deployment, open the Web app URL and:
+
+1. Confirm the app loads (grant the OAuth prompt once if it is shown).
+2. At a phone width (~390px), tap Scope and confirm the filter controls appear.
+3. Open one dialog (for example, edit a Master Specification) and confirm it fits the screen.
