@@ -1703,7 +1703,7 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
     const ss = getSpreadsheet_();
     const stateSheet = getOrCreateSheet_(ss, CONFIG.STATE_SHEET);
     const nowIso = new Date().toISOString();
-    const actorLabel = userEmail || ('team:' + String(actorId || '').trim());
+    const actorLabel = userEmail;
     const executorEmail = getExecutorEmail_();
 
     // Read current revision, keeping the rows so the copy being replaced can
@@ -1768,8 +1768,7 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
       previousGateRecords,
       payload.gateRecords,
       permissions.actorName,
-      userEmail,
-      payload.teamMemberId
+      userEmail
     );
     if (foreignSignatures.length > 0) {
       const first = foreignSignatures[0];

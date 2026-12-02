@@ -540,24 +540,6 @@ function App() {
   // the component body, which put these initialisers in its temporal dead zone
   // and killed the whole render.
   const isGasEnv = typeof window !== 'undefined' && !!(window.google && window.google.script && window.google.script.run);
-  // A local preview has no Google sign-in, so it shows which roster member the
-  // session is acting as instead. Display only: a save is authorized by the
-  // server from the signed-in email and never trusts a client-chosen actor.
-  const [previewActorId, setPreviewActorId] = useState(() => {
-    if (typeof window !== 'undefined' && !isGasEnv) {
-      try {
-        return localStorage.getItem('ffm-preview-actor') || '';
-      } catch (e) { /* ignore */ }
-    }
-    return '';
-  });
-  useEffect(() => {
-    if (typeof window === 'undefined' || isGasEnv) return;
-    try {
-      if (previewActorId) localStorage.setItem('ffm-preview-actor', previewActorId);
-      else localStorage.removeItem('ffm-preview-actor');
-    } catch (e) { /* ignore */ }
-  }, [previewActorId]);
   // Load persisted teamMembers edits from localStorage on mount (when not synced with Google Sheets).
   useEffect(() => {
     if (typeof window !== 'undefined' && !isGasEnv) {
@@ -3495,6 +3477,9 @@ function App() {
       );
       return;
     }
+    // Record the roster name behind the address; an unmapped address stays as-is.
+    const signerMember = rosterMemberForEmail(teamMembers, signer);
+    const resolvedName = String((signerMember && signerMember.name) || signer);
     const isMulti = targetKeys.length > 1;
     const stamp = `Today ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
@@ -3505,7 +3490,6 @@ function App() {
         const gate = updatedProjLines[k]?.[gateId];
         if (!gate || gate.status === 'Approved') return;
         const targetApprover = gate.approvers[approverIdx];
-        const resolvedName = signer;
         const nextApprovers = gate.approvers.map((a, idx) =>
           idx === approverIdx
             ? { ...a, name: resolvedName, decision, remark, updatedAt: stamp }
@@ -4066,21 +4050,8 @@ function App() {
                 </a>
               </div>
               {!isGasEnv ? (
-                <div className="text-[11px] text-slate-400 dark:text-slate-400 space-y-1">
-                  <div className="truncate" title="Local preview — identity is simulated">
-                    Local preview — identity is simulated
-                  </div>
-                  <select
-                    aria-label="Simulate user"
-                    value={previewActorId}
-                    onChange={(e) => setPreviewActorId(e.target.value)}
-                    className="w-full rounded border border-slate-700 bg-slate-800 text-[11px] text-slate-300 px-1 py-0.5"
-                  >
-                    <option value="">Simulate user…</option>
-                    {teamMembers.map((member) => (
-                      <option key={member.id} value={member.id}>{member.name}</option>
-                    ))}
-                  </select>
+                <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate">
+                  Local preview — identity is simulated
                 </div>
               ) : cloudSync.userEmail ? (
                 <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate" title={cloudSync.userEmail}>
@@ -4474,7 +4445,7 @@ function App() {
               people who are blocked are named on every view, not only in the roster. */}
           {(() => {
             const banner = rosterBanner(teamMembers, canEditWorkspace);
-            if (banner.mode === 'hidden') return null;
+            if (banner.missing.length === 0) return null;
             const pendingEmail = banner.missing;
             return (
               <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-4 py-3 space-y-1.5">
@@ -4485,7 +4456,7 @@ function App() {
                       total: teamMembers.length
                     })}
                   </h2>
-                  {banner.mode === 'owner' ? (
+                  {banner.canFix ? (
                     <button
                       type="button"
                       onClick={() => setActiveView('team')}

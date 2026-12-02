@@ -1,3 +1,8 @@
+> **Superseded — do not implement.** The mode described here was removed from the
+> deployed app: it let the browser name the actor, so any domain user could sign a
+> gate as any roster member. See `docs/superpowers/specs/2026-12-01-trust-and-foundations-design.md`
+> (decision D2) and `PRODUCT.md`. This file is kept as history only.
+
 Internal Identity Mode Design
 ==============================
 

@@ -99,8 +99,12 @@ test('No rosterMemberForId_ in Code.js', () => {
   assert.ok(!src.includes('function rosterMemberForId_'), 'rosterMemberForId_ still present');
 });
 
-test('No payload && payload.teamMemberId in Code.js', () => {
-  assert.ok(!src.includes('payload && payload.teamMemberId'), 'payload && payload.teamMemberId still present');
+test('No teamMemberId anywhere in Code.js', () => {
+  assert.ok(!src.includes('teamMemberId'), 'a client-chosen actor still reaches the server');
+});
+
+test('No dangling actorId in Code.js', () => {
+  assert.ok(!src.includes('actorId'), 'a removed internal-mode identifier remains');
 });
 
 test('No identityMode === \'internal\' in Code.js', () => {
@@ -169,12 +173,17 @@ test('No cloudSync.identityMode in Part2_App.html', () => {
   assert.ok(!appSrc.includes('cloudSync.identityMode'), 'cloudSync.identityMode still present');
 });
 
-test('Local preview identity is simulated text present in Part2_App.html', () => {
+test('Local preview says identity is simulated', () => {
   assert.match(appSrc, /Local preview \u2014 identity is simulated/);
 });
 
-test('aria-label="Simulate user" present in Part2_App.html', () => {
-  assert.match(appSrc, /aria-label="Simulate user"/);
+test('No preview actor picker that changes nothing', () => {
+  assert.ok(!appSrc.includes('previewActorId'), 'an inert preview picker remains');
+  assert.ok(!appSrc.includes('ffm-preview-actor'), 'the preview still persists an unused actor');
+});
+
+test('Sign-off records the roster name behind the signed-in address', () => {
+  assert.match(appSrc, /rosterMemberForEmail\(teamMembers, signer\)/);
 });
 
 test('No "Identity Mode" in Part5_Modules.html', () => {

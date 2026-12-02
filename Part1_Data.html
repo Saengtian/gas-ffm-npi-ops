@@ -6248,17 +6248,13 @@ function membersWithoutEmail(members) {
 }
 
 /**
- * What the onboarding banner offers the person looking at it: nothing once every
- * entry has an address, the owner's Add-addresses route when they may write one, and
- * a note to ask the owner otherwise. It is a helper because the preview always runs
- * as the owner, so the view alone would never exercise the other branch.
+ * What the onboarding banner offers the person looking at it: the entries with no
+ * address, and whether this viewer may add them. It is a helper because the
+ * preview always runs as the owner, so the view alone would never exercise the
+ * other branch.
  */
 function rosterBanner(members, canEdit) {
-  const missing = membersWithoutEmail(members);
-  return {
-    mode: missing.length === 0 ? 'hidden' : canEdit ? 'owner' : 'member',
-    missing: missing
-  };
+  return { canFix: !!canEdit, missing: membersWithoutEmail(members) };
 }
 
 /**

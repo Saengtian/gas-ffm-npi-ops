@@ -31,6 +31,20 @@ const compareModalSource = viewsBSource.slice(
   viewsBSource.indexOf('function CpkDistributionCompareModal('),
   viewsBSource.indexOf('function ProcessCapabilityChartModal(')
 );
+// Each compare-chart row is painted from CPK_CHART_COLORS[row.tone.key], so a
+// tone without an entry throws on `.stroke` and takes the whole chart down.
+const chartColorsBlock = viewsBSource.match(/const CPK_CHART_COLORS = \{[\s\S]*?\n\};/);
+const chartColorKeys = chartColorsBlock
+  ? [...chartColorsBlock[0].matchAll(/^\s{2}([a-z]+):\s*\{/gm)].map((match) => match[1])
+  : [];
+const chartColors = Object.fromEntries(
+  (chartColorsBlock ? chartColorsBlock[0] : '')
+    .split('\n')
+    .map((line) => line.match(/^\s{2}([a-z]+):\s*\{ fill: '(#[0-9a-f]{6})', stroke: '(#[0-9a-f]{6})' \}/))
+    .filter(Boolean)
+    .map((match) => [match[1], { fill: match[2], stroke: match[3] }])
+);
+
 // Bundle order: Part1 helpers are globals to Part3, so load them in one scope.
 const combined = [scriptBody('Part1_Data.html'), scriptBody('Part3_ViewsA.html')].join('\n');
 const { code } = esbuild.transformSync(combined, { loader: 'jsx', format: 'cjs', target: 'es2019' });
@@ -49,6 +63,8 @@ new Function(
     'cpkSkippedReason: typeof cpkSkippedReason !== "undefined" ? cpkSkippedReason : undefined,' +
     'cpkSkippedReasons: typeof cpkSkippedReasons !== "undefined" ? cpkSkippedReasons : undefined,' +
     'getCpkNoResultTone: typeof getCpkNoResultTone !== "undefined" ? getCpkNoResultTone : undefined,' +
+    'getProvisionalLimitTone: typeof getProvisionalLimitTone !== "undefined" ? getProvisionalLimitTone : undefined,' +
+    'getReferenceCpkTone: typeof getReferenceCpkTone !== "undefined" ? getReferenceCpkTone : undefined,' +
     'cpkDisplayState: typeof cpkDisplayState !== "undefined" ? cpkDisplayState : undefined,' +
     'getCpkTone: typeof getCpkTone !== "undefined" ? getCpkTone : undefined,' +
     'formatCpkSkippedReasons: typeof formatCpkSkippedReasons !== "undefined" ? formatCpkSkippedReasons : undefined,' +
@@ -65,6 +81,8 @@ const {
   cpkSkippedReason,
   cpkSkippedReasons,
   getCpkNoResultTone,
+  getProvisionalLimitTone,
+  getReferenceCpkTone,
   cpkDisplayState,
   getCpkTone,
   formatCpkSkippedReasons,
@@ -729,6 +747,61 @@ test('matrix colours follow the Cpk value against the spec target', () => {
   const strict = buildCpkCell(recordWith(values), spec({ cpkTarget: standard.displayCpk + 0.05 }));
   assert.equal(strict.tone.key, 'yellow');
   assert.notEqual(strict.tone.key, standard.tone.key);
+});
+
+test('every tone cpkDisplayState can return has a compare-chart colour', () => {
+  assert.ok(chartColorsBlock, 'CPK_CHART_COLORS was not found in Part4_ViewsB.html');
+  // The tone keys Part1 can emit, read from its own cpkTone(...) calls rather
+  // than from a copy here that could drift away from them.
+  const declared = [...new Set([...scriptBody('Part1_Data.html').matchAll(/cpkTone\('([a-z]+)'/g)].map((match) => match[1]))].sort();
+  assert.deepEqual(declared, ['green', 'orange', 'provisional', 'reference', 'skipped', 'yellow']);
+
+  // A reference-only fit is the case that used to throw: the number is shown but
+  // not counted, so it takes the reference tone rather than a capability one.
+  const bimodal = [...normalish(404, 35, -12, 0.4), ...normalish(405, 35, 12, 0.4)];
+  const states = [
+    cpkDisplayState(identifyCpkDistribution(recordWith(normalish(103, 200, 10, 0.4)), spec())),
+    cpkDisplayState(identifyCpkDistribution(recordWith(normalish(103, 200, 10, 0.4)), spec()), {
+      provisional: true
+    }),
+    cpkDisplayState(identifyCpkDistribution(recordWith(bimodal), spec({ lsl: -20, usl: 20 }))),
+    cpkDisplayState(
+      identifyCpkDistribution({ id: 'P', specId: 'S', mean: 10, stdDev: 0.4, sampleSize: 200 }, spec())
+    )
+  ];
+  const returned = new Set(states.map((state) => state.tone.key));
+  assert.ok(returned.has('reference'), 'the reference-only branch must be exercised here');
+  for (const toneKey of returned) {
+    assert.ok(declared.includes(toneKey), `cpkDisplayState returned an undeclared tone "${toneKey}"`);
+  }
+
+  // The colour table and the tones are checked in both directions, so neither a
+  // new band nor a removed one can leave a row without a colour.
+  assert.deepEqual(
+    [...new Set(chartColorKeys)].sort(),
+    declared,
+    'CPK_CHART_COLORS and the tones cpkDisplayState can return have drifted apart'
+  );
+  for (const toneKey of returned) {
+    const color = chartColors[toneKey];
+    assert.ok(color, `CPK_CHART_COLORS has no "${toneKey}" entry, so that row throws on .stroke`);
+    assert.equal(typeof color.fill, 'string');
+    assert.equal(typeof color.stroke, 'string');
+  }
+  // The three neutral tones are separate colours, so a row's state is readable
+  // without reading its label.
+  assert.equal(
+    new Set([
+      chartColors.provisional.fill + chartColors.provisional.stroke,
+      chartColors.reference.fill + chartColors.reference.stroke,
+      chartColors.skipped.fill + chartColors.skipped.stroke
+    ]).size,
+    3,
+    'provisional, reference and skipped must paint differently'
+  );
+  // The palette's own helpers agree with the table they feed.
+  assert.equal(getReferenceCpkTone().key, 'reference');
+  assert.equal(getProvisionalLimitTone().key, 'provisional');
 });
 
 test('cpkDisplayState is the one place that decides what a Cpk surface shows', () => {
