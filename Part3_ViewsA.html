@@ -5010,6 +5010,15 @@ function CpkMasterSpecsView({
   onDeleteSpec
 }) {
   const [subTab, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
+  // A summary card focuses the matrix on its capability band: matching cells stay
+  // fully drawn, the rest recede. Clicking the same card again clears the focus.
+  const [capabilityFocus, setCapabilityFocus] = useState(null); // 'green' | 'yellow' | 'orange' | null
+  const matrixRef = useRef(null);
+  const focusCapability = (band) => {
+    setSubTab('transposed');
+    setCapabilityFocus((current) => (current === band ? null : band));
+    if (matrixRef.current) matrixRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const [compareSpecId, setCompareSpecId] = useState(null);
   const [compareFamily, setCompareFamily] = useState(null);
   const [uploadedOnly, setUploadedOnly] = useState(false);
@@ -5345,38 +5354,77 @@ function CpkMasterSpecsView({
         </section>
       )}
 
-      {/* Cpk Summary Strip */}
+      {/* Cpk Summary Strip — every card is a filter for the matrix below. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => {
+            setSubTab('transposed');
+            setCapabilityFocus(null);
+            if (matrixRef.current) matrixRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          title="Open the Cpk matrix"
+          className="text-left bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1 transition-colors hover:border-slate-400 dark:hover:border-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">CTQ Parameters</div>
           <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
             {ctqSpecCount}
             <span className="text-sm font-semibold text-slate-500 dark:text-slate-400"> / {masterSpecs.length}</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Defined CTQ · shown in the Cpk matrix</div>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-800 p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => focusCapability('green')}
+          aria-pressed={capabilityFocus === 'green'}
+          title="Highlight only the Capable cells in the Cpk matrix"
+          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            capabilityFocus === 'green'
+              ? 'border-emerald-500 ring-2 ring-emerald-500/40'
+              : 'border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 dark:hover:border-emerald-600'
+          }`}
+        >
           <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Capable (Cpk above target)</div>
           <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">{cpkRollup.green}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Green · Above the spec target (default 1.33)</div>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-yellow-300 dark:border-yellow-700 p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => focusCapability('yellow')}
+          aria-pressed={capabilityFocus === 'yellow'}
+          title="Highlight only the Marginal cells in the Cpk matrix"
+          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            capabilityFocus === 'yellow'
+              ? 'border-yellow-500 ring-2 ring-yellow-500/40'
+              : 'border-yellow-300 dark:border-yellow-700 hover:border-yellow-500 dark:hover:border-yellow-500'
+          }`}
+        >
           <div className="text-xs font-semibold text-yellow-800 dark:text-yellow-200">
             Marginal (target − 0.33 ≤ Cpk ≤ target)
           </div>
           <div className="text-2xl font-bold text-yellow-700 dark:text-yellow-300 tabular-nums">{cpkRollup.yellow}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Yellow · Within 0.33 of target · tight monitoring</div>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-orange-300 dark:border-orange-700 p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => focusCapability('orange')}
+          aria-pressed={capabilityFocus === 'orange'}
+          title="Highlight only the Incapable cells in the Cpk matrix"
+          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            capabilityFocus === 'orange'
+              ? 'border-orange-500 ring-2 ring-orange-500/40'
+              : 'border-orange-300 dark:border-orange-700 hover:border-orange-500 dark:hover:border-orange-500'
+          }`}
+        >
           <div className="text-xs font-semibold text-orange-800 dark:text-orange-200">
             Incapable (Cpk below target − 0.33)
           </div>
           <div className="text-2xl font-bold text-orange-700 dark:text-orange-300 tabular-nums">{cpkRollup.orange}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Orange · FACA / 100% screening required</div>
-        </div>
+        </button>
       </div>
 
       {/* Sub-Navigation & Controls */}
@@ -5580,6 +5628,18 @@ function CpkMasterSpecsView({
                     Skipped: {formatCpkSkippedReasons(cpkRollup.skippedReasons)}
                   </span>
                 )}
+                {capabilityFocus && (
+                  <button
+                    type="button"
+                    onClick={() => setCapabilityFocus(null)}
+                    title="Stop highlighting and show every cell at full strength"
+                    className="inline-flex items-center gap-1.5 rounded border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 px-2 py-0.5 font-semibold text-white dark:text-slate-900"
+                  >
+                    Highlighting{' '}
+                    {capabilityFocus === 'green' ? 'Capable' : capabilityFocus === 'yellow' ? 'Marginal' : 'Incapable'}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                )}
                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-semibold">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   Cpk &gt; 1.33
@@ -5595,7 +5655,7 @@ function CpkMasterSpecsView({
               </div>
             </div>
 
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div ref={matrixRef} className="divide-y divide-slate-200 dark:divide-slate-800">
               {cpkFamilyMatrices.length === 0 ? (
                 <div className="px-6 py-10 text-center">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -5798,9 +5858,15 @@ function CpkMasterSpecsView({
                                     title={`${col.model} ${phaseLabel(col.phase)} ${col.side} · ${col.config} · ${spec.name}: ${titleResult} · limits effective ${limits.effectiveFrom}${
                                       rec.sourceFile ? ` (Uploaded: ${rec.sourceFile})` : ''
                                     }`}
-                                    className={`w-full py-1 px-2 rounded-md border font-bold text-xs transition-colors cursor-pointer ${
+                                    className={`w-full py-1 px-2 rounded-md border font-bold text-xs transition-all cursor-pointer ${
                                       tone.cellClass
-                                    } ${isFromLastUpload ? 'ring-2 ring-blue-500/50' : ''}`}
+                                    } ${isFromLastUpload ? 'ring-2 ring-blue-500/50' : ''} ${
+                                      capabilityFocus
+                                        ? tone.key === capabilityFocus
+                                          ? 'ring-2 ring-slate-900/60 dark:ring-white/70'
+                                          : 'opacity-25'
+                                        : ''
+                                    }`}
                                   >
                                     {displayCpk !== null ? (
                                       <>
