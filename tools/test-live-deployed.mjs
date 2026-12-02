@@ -2,234 +2,137 @@
  * Live-deployed counterpart to the LocalPreview checks.
  *
  * The deployed Apps Script app renders inside a cross-origin
- * *.googleusercontent.com iframe, so an ordinary browser script cannot reach
- * its DOM. This harness drives Chrome through the DevTools protocol and
- * evaluates in the iframe's own execution context, bypassing that boundary.
+ * *.googleusercontent.com iframe, so ordinary page scripts cannot reach its
+ * DOM. The shared headless driver exposes each frame's execution context, so
+ * this harness runs the scope-bar and dialog checks inside the app itself.
  *
- * Authentication: the deployed URL requires a signed-in minebea.co.th session.
- * Create that session once with tools/live-signin.mjs, which launches Chrome
- * visibly against a dedicated, persisted user-data-dir. This harness reuses the
- * same profile in headless mode; without it the run is reported as SKIP.
+ * Opt in with FFM_LIVE=1. The deployed URL needs a signed-in minebea.co.th
+ * session; create it once with tools/live-signin.mjs, which persists a dedicated
+ * Chrome profile at FFM_CHROME_PROFILE (or ~/.ffm-live-chrome-profile).
  *
- * Run: node tools/test-live-deployed.mjs   (also part of `npm test`)
+ * Run: FFM_LIVE=1 node tools/test-live-deployed.mjs
  */
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-
-const DEFAULT_PROFILE = join(homedir(), '.ffm-live-chrome-profile');
+import { startBrowser } from './lib/headless.mjs';
 
 const DEPLOYED_URL =
   'https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec';
 
-const LOCAL_BROWSERS = [
-  process.env.FFM_CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'
-].filter(Boolean);
+const PROFILE = process.env.FFM_CHROME_PROFILE || join(homedir(), '.ffm-live-chrome-profile');
+const MOBILE = { width: 390, height: 844 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function logPass(name, detail = '') {
-  console.log(`PASS ${name}${detail ? ' ' + detail : ''}`);
-}
-function logSkip(name, reason) {
-  console.log(`SKIP ${name}: ${reason}`);
-}
-function logFail(name, reason) {
+const pass = (name, detail = '') => console.log(`PASS ${name}${detail ? ' ' + detail : ''}`);
+const skip = (name, reason) => console.log(`SKIP ${name}: ${reason}`);
+const fail = (name, reason) => {
   console.error(`FAIL ${name}: ${reason}`);
   process.exitCode = 1;
-}
+};
 
-const browserExe = LOCAL_BROWSERS.find((p) => existsSync(p));
-
-const profile = process.env.FFM_CHROME_PROFILE || DEFAULT_PROFILE;
-const profileName = process.env.FFM_CHROME_PROFILE_NAME || 'Default';
-
-if (!existsSync(profile)) {
-  logSkip('live deployed checks', `no persisted profile at ${profile}. Run: node tools/live-signin.mjs`);
+if (!process.env.FFM_LIVE) {
+  skip('live deployed checks', 'opt in with FFM_LIVE=1');
   process.exit(0);
 }
-if (!browserExe) {
-  logSkip('live deployed checks', 'no Chrome or Edge found');
+if (!existsSync(PROFILE)) {
+  skip('live deployed checks', `no persisted profile at ${PROFILE}. Run: node tools/live-signin.mjs`);
   process.exit(0);
 }
 
-const child = spawn(
-  browserExe,
-  [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-extensions',
-    '--disable-gpu',
-    '--mute-audio',
-    '--window-size=1280,800',
-    `--profile-directory=${profileName}`,
-    'about:blank'
-  ],
-  { stdio: 'ignore' }
-);
+const browser = await startBrowser({ ...MOBILE, profile: PROFILE, profileName: 'Default' });
+if (!browser) {
+  skip('live deployed checks', 'no Chrome or Edge found');
+  process.exit(0);
+}
 
-const portFile = join(profile, 'DevToolsActivePort');
-let port = null;
-let wsPath = null;
-const deadline = Date.now() + 20000;
-while (Date.now() < deadline && !port) {
-  if (existsSync(portFile)) {
-    const [rp, rpath] = (await (async () => {
-      const { readFileSync } = await import('node:fs');
-      return readFileSync(portFile, 'utf8').split('\n');
-    })());
-    if (rp && rpath) {
-      port = rp.trim();
-      wsPath = rpath.trim();
+try {
+  await browser.navigate(DEPLOYED_URL);
+
+  const url = await browser.evaluate('location.href');
+  if (/accounts\.google\.com|ServiceLogin|AccountChooser/.test(url)) {
+    skip('live deployed checks', 'not authenticated. Sign in with: node tools/live-signin.mjs');
+  } else {
+    const app = await findApp();
+    if (!app) {
+      skip('live deployed checks', 'app iframe not found');
+    } else {
+      await checkScopeBar(app);
+      await checkDialogs(app);
     }
   }
-  if (!port) await sleep(100);
-}
-if (!port) {
-  child.kill();
-  logSkip('live deployed checks', 'could not start browser (no DevTools port)');
-  process.exit(0);
+} catch (error) {
+  fail('live deployed checks', error.message);
+} finally {
+  browser.close();
 }
 
-const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-await new Promise((resolve, reject) => {
-  ws.onopen = resolve;
-  ws.onerror = () => reject(new Error('DevTools WebSocket failed'));
-});
+if (!process.exitCode) process.exit(0);
 
-const cdp = { ws, seq: 0, pending: new Map(), handlers: new Map() };
-ws.onmessage = (e) => {
-  const m = JSON.parse(e.data);
-  if (m.id && cdp.pending.has(m.id)) {
-    const { resolve, reject } = cdp.pending.get(m.id);
-    cdp.pending.delete(m.id);
-    if (m.error) reject(new Error(m.error.message));
-    else resolve(m.result);
+/** The context whose document contains the app's scope bar. */
+async function findApp() {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    for (const context of browser.contexts()) {
+      try {
+        if (await browser.evaluateInContext("!!document.querySelector('#global-scope-controls')", context)) {
+          return context;
+        }
+      } catch (e) {
+        /* context went away mid-probe */
+      }
+    }
+    await sleep(500);
+  }
+  return null;
+}
+
+function read(app, expression) {
+  return browser.evaluateInContext(expression, app);
+}
+
+async function checkScopeBar(app) {
+  const collapsed = await read(app, "getComputedStyle(document.querySelector('#global-scope-controls')).display === 'none'");
+  if (!collapsed) {
+    fail('scope bar collapses on mobile', 'filters are visible before the toggle');
     return;
   }
-  for (const h of cdp.handlers.get(m.method) || []) {
-    if (!h.sessionId || h.sessionId === m.sessionId) h.fn(m.params, m.sessionId);
+  pass('scope bar collapses on mobile');
+
+  const clicked = await read(
+    app,
+    `(() => { const b = document.querySelector('button[aria-controls="global-scope-controls"]'); if (!b) return false; b.click(); return true; })()`
+  );
+  if (!clicked) {
+    fail('scope toggle present', 'no toggle button');
+    return;
   }
-};
-const send = (method, params = {}, sessionId) => {
-  const id = ++cdp.seq;
-  const payload = { id, method, params };
-  if (sessionId) payload.sessionId = sessionId;
-  ws.send(JSON.stringify(payload));
-  return new Promise((resolve, reject) => cdp.pending.set(id, { resolve, reject }));
-};
-const on = (method, fn, sessionId) => {
-  const list = cdp.handlers.get(method) || [];
-  const h = { sessionId, fn };
-  list.push(h);
-  cdp.handlers.set(method, list);
-};
+  await sleep(200);
 
-const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-await send('Page.enable', {}, sessionId);
-await send('Runtime.enable', {}, sessionId);
-await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
-
-const contexts = [];
-const offCtx = on('Runtime.executionContextCreated', (params) => {
-  contexts.push(params.context);
-}, sessionId);
-
-const childSessions = new Map();
-on('Target.attachedToTarget', async (params) => {
-  childSessions.set(params.sessionId, params.targetInfo);
-  try {
-    await send('Runtime.enable', {}, params.sessionId);
-  } catch {}
-}, sessionId);
-
-// Navigate to the deployed URL.
-const loaded = new Promise((resolve) => {
-  const h = (params) => {
-    const list = cdp.handlers.get('Page.loadEventFired') || [];
-    cdp.handlers.set('Page.loadEventFired', list.filter((x) => x !== h));
-    resolve();
-  };
-  const list = cdp.handlers.get('Page.loadEventFired') || [];
-  list.push({ sessionId, fn: h });
-  cdp.handlers.set('Page.loadEventFired', list);
-});
-await send('Page.navigate', { url: DEPLOYED_URL }, sessionId);
-await Promise.race([loaded, sleep(30000)]);
-await sleep(5000);
-
-// Check for auth redirect.
-const topUrl = await send('Runtime.evaluate', { expression: 'location.href', returnByValue: true }, sessionId).then((r) => r.result?.value);
-if (topUrl && /accounts\.google\.com|ServiceLogin|AccountChooser/.test(topUrl)) {
-  logSkip('live deployed checks', `not authenticated (redirected to Google sign-in). Sign in with: node tools/live-signin.mjs`);
-  ws.close();
-  child.kill();
-  process.exit(0);
-}
-
-// Find the app iframe's execution context: probe each context for the scope bar.
-let appContextId = null;
-for (const c of contexts) {
-  try {
-    const r = await send('Runtime.evaluate', { expression: "!!document.querySelector('#global-scope-controls')", contextId: c.id, returnByValue: true }, sessionId);
-    if (r.result?.value === true) {
-      appContextId = c.id;
-      break;
-    }
-  } catch {}
-}
-// Fallback: if no context has the scope bar, try the last context.
-if (appContextId === null && contexts.length > 0) {
-  appContextId = contexts[contexts.length - 1].id;
-}
-
-function evalInApp(expr) {
-  return send('Runtime.evaluate', { expression: expr, contextId: appContextId, returnByValue: true, awaitPromise: true }, sessionId).then((r) => {
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result?.value;
-  });
-}
-
-if (appContextId === null) {
-  logSkip('live deployed checks', 'app iframe execution context not found');
-} else {
-  // Scope-bar checks.
-  try {
-    const hasScope = await evalInApp("!!document.querySelector('#global-scope-controls')");
-    if (!hasScope) logFail('scope bar present', 'global-scope-controls not found in deployed app');
-    else logPass('scope bar present');
-
-    const toggle = await evalInApp("!![...document.querySelectorAll('button')].find(b => /SCOPE/i.test(b.textContent || ''))");
-    if (!toggle) logFail('scope toggle present', 'no SCOPE toggle button');
-    else logPass('scope toggle present');
-
-    // Click the toggle and check filters render.
-    await evalInApp(`(() => { const b = [...document.querySelectorAll('button')].find(x => /SCOPE/i.test(x.textContent||'')); if (b) b.click(); return !!b; })()`);
-    await sleep(500);
-    const filtersVisible = await evalInApp("!!document.querySelector('#global-scope-controls')?.querySelector('button[aria-pressed]')");
-    if (filtersVisible) logPass('scope filters render after toggle');
-    else logSkip('scope filters render after toggle', 'could not confirm filter buttons');
-  } catch (e) {
-    logFail('scope-bar checks', e.message);
+  const expanded = await read(app, `document.querySelector('button[aria-controls="global-scope-controls"]').getAttribute('aria-expanded') === 'true'`);
+  if (!expanded) {
+    fail('scope toggle expands', 'aria-expanded did not become true');
+    return;
   }
+  pass('scope toggle expands');
 
-  // Dialog measurement: attempt to find any aria-modal dialog already open.
-  try {
-    const dialogCount = await evalInApp("document.querySelectorAll('[aria-modal=\"true\"]').length");
-    logPass('aria-modal dialogs currently open', String(dialogCount));
-  } catch (e) {
-    logFail('dialog count', e.message);
-  }
+  const filters = await read(app, `document.querySelectorAll('#global-scope-controls button[aria-pressed]').length`);
+  if (filters > 0) pass('scope filters render', `${filters} pressed toggles`);
+  else fail('scope filters render', 'no aria-pressed filters found');
 }
 
-ws.close();
-child.kill();
-if (!process.exitCode) process.exit(0);
+async function checkDialogs(app) {
+  const dialogs = await read(
+    app,
+    `[...document.querySelectorAll('[aria-modal="true"]')].map((d) => { const r = d.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })`
+  );
+  if (!dialogs || dialogs.length === 0) {
+    pass('no dialog open at rest');
+    return;
+  }
+  const overflow = dialogs.filter(
+    (d) => d.left < 0 || d.top < 0 || d.right > MOBILE.width || d.bottom > MOBILE.height
+  );
+  if (overflow.length > 0) fail('dialogs fit the viewport', `${overflow.length} of ${dialogs.length} exceed ${MOBILE.width}x${MOBILE.height}`);
+  else pass('dialogs fit the viewport', `${dialogs.length} open`);
+}
