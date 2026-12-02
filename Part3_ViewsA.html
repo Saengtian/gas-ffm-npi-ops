@@ -7,10 +7,10 @@
 // truncate this file's one-line compiled bundle. Build the scheme instead.
 const HTTPS_PREFIX = "https:" + "/".repeat(2);
 
-// Micro sparkline shown inside each KPI card instead of the single attainment bar:
-// a gradient area under a two-tone Signal Blue line. No axes or labels — it reads
-// as a movement indicator next to Target, not a chart. Signal Blue keeps the One
-// Accent Rule intact (green/amber/red stay reserved for state reporting).
+// Micro sparkline shown inside each KPI card instead of the single attainment bar.
+// The line is tone-coloured (emerald on target, amber off target, slate neutral),
+// so it reinforces the state the value already reports. No axes or labels — it
+// reads as a movement indicator next to Target, not a chart.
 function KpiMicroTrend({ points, tileKey, target, tone, height = 22 }) {
   if (!points || points.length < 2) return null;
   const W = 100;
@@ -53,7 +53,8 @@ function KpiMicroTrend({ points, tileKey, target, tone, height = 22 }) {
           x2={W - pad}
           y1={targetY}
           y2={targetY}
-          stroke="#f43f5e"
+          className="text-slate-400 dark:text-slate-600"
+          stroke="currentColor"
           strokeWidth={1}
           strokeDasharray="3 2"
           opacity={0.7}
@@ -631,7 +632,7 @@ function OverviewView({
                   </div>
                   <div className="mt-1 pt-1 border-t border-slate-100 dark:border-slate-800 flex justify-between text-slate-400 dark:text-slate-500">
                     <span>{t('common.target')}</span>
-                    <span className="font-medium text-rose-500 dark:text-rose-400">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
                       {tile.targetText}
                     </span>
                   </div>
@@ -1833,13 +1834,13 @@ function ProjectsMatrixView({
                         <th colSpan={2} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
                           Part Identification &amp; Vendor Split
                         </th>
-                        <th colSpan={5} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-blue-50/70 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200">
+                        <th colSpan={5} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Shipment Requirement &amp; Actual
                         </th>
-                        <th colSpan={6} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 bg-amber-50/70 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200">
+                        <th colSpan={6} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Additional Requirement
                         </th>
-                        <th colSpan={5} className="py-1.5 px-2.5 text-center bg-emerald-50/70 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200">
+                        <th colSpan={5} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Production, MIH &amp; Gate
                         </th>
                       </tr>
