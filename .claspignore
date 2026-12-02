@@ -1,0 +1,19 @@
+# What clasp push uploads — an allowlist, not a denylist.
+#
+# The deployed app loads exactly these files: doGet serves Index, Index includes
+# Styles and Bundle, and Code.js reads SheetJs with createHtmlOutputFromFile.
+# Everything else in the repository is a build input, a local artifact or a dev
+# script, and must never ship: a stray tracked .js would execute in the Apps
+# Script runtime on load, and a stray .html would become a template.
+#
+# Icons.html and Part*.html are the readable sources that tools/build.mjs
+# concatenates into Bundle.html; LocalPreview.html is the local preview
+# artifact; SLIDES.html is documentation; update_master_specs.js is a completed
+# migration note.
+**/**
+!appsscript.json
+!Code.js
+!Index.html
+!Styles.html
+!Bundle.html
+!SheetJs.html
