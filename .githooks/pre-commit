@@ -11,3 +11,4 @@ set -eu
 root="$(git rev-parse --show-toplevel)"
 node "$root/tools/check-staged-bundle.mjs"
 node "$root/tools/test-no-retired-deployment-id.mjs"
+node "$root/tools/test-bundle-size.mjs"
