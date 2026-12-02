@@ -4588,10 +4588,7 @@ function computeCapabilityStats(rec, spec) {
   }
   const mean = Number(rec.mean) || 0;
   const sd = Math.max(0.00001, Number(rec.stdDev) || 0.00001);
-  const hasLsl = spec.specType !== 'upper' && spec.lsl !== null && spec.lsl !== '';
-  const hasUsl = spec.specType !== 'lower' && spec.usl !== null && spec.usl !== '';
-  const lsl = hasLsl ? Number(spec.lsl) : null;
-  const usl = hasUsl ? Number(spec.usl) : null;
+  const { lsl, usl } = cpkSpecLimitFlags(spec);
 
   const cpl = lsl !== null ? (mean - lsl) / (3 * sd) : null;
   const cpu = usl !== null ? (usl - mean) / (3 * sd) : null;
@@ -5301,9 +5298,26 @@ function cpkIdentificationResult(overrides) {
 }
 
 function cpkSpecLimitFlags(limits) {
-  const hasLsl = limits && limits.lsl !== null && limits.lsl !== '' && Number.isFinite(Number(limits.lsl));
-  const hasUsl = limits && limits.usl !== null && limits.usl !== '' && Number.isFinite(Number(limits.usl));
+  if (!limits) {
+    return { specType: 'two-sided', hasLsl: false, hasUsl: false, lsl: null, usl: null };
+  }
+  // Resolve legacy `one-sided` by which limit is present, then ignore the side
+  // the type does not use even if an old record stored a 0 there.
+  const specType = effectiveSpecType(limits.specType, limits.lsl, limits.usl);
+  const hasLsl =
+    specType !== 'upper' &&
+    limits.lsl !== null &&
+    limits.lsl !== undefined &&
+    limits.lsl !== '' &&
+    Number.isFinite(Number(limits.lsl));
+  const hasUsl =
+    specType !== 'lower' &&
+    limits.usl !== null &&
+    limits.usl !== undefined &&
+    limits.usl !== '' &&
+    Number.isFinite(Number(limits.usl));
   return {
+    specType,
     hasLsl: Boolean(hasLsl),
     hasUsl: Boolean(hasUsl),
     lsl: hasLsl ? Number(limits.lsl) : null,
@@ -5325,7 +5339,7 @@ function cpkNominalReference(spec, lsl, usl) {
     : Number.isFinite(lsl) && Number.isFinite(usl)
     ? (lsl + usl) / 2
     : null;
-  return { value, fromSpec, label: fromSpec ? 'Nominal' : 'Center' };
+  return { value, fromSpec, label: fromSpec ? 'Target' : 'Center' };
 }
 
 // ISO 22514-3 percentile method: read the median and the 0.135%/99.865%
@@ -7266,6 +7280,44 @@ function normalizeImportedSpecType(specType, lsl, usl) {
   const hasUsl = usl !== null && usl !== undefined && usl !== '';
   if (hasLsl && hasUsl) return 'two-sided';
   return hasUsl ? 'upper' : hasLsl ? 'lower' : 'two-sided';
+}
+
+/**
+ * The type a stored spec actually acts as.
+ *
+ * Legacy `one-sided` rows whose unused LSL an older save coerced to 0 resolve
+ * to upper-only instead of looking two-sided just because both keys exist.
+ */
+function effectiveSpecType(specType, lsl, usl) {
+  const raw = String(specType || '').trim().toLowerCase();
+  const hasLsl = lsl !== null && lsl !== undefined && String(lsl).trim() !== '';
+  const hasUsl = usl !== null && usl !== undefined && String(usl).trim() !== '';
+  if (raw === 'one-sided' && hasLsl && hasUsl) {
+    if (Number(lsl) === 0 && Number(usl) !== 0) return 'upper';
+    if (Number(usl) === 0 && Number(lsl) !== 0) return 'lower';
+  }
+  return normalizeImportedSpecType(specType, lsl, usl);
+}
+
+/**
+ * The limit values a spec of this type actually uses.
+ *
+ * The side that does not apply is null, never 0: a stray zero would otherwise
+ * read as a real limit to the capability maths and appear as a second limit in
+ * the table, chart and edit form.
+ */
+function normalizeSpecLimits(specType, lsl, usl) {
+  const type = effectiveSpecType(specType, lsl, usl);
+  const toLimit = (value) => {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  return {
+    specType: type,
+    lsl: type === 'upper' ? null : toLimit(lsl),
+    usl: type === 'lower' ? null : toLimit(usl)
+  };
 }
 
 /**
@@ -10165,7 +10217,7 @@ const LANGUAGE_MESSAGES = {
     'ui.paramName': 'Parameter Name',
     'ui.specType': 'Spec Type',
     'ui.targetCpk': 'Target Cpk',
-    'ui.nominal': 'Nominal',
+    'ui.nominal': 'Target',
     'ui.unit': 'Unit',
     'ui.save': 'Save',
     'ui.cancel': 'Cancel',
@@ -10983,7 +11035,7 @@ const LANGUAGE_MESSAGES = {
     'ui.paramName': 'ชื่อพารามิเตอร์',
     'ui.specType': 'ประเภทข้อกำหนด',
     'ui.targetCpk': 'Cpk เป้าหมาย',
-    'ui.nominal': 'ค่ากลาง',
+    'ui.nominal': 'เป้าหมาย',
     'ui.unit': 'หน่วย',
     'ui.save': 'บันทึก',
     'ui.cancel': 'ยกเลิก',
@@ -11801,7 +11853,7 @@ const LANGUAGE_MESSAGES = {
     'ui.paramName': 'パラメータ名',
     'ui.specType': '仕様タイプ',
     'ui.targetCpk': '目標Cpk',
-    'ui.nominal': '公称',
+    'ui.nominal': '目標',
     'ui.unit': '単位',
     'ui.save': '保存',
     'ui.cancel': 'キャンセル',

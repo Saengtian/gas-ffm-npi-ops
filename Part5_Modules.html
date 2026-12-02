@@ -2535,9 +2535,11 @@ function SpecCorrectionModal({
   const formatLimit = (limits) => {
     if (!limits) return '—';
     const suffix = unit ? ` ${unit}` : '';
-    if (limits.specType === 'upper') return `≤ ${limits.usl}${suffix}`;
-    if (limits.specType === 'lower') return `≥ ${limits.lsl}${suffix}`;
-    return `${limits.lsl} – ${limits.usl}${suffix}`;
+    const sides = cpkSpecLimitFlags(limits);
+    if (sides.hasLsl && sides.hasUsl) return `${sides.lsl} – ${sides.usl}${suffix}`;
+    if (sides.hasUsl) return `≤ ${sides.usl}${suffix}`;
+    if (sides.hasLsl) return `≥ ${sides.lsl}${suffix}`;
+    return '—';
   };
   const recordLabel = (record) =>
     `${record.model || ''} ${record.phase || ''} · ${record.config || ''} ${record.side || ''} · ${

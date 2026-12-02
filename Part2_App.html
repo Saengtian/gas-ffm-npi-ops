@@ -2452,11 +2452,14 @@ function App() {
 
   const handleSaveMasterSpec = (form, existingId = null) => {
     const effectiveFrom = String(form.effectiveFrom || todayIso()).slice(0, 10);
+    // The unused limit side is dropped here, so a one-sided spec saved today
+    // cannot carry a stray 0 that reads as a second limit later.
+    const normalizedLimits = normalizeSpecLimits(form.specType, form.lsl, form.usl);
     const limits = {
-      specType: form.specType || 'two-sided',
-      lsl: form.lsl !== '' ? Number(form.lsl) : 0,
+      specType: normalizedLimits.specType,
+      lsl: normalizedLimits.lsl,
       nominal: Number(form.nominal) || 0,
-      usl: form.usl !== '' ? Number(form.usl) : null,
+      usl: normalizedLimits.usl,
       cpkTarget: Number(form.cpkTarget) || 1.33,
       // Confirming or un-confirming limits is a limit-status change: it is
       // revisioned like any other limit edit, so old readings keep their status.

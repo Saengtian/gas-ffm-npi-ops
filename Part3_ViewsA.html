@@ -5223,12 +5223,13 @@ function CpkMasterSpecsView({
 
   const cpkRollup = useMemo(() => summarizeCpkCells(cpkCells), [cpkCells]);
 
-  const specLimitText = (spec) =>
-    spec.specType === 'upper'
-      ? `≤ ${spec.usl}`
-      : spec.specType === 'lower'
-      ? `≥ ${spec.lsl}`
-      : `${spec.lsl}–${spec.usl}`;
+  const specLimitText = (spec) => {
+    const limits = cpkSpecLimitFlags(spec);
+    if (limits.hasLsl && limits.hasUsl) return `${limits.lsl}–${limits.usl}`;
+    if (limits.hasUsl) return `≤ ${limits.usl}`;
+    if (limits.hasLsl) return `≥ ${limits.lsl}`;
+    return '—';
+  };
 
   const specModelOptions = useMemo(
     () => Array.from(new Set(masterSpecs.map((s) => s.model).filter(Boolean))).sort(),
@@ -5883,6 +5884,7 @@ function CpkMasterSpecsView({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
                 {filteredSpecs.map((spec) => {
                   const limits = describeSpecLimits(spec);
+                  const specLimits = cpkSpecLimitFlags(spec);
                   return (
                   <tr key={spec.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
                     <td className="py-2.5 px-4 font-mono font-bold text-blue-700 dark:text-blue-300 whitespace-nowrap">
@@ -5918,13 +5920,13 @@ function CpkMasterSpecsView({
                     </td>
                     <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">{stationLabel(spec.station)}</td>
                     <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                      {spec.specType === 'upper' ? '0 (1-sided)' : `${spec.lsl ?? '—'}`}
+                      {specLimits.hasLsl ? specLimits.lsl : '—'}
                     </td>
                     <td className="py-2.5 px-2.5 text-right font-semibold text-blue-700 dark:text-blue-300">
                       {spec.nominal}
                     </td>
                     <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                      {spec.specType === 'lower' ? '—' : `${spec.usl ?? '—'}`}
+                      {specLimits.hasUsl ? specLimits.usl : '—'}
                     </td>
                     <td className="py-2.5 px-2 text-slate-500 dark:text-slate-400">{spec.unit}</td>
                     <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 dark:text-emerald-300">

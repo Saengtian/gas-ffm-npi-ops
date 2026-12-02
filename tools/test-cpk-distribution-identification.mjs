@@ -876,6 +876,73 @@ test('the compare chart colours are drawn from the chart palette', () => {
   );
 });
 
+// Row text is not a mark. Painting a 9px model line in the row's dark emerald or
+// amber stroke fails on the dark panel, and no single shade clears AA on both
+// panels the chart can draw on, so the palette names ink as a theme-following
+// class pair. These checks read the colour the browser will use: the class names
+// come from the palette, the channel values from the compiled stylesheet.
+test('the Cpk row inks clear AA on both chart panels', () => {
+  const styles = readFileSync(join(ROOT, 'Styles.html'), 'utf8');
+  const PANELS = { light: [255, 255, 255], dark: [15, 23, 42] };
+  const channel = (value) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  // `dark:text-x` is compiled to `.dark\:text-x:is(.dark *)`, so the selector is
+  // matched literally with the variant's colon escaped.
+  const ruleColor = (className) => {
+    const selector = `.${className.split(':').join('\\:')}`;
+    const start = [styles.indexOf(`${selector}{`), styles.indexOf(`${selector}:is(.dark *){`)]
+      .filter((at) => at !== -1)
+      .sort((a, b) => a - b)[0];
+    assert.notEqual(start, undefined, `${className} is not in Styles.html`);
+    const body = styles.slice(styles.indexOf('{', start), styles.indexOf('}', start));
+    const rgb = body.match(/color:rgb\((\d+) (\d+) (\d+)/);
+    assert.ok(rgb, `${className} does not set a colour`);
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  };
+
+  assert.deepEqual(Object.keys(chartPalette.ink), ['strong', 'body'], 'the palette names the two row inks');
+  for (const [name, pair] of Object.entries(chartPalette.ink)) {
+    const [base, dark, extra] = String(pair).split(/\s+/);
+    assert.ok(base && dark && !extra, `ink.${name} must be one light class and one dark class`);
+    assert.ok(!/^#/.test(base), `ink.${name} must follow the theme, not fix a shade`);
+    assert.match(dark, /^dark:/, `ink.${name} needs a dark-mode class`);
+    const lightRatio = contrast(ruleColor(base), PANELS.light);
+    const darkRatio = contrast(ruleColor(dark), PANELS.dark);
+    // 4.5:1 is the AA floor for text below 18pt, which every row label is.
+    assert.ok(lightRatio >= 4.5, `ink.${name} light is ${lightRatio.toFixed(2)}:1 on white, below AA`);
+    assert.ok(darkRatio >= 4.5, `ink.${name} dark is ${darkRatio.toFixed(2)}:1 on slate-900, below AA`);
+  }
+
+  // The failure this replaced: row text inherited the mark's stroke, so a capable
+  // row painted dark green or amber 9px type.
+  assert.doesNotMatch(
+    compareModalSource,
+    /fill=\{stroke\}/,
+    'row text must not borrow the row mark colour'
+  );
+  // Every <text> that names an ink, and no other, must read the colour from the
+  // theme class — a fixed fill beside a theme class would silently win.
+  const inkTexts = (compareModalSource.match(/<text\b[^>]*>/g) || []).filter((tag) =>
+    tag.includes('.ink.')
+  );
+  assert.ok(inkTexts.length >= 4, `only ${inkTexts.length} row texts use the ink entries`);
+  for (const tag of inkTexts) {
+    assert.match(tag, /fill="currentColor"/, `ink text lost its theme fill: ${tag}`);
+  }
+  assert.equal(
+    (compareModalSource.match(/fill="currentColor"/g) || []).length,
+    inkTexts.length,
+    'every currentColor text must be an ink text'
+  );
+});
+
 test('cpkDisplayState is the one place that decides what a Cpk surface shows', () => {
   const bimodal = [...normalish(404, 35, -12, 0.4), ...normalish(405, 35, 12, 0.4)];
   const limits = spec({ lsl: -20, usl: 20 });

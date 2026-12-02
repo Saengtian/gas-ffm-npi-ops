@@ -22,7 +22,15 @@ const CPK_CHART_PALETTE = {
   slate: { 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8', 500: '#64748b' },
   emerald: { 400: '#34d399', 700: '#047857' },
   amber: { 400: '#fbbf24', 700: '#b45309' },
-  orange: { 400: '#f59e0b', 700: '#b45309' }
+  orange: { 400: '#f59e0b', 700: '#b45309' },
+  // Row text is ink, not paint. A dark emerald or amber stroke reads fine as a
+  // 1.6px line and disappears as a 9px word on the dark panel, and no single
+  // shade clears AA on both a white and a slate-900 panel — so ink follows the
+  // theme instead, the way the chart gridlines already do.
+  ink: {
+    strong: 'text-slate-900 dark:text-slate-100',
+    body: 'text-slate-600 dark:text-slate-300'
+  }
 };
 
 const CPK_CHART_COLORS = {
@@ -47,8 +55,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   );
   const limitSpec = effectiveSpecForRecord(spec, newest.record) || spec;
   const flagged = cpkSpecLimitFlags(limitSpec);
-  const lsl = limitSpec.specType !== 'upper' && flagged.hasLsl ? flagged.lsl : null;
-  const usl = limitSpec.specType !== 'lower' && flagged.hasUsl ? flagged.usl : null;
+  const lsl = flagged.hasLsl ? flagged.lsl : null;
+  const usl = flagged.hasUsl ? flagged.usl : null;
   const specLimits = [
     { label: 'LSL', value: lsl },
     { label: 'USL', value: usl }
@@ -395,7 +403,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                         textAnchor="middle"
                         fontSize="9"
                         fontWeight="700"
-                        fill={stroke}
+                        fill="currentColor"
+                        className={CPK_CHART_PALETTE.ink.strong}
                       >
                         {row.skippedReason || 'No raw readings'}
                       </text>
@@ -408,7 +417,10 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                         textAnchor="middle"
                         fontSize="9"
                         fontWeight={i === 0 ? 700 : 400}
-                        fill={i === 0 ? stroke : CPK_CHART_PALETTE.slate[500]}
+                        fill="currentColor"
+                        className={
+                          i === 0 ? CPK_CHART_PALETTE.ink.strong : CPK_CHART_PALETTE.ink.body
+                        }
                       >
                         {text}
                       </text>
@@ -419,7 +431,8 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       textAnchor="middle"
                       fontSize="10"
                       fontWeight="800"
-                      fill={stroke}
+                      fill="currentColor"
+                      className={CPK_CHART_PALETTE.ink.strong}
                     >
                       {row.displayCpk === null ? '—' : row.displayCpk.toFixed(2)}
                     </text>
@@ -563,14 +576,34 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                         />
                       </g>
                     ) : (
-                      <text x={distPlotL + 6} y={baseY - 2} fontSize="9" fontWeight="700" fill={stroke}>
+                      <text
+                        x={distPlotL + 6}
+                        y={baseY - 2}
+                        fontSize="9"
+                        fontWeight="700"
+                        fill="currentColor"
+                        className={CPK_CHART_PALETTE.ink.strong}
+                      >
                         {tr('cpk.noCapability')} · {row.skippedReason || tr('cpk.reason.unidentified')}
                       </text>
                     )}
-                    <text x={6} y={baseY - 12} fontSize="9" fontWeight="700" fill={stroke}>
+                    <text
+                      x={6}
+                      y={baseY - 12}
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="currentColor"
+                      className={CPK_CHART_PALETTE.ink.strong}
+                    >
                       {row.model} {phaseLabel(row.phase)}
                     </text>
-                    <text x={6} y={baseY - 1} fontSize="8.5" fill={CPK_CHART_PALETTE.slate[500]}>
+                    <text
+                      x={6}
+                      y={baseY - 1}
+                      fontSize="8.5"
+                      fill="currentColor"
+                      className={CPK_CHART_PALETTE.ink.body}
+                    >
                       {row.config} · {row.side} · {row.noResult ? '—' : row.displayLabel}
                     </text>
                   </g>
@@ -826,7 +859,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
           idx === binCount - 1 ? v >= start && v <= end : v >= start && v < end
         ).length;
         const outOfSpec =
-          (hasLsl && mid < lslVal) || (hasUsl && mid > uslVal) || (specInForce.specType === 'upper' && mid < 0);
+          (hasLsl && mid < lslVal) || (hasUsl && mid > uslVal) || (flagged.specType === 'upper' && mid < 0);
         return { idx, start, end, mid, count, outOfSpec };
       })
     : [];
@@ -1255,25 +1288,29 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
                 Edit Master Spec →
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
-              <div>
-                <span className="text-slate-500 dark:text-slate-400 block">LSL</span>
-                <strong className="text-slate-800 dark:text-slate-200">
-                  {`${specInForce.lsl ?? '—'} ${spec.unit}`}
-                </strong>
-              </div>
+            <div className={`grid ${hasLsl && hasUsl ? 'grid-cols-3' : 'grid-cols-2'} gap-2 text-[11px] tabular-nums`}>
+              {hasLsl && (
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 block">LSL</span>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {`${formatSpecNum(lslVal, specInForce)} ${spec.unit}`}
+                  </strong>
+                </div>
+              )}
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">{tr('ui.nominal')}</span>
                 <strong className="text-blue-700 dark:text-blue-300">
                   {specInForce.nominal ?? '—'} {spec.unit}
                 </strong>
               </div>
-              <div>
-                <span className="text-slate-500 dark:text-slate-400 block">USL</span>
-                <strong className="text-slate-800 dark:text-slate-200">
-                  {`${specInForce.usl ?? '—'} ${spec.unit}`}
-                </strong>
-              </div>
+              {hasUsl && (
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 block">USL</span>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {`${formatSpecNum(uslVal, specInForce)} ${spec.unit}`}
+                  </strong>
+                </div>
+              )}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between">
               <span>Sampling: {samplingLabel}</span>
@@ -1302,47 +1339,51 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
 function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions = [] }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialSpec);
-  const [form, setForm] = useState(() =>
-    initialSpec
-      ? {
-          code: initialSpec.code,
-          name: initialSpec.name,
-          model: initialSpec.model || '',
-          station: initialSpec.station,
-          unit: initialSpec.unit,
-          specType: initialSpec.specType || 'two-sided',
-          lsl: initialSpec.lsl ?? 0,
-          nominal: initialSpec.nominal ?? 0,
-          usl: initialSpec.usl ?? 1,
-          ctq: initialSpec.ctq !== false,
-          limitsConfirmed: initialSpec.limitsProvisional !== true,
-          limitsOwner: initialSpec.limitsOwner || '',
-          limitsDueDate: initialSpec.limitsDueDate || '',
-          cpkTarget: initialSpec.cpkTarget ?? 1.33,
-          metrology: initialSpec.metrology || '',
-          docRef: initialSpec.docRef || '',
-          samplingPlan: initialSpec.samplingPlan || ''
-        }
-      : {
-          code: 'COV_HT',
-          name: 'Cover Height Outlet',
-          model: '',
-          station: 'Final Inspection (OQC)',
-          unit: 'mm',
-          specType: 'two-sided',
-          lsl: 9.7,
-          nominal: 10.0,
-          usl: 10.36,
-          ctq: true,
-          limitsConfirmed: true,
-          limitsOwner: '',
-          limitsDueDate: '',
-          cpkTarget: 1.33,
-          metrology: 'Height Gauge / OMM',
-          docRef: 'SPC-OQC-02 Rev.A',
-          samplingPlan: '32 pcs / Lot'
-        }
-  );
+  const [form, setForm] = useState(() => {
+    if (initialSpec) {
+      // Legacy `one-sided` and stray 0 limits are resolved to the side the spec
+      // actually uses before the fields are filled.
+      const limits = normalizeSpecLimits(initialSpec.specType, initialSpec.lsl, initialSpec.usl);
+      return {
+        code: initialSpec.code,
+        name: initialSpec.name,
+        model: initialSpec.model || '',
+        station: initialSpec.station,
+        unit: initialSpec.unit,
+        specType: limits.specType,
+        lsl: limits.lsl === null ? '' : limits.lsl,
+        nominal: initialSpec.nominal ?? 0,
+        usl: limits.usl === null ? '' : limits.usl,
+        ctq: initialSpec.ctq !== false,
+        limitsConfirmed: initialSpec.limitsProvisional !== true,
+        limitsOwner: initialSpec.limitsOwner || '',
+        limitsDueDate: initialSpec.limitsDueDate || '',
+        cpkTarget: initialSpec.cpkTarget ?? 1.33,
+        metrology: initialSpec.metrology || '',
+        docRef: initialSpec.docRef || '',
+        samplingPlan: initialSpec.samplingPlan || ''
+      };
+    }
+    return {
+      code: 'COV_HT',
+      name: 'Cover Height Outlet',
+      model: '',
+      station: 'Final Inspection (OQC)',
+      unit: 'mm',
+      specType: 'two-sided',
+      lsl: 9.7,
+      nominal: 10.0,
+      usl: 10.36,
+      ctq: true,
+      limitsConfirmed: true,
+      limitsOwner: '',
+      limitsDueDate: '',
+      cpkTarget: 1.33,
+      metrology: 'Height Gauge / OMM',
+      docRef: 'SPC-OQC-02 Rev.A',
+      samplingPlan: '32 pcs / Lot'
+    };
+  });
 
   // New and edited limits take effect on a date the planner chooses, so the
   // revision history stays truthful instead of rewriting past capability.
@@ -1350,9 +1391,11 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
   const revisionHistory = initialSpec ? getSpecRevisions(initialSpec).slice().reverse() : [];
   const describeRevisionLimits = (rev) => {
     const unit = form.unit ? ` ${form.unit}` : '';
-    if (rev.specType === 'upper') return `≤ ${rev.usl}${unit}`;
-    if (rev.specType === 'lower') return `≥ ${rev.lsl}${unit}`;
-    return `${rev.lsl}–${rev.usl}${unit}`;
+    const limits = cpkSpecLimitFlags(rev);
+    if (limits.hasLsl && limits.hasUsl) return `${limits.lsl}–${limits.usl}${unit}`;
+    if (limits.hasUsl) return `≤ ${limits.usl}${unit}`;
+    if (limits.hasLsl) return `≥ ${limits.lsl}${unit}`;
+    return '—';
   };
 
   const handleSubmit = (e) => {
@@ -1450,12 +1493,20 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5">
+          <div className={`grid ${form.specType === 'two-sided' ? 'grid-cols-4' : 'grid-cols-3'} gap-2.5`}>
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.specType')}</label>
               <select
                 value={form.specType}
-                onChange={(e) => setForm({ ...form, specType: e.target.value })}
+                onChange={(e) => {
+                  const specType = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    specType,
+                    lsl: specType === 'upper' ? '' : prev.lsl,
+                    usl: specType === 'lower' ? '' : prev.usl
+                  }));
+                }}
                 className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
               >
                 <option value="two-sided">{tr('spec.typeTwoSided')}</option>
@@ -1463,16 +1514,18 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
                 <option value="lower">{tr('spec.typeLowerOnly')}</option>
               </select>
             </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">LSL</label>
-              <input aria-label="LSL"
-                type="number"
-                step="any"
-                value={form.lsl}
-                onChange={(e) => setForm({ ...form, lsl: e.target.value })}
-                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums disabled:bg-slate-100 dark:disabled:bg-slate-800 dark:dark:disabled:bg-slate-600"
-              />
-            </div>
+            {form.specType !== 'upper' && (
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">LSL</label>
+                <input aria-label="LSL"
+                  type="number"
+                  step="any"
+                  value={form.lsl}
+                  onChange={(e) => setForm({ ...form, lsl: e.target.value })}
+                  className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                />
+              </div>
+            )}
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.nominal')}</label>
               <input aria-label={tr('ui.nominal')}
@@ -1483,16 +1536,18 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
                 className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
               />
             </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">USL</label>
-              <input aria-label="USL"
-                type="number"
-                step="any"
-                value={form.usl}
-                onChange={(e) => setForm({ ...form, usl: e.target.value })}
-                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums disabled:bg-slate-100 dark:disabled:bg-slate-800 dark:dark:disabled:bg-slate-600"
-              />
-            </div>
+            {form.specType !== 'lower' && (
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">USL</label>
+                <input aria-label="USL"
+                  type="number"
+                  step="any"
+                  value={form.usl}
+                  onChange={(e) => setForm({ ...form, usl: e.target.value })}
+                  className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
+                />
+              </div>
+            )}
           </div>
 
           {/* Effective dating: a limit change becomes a revision, not an overwrite. */}
