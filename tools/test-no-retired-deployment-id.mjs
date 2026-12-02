@@ -10,7 +10,7 @@
  * Run: node tools/test-no-retired-deployment-id.mjs   (also part of `npm test`)
  */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,14 +27,12 @@ const SKIP_DIRS = new Set(['node_modules', '.git']);
 
 function walk(dir) {
   const out = [];
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) {
-      if (SKIP_DIRS.has(name)) continue;
-      out.push(...walk(full));
-    } else if (st.isFile()) {
-      out.push(full);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      out.push(...walk(join(dir, entry.name)));
+    } else if (entry.isFile()) {
+      out.push(join(dir, entry.name));
     }
   }
   return out;
@@ -73,4 +71,3 @@ test('retired deployment ID appears only in docs/deployment.md', () => {
   );
 });
 
-if (process.exitCode) process.exit(process.exitCode);
