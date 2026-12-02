@@ -3711,6 +3711,12 @@ const STATUS_TONES = {
   quiet: {
     soft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
   },
+  // Graphite is a state, not an accent: "under way, nothing waiting on a
+  // reviewer". It sits apart from both `quiet` (one shade darker) and the
+  // selection accent, which is never used to describe work.
+  graphite: {
+    soft: 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-600'
+  },
   slate: {
     soft: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800',
     cell: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600',
@@ -12238,20 +12244,21 @@ const STATUS_TONE_BY_STATUS = {
   Approved: 'emerald',
   Blocked: 'rose',
   Rejected: 'rose',
-  // Some lines cleared at this gate and none with a dossier in review yet. Blue sits
-  // between Approved's green and In Review's amber and says "under way, nothing waiting
-  // on a reviewer" — the distinction this status exists to make, so it is not slate.
-  Partial: 'blue',
+  // Some lines cleared at this gate and none with a dossier in review yet.
+  // Graphite sits between quiet and the review colours and says "under way,
+  // nothing waiting on a reviewer" — the distinction this status exists to make.
+  // Blue is the selection accent, so it is never a state.
+  Partial: 'graphite',
   // Programme status.
   'On Track': 'emerald',
   'At Risk': 'rose',
   'On Hold': 'amber',
-  Completed: 'blue',
+  Completed: 'emerald',
   'Active MP': 'emerald',
-  'OK2S Complete': 'blue',
+  'OK2S Complete': 'emerald',
   // Task status and priority.
   'To Do': 'quiet',
-  'In Progress': 'blue',
+  'In Progress': 'graphite',
   Done: 'emerald',
   Critical: 'rose',
   High: 'amber',

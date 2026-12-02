@@ -3819,6 +3819,7 @@ function GateSignOffView({
                     : locked
                     ? t('gate.locked')
                     : statusLabel(roll.status)}
+                  {roll.status === 'Partial' ? ` · ${roll.approvedCount}/${roll.totalCount}` : ''}
                 </div>
               </button>
             );

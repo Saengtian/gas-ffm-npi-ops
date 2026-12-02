@@ -194,6 +194,16 @@ check('every vocabulary member has a tone, and its soft variant exists', () => {
   }
 });
 
+check('state colours are reserved for state, not selection or category', () => {
+  assert.ok(STATUS_TONES.graphite, 'graphite tone is missing');
+  assert.notEqual(STATUS_TONES.graphite.soft, STATUS_TONES.quiet.soft);
+  assert.notEqual(STATUS_TONES.graphite.soft, STATUS_TONES.slate.soft);
+  assert.equal(STATUS_TONE_BY_STATUS.Partial, 'graphite');
+  assert.equal(STATUS_TONE_BY_STATUS['In Progress'], 'graphite');
+  assert.equal(STATUS_TONE_BY_STATUS.Completed, 'emerald');
+  assert.equal(STATUS_TONE_BY_STATUS['OK2S Complete'], 'emerald');
+});
+
 check('no known status wears the fallback, so "unknown" stays distinguishable', () => {
   for (const status of Object.keys(STATUS_TONE_BY_STATUS)) {
     assert.notEqual(
