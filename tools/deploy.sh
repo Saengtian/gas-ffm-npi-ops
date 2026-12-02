@@ -6,7 +6,7 @@
 # version, deploys to the existing deployment with the build digest in the
 # description, then pulls the project back and verifies what Apps Script holds.
 #
-# Usage:  bash tools/deploy.sh [description]
+# Usage:  bash tools/deploy.sh [--dry-run] [description]
 set -euo pipefail
 
 # Clean up temp dirs on exit.
@@ -31,7 +31,7 @@ DEPLOY_ID="AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg
 HEAD_DEPLOY_ID="AKfycbwfobaGEpywTzpxuhTtgoY2mojz2K_WwwPu2dFlvoXH"
 DESCRIPTION="${1:-Deployed from committed build}"
 
-# 1. Refuse a dirty tree.
+# 1. Refuse tracked changes (untracked scratch files are ignored).
 if ! git diff --quiet HEAD; then
   echo "ERROR: tracked files are modified. Commit or stash first." >&2
   git status --short >&2
@@ -113,7 +113,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "DRY RUN: skipping push, version, and deploy"
 else
   clasp push -f
-echo "✓ pushed"
+  echo "✓ pushed"
 
   # Create version and deploy with digest in description.
   FULL_DESC="$DESCRIPTION — Build $DIGEST"
