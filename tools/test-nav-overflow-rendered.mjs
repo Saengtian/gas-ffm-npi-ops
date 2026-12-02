@@ -7,6 +7,11 @@
  * navigation entry in turn, and measures the document at phone, tablet and
  * desktop widths.
  *
+ * Each view's sub-tabs and alternate panels are opened too: the default panel
+ * is often the narrowest or the widest one, and the others (Kanban, Master
+ * Specifications, the KPI deep dive, the cost Projects table) were never
+ * measured at any width.
+ *
  * `Program Setup & Products` is a nav entry that opens a dialog rather than a
  * page. It is opened here too (and closed again) so a missing dialog fails
  * loudly, but its fit is the dialog-fit test's job, not this one's.
@@ -37,7 +42,20 @@ const GROUPS = [
 
 const PAGE_VIEWS = GROUPS.flatMap((group) => group.views).filter((id) => id !== 'setup');
 
-const WALK_PROBE = `(async (groups) => {
+// Sub-tabs / alternate panels that replace a view's main panel. Labels are the
+// default-English button text; a label matches exactly or as a prefix followed
+// by a count, because some tabs carry one ("Projects (4)").
+const PANELS = {
+  overview: ['FPY', 'Final yield', 'Efficiency', 'Claims', 'Cost saving', 'MIH'],
+  tasks: ['List', 'Kanban'],
+  production: ['FPY', 'Final yield', 'UPH', 'Efficiency'],
+  cpk: ['Station × Variable', 'Master Specifications'],
+  costs: ['Dashboard', 'Projects']
+};
+
+const PANEL_STATE_COUNT = Object.values(PANELS).reduce((total, labels) => total + labels.length, 0);
+
+const WALK_PROBE = `(async (groups, panels) => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const FFM = window.__FFM;
   FFM.errors.length = 0;
@@ -103,6 +121,7 @@ const WALK_PROBE = `(async (groups) => {
     [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header);
 
   const results = [];
+  const panelResults = [];
   for (let g = 0; g < groups.length; g++) {
     const header = groupHeaders()[g];
     if (!header) return { error: 'group header ' + g + ' (' + groups[g].label + ') was not rendered', console: FFM.errors.slice(0, 2) };
@@ -159,14 +178,52 @@ const WALK_PROBE = `(async (groups) => {
       const headingEl = document.querySelector('header h1') || main.querySelector('h1');
       const heading = (headingEl ? headingEl.textContent : '').trim().replace(/\\s+/g, ' ');
       results.push({ id, heading, ...measure(), console: FFM.errors.slice(0, 2) });
+
+      // Open every alternate panel this view renders, not just the default one.
+      if (panels[id]) {
+        if (id === 'overview') {
+          const opener = [...document.querySelectorAll('button[aria-expanded]')].find((candidate) =>
+            /deep dive/i.test(candidate.textContent || '')
+          );
+          if (!opener) return { error: 'the Overview deep-dive opener was not rendered' };
+          if (opener.getAttribute('aria-expanded') !== 'true') {
+            opener.click();
+            await sleep(600);
+          }
+        }
+
+        const findTab = (root, label) =>
+          [...root.querySelectorAll('button')].find((candidate) => {
+            const text = (candidate.textContent || '').trim();
+            return text === label || text.startsWith(label + ' (');
+          });
+
+        const labels = panels[id];
+        const anchor = findTab(main, labels[0]);
+        if (!anchor) return { error: 'panel tab ' + labels[0] + ' in ' + id + ' was not found' };
+        const tabGroup = anchor.parentElement;
+        for (const label of labels) {
+          const tab = findTab(tabGroup, label);
+          if (!tab) return { error: 'panel tab ' + label + ' in ' + id + ' was not found' };
+          tab.click();
+          await sleep(300);
+          panelResults.push({
+            view: id,
+            label,
+            textLength: main.textContent.length,
+            ...measure(),
+            console: FFM.errors.slice(0, 2)
+          });
+        }
+      }
     }
   }
 
   // The last navigation click can leave the rail on another group; reset so the
   // next width starts from a stable view.
   FFM.unmount();
-  return { results, canaryOverflow, innerWidth: window.innerWidth, console: FFM.errors.slice(0, 3) };
-})(${JSON.stringify(GROUPS)})`;
+  return { results, panels: panelResults, canaryOverflow, innerWidth: window.innerWidth, console: FFM.errors.slice(0, 3) };
+})(${JSON.stringify(GROUPS)}, ${JSON.stringify(PANELS)})`;
 
 function test(name, fn) {
   try {
@@ -266,6 +323,47 @@ try {
             assert.ok(
               result.mainOverflow <= 1,
               `${result.id} main overflows by ${result.mainOverflow}px`
+            );
+          }
+        });
+
+        test(`no sub-tab or alternate panel overflows at ${width}px`, () => {
+          const panelStates = walked.panels || [];
+          assert.equal(
+            panelStates.length,
+            PANEL_STATE_COUNT,
+            `only ${panelStates.length} alternate panels were measured, expected ${PANEL_STATE_COUNT}`
+          );
+          // A click on a tab that never switched panels would measure the
+          // default one again and pass silently. The views render different
+          // amounts of text per panel, so a single length across a view's
+          // panels means at least some clicks did nothing.
+          const lengthsByView = new Map();
+          for (const panel of panelStates) {
+            if (!lengthsByView.has(panel.view)) lengthsByView.set(panel.view, new Set());
+            lengthsByView.get(panel.view).add(panel.textLength);
+          }
+          for (const [view, lengths] of lengthsByView) {
+            assert.ok(
+              lengths.size > 1,
+              `${view} measured the same text length for every alternate panel; the tab clicks did not switch panels`
+            );
+          }
+
+          for (const panel of panelStates) {
+            if (panel.console?.length) {
+              throw new Error(`${panel.view} → ${panel.label} logged console errors: ${panel.console.join(' | ')}`);
+            }
+            const offenders = panel.offenders?.length
+              ? `; ${panel.offenders.map((entry) => `${entry.tag}.${entry.cls} +${entry.over}px "${entry.text}"`).join(' | ')}`
+              : '';
+            assert.ok(
+              panel.docOverflow <= 0,
+              `${panel.view} → "${panel.label}" overflows by ${panel.docOverflow}px (main ${panel.mainOverflow}px)${offenders}`
+            );
+            assert.ok(
+              panel.mainOverflow <= 1,
+              `${panel.view} → "${panel.label}" main overflows by ${panel.mainOverflow}px`
             );
           }
         });
