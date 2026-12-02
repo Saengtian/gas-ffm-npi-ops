@@ -19,6 +19,9 @@ import { startBrowser } from './lib/headless.mjs';
 // Below Tailwind's `sm` breakpoint (640px), where the scope bar collapses.
 const VIEWPORT = { width: 390, height: 844 };
 
+// `sm` and up, where the filter groups must wrap rather than scroll sideways.
+const WIDE_WIDTHS = [640, 768, 1024, 1280];
+
 const PROBE = `(async () => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const FFM = window.__FFM;
@@ -53,6 +56,38 @@ const PROBE = `(async () => {
 
   FFM.unmount();
   return { initialDisplay, initialExpanded, openDisplay, openExpanded, filters, closedDisplay, closedExpanded, console: FFM.errors.slice(0, 2) };
+})()`;
+
+const OVERFLOW_PROBE = `(async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const FFM = window.__FFM;
+  FFM.errors.length = 0;
+
+  FFM.mount('App', {});
+  await sleep(400);
+
+  const toggle = [...document.querySelectorAll('button[aria-controls="global-scope-controls"]')].find(
+    (button) => button.offsetParent !== null
+  );
+  if (!toggle) return { error: 'no visible scope toggle', console: FFM.errors.slice(0, 2) };
+
+  toggle.click();
+  await sleep(300);
+
+  const bar = document.querySelector('#global-scope-controls');
+  const row = bar ? bar.firstElementChild : null;
+  if (!bar || !row) return { error: 'the scope bar was not rendered', console: FFM.errors.slice(0, 2) };
+
+  const result = {
+    innerWidth: window.innerWidth,
+    docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    barOverflow: bar.scrollWidth - bar.clientWidth,
+    rowOverflow: row.scrollWidth - row.clientWidth,
+    filters: bar.querySelectorAll('button[aria-pressed]').length,
+    console: FFM.errors.slice(0, 2)
+  };
+  FFM.unmount();
+  return result;
 })()`;
 
 function test(name, fn) {
@@ -107,6 +142,23 @@ try {
         assert.equal(measured.closedExpanded, 'false', `toggle reported aria-expanded=${measured.closedExpanded} after the second click`);
         assert.equal(measured.closedDisplay, 'none', `#global-scope-controls rendered with display:${measured.closedDisplay} after the second click`);
       });
+
+      // At `sm` and up the filter groups must wrap onto another line rather
+      // than hiding the overflow behind a horizontal scrollbar.
+      for (const width of WIDE_WIDTHS) {
+        await browser.setViewport(width, 900);
+        const wide = await browser.evaluate(OVERFLOW_PROBE);
+        if (wide?.error) throw new Error(`at ${width}px: ${wide.error}`);
+        if (wide.console?.length) throw new Error(`at ${width}px console errors: ${wide.console.join(' | ')}`);
+
+        test(`the scope bar does not overflow at ${width}px`, () => {
+          assert.ok(wide.innerWidth >= width - 20, `the emulated viewport stayed at ${wide.innerWidth}px`);
+          assert.ok(wide.docOverflow <= 0, `the page overflows horizontally by ${wide.docOverflow}px`);
+          assert.ok(wide.barOverflow <= 0, `#global-scope-controls overflows by ${wide.barOverflow}px`);
+          assert.ok(wide.rowOverflow <= 0, `the scope filter row overflows by ${wide.rowOverflow}px`);
+          assert.ok(wide.filters > 0, 'the filters did not render when opened');
+        });
+      }
     } finally {
       server.close();
     }
