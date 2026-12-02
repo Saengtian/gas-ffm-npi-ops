@@ -751,7 +751,7 @@ function CostSavingModal({
         aria-modal="true"
         aria-labelledby="dialog-cost-saving-modal-title"
         onSubmit={handleSubmit}
-        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
@@ -767,7 +767,7 @@ function CostSavingModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5">
+        <div className="p-5 space-y-3.5 min-h-0 overflow-y-auto">
           <div>
             <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Project / Opportunity Title *</label>
             <input aria-label="Project / Opportunity Title"
@@ -987,7 +987,7 @@ function CostSavingModal({
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -1014,7 +1014,7 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-delete-cost-saving-modal-title"
-        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
@@ -1026,7 +1026,7 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
           </button>
         </div>
 
-        <div className="p-5 space-y-3">
+        <div className="p-5 space-y-3 min-h-0 overflow-y-auto">
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Remove this initiative from the NMB cost saving portfolio? HC reduction and budget totals will recalculate immediately.
           </p>
@@ -1040,7 +1040,7 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -1577,7 +1577,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
         aria-modal="true"
         aria-labelledby="dialog-customer-feedback-modal-title"
         onSubmit={handleSubmit}
-        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h3 id="dialog-customer-feedback-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -1588,7 +1588,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5">
+        <div className="p-5 space-y-3.5 min-h-0 overflow-y-auto">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.location')}</label>
@@ -1784,7 +1784,7 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -1810,7 +1810,7 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-delete-customer-feedback-modal-title"
-        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
@@ -1822,7 +1822,7 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
           </button>
         </div>
 
-        <div className="p-5 space-y-3">
+        <div className="p-5 space-y-3 min-h-0 overflow-y-auto">
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Remove this customer feedback record from the Y2026 tracker?
           </p>
@@ -1836,7 +1836,7 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -1899,7 +1899,7 @@ function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+        <div className="px-5 py-4 space-y-3 overflow-y-auto min-h-0">
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex-1 min-w-[220px]">
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Sheet id or URL</label>
@@ -2027,7 +2027,7 @@ function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {preview ? (writes > 0 ? `${writes} change(s) ready to write` : 'Nothing new to write') : 'Nothing read yet'}
           </span>
@@ -2096,7 +2096,7 @@ function ImportMergePreviewModal({ kind, fileName, summary, samples, removedSamp
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+        <div className="px-5 py-4 space-y-3 overflow-y-auto min-h-0">
           <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all">
             <span className="font-semibold text-slate-700 dark:text-slate-300">{fileName}</span>
             {' · '}
@@ -2210,7 +2210,7 @@ function ImportMergePreviewModal({ kind, fileName, summary, samples, removedSamp
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {nothingToDo
               ? 'No changes to apply.'
@@ -2305,7 +2305,7 @@ function RestoreBackupModal({
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+        <div className="px-5 py-4 space-y-3 overflow-y-auto min-h-0">
           <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all">
             <span className="font-semibold text-slate-700 dark:text-slate-300">{fileName}</span>
             {exportedLabel ? ` · exported ${exportedLabel}` : ''}
@@ -2375,7 +2375,7 @@ function RestoreBackupModal({
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
@@ -2470,7 +2470,7 @@ function WorkspaceExportModal({ json, revision, reason, onClose }) {
           </div>
         </div>
 
-        <div className="px-5 py-3 space-y-2 overflow-y-auto">
+        <div className="px-5 py-3 space-y-2 overflow-y-auto min-h-0">
           <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
             {reason ? `The clipboard was blocked (${reason}). ` : ''}
             The text below is the complete loaded workspace. Copy it, save it as a .json file, and import it
@@ -2490,7 +2490,7 @@ function WorkspaceExportModal({ json, revision, reason, onClose }) {
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="px-5 py-3 shrink-0 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {status === 'copied' ? 'Copied to the clipboard.' : 'Includes the revision and all nine workspace slices.'}
           </span>
@@ -2561,7 +2561,7 @@ function SpecCorrectionModal({
           </h3>
         </div>
 
-        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+        <div className="px-5 py-4 space-y-3 overflow-y-auto min-h-0">
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             <span className="font-semibold text-slate-800 dark:text-slate-200">{code}</span> — {name}. That date
             already has a limit revision, and correcting it rewrites the limits on file for that window.
@@ -2612,7 +2612,7 @@ function SpecCorrectionModal({
           </label>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
@@ -2700,7 +2700,7 @@ function StateHistoryPanel({
           </div>
         </div>
 
-        <div className="px-5 py-3 space-y-3 overflow-y-auto">
+        <div className="px-5 py-3 space-y-3 overflow-y-auto min-h-0">
           <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
             Every save keeps the copy it replaced. Restoring an old revision saves it as a{' '}
             <span className="font-semibold text-slate-800 dark:text-slate-200">new revision</span>, so the state you
@@ -2819,7 +2819,7 @@ function StateHistoryPanel({
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800">
           {confirming ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-amber-800 dark:text-amber-300 max-w-sm">
@@ -5561,7 +5561,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
         aria-modal="true"
         aria-labelledby="dialog-team-member-modal-title"
         onSubmit={handleSubmit}
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
@@ -5582,7 +5582,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5">
+        <div className="p-5 space-y-3.5 min-h-0 overflow-y-auto">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.name')}</label>
@@ -5752,7 +5752,7 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
           {error && <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">{error}</p>}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -5775,7 +5775,7 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-delete-team-member-modal-title"
-        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h3 id="dialog-delete-team-member-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.removeMember')}</h3>
@@ -5789,7 +5789,7 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
           </button>
         </div>
 
-        <div className="p-5 space-y-3">
+        <div className="p-5 space-y-3 min-h-0 overflow-y-auto">
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Remove this member from the team directory? Their tasks, gate dossiers and audit trail stay exactly as
             they are — this only removes the directory entry.
@@ -5814,7 +5814,7 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -6050,7 +6050,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
             aria-modal="true"
             aria-labelledby="dialog-product-master-view-title"
             onSubmit={submit}
-            className="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+            className="w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
               <div>
@@ -6071,7 +6071,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
               </button>
             </div>
 
-            <div className="space-y-4 px-5 py-4">
+            <div className="space-y-4 min-h-0 overflow-y-auto px-5 py-4">
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   Model code
@@ -6143,7 +6143,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
               )}
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-800">
+            <div className="flex justify-end gap-2 shrink-0 border-t border-slate-200 bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
@@ -6166,16 +6166,16 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
             role="dialog"
             aria-modal="true"
             aria-labelledby="dialog-product-master-view-2-title"
-            className="w-full max-w-sm overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+            className="w-full max-w-sm max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
           >
-            <div className="px-5 py-4">
+            <div className="px-5 py-4 min-h-0 overflow-y-auto">
               <h3 id="dialog-product-master-view-2-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Delete {deleting.model}?</h3>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 This removes the product from the model-family registry. Models still used by a program,
                 record or team assignment cannot be deleted.
               </p>
             </div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-800">
+            <div className="flex justify-end gap-2 shrink-0 border-t border-slate-200 bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setDeleting(null)}
@@ -6221,7 +6221,7 @@ function ProgramSetupModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-program-setup-modal-title"
-        className="my-6 w-full max-w-6xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className="my-6 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
@@ -6241,7 +6241,7 @@ function ProgramSetupModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 p-5 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 p-5 xl:grid-cols-2 min-h-0 overflow-y-auto">
           <section className="min-w-0">
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.initProgramBtn')}</h3>
             <NewProjectForm
