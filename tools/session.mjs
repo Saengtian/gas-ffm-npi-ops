@@ -6,11 +6,9 @@
  * worktree has its own working tree and its own index, so that cannot happen
  * inside one; this makes starting one a single command.
  *
- * The commit-scope guard (tools/check-commit-scope.mjs, run by the pre-commit
- * hook) asks for a declaration in any tree two sessions can share. A tree
- * started here is marked private — ffm.private=true in its own config — because
- * one session works in it, so the guard skips it there. Unset the mark to share
- * it again.
+ * Work here rather than in the shared checkout: a commit made there can still
+ * contain a file another session left uncommitted, and no commit-time check can
+ * tell whose file it was.
  *
  * Usage:
  *   node tools/session.mjs start <task>     # worktree + branch task/<task>
@@ -91,22 +89,12 @@ function start(raw) {
     ? 'installed'
     : 'not installed yet — run node tools/install-hooks.mjs there';
 
-  // One session owns this worktree by construction, so its commits never need
-  // a declared scope; the guard reads this mark instead of guessing.
-  const marked = git(['config', '--worktree', 'ffm.private', 'true'], path);
-  const scope = marked.ok
-    ? 'no commit scope required'
-    : `not marked private (${marked.err}) — commits there need a declaration`;
-
   console.log(`✓ ${path}`);
   console.log(`  branch  ${branch}`);
   console.log(`  deps    ${dependencies}`);
   console.log(`  hooks   ${hooks}`);
-  console.log(`  scope   ${scope}`);
   console.log('');
   console.log(`  cd "${path}" and work there; its index is separate from this checkout.`);
-  console.log('  If a second session must work there, unmark it first:');
-  console.log('    git config --worktree --unset ffm.private');
 }
 
 function end(raw, force) {

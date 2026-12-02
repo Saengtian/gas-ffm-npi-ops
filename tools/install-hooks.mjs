@@ -1,5 +1,5 @@
 /**
- * Points this checkout's git hooks at .githooks, so the commit guards run
+ * Points this checkout's git hooks at .githooks, so the commit guard runs
  * without anyone remembering to opt in.
  *
  * Runs from `npm install` via the `prepare` script (and from `npm run
@@ -81,4 +81,4 @@ if (!current.ok || current.out !== HOOKS_PATH) {
   fail(`core.hooksPath reads "${current.out || '(unset)'}" after install`);
 }
 
-console.log(`✓ commit guards installed (core.hooksPath=${HOOKS_PATH})`);
+console.log(`✓ commit guard installed (core.hooksPath=${HOOKS_PATH})`);

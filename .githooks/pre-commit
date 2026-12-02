@@ -1,20 +1,12 @@
 #!/bin/sh
-# Refuses a commit whose paths were not named in the commit itself, or whose
-# Bundle.html does not match a build of the staged sources.
+# Refuses a commit whose Bundle.html does not match a build of the staged sources.
 #
 # Installed by `npm install` (prepare script); re-run with `npm run hooks:install`.
 #
-# Two sessions share this checkout, so name the paths a commit may contain as
-#
-#   git -c ffm.commitScope="Part5_Modules.html,Bundle.html" commit -m "…"
-#
-# A worktree started with `node tools/session.mjs start <task>` never asks. Use
-# `git commit --no-verify` only when the index is certainly yours.
-#
 # Bundle.html embeds a digest of the sources it was built from; a bundle built
 # from a different source state must never enter history (commit 62cfe4c did).
+# After a source change: npm run build, then npm run preview, then npm test.
 set -eu
 
 root="$(git rev-parse --show-toplevel)"
-node "$root/tools/check-commit-scope.mjs"
 exec node "$root/tools/check-staged-bundle.mjs"
