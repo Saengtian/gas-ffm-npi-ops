@@ -10,7 +10,9 @@
  * Each view's sub-tabs and alternate panels are opened too: the default panel
  * is often the narrowest or the widest one, and the others (Kanban, Master
  * Specifications, the KPI deep dive, the cost Projects table) were never
- * measured at any width.
+ * measured at any width. The timeline's three-way sequence priority, the
+ * side/compact grouping and the week/day zoom are separate renderings of the
+ * same page, so each is clicked and measured as well.
  *
  * `Program Setup & Products` is a nav entry that opens a dialog rather than a
  * page. It is opened here too (and closed again) so a missing dialog fails
@@ -53,9 +55,22 @@ const PANELS = {
   costs: ['Dashboard', 'Projects']
 };
 
-const PANEL_STATE_COUNT = Object.values(PANELS).reduce((total, labels) => total + labels.length, 0);
+// Timeline controls, in click order. Unlike the tab groups these live in
+// separate controls; each label is unique in the view. Sequence buttons reset
+// the grouping to Side, so grouping and zoom are clicked afterwards.
+const TIMELINE_CONTROLS = [
+  'LHS → Convert → RHS',
+  'RHS → Convert → LHS',
+  'By Build Readiness',
+  'Compact Config',
+  'Days',
+  'Weeks'
+];
 
-const WALK_PROBE = `(async (groups, panels) => {
+const PANEL_STATE_COUNT =
+  Object.values(PANELS).reduce((total, labels) => total + labels.length, 0) + TIMELINE_CONTROLS.length;
+
+const WALK_PROBE = `(async (groups, panels, timeline) => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const FFM = window.__FFM;
   FFM.errors.length = 0;
@@ -180,7 +195,27 @@ const WALK_PROBE = `(async (groups, panels) => {
       results.push({ id, heading, ...measure(), console: FFM.errors.slice(0, 2) });
 
       // Open every alternate panel this view renders, not just the default one.
-      if (panels[id]) {
+      if (id === 'timeline') {
+        for (const label of timeline) {
+          const control = [...main.querySelectorAll('button')].find((candidate) =>
+            (candidate.textContent || '').trim() === label
+          );
+          if (!control) return { error: 'timeline control ' + label + ' was not found' };
+          control.click();
+          await sleep(350);
+          panelResults.push({
+            view: id,
+            label,
+            control: true,
+            // Every control marks its active option with shadow-2xs; an
+            // inactive click leaves it off, so this proves the panel switched.
+            active: /shadow-2xs/.test(String(control.className || '')),
+            textLength: main.textContent.length,
+            ...measure(),
+            console: FFM.errors.slice(0, 2)
+          });
+        }
+      } else if (panels[id]) {
         if (id === 'overview') {
           const opener = [...document.querySelectorAll('button[aria-expanded]')].find((candidate) =>
             /deep dive/i.test(candidate.textContent || '')
@@ -223,7 +258,7 @@ const WALK_PROBE = `(async (groups, panels) => {
   // next width starts from a stable view.
   FFM.unmount();
   return { results, panels: panelResults, canaryOverflow, innerWidth: window.innerWidth, console: FFM.errors.slice(0, 3) };
-})(${JSON.stringify(GROUPS)}, ${JSON.stringify(PANELS)})`;
+})(${JSON.stringify(GROUPS)}, ${JSON.stringify(PANELS)}, ${JSON.stringify(TIMELINE_CONTROLS)})`;
 
 function test(name, fn) {
   try {
@@ -340,6 +375,7 @@ try {
           // panels means at least some clicks did nothing.
           const lengthsByView = new Map();
           for (const panel of panelStates) {
+            if (panel.control) continue;
             if (!lengthsByView.has(panel.view)) lengthsByView.set(panel.view, new Set());
             lengthsByView.get(panel.view).add(panel.textLength);
           }
@@ -353,6 +389,9 @@ try {
           for (const panel of panelStates) {
             if (panel.console?.length) {
               throw new Error(`${panel.view} → ${panel.label} logged console errors: ${panel.console.join(' | ')}`);
+            }
+            if (panel.control) {
+              assert.equal(panel.active, true, `timeline → "${panel.label}" did not become the active option`);
             }
             const offenders = panel.offenders?.length
               ? `; ${panel.offenders.map((entry) => `${entry.tag}.${entry.cls} +${entry.over}px "${entry.text}"`).join(' | ')}`
