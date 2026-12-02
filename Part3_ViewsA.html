@@ -7,6 +7,23 @@
 // truncate this file's one-line compiled bundle. Build the scheme instead.
 const HTTPS_PREFIX = "https:" + "/".repeat(2);
 
+// One complete accessible name for a KPI card: the visual card already shows
+// label, value, change, target and tone, so the name repeats all of it plus the
+// trend direction instead of leaving the card with only its action label.
+function kpiTrendDirectionText(tile) {
+  const direction = tile && tile.trendDir;
+  if (direction === 'up') return 'trend rising';
+  if (direction === 'down') return 'trend falling';
+  if (direction === 'flat') return 'trend flat';
+  return 'no trend data';
+}
+
+function kpiCardAriaLabel(tile) {
+  return `${tile.label}: ${tile.valueText}, change ${tile.deltaText}, target ${tile.targetText}, ` +
+    `${tile.onTarget ? 'on target' : 'off target'}, ${kpiTrendDirectionText(tile)}. ` +
+    'Open the KPI deep dive.';
+}
+
 // Micro sparkline shown inside each KPI card instead of the single attainment bar.
 // The line is tone-coloured (emerald on target, amber off target, slate neutral),
 // so it reinforces the state the value already reports. No axes or labels — it
@@ -525,7 +542,7 @@ function OverviewView({
               type="button"
               onClick={() => showKpiInInlineDeepDive(tile.key)}
               title={t('overview.tileAction', { label: tile.label })}
-              aria-label={t('overview.tileAction', { label: tile.label })}
+              aria-label={kpiCardAriaLabel(tile)}
               aria-controls="overview-kpi-deep-dive"
               className="group relative text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-3 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-white dark:hover:bg-slate-800/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
             >
