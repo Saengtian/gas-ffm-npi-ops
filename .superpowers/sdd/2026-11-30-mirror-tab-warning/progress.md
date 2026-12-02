@@ -28,12 +28,14 @@ Final: fixed Important #2 — added executable `tools/test-mirror-write-layout.m
 
 Ruling: post-review fixes required a final push/redeploy, so the live deployment is `@10` rather than the plan's expected `@9`; the same deployment ID and URL are preserved — cost: one extra version, no user-visible URL change.
 
-Final: Important #3 evidence captured after the final fix. `clasp push --force` → 16 files; `clasp deploy --deploymentId AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ --description "Mirror tabs: banner preview edge-case fix"` → `@10`; raw `clasp deployments` output:
+Final: Important #3 evidence captured after the final fix. `clasp push --force` → 16 files; `clasp deploy --deploymentId <retired, deleted 2026-12-02> --description "Mirror tabs: banner preview edge-case fix"` → `@10`; raw `clasp deployments` output:
 ```
 Found 2 deployments.
 - AKfycbxXSEVoC4Q0KTMZmIXptF_AzAY7K8hfw8QxgwHQ5WKy @HEAD 
-- AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ @10 - Mirror tabs: banner preview edge-case fix
+- <retired deployment, deleted 2026-12-02> @10 - Mirror tabs: banner preview edge-case fix
 ```
+Note (2026-12-02): the deployment in the two lines above has since been deleted, so the command and the listing are historical evidence only — do not reuse that ID. The live deployment is recorded in `docs/deployment.md`.
+
 Live Sheet verification remains BLOCKED and user-owned; Task 3 is not claimed fully verified.
 
 Final: minor (deferred): duplicated literal `DERIVED VIEW` in writer and preview reader — a future prefix change needs two edits; left because the spec names the prefix as the contract and the ledger already records the cost.
