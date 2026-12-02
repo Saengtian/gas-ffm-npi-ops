@@ -47,4 +47,17 @@ assert.doesNotMatch(trend, /#f43f5e/);
 assert.match(part3, /text-slate-500 dark:text-slate-400">\s*\{tile\.targetText\}/);
 assert.match(read('PART4_DESIGN_INTERNAL_IDENTITY.md'), /^> \*\*Superseded/m);
 
+// Functional text never drops below 11px; the design is dense by size, not by
+// making labels unreadable.
+for (const file of ['Part2_App.html', 'Part3_ViewsA.html', 'Part4_ViewsB.html']) {
+  assert.doesNotMatch(read(file), /text-\[(8|9|10)px\]/, `${file} still has functional text below 11px`);
+}
+
+const design = read('DESIGN.md');
+assert.doesNotMatch(design, /text-\[10px\]/);
+assert.doesNotMatch(design, /10px graphite-400 subtitle/);
+assert.doesNotMatch(design, /10px bold counters/);
+assert.doesNotMatch(design, /between 10px and 14px/);
+assert.match(design, /11px (?:tier is the|is the) functional floor/i);
+
 console.log('design token checks passed');

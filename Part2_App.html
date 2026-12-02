@@ -362,7 +362,8 @@ function NotificationBell({ tasks, today, onSelectTask, onNewTask, onOpenTasks }
         <Bell className="w-4 h-4" />
         {openTasks.length > 0 && (
           <span
-            className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-white tabular-nums text-center ${
+            style={{ minWidth: 20 }}
+            className={`absolute -top-1 -right-1 h-4 px-1 rounded-full text-[11px] font-bold leading-4 text-white tabular-nums text-center ${
               urgent > 0 ? 'bg-rose-600' : 'bg-blue-600'
             }`}
           >

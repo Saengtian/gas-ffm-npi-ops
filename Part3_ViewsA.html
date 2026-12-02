@@ -561,7 +561,7 @@ function OverviewView({
                   </span>
                   {tile.trendDir && tile.trendDir !== 'flat' && (
                     <span
-                      className={`text-[10px] font-bold leading-none self-start mt-1 ${
+                      className={`text-[11px] font-bold leading-none self-start mt-1 ${
                         (tile.mode === 'min'
                           ? tile.trendDir === 'down'
                           : tile.trendDir === 'up')
@@ -583,7 +583,7 @@ function OverviewView({
                     <KpiMicroTrend points={tile.trendPoints} tileKey={tile.key} target={tile.target} tone={tone} />
                   ) : (
                     <span
-                      className="text-[10px] text-slate-300 dark:text-slate-600 font-medium tabular-nums"
+                      className="text-[11px] text-slate-300 dark:text-slate-600 font-medium tabular-nums"
                       title={
                         (tile.trendPoints || []).length === 1
                           ? t('overview.trendOne')
@@ -595,7 +595,7 @@ function OverviewView({
                   )}
                 </div>
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate" title={tile.footnote}>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate" title={tile.footnote}>
                 {t('common.target')} {tile.targetText}{tile.footnote ? ` · ${tile.footnote}` : ''}
               </div>
               {tile.trust && (
@@ -615,7 +615,7 @@ function OverviewView({
               )}
               {/* Hover tooltip: last 3 data points + target + trend direction */}
               {tile.trendPoints && tile.trendPoints.length >= 2 && (
-                <div className="absolute z-20 bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg px-3 py-2 text-[10px] tabular-nums opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity pointer-events-none">
+                <div className="absolute z-20 bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg px-3 py-2 text-[11px] tabular-nums opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity pointer-events-none">
                   <div className="font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     {tile.label}
                   </div>
@@ -1928,7 +1928,7 @@ function ProjectsMatrixView({
                                 .map((part, partIdx) => (
                                   <div key={partIdx}>{part}</div>
                                 ))}
-                              <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                              <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
                                 {row.code7E || '—'}
                               </div>
                             </td>
@@ -1969,7 +1969,7 @@ function ProjectsMatrixView({
                                 <span className="text-slate-400 dark:text-slate-500 font-normal">—</span>
                               )}
                               {c.hasActualShipDate && (
-                                <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 tabular-nums">
+                                <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 tabular-nums">
                                   {c.actualShipDate}
                                 </div>
                               )}
@@ -5875,7 +5875,7 @@ function CpkMasterSpecsView({
                                         {displayCpk.toFixed(2)}
                                         {referenceOnly && (
                                           <span
-                                            className="align-super text-[9px] font-bold opacity-70"
+                                            className="align-super text-[11px] font-bold opacity-70"
                                             title="Shown for reference only: no distribution was accepted for this reading, so it stays out of the Cpk share and family totals"
                                           >
                                             †
@@ -5883,7 +5883,7 @@ function CpkMasterSpecsView({
                                         )}
                                       </>
                                     ) : (
-                                      <span className="block text-[10px] font-semibold leading-tight">
+                                      <span className="block text-[11px] font-semibold leading-tight">
                                         {noResult ? skippedReason : 'Provisional*'}
                                       </span>
                                     )}
