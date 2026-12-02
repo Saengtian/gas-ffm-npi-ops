@@ -475,8 +475,7 @@ function App() {
   const [activeView, setActiveView] = useState('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mobileScopeOpen, setMobileScopeOpen] = useState(false);
-  // Desktop scope bar: one row, collapsible down to the label + counts line.
+  // Scope bar: one collapsible filter row, shared by mobile toggle and desktop toggle.
   const [scopeFiltersOpen, setScopeFiltersOpen] = useState(false);
   const [navGroupOverride, setNavGroupOverride] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -4269,8 +4268,8 @@ function App() {
             <div className="sm:hidden flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setMobileScopeOpen((open) => !open)}
-                aria-expanded={mobileScopeOpen}
+                onClick={() => setScopeFiltersOpen((open) => !open)}
+                aria-expanded={scopeFiltersOpen}
                 aria-controls="global-scope-controls"
                 style={{ minHeight: 44 }}
                 className="flex-1 flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-left"
@@ -4281,7 +4280,7 @@ function App() {
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
                   {scopedProjects.length} {t('shell.programsShort')} · {globalStats.activeLineCount} {t('shell.linesShort')}
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${mobileScopeOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${scopeFiltersOpen ? 'rotate-180' : ''}`} />
                 </span>
               </button>
               {isGlobalFilterActive && (
@@ -4295,7 +4294,7 @@ function App() {
             </div>
             <div
               id="global-scope-controls"
-              className={`${mobileScopeOpen ? 'flex' : 'hidden'} sm:flex`}
+              className={`${scopeFiltersOpen ? 'flex' : 'hidden'} sm:flex`}
             >
             <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-full sm:flex-nowrap sm:items-center sm:gap-1 sm:overflow-x-auto">
               <span className="col-span-2 inline-flex w-full items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:hidden">
@@ -4328,7 +4327,7 @@ function App() {
                   {t('shell.rowsShort')}
                 </span>
               </div>
-              {(scopeFiltersOpen || mobileScopeOpen) && (
+              {scopeFiltersOpen && (
                 <>
               <div className="col-span-2 inline-flex w-full shrink-0 items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:col-auto sm:w-auto sm:justify-start">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('ui.portfolio')}</span>
