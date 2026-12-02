@@ -5931,20 +5931,16 @@ function CpkMasterSpecsView({
             <table className="table-freeze-first w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="py-2.5 px-4 whitespace-nowrap">{tr('ui.paramCode')}</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">CTQ</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.paramName')}</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.model')}</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.stationProcess')}</th>
-                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">LSL</th>
-                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">{tr('ui.nominal')}</th>
-                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">USL</th>
-                  <th className="py-2.5 px-2 whitespace-nowrap">{tr('ui.unit')}</th>
-                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">{tr('ui.targetCpk')}</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Limits Effective</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.metrology')}</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">{tr('ui.controlPlanDoc')}</th>
-                  <th className="py-2.5 px-4 text-right whitespace-nowrap">{tr('ui.actions')}</th>
+                  <th className="py-2.5 px-3">{tr('ui.paramName')}</th>
+                  <th className="py-2.5 px-2.5">
+                    {tr('ui.model')} · {tr('ui.stationProcess')}
+                  </th>
+                  <th className="py-2.5 px-2.5 text-right">Limits (LSL / Nom / USL)</th>
+                  <th className="py-2.5 px-2.5 text-right">{tr('ui.targetCpk')}</th>
+                  <th className="py-2.5 px-3">
+                    {tr('ui.metrology')} · {tr('ui.controlPlanDoc')}
+                  </th>
+                  <th className="py-2.5 px-3 text-right">{tr('ui.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -5952,86 +5948,81 @@ function CpkMasterSpecsView({
                   const limits = describeSpecLimits(spec);
                   const specLimits = cpkSpecLimitFlags(spec);
                   return (
-                  <tr key={spec.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
-                    <td className="py-2.5 px-4 font-mono font-bold text-blue-700 dark:text-blue-300 whitespace-nowrap">
-                      {spec.code}
-                    </td>
-                    <td className="py-2.5 px-2.5 whitespace-nowrap">
-                      {spec.ctq === false ? (
-                        <span className="px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 font-semibold">
-                          No
-                        </span>
-                      ) : (
-                        <span className="px-1.5 py-0.5 rounded border bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 font-semibold">
-                          Yes
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      <div>{spec.name}</div>
-                      {spec.limitsProvisional === true && (
-                        <div className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
-                          Provisional limits
+                    <tr key={spec.id} className="align-top hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-bold text-blue-700 dark:text-blue-300">{spec.code}</span>
+                          {spec.ctq === false ? (
+                            <span className="px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 text-[11px] font-semibold">
+                              No CTQ
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded border bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 text-[11px] font-semibold">
+                              CTQ
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      {spec.model ? (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">
-                          {spec.model}
-                        </span>
-                      ) : (
-                        <span className="text-slate-500 dark:text-slate-400">{tr('ui.allModels')}</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">{stationLabel(spec.station)}</td>
-                    <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                      {specLimits.hasLsl ? specLimits.lsl : '—'}
-                    </td>
-                    <td className="py-2.5 px-2.5 text-right font-semibold text-blue-700 dark:text-blue-300">
-                      {spec.nominal}
-                    </td>
-                    <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                      {specLimits.hasUsl ? specLimits.usl : '—'}
-                    </td>
-                    <td className="py-2.5 px-2 text-slate-500 dark:text-slate-400">{spec.unit}</td>
-                    <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 dark:text-emerald-300">
-                      ≥ {Number(spec.cpkTarget).toFixed(2)}
-                    </td>
-                    <td className="py-2.5 px-2.5 whitespace-nowrap text-slate-600 dark:text-slate-400">
-                      <span
-                        title={`${limits.count} limit revision(s) on file — Cpk records use the one in force on their measurement date`}
-                      >
-                        {limits.label}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                      {spec.metrology}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {spec.docRef}
-                    </td>
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onEditSpec(spec)}
-                          title="Edit Master Specification"
-                          className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
+                        <div className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">{spec.name}</div>
+                        {spec.limitsProvisional === true && (
+                          <div className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
+                            Provisional limits
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5">
+                        {spec.model ? (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">
+                            {spec.model}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500 dark:text-slate-400">{tr('ui.allModels')}</span>
+                        )}
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          {stationLabel(spec.station)}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right">
+                        <div className="text-slate-700 dark:text-slate-300">
+                          {specLimits.hasLsl ? specLimits.lsl : '—'} /{' '}
+                          <span className="font-semibold text-blue-700 dark:text-blue-300">{spec.nominal}</span> /{' '}
+                          {specLimits.hasUsl ? specLimits.usl : '—'}{' '}
+                          <span className="text-slate-500 dark:text-slate-400">{spec.unit}</span>
+                        </div>
+                        <div
+                          className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400"
+                          title={`${limits.count} limit revision(s) on file — Cpk records use the one in force on their measurement date`}
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSpec(spec)}
-                          title="Delete Master Specification"
-                          className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                          {limits.label}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                        ≥ {Number(spec.cpkTarget).toFixed(2)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="text-slate-600 dark:text-slate-300">{spec.metrology}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">{spec.docRef}</div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditSpec(spec)}
+                            title="Edit Master Specification"
+                            className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSpec(spec)}
+                            title="Delete Master Specification"
+                            className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
