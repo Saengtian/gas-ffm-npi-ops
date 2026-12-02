@@ -14,6 +14,10 @@
  * side/compact grouping and the week/day zoom are separate renderings of the
  * same page, so each is clicked and measured as well.
  *
+ * The panels are measured again under Thai and Japanese: longer translations
+ * change how the tabs, boards and tables wrap, and the English labels alone
+ * cannot show that.
+ *
  * `Program Setup & Products` is a nav entry that opens a dialog rather than a
  * page. It is opened here too (and closed again) so a missing dialog fails
  * loudly, but its fit is the dialog-fit test's job, not this one's.
@@ -70,11 +74,25 @@ const TIMELINE_CONTROLS = [
 const PANEL_STATE_COUNT =
   Object.values(PANELS).reduce((total, labels) => total + labels.length, 0) + TIMELINE_CONTROLS.length;
 
-const WALK_PROBE = `(async (groups, panels, timeline) => {
+// Views whose alternate panels are re-measured in each language: the ones the
+// request names (Kanban, specs, deep dive, Projects) plus the timeline renderings.
+const LANGUAGE_TARGETS = ['overview', 'timeline', 'tasks', 'production', 'cpk', 'costs'];
+
+// The script ranges prove the app actually switched language; a mount that
+// silently stayed English would otherwise pass every layout assertion.
+const LANGUAGES = [
+  { code: 'th', script: '\\u0E00-\\u0E7F' },
+  { code: 'ja', script: '\\u3040-\\u30FF\\u4E00-\\u9FFF' }
+];
+
+const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const FFM = window.__FFM;
   FFM.errors.length = 0;
+  const targets = config.targets;
 
+  // The language is read once at page load, so the caller reloads with the
+  // stored value set; mounting again here would keep the boot language.
   FFM.mount('App', {});
   await sleep(500);
 
@@ -156,6 +174,7 @@ const WALK_PROBE = `(async (groups, panels, timeline) => {
 
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
+      if (targets && !targets.includes(id)) continue;
       // The setup dialog can close a group on the way out; re-open and re-read
       // the entries immediately before every click rather than once per group.
       let currentHeader = groupHeaders()[g];
@@ -217,38 +236,68 @@ const WALK_PROBE = `(async (groups, panels, timeline) => {
         }
       } else if (panels[id]) {
         if (id === 'overview') {
-          const opener = [...document.querySelectorAll('button[aria-expanded]')].find((candidate) =>
-            /deep dive/i.test(candidate.textContent || '')
-          );
-          if (!opener) return { error: 'the Overview deep-dive opener was not rendered' };
-          if (opener.getAttribute('aria-expanded') !== 'true') {
-            opener.click();
-            await sleep(600);
+          // The deep-dive title is translated, so its disclosure cannot be
+          // found by English text. The KPI tab labels are not translated:
+          // click collapsed disclosures until the FPY tab appears.
+          const tabsPresent = () =>
+            [...main.querySelectorAll('button')].some((candidate) => (candidate.textContent || '').trim() === 'FPY');
+          const openers = [...main.querySelectorAll('button[aria-expanded]')];
+          if (!openers.length) return { error: 'the Overview deep-dive opener was not rendered' };
+          for (const opener of openers) {
+            if (tabsPresent()) break;
+            if (opener.getAttribute('aria-expanded') !== 'true') {
+              opener.click();
+              await sleep(600);
+            }
           }
+          if (!tabsPresent()) return { error: 'the Overview deep-dive tabs did not appear after opening the disclosures' };
         }
 
-        const findTab = (root, label) =>
-          [...root.querySelectorAll('button')].find((candidate) => {
-            const text = (candidate.textContent || '').trim();
-            return text === label || text.startsWith(label + ' (');
-          });
+        if (id === 'tasks') {
+          // The List/Kanban labels are translated; the toggle's two buttons
+          // are identifiable by their class and clicked in order instead.
+          const toggle = [...main.querySelectorAll('button')].find((candidate) =>
+            String(candidate.className || '').includes('px-2.5 py-1 rounded-md font-semibold')
+          );
+          if (!toggle) return { error: 'the tasks view/list toggle was not found' };
+          const taskGroup = toggle.parentElement;
+          const taskTabs = [...taskGroup.querySelectorAll('button')];
+          if (taskTabs.length < 2) return { error: 'the tasks view/list toggle has ' + taskTabs.length + ' options' };
+          for (const tab of taskTabs) {
+            tab.click();
+            await sleep(300);
+            panelResults.push({
+              view: id,
+              label: (tab.textContent || '').trim(),
+              textLength: main.textContent.length,
+              ...measure(),
+              console: FFM.errors.slice(0, 2)
+            });
+          }
+        } else {
+          const findTab = (root, label) =>
+            [...root.querySelectorAll('button')].find((candidate) => {
+              const text = (candidate.textContent || '').trim();
+              return text === label || text.startsWith(label + ' (');
+            });
 
-        const labels = panels[id];
-        const anchor = findTab(main, labels[0]);
-        if (!anchor) return { error: 'panel tab ' + labels[0] + ' in ' + id + ' was not found' };
-        const tabGroup = anchor.parentElement;
-        for (const label of labels) {
-          const tab = findTab(tabGroup, label);
-          if (!tab) return { error: 'panel tab ' + label + ' in ' + id + ' was not found' };
-          tab.click();
-          await sleep(300);
-          panelResults.push({
-            view: id,
-            label,
-            textLength: main.textContent.length,
-            ...measure(),
-            console: FFM.errors.slice(0, 2)
-          });
+          const labels = panels[id];
+          const anchor = findTab(main, labels[0]);
+          if (!anchor) return { error: 'panel tab ' + labels[0] + ' in ' + id + ' was not found' };
+          const tabGroup = anchor.parentElement;
+          for (const label of labels) {
+            const tab = findTab(tabGroup, label);
+            if (!tab) return { error: 'panel tab ' + label + ' in ' + id + ' was not found' };
+            tab.click();
+            await sleep(300);
+            panelResults.push({
+              view: id,
+              label,
+              textLength: main.textContent.length,
+              ...measure(),
+              console: FFM.errors.slice(0, 2)
+            });
+          }
         }
       }
     }
@@ -256,9 +305,22 @@ const WALK_PROBE = `(async (groups, panels, timeline) => {
 
   // The last navigation click can leave the rail on another group; reset so the
   // next width starts from a stable view.
+  // Read the translated text before unmounting: afterwards the body holds only
+  // the English harness shell.
+  const translated = config.script
+    ? new RegExp('[' + config.script + ']').test(document.body.textContent)
+    : true;
   FFM.unmount();
-  return { results, panels: panelResults, canaryOverflow, innerWidth: window.innerWidth, console: FFM.errors.slice(0, 3) };
-})(${JSON.stringify(GROUPS)}, ${JSON.stringify(PANELS)}, ${JSON.stringify(TIMELINE_CONTROLS)})`;
+  return {
+    results,
+    panels: panelResults,
+    canaryOverflow,
+    innerWidth: window.innerWidth,
+    language: config.language,
+    translated,
+    console: FFM.errors.slice(0, 3)
+  };
+})(${JSON.stringify(GROUPS)}, ${JSON.stringify(PANELS)}, ${JSON.stringify(TIMELINE_CONTROLS)}, ${JSON.stringify(options)})`;
 
 function test(name, fn) {
   try {
@@ -285,6 +347,49 @@ function describeFailure(result) {
   return parts.join(' | ');
 }
 
+function assertPanelsClear(panelStates, context) {
+  assert.equal(
+    panelStates.length,
+    PANEL_STATE_COUNT,
+    `${context}: only ${panelStates.length} alternate panels were measured, expected ${PANEL_STATE_COUNT}`
+  );
+  // A click on a tab that never switched panels would measure the default one
+  // again and pass silently. The views render different amounts of text per
+  // panel, so a single length across a view's panels means clicks did nothing.
+  const lengthsByView = new Map();
+  for (const panel of panelStates) {
+    if (panel.control) continue;
+    if (!lengthsByView.has(panel.view)) lengthsByView.set(panel.view, new Set());
+    lengthsByView.get(panel.view).add(panel.textLength);
+  }
+  for (const [view, lengths] of lengthsByView) {
+    assert.ok(
+      lengths.size > 1,
+      `${context}: ${view} measured the same text length for every alternate panel; the tab clicks did not switch panels`
+    );
+  }
+
+  for (const panel of panelStates) {
+    if (panel.console?.length) {
+      throw new Error(`${context}: ${panel.view} → ${panel.label} logged console errors: ${panel.console.join(' | ')}`);
+    }
+    if (panel.control) {
+      assert.equal(panel.active, true, `${context}: timeline → "${panel.label}" did not become the active option`);
+    }
+    const offenders = panel.offenders?.length
+      ? `; ${panel.offenders.map((entry) => `${entry.tag}.${entry.cls} +${entry.over}px "${entry.text}"`).join(' | ')}`
+      : '';
+    assert.ok(
+      panel.docOverflow <= 0,
+      `${context}: ${panel.view} → "${panel.label}" overflows by ${panel.docOverflow}px (main ${panel.mainOverflow}px)${offenders}`
+    );
+    assert.ok(
+      panel.mainOverflow <= 1,
+      `${context}: ${panel.view} → "${panel.label}" main overflows by ${panel.mainOverflow}px`
+    );
+  }
+}
+
 let browser = null;
 try {
   browser = await startBrowser(WIDTHS[0]).catch((error) => {
@@ -304,6 +409,13 @@ try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${server.address().port}/`;
 
+    // The app snapshots the stored language when the page loads, so a language
+    // run means writing the preference and reloading, not just re-mounting.
+    const openInLanguage = async (code) => {
+      await browser.evaluate(`localStorage.setItem('ffm-language', ${JSON.stringify(code)})`);
+      await browser.navigate(url);
+    };
+
     try {
       await browser.navigate(url);
 
@@ -312,7 +424,8 @@ try {
 
         // A mount per width keeps the walk independent: no dialog, scope or
         // navigation state carries over from the previous viewport.
-        const walked = await browser.evaluate(WALK_PROBE);
+        await openInLanguage('en');
+        const walked = await browser.evaluate(walkProbe({ language: 'en', targets: null, script: '' }));
         if (walked?.error) {
           const detail = walked.entries?.length ? ` (rendered: ${walked.entries.join(' | ')}; active: ${walked.active})` : '';
           throw new Error(`at ${width}px: ${walked.error}${detail}`);
@@ -363,49 +476,33 @@ try {
         });
 
         test(`no sub-tab or alternate panel overflows at ${width}px`, () => {
-          const panelStates = walked.panels || [];
-          assert.equal(
-            panelStates.length,
-            PANEL_STATE_COUNT,
-            `only ${panelStates.length} alternate panels were measured, expected ${PANEL_STATE_COUNT}`
+          assertPanelsClear(walked.panels || [], `${width}px`);
+        });
+
+        for (const { code, script } of LANGUAGES) {
+          await openInLanguage(code);
+          const localized = await browser.evaluate(
+            walkProbe({ language: code, targets: LANGUAGE_TARGETS, script })
           );
-          // A click on a tab that never switched panels would measure the
-          // default one again and pass silently. The views render different
-          // amounts of text per panel, so a single length across a view's
-          // panels means at least some clicks did nothing.
-          const lengthsByView = new Map();
-          for (const panel of panelStates) {
-            if (panel.control) continue;
-            if (!lengthsByView.has(panel.view)) lengthsByView.set(panel.view, new Set());
-            lengthsByView.get(panel.view).add(panel.textLength);
-          }
-          for (const [view, lengths] of lengthsByView) {
-            assert.ok(
-              lengths.size > 1,
-              `${view} measured the same text length for every alternate panel; the tab clicks did not switch panels`
-            );
+          if (localized?.error) throw new Error(`at ${width}px ${code}: ${localized.error}`);
+          if (localized.console?.length) {
+            throw new Error(`at ${width}px ${code} console errors: ${localized.console.join(' | ')}`);
           }
 
-          for (const panel of panelStates) {
-            if (panel.console?.length) {
-              throw new Error(`${panel.view} → ${panel.label} logged console errors: ${panel.console.join(' | ')}`);
-            }
-            if (panel.control) {
-              assert.equal(panel.active, true, `timeline → "${panel.label}" did not become the active option`);
-            }
-            const offenders = panel.offenders?.length
-              ? `; ${panel.offenders.map((entry) => `${entry.tag}.${entry.cls} +${entry.over}px "${entry.text}"`).join(' | ')}`
-              : '';
-            assert.ok(
-              panel.docOverflow <= 0,
-              `${panel.view} → "${panel.label}" overflows by ${panel.docOverflow}px (main ${panel.mainOverflow}px)${offenders}`
+          test(`the ${code} panels rendered without overflow at ${width}px`, () => {
+            assert.equal(localized.translated, true, `the page did not switch to ${code}`);
+            assert.ok(localized.canaryOverflow > 0, 'the overflow detector did not see its own canary');
+            assert.equal(
+              localized.results.length,
+              LANGUAGE_TARGETS.length,
+              `${code} measured ${localized.results.length} pages, expected ${LANGUAGE_TARGETS.length}`
             );
-            assert.ok(
-              panel.mainOverflow <= 1,
-              `${panel.view} → "${panel.label}" main overflows by ${panel.mainOverflow}px`
-            );
-          }
-        });
+            for (const page of localized.results) {
+              assert.ok(page.heading.length > 0, `${page.id} rendered without a page heading in ${code}`);
+            }
+            assertPanelsClear(localized.panels || [], `${width}px ${code}`);
+          });
+        }
       }
     } finally {
       server.close();

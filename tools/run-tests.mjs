@@ -33,7 +33,7 @@ for (const name of files) {
   const result = spawnSync(process.execPath, [join(TOOLS, name)], {
     cwd: ROOT,
     encoding: 'utf8',
-    timeout: 120000
+    timeout: 240000
   });
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   const passed = (output.match(/^PASS /gm) || []).length;
@@ -46,7 +46,7 @@ for (const name of files) {
   } else {
     const reason =
       result.error && result.error.code === 'ETIMEDOUT'
-        ? 'timed out after 120s'
+        ? 'timed out after 240s'
         : `exit ${result.status === null ? 'signal ' + result.signal : result.status}`;
     console.log(`FAIL  ${name}  (${passed} passed, ${failed} failed, ${ms} ms) — ${reason}`);
     if (output.trim()) {
