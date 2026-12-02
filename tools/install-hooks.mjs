@@ -51,6 +51,9 @@ if (!existsSync(hook)) {
 }
 chmodSync(hook, 0o755);
 
+const pushHook = join(ROOT, HOOKS_PATH, 'pre-push');
+if (existsSync(pushHook)) chmodSync(pushHook, 0o755);
+
 // A linked worktree shares the repository config with its siblings unless
 // extensions.worktreeConfig is on. Enable it and scope the path to this
 // worktree, so installing here cannot misdirect another checkout's hooks (and
