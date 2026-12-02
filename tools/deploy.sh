@@ -9,7 +9,11 @@
 # Usage:  bash tools/deploy.sh [--dry-run] [description]
 set -euo pipefail
 
-# Clean up temp dirs on exit.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+# Clean up temp dirs on exit. This is the only removal path: every early exit
+# leaves the temp trees to the trap, so no step can skip or repeat cleanup.
 cleanup() {
   if [ -d "$ROOT/.tmp-deploy/node_modules" ] && command -v powershell.exe >/dev/null 2>&1; then
     powershell.exe -NoProfile -Command "[System.IO.Directory]::Delete('$ROOT/.tmp-deploy/node_modules')" 2>/dev/null || true
@@ -17,9 +21,8 @@ cleanup() {
   rm -rf "$ROOT/.tmp-deploy" "$ROOT/.tmp-verify"
 }
 trap cleanup EXIT
-
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+# Clear leftovers from a run that died before its trap could fire.
+cleanup
 
 DRY_RUN=0
 if [ "${1:-}" = "--dry-run" ]; then
@@ -70,7 +73,6 @@ fi
 echo "✓ deployment list contains only @HEAD and the live deployment"
 
 # 2. Build from a clean git archive of HEAD.
-rm -rf .tmp-deploy
 mkdir -p .tmp-deploy
 git archive HEAD | tar -x -C .tmp-deploy
 echo "✓ git archive extracted"
@@ -93,8 +95,6 @@ echo "$BUILD_OUTPUT"
 DIGEST="$(echo "$BUILD_OUTPUT" | grep -oP 'build \K[0-9a-f]+' || true)"
 if [ -z "$DIGEST" ]; then
   echo "ERROR: could not extract build digest from build output" >&2
-  cd "$ROOT"
-  rm -rf .tmp-deploy
   exit 1
 fi
 echo "✓ build digest: $DIGEST"
@@ -102,8 +102,6 @@ echo "✓ build digest: $DIGEST"
 # Assert rebuilt Bundle.html matches committed Bundle.html byte-for-byte.
 if ! cmp -s Bundle.html <(git -C "$ROOT" show "HEAD:Bundle.html"); then
   echo "ERROR: rebuilt Bundle.html does not match committed Bundle.html (drift)" >&2
-  cd "$ROOT"
-  rm -rf .tmp-deploy
   exit 1
 fi
 echo "✓ rebuilt Bundle.html matches committed"
@@ -157,7 +155,6 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 # 5. Pull back and verify what Apps Script holds.
-rm -rf .tmp-verify
 mkdir -p .tmp-verify
 cd .tmp-verify
 # Copy .clasp.json so clasp knows which project to pull.
@@ -166,14 +163,10 @@ clasp pull
 # Verify the pulled Bundle.html matches what we deployed.
 if ! cmp -s Bundle.html "$ROOT/Bundle.html"; then
   echo "ERROR: pulled Bundle.html does not match deployed Bundle.html" >&2
-  cd "$ROOT"
-  rm -rf .tmp-deploy .tmp-verify
   exit 1
 fi
 echo "✓ pulled project matches deployed Bundle.html"
 cd "$ROOT"
 
-# 6. Clean up.
-rm -rf .tmp-deploy .tmp-verify
-# Remove junction/symlink safely.
+# 6. Temp trees are removed by the EXIT trap; nothing to do here.
 echo "✓ deploy complete — Build $DIGEST"
