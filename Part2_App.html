@@ -496,6 +496,18 @@ function App() {
     setTheme(next);
   };
 
+  // Freeze first column global toggle — persisted per browser/user session,
+  // applied as `table-freeze-first` to every table when on.
+  const [freezeFirstColumn, setFreezeFirstColumn] = useState(() => {
+    try { return localStorage.getItem('ffm-freeze-first-column') === 'true'; } catch (e) { return false; }
+  });
+
+  const toggleFreezeFirstColumn = () => {
+    const next = !freezeFirstColumn;
+    try { localStorage.setItem('ffm-freeze-first-column', next ? 'true' : 'false'); } catch (e) {}
+    setFreezeFirstColumn(next);
+  };
+
   // Language is a per-browser preference, like the theme: it changes the shell
   // immediately and never writes to the shared workspace.
   const [language, setLanguage] = useState(() => readStoredLanguage());
@@ -518,6 +530,35 @@ function App() {
   useEffect(() => {
     if (typeof document !== 'undefined') document.documentElement.lang = language;
   }, [language]);
+
+  // Global shortcut: Ctrl/Cmd+Shift+F toggles "freeze first column" on every
+  // table. Persisted per user/session in localStorage ('ffm-freeze-first-column').
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'F' || event.key === 'f')) {
+        event.preventDefault();
+        toggleFreezeFirstColumn();
+        return;
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [freezeFirstColumn]);
+
+  // When the freeze toggle is on, add `table-freeze-first` to every table so the
+  // first column stays pinned while horizontally scrolling.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const applyFreeze = () => {
+      const tables = document.querySelectorAll('table');
+      tables.forEach((table) => {
+        if (freezeFirstColumn) table.classList.add('table-freeze-first');
+        else table.classList.remove('table-freeze-first');
+      });
+    };
+    applyFreeze();
+    return undefined;
+  }, [freezeFirstColumn]);
 
   const [projects, setProjects] = useState(() => INITIAL_PROJECTS.map(withCanonicalProgramPhase));
   const [tasks, setTasks] = useState(() => INITIAL_TASKS.map(normalizeTask));

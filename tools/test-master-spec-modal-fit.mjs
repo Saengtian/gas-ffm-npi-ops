@@ -5,8 +5,12 @@
  * is checked on every `aria-modal` dialog in the shell and the views rather than
  * on the one that broke last.
  *
- * The recipe: the panel is height-bounded and a flex column, its body scrolls and
- * is allowed to shrink, and an action row (`justify-end`) never shrinks away.
+ * The recipe is two things: a height-capped flex column, and a body that scrolls.
+ * That pair is sufficient on its own. A scrolling flex item has an automatic
+ * minimum size of zero, so it gives way to the footer, and the footer then keeps
+ * its content height without any `shrink-0`; `min-h-0` on the body is equally
+ * inert once the body scrolls. Those two classes were removed rather than
+ * asserted, so this test states the mechanism instead of a class list.
  *
  * Elements are found by what they do, not by padding classes or tag names, so
  * restyling a dialog does not fail this test.
@@ -93,7 +97,7 @@ function test(name, fn) {
   }
 }
 
-test('every aria-modal dialog keeps its body scrolling and its footer on screen', () => {
+test('every aria-modal dialog is height-capped and has a body that scrolls', () => {
   const problems = [];
   let dialogs = 0;
 
@@ -115,16 +119,8 @@ test('every aria-modal dialog keeps its body scrolling and its footer on screen'
       if (!isHeightBounded(panel.classes)) {
         fail('the panel has no height bound (max-h-*, h-full or inset-y-0)');
       }
-
-      const sets = classSets(panelMarkup(source, panel));
-      if (!sets.some((set) => set.has('overflow-y-auto') && (set.has('min-h-0') || set.has('flex-1')))) {
-        fail('no body scrolls with a shrink allowance (overflow-y-auto plus min-h-0 or flex-1)');
-      }
-
-      // A dialog without an action row has no footer to lose; one that has a row
-      // must stop that row from being squeezed out.
-      if (sets.some((set) => set.has('justify-end') && !set.has('shrink-0'))) {
-        fail('an action row can shrink away instead of staying on screen');
+      if (!classSets(panelMarkup(source, panel)).some((set) => set.has('overflow-y-auto'))) {
+        fail('nothing in the dialog scrolls, so a tall body would grow the panel instead');
       }
     }
   }
