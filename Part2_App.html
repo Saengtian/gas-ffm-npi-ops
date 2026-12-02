@@ -3846,24 +3846,26 @@ function App() {
   const groupOf = (id) => navGroups.find((g) => g.ids.includes(id))?.id || 'run';
   const openNavGroup = navGroupOverride || groupOf(activeView);
 
+  // The page heading is the navigation label, never a separate longer title:
+  // one vocabulary for the rail and the header.
   const viewTitles = {
-    overview: t('title.overview'),
-    actions: t('title.actions'),
-    projects: t('title.projects'),
-    setup: t('title.setup'),
-    timeline: t('title.timeline'),
-    tasks: t('title.tasks'),
-    gates: t('title.gates'),
-    ledger: t('title.ledger'),
-    cpk: t('title.cpk'),
-    costs: t('title.costs'),
-    feedback: t('title.feedback'),
-    production: t('title.production'),
-    quality: t('title.quality'),
-    forecast: t('title.forecast'),
-    team: t('title.team'),
-    reports: t('title.reports'),
-    settings: t('title.settings')
+    overview: t('nav.overview'),
+    actions: t('nav.actions'),
+    projects: t('nav.projects'),
+    setup: t('nav.setup'),
+    timeline: t('nav.timeline'),
+    tasks: t('nav.tasks'),
+    gates: t('nav.gates'),
+    ledger: t('nav.ledger'),
+    cpk: t('nav.cpk'),
+    costs: t('nav.costs'),
+    feedback: t('nav.feedback'),
+    production: t('nav.production'),
+    quality: t('nav.quality'),
+    forecast: t('nav.forecast'),
+    team: t('nav.team'),
+    reports: t('nav.reports'),
+    settings: t('nav.settings')
   };
 
   // One definition of the scope controls: the header renders them, and the

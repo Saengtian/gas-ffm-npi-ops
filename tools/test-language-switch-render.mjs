@@ -131,7 +131,7 @@ function renderShellLabels(language) {
     const rendered = renderShellLabels(code);
     const labels = [
       ...Object.entries(rendered.groups).map(([id, label]) => [`nav.${id}`, label]),
-      ...Object.entries(rendered.titles).map(([view, label]) => [`title.${view}`, label])
+      ...Object.entries(rendered.titles).map(([view, label]) => [`nav.${view}`, label])
     ];
     if (!labels.length) throw new Error('no shell labels were rendered');
     const problems = labels
