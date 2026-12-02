@@ -7,16 +7,18 @@
  * evaluates in the iframe's own execution context, bypassing that boundary.
  *
  * Authentication: the deployed URL requires a signed-in minebea.co.th session.
- * Point FFM_CHROME_PROFILE at a Chrome user-data-dir that is already logged in
- * (e.g. the profile you use for the app). Without it, a throwaway profile is
- * used and the run is reported as SKIP instead of FAIL.
+ * Create that session once with tools/live-signin.mjs, which launches Chrome
+ * visibly against a dedicated, persisted user-data-dir. This harness reuses the
+ * same profile in headless mode; without it the run is reported as SKIP.
  *
  * Run: node tools/test-live-deployed.mjs   (also part of `npm test`)
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
+
+const DEFAULT_PROFILE = join(homedir(), '.ffm-live-chrome-profile');
 
 const DEPLOYED_URL =
   'https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec';
@@ -43,26 +45,16 @@ function logFail(name, reason) {
 
 const browserExe = LOCAL_BROWSERS.find((p) => existsSync(p));
 
-// Without an explicitly provided, logged-in profile we cannot authenticate to
-// the deployed app; skip without launching a browser.
-if (!process.env.FFM_CHROME_PROFILE) {
-  logSkip('live deployed checks', 'set FFM_CHROME_PROFILE to a logged-in Chrome user-data-dir to run');
+const profile = process.env.FFM_CHROME_PROFILE || DEFAULT_PROFILE;
+const profileName = process.env.FFM_CHROME_PROFILE_NAME || 'Default';
+
+if (!existsSync(profile)) {
+  logSkip('live deployed checks', `no persisted profile at ${profile}. Run: node tools/live-signin.mjs`);
   process.exit(0);
 }
 if (!browserExe) {
   logSkip('live deployed checks', 'no Chrome or Edge found');
   process.exit(0);
-}
-
-const profileDir = process.env.FFM_CHROME_PROFILE;
-const profileName = process.env.FFM_CHROME_PROFILE_NAME || 'Default';
-let profile = null;
-let usingTemp = false;
-if (profileDir && existsSync(profileDir)) {
-  profile = profileDir;
-} else {
-  profile = mkdtempSync(join(tmpdir(), 'ffm-live-'));
-  usingTemp = true;
 }
 
 const child = spawn(
@@ -177,14 +169,9 @@ await sleep(5000);
 // Check for auth redirect.
 const topUrl = await send('Runtime.evaluate', { expression: 'location.href', returnByValue: true }, sessionId).then((r) => r.result?.value);
 if (topUrl && /accounts\.google\.com|ServiceLogin|AccountChooser/.test(topUrl)) {
-  logSkip('live deployed checks', 'not authenticated (redirected to Google sign-in). Set FFM_CHROME_PROFILE to a logged-in Chrome profile.');
+  logSkip('live deployed checks', `not authenticated (redirected to Google sign-in). Sign in with: node tools/live-signin.mjs`);
   ws.close();
   child.kill();
-  if (usingTemp) {
-    try {
-      rmSync(profile, { recursive: true, force: true });
-    } catch {}
-  }
   process.exit(0);
 }
 
@@ -245,9 +232,4 @@ if (appContextId === null) {
 
 ws.close();
 child.kill();
-if (usingTemp) {
-  try {
-    rmSync(profile, { recursive: true, force: true });
-  } catch {}
-}
 if (!process.exitCode) process.exit(0);
