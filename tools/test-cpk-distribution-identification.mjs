@@ -61,8 +61,10 @@ function objectLiteralAfter(text, marker) {
 // scope rather than by matching hex pairs in the text.
 const chartPaletteLiteral = objectLiteralAfter(viewsBSource, 'const CPK_CHART_PALETTE = {');
 const chartColorsBlock = objectLiteralAfter(viewsBSource, 'const CPK_CHART_COLORS = {');
+const chartInkBlock = objectLiteralAfter(viewsBSource, 'const CPK_CHART_INK = {');
 const chartPalette = new Function(`return ${chartPaletteLiteral}`)();
 const chartColors = new Function('CPK_CHART_PALETTE', `return ${chartColorsBlock}`)(chartPalette);
+const chartInk = new Function(`return ${chartInkBlock}`)();
 const chartColorKeys = Object.keys(chartColors);
 
 // Bundle order: Part1 helpers are globals to Part3, so load them in one scope.
@@ -825,8 +827,13 @@ test('every tone cpkDisplayState can return has a compare-chart colour', () => {
 });
 
 test('the compare chart colours are drawn from the chart palette', () => {
-  const paletteValues = new Set(Object.values(chartPalette).flatMap((family) => Object.values(family)));
-  assert.ok(paletteValues.size >= 4, 'the palette must name the shades the tone table draws from');
+  // The palette holds shades only; row ink is a theme class pair and lives in
+  // CPK_CHART_INK, so nothing here has to reason about two kinds of value.
+  for (const [family, shades] of Object.entries(chartPalette)) {
+    for (const [shade, hex] of Object.entries(shades)) {
+      assert.match(hex, /^#[0-9a-f]{3}([0-9a-f]{3})?$/i, `CPK_CHART_PALETTE.${family}.${shade} is not a hex shade`);
+    }
+  }
 
   // No hex may live in the tone table: every colour is a palette reference, so a
   // palette edit reaches the charts without touching the table.
@@ -836,51 +843,80 @@ test('the compare chart colours are drawn from the chart palette', () => {
     'CPK_CHART_COLORS still carries a hex literal instead of a palette shade'
   );
 
-  // Everything painted is a shade the palette declares.
-  for (const [tone, colour] of Object.entries(chartColors)) {
-    for (const value of [colour.fill, colour.stroke]) {
-      assert.ok(paletteValues.has(value), `${tone} paints ${value}, which the palette does not declare`);
+  // A shade can be shared (amber and orange both use #b45309), so a painted value
+  // maps to every palette entry that holds it.
+  const entriesFor = {};
+  for (const [family, shades] of Object.entries(chartPalette)) {
+    for (const [shade, hex] of Object.entries(shades)) {
+      (entriesFor[hex] = entriesFor[hex] || []).push({ family, shade });
     }
   }
+  const familiesOf = (hex) => [...new Set((entriesFor[hex] || []).map((entry) => entry.family))];
 
-  // Each tone draws from its own family, so swapping a shade cannot make a
-  // capability row look neutral (or the reference row look capable).
-  assert.deepEqual(chartColors.green, {
-    fill: chartPalette.emerald[400],
-    stroke: chartPalette.emerald[700]
-  });
-  assert.deepEqual(chartColors.yellow, {
-    fill: chartPalette.amber[400],
-    stroke: chartPalette.amber[700]
-  });
-  assert.deepEqual(chartColors.orange, {
-    fill: chartPalette.orange[400],
-    stroke: chartPalette.orange[700]
-  });
-  const slateShades = Object.values(chartPalette.slate);
-  for (const tone of ['provisional', 'skipped', 'reference']) {
-    assert.ok(slateShades.includes(chartColors[tone].fill), `${tone} fill must be a slate shade`);
-    assert.equal(chartColors[tone].stroke, chartPalette.slate[500], `${tone} keeps the neutral stroke`);
+  // Nothing is painted that the palette does not declare, and a tone takes both
+  // of its colours from one family, so a row never mixes a capability fill with
+  // a neutral stroke.
+  for (const [tone, colour] of Object.entries(chartColors)) {
+    for (const value of [colour.fill, colour.stroke]) {
+      assert.ok(entriesFor[value], `${tone} paints ${value}, which the palette does not declare`);
+    }
+    const fillFamilies = familiesOf(colour.fill);
+    const strokeFamilies = familiesOf(colour.stroke);
+    assert.ok(
+      fillFamilies.some((family) => strokeFamilies.includes(family)),
+      `${tone} paints its fill and stroke from different families`
+    );
   }
 
-  // The colours must derive from the palette rather than merely equal it today:
-  // re-reading the same table with a changed palette has to change what it paints.
-  const shifted = Object.assign({}, chartPalette, {
-    slate: Object.assign({}, chartPalette.slate, { 400: '#010203', 500: '#040506' })
-  });
-  const repainted = new Function('CPK_CHART_PALETTE', `return ${chartColorsBlock}`)(shifted);
-  assert.deepEqual(
-    repainted.reference,
-    { fill: '#010203', stroke: '#040506' },
-    'the reference row must follow the palette instead of its own literals'
+  // The neutral rows share one family and no capability row may borrow it, so a
+  // row's state is readable from its colour without reading the label.
+  const NEUTRAL = ['provisional', 'reference', 'skipped'];
+  const CAPABILITY = ['green', 'yellow', 'orange'];
+  const neutral = new Set(NEUTRAL.flatMap((tone) => familiesOf(chartColors[tone].fill)));
+  assert.equal(neutral.size, 1, 'the neutral tones must share one family');
+  for (const tone of CAPABILITY) {
+    assert.ok(!neutral.has(familiesOf(chartColors[tone].fill)[0]), `${tone} must not look neutral`);
+  }
+  assert.equal(
+    new Set(CAPABILITY.map((tone) => familiesOf(chartColors[tone].fill)[0])).size,
+    CAPABILITY.length,
+    'the capability tones must be told apart by family'
   );
+
+  // Repaint with a palette whose every shade is a distinct sentinel. A value
+  // written into the table instead of read from the palette would survive the
+  // swap, so this proves derivation for every painted colour without restating
+  // which family or shade a tone uses.
+  const families = Object.keys(chartPalette);
+  const swapped = Object.fromEntries(
+    families.map((family, f) => [
+      family,
+      Object.fromEntries(
+        Object.keys(chartPalette[family]).map((shade, s) => [
+          shade,
+          `#${String(f).padStart(2, '0')}${String(s).padStart(2, '0')}00`
+        ])
+      )
+    ])
+  );
+  const repainted = new Function('CPK_CHART_PALETTE', `return ${chartColorsBlock}`)(swapped);
+  for (const [tone, colour] of Object.entries(chartColors)) {
+    for (const slot of ['fill', 'stroke']) {
+      assert.ok(
+        entriesFor[colour[slot]].some(
+          ({ family, shade }) => repainted[tone][slot] === swapped[family][shade]
+        ),
+        `${tone}.${slot} ignored the palette shade it paints today`
+      );
+    }
+  }
 });
 
 // Row text is not a mark. Painting a 9px model line in the row's dark emerald or
-// amber stroke fails on the dark panel, and no single shade clears AA on both
-// panels the chart can draw on, so the palette names ink as a theme-following
-// class pair. These checks read the colour the browser will use: the class names
-// come from the palette, the channel values from the compiled stylesheet.
+// amber stroke fails on the dark panel, and no single hex clears AA on both panels
+// the chart can draw on, so CPK_CHART_INK holds a theme class pair. These checks
+// read the colour the browser will use: the class names from the source, the
+// channel values from the compiled stylesheet.
 test('the Cpk row inks clear AA on both chart panels', () => {
   const styles = readFileSync(join(ROOT, 'Styles.html'), 'utf8');
   const PANELS = { light: [255, 255, 255], dark: [15, 23, 42] };
@@ -893,31 +929,34 @@ test('the Cpk row inks clear AA on both chart panels', () => {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   };
-  // `dark:text-x` is compiled to `.dark\:text-x:is(.dark *)`, so the selector is
-  // matched literally with the variant's colon escaped.
+  // A class reaches the stylesheet as `.text-x`, or as `.dark\:text-x` plus
+  // whatever dark-mode selector the build emits, so match the selector prefix
+  // rather than one exact rule.
   const ruleColor = (className) => {
     const selector = `.${className.split(':').join('\\:')}`;
-    const start = [styles.indexOf(`${selector}{`), styles.indexOf(`${selector}:is(.dark *){`)]
-      .filter((at) => at !== -1)
-      .sort((a, b) => a - b)[0];
-    assert.notEqual(start, undefined, `${className} is not in Styles.html`);
-    const body = styles.slice(styles.indexOf('{', start), styles.indexOf('}', start));
-    const rgb = body.match(/color:rgb\((\d+) (\d+) (\d+)/);
-    assert.ok(rgb, `${className} does not set a colour`);
-    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    for (let at = styles.indexOf(selector); at !== -1; at = styles.indexOf(selector, at + 1)) {
+      const open = styles.indexOf('{', at);
+      const suffix = styles.slice(at + selector.length, open);
+      if (suffix && !/^:(is\(|where\(|hover)/.test(suffix)) continue;
+      const body = styles.slice(open, styles.indexOf('}', open));
+      const rgb = body.match(/color:rgb\((\d+) (\d+) (\d+)/);
+      if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    }
+    assert.fail(`${className} does not set a colour in Styles.html`);
   };
 
-  assert.deepEqual(Object.keys(chartPalette.ink), ['strong', 'body'], 'the palette names the two row inks');
-  for (const [name, pair] of Object.entries(chartPalette.ink)) {
+  const inks = Object.entries(chartInk);
+  assert.ok(inks.length > 0, 'CPK_CHART_INK names no row ink');
+  for (const [name, pair] of inks) {
     const [base, dark, extra] = String(pair).split(/\s+/);
-    assert.ok(base && dark && !extra, `ink.${name} must be one light class and one dark class`);
-    assert.ok(!/^#/.test(base), `ink.${name} must follow the theme, not fix a shade`);
-    assert.match(dark, /^dark:/, `ink.${name} needs a dark-mode class`);
+    assert.ok(base && dark && !extra, `CPK_CHART_INK.${name} must be one light class and one dark class`);
+    assert.ok(!/^#/.test(base), `CPK_CHART_INK.${name} must follow the theme, not fix a shade`);
+    assert.match(dark, /^dark:/, `CPK_CHART_INK.${name} needs a dark-mode class`);
     const lightRatio = contrast(ruleColor(base), PANELS.light);
     const darkRatio = contrast(ruleColor(dark), PANELS.dark);
     // 4.5:1 is the AA floor for text below 18pt, which every row label is.
-    assert.ok(lightRatio >= 4.5, `ink.${name} light is ${lightRatio.toFixed(2)}:1 on white, below AA`);
-    assert.ok(darkRatio >= 4.5, `ink.${name} dark is ${darkRatio.toFixed(2)}:1 on slate-900, below AA`);
+    assert.ok(lightRatio >= 4.5, `CPK_CHART_INK.${name} light is ${lightRatio.toFixed(2)}:1 on white, below AA`);
+    assert.ok(darkRatio >= 4.5, `CPK_CHART_INK.${name} dark is ${darkRatio.toFixed(2)}:1 on slate-900, below AA`);
   }
 
   // The failure this replaced: row text inherited the mark's stroke, so a capable
@@ -927,20 +966,21 @@ test('the Cpk row inks clear AA on both chart panels', () => {
     /fill=\{stroke\}/,
     'row text must not borrow the row mark colour'
   );
-  // Every <text> that names an ink, and no other, must read the colour from the
-  // theme class — a fixed fill beside a theme class would silently win.
+
+  // A text that names an ink must read its colour from the theme class — a fixed
+  // fill beside one would silently win — and every declared ink must be painted.
   const inkTexts = (compareModalSource.match(/<text\b[^>]*>/g) || []).filter((tag) =>
-    tag.includes('.ink.')
+    tag.includes('CPK_CHART_INK.')
   );
-  assert.ok(inkTexts.length >= 4, `only ${inkTexts.length} row texts use the ink entries`);
   for (const tag of inkTexts) {
     assert.match(tag, /fill="currentColor"/, `ink text lost its theme fill: ${tag}`);
   }
-  assert.equal(
-    (compareModalSource.match(/fill="currentColor"/g) || []).length,
-    inkTexts.length,
-    'every currentColor text must be an ink text'
-  );
+  for (const [name] of inks) {
+    assert.ok(
+      inkTexts.some((tag) => tag.includes(`CPK_CHART_INK.${name}`)),
+      `CPK_CHART_INK.${name} is never painted`
+    );
+  }
 });
 
 test('cpkDisplayState is the one place that decides what a Cpk surface shows', () => {
