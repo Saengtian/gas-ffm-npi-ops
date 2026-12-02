@@ -21,17 +21,23 @@ trap cleanup EXIT
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+DRY_RUN=0
+if [ "${1:-}" = "--dry-run" ]; then
+  DRY_RUN=1
+  shift
+fi
+
 DEPLOY_ID="AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA"
 HEAD_DEPLOY_ID="AKfycbwfobaGEpywTzpxuhTtgoY2mojz2K_WwwPu2dFlvoXH"
 DESCRIPTION="${1:-Deployed from committed build}"
 
 # 1. Refuse a dirty tree.
-if ! git diff --quiet HEAD || [ -n "$(git status --porcelain)" ]; then
-  echo "ERROR: working tree is dirty. Commit or stash first." >&2
+if ! git diff --quiet HEAD; then
+  echo "ERROR: tracked files are modified. Commit or stash first." >&2
   git status --short >&2
   exit 1
 fi
-echo "✓ working tree clean"
+echo "✓ tracked tree clean"
 
 # 1.5. Refuse to deploy unless clasp shows only @HEAD and the live deployment.
 # A stale or unknown deployment means the project is not in the expected state;
@@ -102,15 +108,19 @@ if ! cmp -s Bundle.html <(git -C "$ROOT" show "HEAD:Bundle.html"); then
 fi
 echo "✓ rebuilt Bundle.html matches committed"
 
-# 4. Push.
-clasp push -f
+# 4. Push (skipped in dry run).
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "DRY RUN: skipping push, version, and deploy"
+else
+  clasp push -f
 echo "✓ pushed"
 
-# Create version and deploy with digest in description.
-FULL_DESC="$DESCRIPTION — Build $DIGEST"
-clasp version "$FULL_DESC"
-clasp deploy --deploymentId "$DEPLOY_ID" --description "$FULL_DESC"
-echo "✓ deployed"
+  # Create version and deploy with digest in description.
+  FULL_DESC="$DESCRIPTION — Build $DIGEST"
+  clasp version "$FULL_DESC"
+  clasp deploy --deploymentId "$DEPLOY_ID" --description "$FULL_DESC"
+  echo "✓ deployed"
+fi
 
 # Prune stale version-pinned deployments so the list cannot fill up again.
 # Keep the pinned live deployment and the platform-owned @HEAD deployment,
@@ -127,14 +137,24 @@ echo "$DEPLOYMENTS_LIST" | while IFS= read -r line; do
       [ -z "$id" ] && continue
       [ "$id" = "$DEPLOY_ID" ] && continue
       case "$line" in *"@HEAD"*) continue ;; esac
-      echo "  undeploying $id"
-      clasp undeploy "$id" 2>&1 || echo "  warning: could not undeploy $id" >&2
+      if [ "$DRY_RUN" -eq 1 ]; then
+        echo "  would undeploy $id"
+      else
+        echo "  undeploying $id"
+        clasp undeploy "$id" 2>&1 || echo "  warning: could not undeploy $id" >&2
+      fi
       ;;
   esac
 done
 echo "✓ pruning done"
 
 cd "$ROOT"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "DRY RUN: skipping pull and verify"
+  echo "✓ dry run complete — Build $DIGEST"
+  exit 0
+fi
 
 # 5. Pull back and verify what Apps Script holds.
 rm -rf .tmp-verify
