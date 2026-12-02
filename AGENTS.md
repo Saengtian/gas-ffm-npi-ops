@@ -17,3 +17,5 @@ Build order after a source change: `npm run build`, then `npm run preview`, then
 `npm test`. The pre-commit hook refuses a `Bundle.html` that does not match the
 sources staged with it, because the bundle carries a digest of what it was built
 from.
+
+Live deployment ID and the never-create-a-new-deployment rule: `docs/deployment.md`.

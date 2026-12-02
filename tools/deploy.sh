@@ -81,6 +81,28 @@ clasp version "$FULL_DESC"
 clasp deploy --deploymentId "$DEPLOY_ID" --description "$FULL_DESC"
 echo "✓ deployed"
 
+# Prune stale version-pinned deployments so the list cannot fill up again.
+# Keep the pinned live deployment and the platform-owned @HEAD deployment,
+# which the API refuses to delete. Best-effort: a failed undeploy is reported,
+# not fatal, so a single stuck deployment cannot abort a good deploy.
+echo "Pruning stale deployments..."
+# Capture first so a failure of `clasp deployments` cannot abort the script.
+DEPLOYMENTS_LIST="$(clasp deployments 2>/dev/null || true)"
+echo "$DEPLOYMENTS_LIST" | while IFS= read -r line; do
+  case "$line" in
+    "- "*)
+      id="${line#- }"
+      id="${id%% *}"
+      [ -z "$id" ] && continue
+      [ "$id" = "$DEPLOY_ID" ] && continue
+      case "$line" in *"@HEAD"*) continue ;; esac
+      echo "  undeploying $id"
+      clasp undeploy "$id" 2>&1 || echo "  warning: could not undeploy $id" >&2
+      ;;
+  esac
+done
+echo "✓ pruning done"
+
 cd "$ROOT"
 
 # 5. Pull back and verify what Apps Script holds.

@@ -4306,7 +4306,7 @@ function App() {
                 type="button"
                 onClick={() => setScopeFiltersOpen((open) => !open)}
                 aria-expanded={scopeFiltersOpen}
-                aria-controls="global-scope-filters"
+                aria-controls="global-scope-controls"
                 title={scopeFiltersOpen ? 'Collapse scope filters' : 'Expand scope filters'}
                 className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:inline-flex"
               >
@@ -4328,7 +4328,7 @@ function App() {
                   {t('shell.rowsShort')}
                 </span>
               </div>
-              {scopeFiltersOpen && (
+              {(scopeFiltersOpen || mobileScopeOpen) && (
                 <>
               <div className="col-span-2 inline-flex w-full shrink-0 items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:col-auto sm:w-auto sm:justify-start">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('ui.portfolio')}</span>
