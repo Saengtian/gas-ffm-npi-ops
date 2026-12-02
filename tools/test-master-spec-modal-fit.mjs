@@ -75,3 +75,33 @@ test('Project Settings footer stays fixed inside the capped dialog', () => {
   assert.ok(footer[1].includes('bg-slate-50'), 'footer lost its surface style');
   assert.ok(footer[1].includes('shrink-0'), 'footer is missing shrink-0');
 });
+
+// The Build Matrix line form carries the same field set and was the last
+// dialog still letting its body push the footer off a short screen.
+const matrixStart = source.indexOf('function BuildMatrixRowModal(');
+const matrixEnd = source.indexOf('\nfunction DeleteBuildMatrixRowModal(', matrixStart);
+assert.ok(matrixStart >= 0 && matrixEnd > matrixStart, 'BuildMatrixRowModal block not found');
+const matrix = source.slice(matrixStart, matrixEnd);
+
+test('Build Matrix dialog caps its height and becomes a flex column', () => {
+  const form = matrix.match(/<form[\s\S]*?className="([^"]+)"/);
+  assert.ok(form, 'BuildMatrixRowModal form not found');
+  for (const token of ['max-w-2xl', 'max-h-[90vh]', 'flex', 'flex-col', 'overflow-hidden']) {
+    assert.ok(form[1].includes(token), `form is missing ${token}`);
+  }
+});
+
+test('Build Matrix body scrolls instead of clipping its fields', () => {
+  const body = matrix.match(/<div className="p-5 space-y-4([^"]*)"/);
+  assert.ok(body, 'BuildMatrixRowModal body not found');
+  for (const token of ['flex-1', 'overflow-y-auto']) {
+    assert.ok(body[1].includes(token), `body is missing ${token}`);
+  }
+});
+
+test('Build Matrix footer stays fixed inside the capped dialog', () => {
+  const footer = matrix.match(/<div className="px-5 py-3\.5([^"]*)"/);
+  assert.ok(footer, 'BuildMatrixRowModal footer not found');
+  assert.ok(footer[1].includes('bg-slate-50'), 'footer lost its surface style');
+  assert.ok(footer[1].includes('shrink-0'), 'footer is missing shrink-0');
+});
