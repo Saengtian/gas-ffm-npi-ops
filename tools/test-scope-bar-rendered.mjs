@@ -44,8 +44,15 @@ const PROBE = `(async () => {
   const openExpanded = opened ? opened.getAttribute('aria-expanded') : null;
   const filters = document.querySelectorAll('#global-scope-controls button[aria-pressed]').length;
 
+  // A second click must close the same gate again.
+  const toggleAgain = document.querySelector('button[aria-controls="global-scope-controls"]');
+  toggleAgain.click();
+  await sleep(300);
+  const closedDisplay = getComputedStyle(document.querySelector('#global-scope-controls')).display;
+  const closedExpanded = toggleAgain.getAttribute('aria-expanded');
+
   FFM.unmount();
-  return { initialDisplay, initialExpanded, openDisplay, openExpanded, filters, console: FFM.errors.slice(0, 2) };
+  return { initialDisplay, initialExpanded, openDisplay, openExpanded, filters, closedDisplay, closedExpanded, console: FFM.errors.slice(0, 2) };
 })()`;
 
 function test(name, fn) {
@@ -94,6 +101,11 @@ try {
 
       test('the expanded scope bar contains filter buttons', () => {
         assert.ok(measured.filters > 0, 'no button[aria-pressed] appeared inside #global-scope-controls');
+      });
+
+      test('clicking the toggle again collapses the scope bar', () => {
+        assert.equal(measured.closedExpanded, 'false', `toggle reported aria-expanded=${measured.closedExpanded} after the second click`);
+        assert.equal(measured.closedDisplay, 'none', `#global-scope-controls rendered with display:${measured.closedDisplay} after the second click`);
       });
     } finally {
       server.close();
