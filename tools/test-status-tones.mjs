@@ -345,6 +345,25 @@ check('Cpk: reference, provisional and skipped read slate and never a capability
   assert.equal(skipped.badgeClass.includes('hover:'), false, 'a badge takes no hover state');
 });
 
+check('Cpk: every tone the charts can receive has a chart colour', () => {
+  const view = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
+  const block = view.match(/const CPK_CHART_COLORS = \{([\s\S]*?)\n\};/);
+  assert.ok(block, 'CPK_CHART_COLORS must exist in Part4_ViewsB.html');
+  const colours = new Set(
+    [...block[1].matchAll(/\n\s*([A-Za-z_$][\w$]*):\s*\{/g)].map((match) => match[1])
+  );
+  const toneKeys = new Set([
+    getCpkTone(1.67, 1.33).key,
+    getCpkTone(1, 1.33).key,
+    getCpkTone(0.5, 1.33).key,
+    getReferenceCpkTone().key,
+    getProvisionalLimitTone().key,
+    getCpkNoResultTone().key
+  ]);
+  const missing = [...toneKeys].filter((key) => !colours.has(key));
+  assert.deepEqual(missing, [], `CPK_CHART_COLORS is missing ${missing.join(', ')}`);
+});
+
 check('Cpk: the badge is the cell without hover or dashed, so the two cannot drift', () => {
   for (const tone of [
     getCpkTone(1.67, 1.33),
