@@ -31,19 +31,39 @@ const compareModalSource = viewsBSource.slice(
   viewsBSource.indexOf('function CpkDistributionCompareModal('),
   viewsBSource.indexOf('function ProcessCapabilityChartModal(')
 );
+/** The `{ … }` literal that starts at the first `{` after `marker`, braces matched. */
+function objectLiteralAfter(text, marker) {
+  const start = text.indexOf(marker);
+  if (start === -1) throw new Error(`literal not found: ${marker}`);
+  const open = text.indexOf('{', start);
+  let depth = 0;
+  let inString = null;
+  for (let i = open; i < text.length; i += 1) {
+    const char = text[i];
+    if (inString) {
+      if (char === '\\') i += 1;
+      else if (char === inString) inString = null;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === '`') inString = char;
+    else if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return text.slice(open, i + 1);
+    }
+  }
+  throw new Error(`unclosed literal: ${marker}`);
+}
+
 // Each compare-chart row is painted from CPK_CHART_COLORS[row.tone.key], so a
-// tone without an entry throws on `.stroke` and takes the whole chart down.
-const chartColorsBlock = viewsBSource.match(/const CPK_CHART_COLORS = \{[\s\S]*?\n\};/);
-const chartColorKeys = chartColorsBlock
-  ? [...chartColorsBlock[0].matchAll(/^\s{2}([a-z]+):\s*\{/gm)].map((match) => match[1])
-  : [];
-const chartColors = Object.fromEntries(
-  (chartColorsBlock ? chartColorsBlock[0] : '')
-    .split('\n')
-    .map((line) => line.match(/^\s{2}([a-z]+):\s*\{ fill: '(#[0-9a-f]{6})', stroke: '(#[0-9a-f]{6})' \}/))
-    .filter(Boolean)
-    .map((match) => [match[1], { fill: match[2], stroke: match[3] }])
-);
+// tone without an entry throws on `.stroke` and takes the whole chart down. The
+// tone table is assignments of palette shades, so it is read with the palette in
+// scope rather than by matching hex pairs in the text.
+const chartPaletteLiteral = objectLiteralAfter(viewsBSource, 'const CPK_CHART_PALETTE = {');
+const chartColorsBlock = objectLiteralAfter(viewsBSource, 'const CPK_CHART_COLORS = {');
+const chartPalette = new Function(`return ${chartPaletteLiteral}`)();
+const chartColors = new Function('CPK_CHART_PALETTE', `return ${chartColorsBlock}`)(chartPalette);
+const chartColorKeys = Object.keys(chartColors);
 
 // Bundle order: Part1 helpers are globals to Part3, so load them in one scope.
 const combined = [scriptBody('Part1_Data.html'), scriptBody('Part3_ViewsA.html')].join('\n');
@@ -802,6 +822,58 @@ test('every tone cpkDisplayState can return has a compare-chart colour', () => {
   // The palette's own helpers agree with the table they feed.
   assert.equal(getReferenceCpkTone().key, 'reference');
   assert.equal(getProvisionalLimitTone().key, 'provisional');
+});
+
+test('the compare chart colours are drawn from the chart palette', () => {
+  const paletteValues = new Set(Object.values(chartPalette).flatMap((family) => Object.values(family)));
+  assert.ok(paletteValues.size >= 4, 'the palette must name the shades the tone table draws from');
+
+  // No hex may live in the tone table: every colour is a palette reference, so a
+  // palette edit reaches the charts without touching the table.
+  assert.doesNotMatch(
+    chartColorsBlock,
+    /#[0-9a-f]{6}/i,
+    'CPK_CHART_COLORS still carries a hex literal instead of a palette shade'
+  );
+
+  // Everything painted is a shade the palette declares.
+  for (const [tone, colour] of Object.entries(chartColors)) {
+    for (const value of [colour.fill, colour.stroke]) {
+      assert.ok(paletteValues.has(value), `${tone} paints ${value}, which the palette does not declare`);
+    }
+  }
+
+  // Each tone draws from its own family, so swapping a shade cannot make a
+  // capability row look neutral (or the reference row look capable).
+  assert.deepEqual(chartColors.green, {
+    fill: chartPalette.emerald[400],
+    stroke: chartPalette.emerald[700]
+  });
+  assert.deepEqual(chartColors.yellow, {
+    fill: chartPalette.amber[400],
+    stroke: chartPalette.amber[700]
+  });
+  assert.deepEqual(chartColors.orange, {
+    fill: chartPalette.orange[400],
+    stroke: chartPalette.orange[700]
+  });
+  const slateShades = Object.values(chartPalette.slate);
+  for (const tone of ['provisional', 'skipped', 'reference']) {
+    assert.ok(slateShades.includes(chartColors[tone].fill), `${tone} fill must be a slate shade`);
+    assert.equal(chartColors[tone].stroke, chartPalette.slate[500], `${tone} keeps the neutral stroke`);
+  }
+
+  // The colours must derive from the palette rather than merely equal it today:
+  // re-reading the same table with a changed palette has to change what it paints.
+  const shifted = Object.assign({}, chartPalette, {
+    slate: Object.assign({}, chartPalette.slate, { 400: '#010203', 500: '#040506' })
+  });
+  const repainted = new Function('CPK_CHART_PALETTE', `return ${chartColorsBlock}`)(shifted);
+  assert.deepEqual(
+    repainted.reference,
+    { fill: '#010203', stroke: '#040506' },
+    'the reference row must follow the palette instead of its own literals'
+  );
 });
 
 test('cpkDisplayState is the one place that decides what a Cpk surface shows', () => {
