@@ -22,6 +22,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 DEPLOY_ID="AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA"
+HEAD_DEPLOY_ID="AKfycbwfobaGEpywTzpxuhTtgoY2mojz2K_WwwPu2dFlvoXH"
 DESCRIPTION="${1:-Deployed from committed build}"
 
 # 1. Refuse a dirty tree.
@@ -31,6 +32,36 @@ if ! git diff --quiet HEAD || [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 echo "✓ working tree clean"
+
+# 1.5. Refuse to deploy unless clasp shows only @HEAD and the live deployment.
+# A stale or unknown deployment means the project is not in the expected state;
+# prune it first (see the pruning step below) before attempting a deploy.
+echo "Checking deployment list..."
+DEPLOYMENTS_PREFLIGHT="$(clasp deployments 2>&1)" || {
+  echo "ERROR: 'clasp deployments' failed" >&2
+  echo "$DEPLOYMENTS_PREFLIGHT" >&2
+  exit 1
+}
+echo "$DEPLOYMENTS_PREFLIGHT"
+UNEXPECTED_DEPLOYMENTS=""
+while IFS= read -r line; do
+  case "$line" in
+    "- "*)
+      id="${line#- }"
+      id="${id%% *}"
+      [ -z "$id" ] && continue
+      [ "$id" = "$DEPLOY_ID" ] && continue
+      [ "$id" = "$HEAD_DEPLOY_ID" ] && continue
+      UNEXPECTED_DEPLOYMENTS="${UNEXPECTED_DEPLOYMENTS} ${id}"
+      ;;
+  esac
+done <<< "$DEPLOYMENTS_PREFLIGHT"
+if [ -n "$UNEXPECTED_DEPLOYMENTS" ]; then
+  echo "ERROR: unexpected deployments present:${UNEXPECTED_DEPLOYMENTS}" >&2
+  echo "       Prune them (tools/deploy.sh pruning step) before deploying." >&2
+  exit 1
+fi
+echo "✓ deployment list contains only @HEAD and the live deployment"
 
 # 2. Build from a clean git archive of HEAD.
 rm -rf .tmp-deploy
