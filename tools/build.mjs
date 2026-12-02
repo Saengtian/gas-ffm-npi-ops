@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const PARTS = ["Icons", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
+export const PARTS = ["Icons", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
 const BUNDLE = join(ROOT, "Bundle.html");
 
 const LOCAL_DEPS = join(ROOT, "node_modules");
@@ -46,7 +46,7 @@ async function loadEsbuild() {
 }
 
 /** React/ReactDOM come from node_modules, so nothing is fetched at runtime. */
-const PRELUDE = `import React from 'react';
+export const PRELUDE = `import React from 'react';
 import ReactDOM from 'react-dom';
 const { useState, useMemo, useEffect, useRef, useCallback } = React;
 `;
@@ -122,7 +122,7 @@ function escapeForHtml(js) {
     .replaceAll("<?", "<\\?");
 }
 
-function scriptBody(name) {
+export function scriptBody(name) {
   const html = readSource(`${name}.html`);
   const match = html.match(/<script[^>]*>([\s\S]*)<\/script>/);
   if (!match) throw new Error(`${name}.html has no <script> block to compile`);

@@ -8,7 +8,8 @@
     "preview": "python build_local_preview.py",
     "test": "node tools/run-tests.mjs",
     "prepare": "node tools/install-hooks.mjs",
-    "hooks:install": "node tools/install-hooks.mjs"
+    "hooks:install": "node tools/install-hooks.mjs",
+    "session": "node tools/session.mjs"
   },
   "devDependencies": {
     "esbuild": "0.24.2",

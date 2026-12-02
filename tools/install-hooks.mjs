@@ -1,15 +1,15 @@
 /**
- * Points this checkout's git hooks at .githooks, so the pre-commit bundle guard
- * runs without anyone remembering to opt in.
+ * Points this checkout's git hooks at .githooks, so the commit guards run
+ * without anyone remembering to opt in.
  *
  * Runs from `npm install` via the `prepare` script (and from `npm run
  * hooks:install`). It is idempotent, works in a linked worktree (where the
- * setting is scoped to the worktree rather than the shared config) and does not
- * fail an install in a directory that is not a git checkout, such as a tarball
- * or a CI export.
+ * setting must be scoped to that worktree rather than the shared config) and does
+ * not fail an install in a directory that is not a git checkout, such as a
+ * tarball or a CI export.
  *
- * The hook file itself is chmod +x here, so the guard works on POSIX even when
- * the committed blob lost its executable bit.
+ * The hook file is chmod +x here, so the guards work on POSIX even when the
+ * committed blob lost its executable bit.
  *
  * Run by hand: npm run hooks:install
  */
@@ -53,7 +53,8 @@ chmodSync(hook, 0o755);
 
 // A linked worktree shares the repository config with its siblings unless
 // extensions.worktreeConfig is on. Enable it and scope the path to this
-// worktree, so installing here cannot misdirect another checkout's hooks.
+// worktree, so installing here cannot misdirect another checkout's hooks (and
+// so `session start` can mark only its own worktree private).
 const absoluteGitDir = git(['rev-parse', '--absolute-git-dir']);
 const commonDir = git(['rev-parse', '--git-common-dir']);
 const commonAbs = commonDir.ok ? resolve(ROOT, commonDir.out) : '';
@@ -80,4 +81,4 @@ if (!current.ok || current.out !== HOOKS_PATH) {
   fail(`core.hooksPath reads "${current.out || '(unset)'}" after install`);
 }
 
-console.log(`✓ pre-commit bundle guard installed (core.hooksPath=${HOOKS_PATH})`);
+console.log(`✓ commit guards installed (core.hooksPath=${HOOKS_PATH})`);
