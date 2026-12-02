@@ -5,7 +5,8 @@
  * would not lay anything out anyway — so the only way to measure a dialog is a
  * real browser. This module finds an installed Chrome or Edge, starts it headless
  * with a throwaway profile, speaks the DevTools protocol over the WebSocket in
- * Node 22, and hands back a `navigate` / `evaluate` pair.
+ * Node 22, and hands back `navigate`, `evaluate`, viewport and colour-scheme
+ * controls.
  *
  * Nothing is written inside the project: the profile lives in the system temp
  * folder and is removed on close.
@@ -104,18 +105,24 @@ export async function startBrowser({ width = 1280, height = 360 } = {}) {
     ],
     { stdio: 'ignore' }
   );
+  // A stuck browser must not keep the test process alive after a failed start.
+  child.unref();
 
   const portFile = join(profile, 'DevToolsActivePort');
   let port = null;
   let path = null;
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline && !port) {
-    if (existsSync(portFile)) {
-      const [rawPort, rawPath] = readFileSync(portFile, 'utf8').split('\n');
-      if (rawPort && rawPath) {
-        port = rawPort.trim();
-        path = rawPath.trim();
+    try {
+      if (existsSync(portFile)) {
+        const [rawPort, rawPath] = readFileSync(portFile, 'utf8').split('\n');
+        if (rawPort && rawPath) {
+          port = rawPort.trim();
+          path = rawPath.trim();
+        }
       }
+    } catch (error) {
+      // Windows can lock the file while Chrome is still writing it; poll again.
     }
     if (!port) await sleep(100);
   }
@@ -143,6 +150,19 @@ export async function startBrowser({ width = 1280, height = 360 } = {}) {
   };
 
   return {
+    /**
+     * Emulates the OS colour-scheme preference (`prefers-color-scheme`). Pass
+     * 'dark' or 'light'; anything else (or no argument) clears the override.
+     * The app's bootstrap reads this media query when no saved theme exists.
+     */
+    async setColorScheme(scheme) {
+      const value = scheme === 'dark' || scheme === 'light' ? scheme : null;
+      await cdp.send(
+        'Emulation.setEmulatedMedia',
+        { media: '', features: value ? [{ name: 'prefers-color-scheme', value }] : [] },
+        sessionId
+      );
+    },
     async setViewport(nextWidth, nextHeight) {
       await cdp.send(
         'Emulation.setDeviceMetricsOverride',

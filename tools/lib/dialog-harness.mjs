@@ -120,11 +120,26 @@ ${styles}
 <style>
   html, body { height: 100%; margin: 0; padding: 0; }
   html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  html.dark, html.dark body { background-color: #020617; }
 </style>
 </head>
 <body>
 <script>
   window.__FFM_GAS_CONFIG__ = { spreadsheetId: 'LOCAL_PREVIEW', sheetUrl: '', webAppUrl: '', userEmail: 'local-preview@minebea.co.th' };
+</script>
+<script>
+  // Same theme bootstrap Index.html runs before paint: a saved choice wins,
+  // otherwise the OS preference decides. This is what makes the emulated
+  // prefers-color-scheme reach the rendered checks.
+  (function () {
+    var dark = false;
+    try {
+      var saved = localStorage.getItem('ffm-theme');
+      dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch (error) {}
+    if (dark) document.documentElement.classList.add('dark');
+  })();
 </script>
 <script>
 ${script}
