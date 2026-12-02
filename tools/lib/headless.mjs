@@ -4,15 +4,11 @@
  * The project has no browser dependency in package.json — jsdom is not here and
  * would not lay anything out anyway — so the only way to measure a dialog is a
  * real browser. This module finds an installed Chrome or Edge, starts it headless
- * and speaks the DevTools protocol over the WebSocket in Node 22.
+ * with a throwaway profile, speaks the DevTools protocol over the WebSocket in
+ * Node 22, and hands back a `navigate` / `evaluate` pair.
  *
- * By default the profile lives in the system temp folder and is removed on
- * close. Pass `profile` to reuse a persistent user-data-dir instead (the live
- * harness signs in once and reuses that directory).
- *
- * Frame contexts: `contexts()` lists every execution context (including
- * cross-origin iframes) and `evaluateInContext()` runs an expression inside one,
- * which is how a page wrapped in a *.googleusercontent.com iframe is inspected.
+ * Nothing is written inside the project: the profile lives in the system temp
+ * folder and is removed on close.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -53,9 +49,7 @@ class Cdp {
         return;
       }
       for (const handler of this.handlers.get(message.method) || []) {
-        if (!handler.sessionId || handler.sessionId === message.sessionId) {
-          handler.fn(message.params, message.sessionId);
-        }
+        if (!handler.sessionId || handler.sessionId === message.sessionId) handler.fn(message.params);
       }
     };
   }
@@ -66,13 +60,6 @@ class Cdp {
     if (sessionId) payload.sessionId = sessionId;
     this.ws.send(JSON.stringify(payload));
     return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
-  }
-
-  on(method, fn, sessionId) {
-    const handler = { sessionId, fn };
-    const list = this.handlers.get(method) || [];
-    list.push(handler);
-    this.handlers.set(method, list);
   }
 
   once(method, fn, sessionId) {
@@ -93,19 +80,17 @@ class Cdp {
  * rules are written for). Returns null when no browser is installed, so callers
  * can skip loudly instead of failing on a machine without Chrome.
  */
-export async function startBrowser({ width = 1280, height = 360, profile = null, profileName = null } = {}) {
+export async function startBrowser({ width = 1280, height = 360 } = {}) {
   const executable = findBrowser();
   if (!executable) return null;
 
-  const persistent = Boolean(profile);
-  const profileDir = persistent ? profile : mkdtempSync(join(tmpdir(), 'ffm-dialog-'));
+  const profile = mkdtempSync(join(tmpdir(), 'ffm-dialog-'));
   const child = spawn(
     executable,
     [
       '--headless=new',
       '--remote-debugging-port=0',
-      `--user-data-dir=${profileDir}`,
-      ...(profileName ? [`--profile-directory=${profileName}`] : []),
+      `--user-data-dir=${profile}`,
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-extensions',
@@ -120,7 +105,7 @@ export async function startBrowser({ width = 1280, height = 360, profile = null,
     { stdio: 'ignore' }
   );
 
-  const portFile = join(profileDir, 'DevToolsActivePort');
+  const portFile = join(profile, 'DevToolsActivePort');
   let port = null;
   let path = null;
   const deadline = Date.now() + 20000;
@@ -145,45 +130,16 @@ export async function startBrowser({ width = 1280, height = 360, profile = null,
     socket.onerror = () => reject(new Error('DevTools WebSocket failed to open'));
   });
   const cdp = new Cdp(socket);
-
-  // Register before Runtime.enable so the initial context is captured.
-  const contexts = [];
-  cdp.on('Runtime.executionContextCreated', (context, sessionId) => {
-    contexts.push({ id: context.id, origin: context.origin, frameId: context.auxData?.frameId, sessionId });
-  });
-
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   await cdp.send('Page.enable', {}, sessionId);
   await cdp.send('Runtime.enable', {}, sessionId);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-  await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
-
-  // Cross-origin iframes run in their own target; enable Runtime so their
-  // execution contexts are reported.
-  cdp.on('Target.attachedToTarget', (params) => {
-    cdp.send('Runtime.enable', {}, params.sessionId).catch(() => {});
-  });
-
-  const evaluateIn = async (expression, targetSession, contextId) => {
-    const result = await cdp.send(
-      'Runtime.evaluate',
-      { expression, awaitPromise: true, returnByValue: true, ...(contextId ? { contextId } : {}) },
-      targetSession
-    );
-    if (result.exceptionDetails) {
-      const description = result.exceptionDetails.exception?.description || result.exceptionDetails.text;
-      throw new Error(description);
-    }
-    return result.result.value;
-  };
 
   const close = () => {
     try { socket.close(); } catch (e) { /* already gone */ }
     try { child.kill(); } catch (e) { /* already gone */ }
-    if (!persistent) {
-      try { rmSync(profileDir, { recursive: true, force: true }); } catch (e) { /* temp folder */ }
-    }
+    try { rmSync(profile, { recursive: true, force: true }); } catch (e) { /* temp folder */ }
   };
 
   return {
@@ -199,14 +155,17 @@ export async function startBrowser({ width = 1280, height = 360, profile = null,
       await cdp.send('Page.navigate', { url }, sessionId);
       await loaded;
     },
-    evaluate(expression) {
-      return evaluateIn(expression, sessionId);
-    },
-    evaluateInContext(expression, context) {
-      return evaluateIn(expression, context.sessionId, context.id);
-    },
-    contexts() {
-      return contexts.slice();
+    async evaluate(expression) {
+      const result = await cdp.send(
+        'Runtime.evaluate',
+        { expression, awaitPromise: true, returnByValue: true },
+        sessionId
+      );
+      if (result.exceptionDetails) {
+        const description = result.exceptionDetails.exception?.description || result.exceptionDetails.text;
+        throw new Error(description);
+      }
+      return result.result.value;
     },
     close
   };
