@@ -104,18 +104,24 @@ export async function startBrowser({ width = 1280, height = 360 } = {}) {
     ],
     { stdio: 'ignore' }
   );
+  // A stuck browser must not keep the test process alive after a failed start.
+  child.unref();
 
   const portFile = join(profile, 'DevToolsActivePort');
   let port = null;
   let path = null;
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline && !port) {
-    if (existsSync(portFile)) {
-      const [rawPort, rawPath] = readFileSync(portFile, 'utf8').split('\n');
-      if (rawPort && rawPath) {
-        port = rawPort.trim();
-        path = rawPath.trim();
+    try {
+      if (existsSync(portFile)) {
+        const [rawPort, rawPath] = readFileSync(portFile, 'utf8').split('\n');
+        if (rawPort && rawPath) {
+          port = rawPort.trim();
+          path = rawPath.trim();
+        }
       }
+    } catch (error) {
+      // Windows can lock the file while Chrome is still writing it; poll again.
     }
     if (!port) await sleep(100);
   }
