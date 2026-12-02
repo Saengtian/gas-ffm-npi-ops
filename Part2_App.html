@@ -583,6 +583,24 @@ function App() {
   // the component body, which put these initialisers in its temporal dead zone
   // and killed the whole render.
   const isGasEnv = typeof window !== 'undefined' && !!(window.google && window.google.script && window.google.script.run);
+  // A local preview has no Google sign-in, so it shows which roster member the
+  // session is acting as instead. Display only: a save is authorized by the
+  // server from the signed-in email and never trusts a client-chosen actor.
+  const [previewActorId, setPreviewActorId] = useState(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        return localStorage.getItem('ffm-preview-actor') || '';
+      } catch (e) { /* ignore */ }
+    }
+    return '';
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined' || isGasEnv) return;
+    try {
+      if (previewActorId) localStorage.setItem('ffm-preview-actor', previewActorId);
+      else localStorage.removeItem('ffm-preview-actor');
+    } catch (e) { /* ignore */ }
+  }, [previewActorId]);
   // Load persisted teamMembers edits from localStorage on mount (when not synced with Google Sheets).
   useEffect(() => {
     if (typeof window !== 'undefined' && !isGasEnv) {
@@ -4098,8 +4116,21 @@ function App() {
                 </a>
               </div>
               {!isGasEnv ? (
-                <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate">
-                  Local preview — identity is simulated
+                <div className="text-[11px] text-slate-400 dark:text-slate-400 space-y-1">
+                  <div className="truncate" title="Local preview — identity is simulated">
+                    Local preview — identity is simulated
+                  </div>
+                  <select
+                    aria-label="Simulate user"
+                    value={previewActorId}
+                    onChange={(e) => setPreviewActorId(e.target.value)}
+                    className="w-full rounded border border-slate-700 bg-slate-800 text-[11px] text-slate-300 px-1 py-0.5"
+                  >
+                    <option value="">Simulate user…</option>
+                    {teamMembers.map((member) => (
+                      <option key={member.id} value={member.id}>{member.name}</option>
+                    ))}
+                  </select>
                 </div>
               ) : cloudSync.userEmail ? (
                 <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate" title={cloudSync.userEmail}>
@@ -4206,6 +4237,7 @@ function App() {
                       onClick={() => loadFromGoogleSheet(true)}
                       disabled={cloudSync.status === 'saving' || cloudSync.status === 'loading'}
                       title="Reload latest data from Google Sheet"
+                      aria-label="Reload latest data from Google Sheet"
                       className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 disabled:opacity-50"
                     >
                       <RefreshCw className="w-3 h-3" />

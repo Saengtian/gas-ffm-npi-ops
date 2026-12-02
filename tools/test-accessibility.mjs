@@ -69,6 +69,26 @@ const trend = part3.slice(
 assert.match(trend, /aria-hidden="true"/);
 assert.doesNotMatch(trend, /tabIndex/);
 
+// Every focus stop is visible: either the control's own focus-visible utility
+// or the global fallback outline, since the precompiled utility set has no
+// focus-visible:ring-offset-1.
+const styles = read('Styles.html');
+assert.match(styles, /button:focus-visible/);
+assert.match(styles, /outline: 2px solid #2563eb !important/);
+assert.match(styles, /outline-offset: 1px !important/);
+
+// Icon-only and simulated-identity controls carry a name, not just a title.
+assert.match(app, /aria-label="Simulate user"/);
+assert.match(app, /aria-label="Reload latest data from Google Sheet"/);
+assert.match(part3, /aria-label=\{`Edit \$\{p\.model\} \$\{row\.config\} \$\{rowSide\}`\}/);
+assert.match(part3, /aria-label=\{`Delete \$\{p\.model\} \$\{row\.config\} \$\{rowSide\}`\}/);
+assert.match(
+  part3,
+  /aria-label=\{isCollapsed \? `Expand \$\{project\.model\} rows` : `Collapse \$\{project\.model\} rows`\}/
+);
+assert.match(part3, /aria-label=\{`Edit master specification \$\{spec\.name\}`\}/);
+assert.match(part3, /aria-label=\{`Delete master specification \$\{spec\.name\}`\}/);
+
 // `app` is kept for the shell-level accessibility checks added in Task 10.
 assert.ok(app.length > 0);
 

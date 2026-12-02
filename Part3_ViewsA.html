@@ -2826,6 +2826,7 @@ function BuildTimelineGanttView({
                           }
                           aria-expanded={!isCollapsed}
                           title={isCollapsed ? `Expand ${project.model} rows` : `Collapse ${project.model} rows`}
+                          aria-label={isCollapsed ? `Expand ${project.model} rows` : `Collapse ${project.model} rows`}
                           className="p-0.5 rounded text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors shrink-0"
                         >
                           {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -6027,6 +6028,7 @@ function CpkMasterSpecsView({
                             type="button"
                             onClick={() => onEditSpec(spec)}
                             title="Edit Master Specification"
+                            aria-label={`Edit master specification ${spec.name}`}
                             className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -6035,6 +6037,7 @@ function CpkMasterSpecsView({
                             type="button"
                             onClick={() => onDeleteSpec(spec)}
                             title="Delete Master Specification"
+                            aria-label={`Delete master specification ${spec.name}`}
                             className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

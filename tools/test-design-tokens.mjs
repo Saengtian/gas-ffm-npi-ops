@@ -60,4 +60,10 @@ assert.doesNotMatch(design, /10px bold counters/);
 assert.doesNotMatch(design, /between 10px and 14px/);
 assert.match(design, /11px (?:tier is the|is the) functional floor/i);
 
+// Motion honours the OS preference rather than animating through it.
+const styles = read('Styles.html');
+assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+assert.match(styles, /animation-duration: 0\.01ms !important/);
+assert.match(styles, /transition-duration: 0\.01ms !important/);
+
 console.log('design token checks passed');
