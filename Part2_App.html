@@ -1996,14 +1996,15 @@ function App() {
         side: sd,
         apnRev: sd === 'RHS' ? '610-00991-01 / Rev.01' : '610-00990-01 / Rev.01',
         code7E: `7E-${modelCode}${sd[0]}-${11 + cIdx}`,
-        vendors: cIdx === 0 ? 'POR Baseline Vendor Split' : 'Alternate Vendor Split',
+        parts: {},
+        vendors: '',
         fbu: 100,
         main: 400,
         rel: 57,
         mbo: 30,
         iqc: 15,
-        oqc: 15,
-        doe: 20,
+        ipqc: 15,
+        ort: 20,
         estYieldLoss: 25,
         fatpMih: form.mihDate || '2027-03-29',
         total: 662
@@ -2120,19 +2121,23 @@ function App() {
     if (!cleanConfig) return;
 
     const calc = computeBuildMatrixRow(form);
+    // The ten part fields are the source of truth; the one-line vendor summary that
+    // the timeline sublabel reads is derived from them, never typed separately.
+    const parts = normalizeBuildMatrixParts(form.parts, form.vendors);
     const nextRow = {
       config: cleanConfig,
       side: cleanSide,
       apnRev: form.apnRev.trim() || '—',
       code7E: form.code7E.trim() || '—',
-      vendors: form.vendors.trim() || 'POR Baseline Split',
+      parts,
+      vendors: formatBuildMatrixParts(parts),
       fbu: calc.fbu,
       main: calc.main,
       rel: calc.rel,
       mbo: calc.mbo,
       iqc: calc.iqc,
-      oqc: calc.oqc,
-      doe: calc.doe,
+      ipqc: calc.ipqc,
+      ort: calc.ort,
       estYieldLoss: calc.estYieldLoss,
       // Blank is kept blank: saving a line nobody has shipped from must not turn
       // "not reported" into a real 0 in the Actual Shipment column.

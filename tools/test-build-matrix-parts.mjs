@@ -1,0 +1,190 @@
+/**
+ * The build matrix names its non-shipment quantities "Production Requirement":
+ * MBO + IQC + IPQC + ORT + Est. Loss. OQC became IPQC and DOE became ORT, so an
+ * archived row must still total the same as before. The single vendor sentence is
+ * now ten parts; a legacy row derives them without rewriting what was saved.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ESBUILD_LOCAL = join(ROOT, 'node_modules', 'esbuild', 'lib', 'main.js');
+const ESBUILD_FALLBACK = 'D:/@DEV Projects/GAS_FFMEC_FB/node_modules/esbuild/lib/main.js';
+const esbuildPath = existsSync(ESBUILD_LOCAL) ? ESBUILD_LOCAL : ESBUILD_FALLBACK;
+const esbuild = await import(pathToFileURL(esbuildPath).href);
+
+const scriptBody = (file) => {
+  const source = readFileSync(join(ROOT, file), 'utf8');
+  return source.match(/<script[^>]*>([\s\S]*)<\/script>/)[1];
+};
+
+const { code } = esbuild.transformSync(scriptBody('Part1_Data.html'), {
+  loader: 'jsx',
+  format: 'cjs',
+  target: 'es2019'
+});
+const moduleObj = { exports: {} };
+new Function(
+  'module',
+  'exports',
+  code +
+    '\nObject.assign(module.exports, {' +
+    'BUILD_MATRIX_PART_KEYS: typeof BUILD_MATRIX_PART_KEYS !== "undefined" ? BUILD_MATRIX_PART_KEYS : undefined,' +
+    'computeBuildMatrixRow: typeof computeBuildMatrixRow !== "undefined" ? computeBuildMatrixRow : undefined,' +
+    'parseBuildMatrixParts: typeof parseBuildMatrixParts !== "undefined" ? parseBuildMatrixParts : undefined,' +
+    'normalizeBuildMatrixParts: typeof normalizeBuildMatrixParts !== "undefined" ? normalizeBuildMatrixParts : undefined,' +
+    'formatBuildMatrixParts: typeof formatBuildMatrixParts !== "undefined" ? formatBuildMatrixParts : undefined' +
+    '});'
+)(moduleObj, moduleObj.exports);
+
+const {
+  BUILD_MATRIX_PART_KEYS,
+  computeBuildMatrixRow,
+  parseBuildMatrixParts,
+  normalizeBuildMatrixParts,
+  formatBuildMatrixParts
+} = moduleObj.exports;
+
+let checks = 0;
+const check = (label, fn) => {
+  fn();
+  checks += 1;
+  console.log(`PASS ${label}`);
+};
+
+const PART_KEYS = [
+  'pillow',
+  'cover',
+  'impeller',
+  'fpc',
+  'fdb',
+  'screw',
+  'foams',
+  'tape',
+  'pullTab',
+  'other'
+];
+
+check('the ten parts are fixed and in display order', () => {
+  assert.deepEqual(BUILD_MATRIX_PART_KEYS, PART_KEYS);
+});
+
+check('Production Requirement sums MBO + IQC + IPQC + ORT + Loss', () => {
+  const c = computeBuildMatrixRow({
+    fbu: 188,
+    main: 623,
+    rel: 57,
+    mbo: 30,
+    iqc: 15,
+    ipqc: 15,
+    ort: 20,
+    estYieldLoss: 35
+  });
+  assert.equal(c.productionReq, 30 + 15 + 15 + 20 + 35);
+  assert.equal(c.totalProduction, 188 + 623 + 57 + c.productionReq);
+  assert.equal(c.additionalReq, c.productionReq, 'the old alias still reads');
+});
+
+check('a legacy row with OQC/DOE totals exactly what it did before', () => {
+  const legacy = computeBuildMatrixRow({
+    fbu: 188,
+    main: 623,
+    rel: 57,
+    mbo: 30,
+    iqc: 15,
+    oqc: 15,
+    doe: 20,
+    estYieldLoss: 35
+  });
+  assert.equal(legacy.ipqc, 15);
+  assert.equal(legacy.ort, 20);
+  assert.equal(legacy.productionReq, 115);
+  assert.equal(legacy.totalProduction, 188 + 623 + 57 + 115);
+});
+
+check('a saved IPQC/ORT wins over a stale OQC/DOE', () => {
+  const c = computeBuildMatrixRow({ ipqc: 5, oqc: 99, ort: 7, doe: 99 });
+  assert.equal(c.ipqc, 5);
+  assert.equal(c.ort, 7);
+});
+
+check('negative and blank quantities clamp to zero', () => {
+  const c = computeBuildMatrixRow({ mbo: -5, iqc: '', ipqc: null, ort: 0, estYieldLoss: 'x' });
+  assert.equal(c.productionReq, 0);
+});
+
+check('a legacy vendor sentence splits into the ten parts', () => {
+  const parts = parseBuildMatrixParts(
+    'Anjie Pillow (DOE1-3) · KHC Cover · Memtech Impeller · Avary FPC · RC Bushing'
+  );
+  assert.equal(parts.pillow, 'Anjie Pillow (DOE1-3)');
+  assert.equal(parts.cover, 'KHC Cover');
+  assert.equal(parts.impeller, 'Memtech Impeller');
+  assert.equal(parts.fpc, 'Avary FPC');
+  assert.equal(parts.other, 'RC Bushing', 'unmatched text is kept, not dropped');
+  assert.deepEqual(Object.keys(parts), PART_KEYS);
+});
+
+check('"Tapered Cover" is a Cover, not Tape', () => {
+  const parts = parseBuildMatrixParts('KHC Tapered Cover · Nitto Tape');
+  assert.equal(parts.cover, 'KHC Tapered Cover');
+  assert.equal(parts.tape, 'Nitto Tape');
+});
+
+check('formatBuildMatrixParts round-trips the filled parts in order', () => {
+  const parts = parseBuildMatrixParts('KHC Pillow · KHC Cover · Lotes Impeller · Flexium FPC · POR Foam');
+  assert.equal(formatBuildMatrixParts(parts), 'KHC Pillow · KHC Cover · Lotes Impeller · Flexium FPC · POR Foam');
+});
+
+check('a stored parts object is read as-is, missing keys become empty', () => {
+  const parts = normalizeBuildMatrixParts({ pillow: 'Anjie', other: 'RC Bushing' }, 'ignored');
+  assert.equal(parts.pillow, 'Anjie');
+  assert.equal(parts.other, 'RC Bushing');
+  assert.equal(parts.cover, '');
+  assert.equal(parts.pullTab, '');
+});
+
+check('a row with neither parts nor vendors renders empty', () => {
+  const c = computeBuildMatrixRow({});
+  assert.deepEqual(Object.keys(c.parts), PART_KEYS);
+  assert.equal(formatBuildMatrixParts(c.parts), '');
+});
+
+// ---- source checks: the table and the dialog carry the new shape ----
+const views = readFileSync(join(ROOT, 'Part3_ViewsA.html'), 'utf8');
+const dialog = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
+
+check('the table shows Production Requirement and Details of Parts', () => {
+  assert.match(views, /matrix\.productionRequirement/);
+  assert.match(views, /matrix\.detailsOfParts/);
+  assert.match(views, /matrix\.productionReq/);
+});
+
+check('the table no longer has the old numeric subheaders', () => {
+  assert.doesNotMatch(views, />OQC</);
+  assert.doesNotMatch(views, />DOE</);
+  assert.doesNotMatch(views, />Est\. Loss</);
+  assert.doesNotMatch(views, />Add\. Req\.</);
+  assert.match(views, /Production Req\. \(MBO \+ IQC \+ IPQC \+ ORT \+ Est\. Loss\)/);
+});
+
+check('the table keeps Total Prod. and one productionReq body cell', () => {
+  assert.match(views, /Total Prod\./);
+  assert.match(views, /\{c\.productionReq\.toLocaleString\(\)\}/);
+  assert.doesNotMatch(views, /c\.additionalReq/);
+  assert.doesNotMatch(views, /c\.oqc|c\.doe/);
+});
+
+check('the dialog has ten part inputs and the new numeric labels', () => {
+  assert.match(dialog, /BUILD_MATRIX_PART_KEYS\.map/);
+  assert.match(dialog, /form\.parts\[key\]/);
+  assert.match(dialog, /matrix\.ipqc/);
+  assert.match(dialog, /matrix\.ort/);
+  assert.match(dialog, /preview\.productionReq/);
+  assert.doesNotMatch(dialog, /preview\.additionalReq/);
+  assert.doesNotMatch(dialog, /'Vendor Split \/ DOE Notes'/);
+});
+
+console.log(`\n${checks} checks passed`);

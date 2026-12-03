@@ -2576,13 +2576,14 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           apnRev: initialRow.apnRev || '',
           code7E: initialRow.code7E || '',
           vendors: initialRow.vendors || '',
+          parts: normalizeBuildMatrixParts(initialRow.parts, initialRow.vendors),
           fbu: initialRow.fbu ?? 0,
           main: initialRow.main ?? 0,
           rel: initialRow.rel ?? 0,
           mbo: initialRow.mbo ?? 0,
           iqc: initialRow.iqc ?? 0,
-          oqc: initialRow.oqc ?? 0,
-          doe: initialRow.doe ?? 0,
+          ipqc: initialRow.ipqc ?? initialRow.oqc ?? 0,
+          ort: initialRow.ort ?? initialRow.doe ?? 0,
           estYieldLoss: initialRow.estYieldLoss ?? 0,
           actualShip:
             initialRow.actualShip === null || initialRow.actualShip === undefined
@@ -2596,14 +2597,15 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           side: availableSides[0] || 'RHS',
           apnRev: '610-00873-03 / Rev.02',
           code7E: `7E-${project?.model || 'X4151'}R-15`,
-          vendors: 'POR Baseline Vendor Split',
+          vendors: '',
+          parts: {},
           fbu: 100,
           main: 400,
           rel: 57,
           mbo: 30,
           iqc: 15,
-          oqc: 15,
-          doe: 20,
+          ipqc: 15,
+          ort: 20,
           estYieldLoss: 25,
           actualShip: '',
           actualShipDate: '',
@@ -2635,7 +2637,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               {project?.phase}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Total Production = Shipment Req. (FBU + Main + REL) + Additional Req. (MBO + IQC + OQC + DOE + Est. Loss)
+              Total Production = Shipment Req. (FBU + Main + REL) + Production Req. (MBO + IQC + IPQC + ORT + Est. Loss)
             </p>
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -2690,13 +2692,26 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Vendor Split / DOE Notes</label>
-              <input aria-label="Vendor Split / DOE Notes"
-                value={form.vendors}
-                onChange={(e) => setForm({ ...form, vendors: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
+            <div className="sm:col-span-3 space-y-2">
+              <div className="font-semibold text-slate-700 dark:text-slate-300">{tr('matrix.detailsOfParts')}</div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {BUILD_MATRIX_PART_KEYS.map((key) => (
+                  <div key={key}>
+                    <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block mb-1">
+                      {tr(`matrix.part.${key}`)}
+                    </label>
+                    <input
+                      aria-label={tr(`matrix.part.${key}`)}
+                      value={form.parts[key] || ''}
+                      onChange={(e) =>
+                        setForm({ ...form, parts: { ...form.parts, [key]: e.target.value } })
+                      }
+                      placeholder="Vendor / note"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">FATP MIH Target</label>
@@ -2786,16 +2801,16 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           {/* Additional Requirement */}
           <div className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/80 space-y-2.5">
             <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-200">
-              <span>Additional Requirement</span>
-              <span className="tabular-nums">Subtotal: {preview.additionalReq.toLocaleString()}</span>
+              <span>{tr('matrix.productionRequirement')}</span>
+              <span className="tabular-nums">Subtotal: {preview.productionReq.toLocaleString()}</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               {[
-                { key: 'mbo', label: 'MBO Qty' },
-                { key: 'iqc', label: 'IQC' },
-                { key: 'oqc', label: 'OQC' },
-                { key: 'doe', label: 'DOE' },
-                { key: 'estYieldLoss', label: 'Est. Yield Loss' }
+                { key: 'mbo', label: tr('matrix.mbo') },
+                { key: 'iqc', label: tr('matrix.iqc') },
+                { key: 'ipqc', label: tr('matrix.ipqc') },
+                { key: 'ort', label: tr('matrix.ort') },
+                { key: 'estYieldLoss', label: tr('matrix.loss') }
               ].map((field) => (
                 <div key={field.key}>
                   <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{field.label}</label>
@@ -2820,9 +2835,9 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Additional Req.</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('matrix.productionReq')}</div>
               <div className="text-sm font-bold text-amber-300 dark:text-amber-300">
-                {preview.additionalReq.toLocaleString()}
+                {preview.productionReq.toLocaleString()}
               </div>
             </div>
             <div>

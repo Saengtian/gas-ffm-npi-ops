@@ -1714,12 +1714,9 @@ function ProjectsMatrixView({
               main: acc.main + c.main,
               rel: acc.rel + c.rel,
               shipmentReq: acc.shipmentReq + c.shipmentReq,
-              mbo: acc.mbo + c.mbo,
-              iqc: acc.iqc + c.iqc,
-              oqc: acc.oqc + c.oqc,
-              doe: acc.doe + c.doe,
-              estYieldLoss: acc.estYieldLoss + c.estYieldLoss,
-              additionalReq: acc.additionalReq + c.additionalReq,
+              ipqc: acc.ipqc + c.ipqc,
+              ort: acc.ort + c.ort,
+              productionReq: acc.productionReq + c.productionReq,
               totalProduction: acc.totalProduction + c.totalProduction,
               actualShip: acc.actualShip + c.actualShip,
               linesWithActual: acc.linesWithActual + (c.hasActualShip ? 1 : 0)
@@ -1730,12 +1727,9 @@ function ProjectsMatrixView({
             main: 0,
             rel: 0,
             shipmentReq: 0,
-            mbo: 0,
-            iqc: 0,
-            oqc: 0,
-            doe: 0,
-            estYieldLoss: 0,
-            additionalReq: 0,
+            ipqc: 0,
+            ort: 0,
+            productionReq: 0,
             totalProduction: 0,
             actualShip: 0,
             linesWithActual: 0
@@ -1832,7 +1826,7 @@ function ProjectsMatrixView({
                   Multi-Vendor Split Build Matrix ({visibleRows.length} Config × Side Lines)
                 </h3>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  Total Production = Shipment Req. (FBU + Main + REL) + Additional Req. (MBO + IQC + OQC + DOE + Est. Loss)
+                  Total Production = Shipment Req. (FBU + Main + REL) + Production Req. (MBO + IQC + IPQC + ORT + Est. Loss)
                 </div>
               </div>
 
@@ -1849,13 +1843,13 @@ function ProjectsMatrixView({
                           Config · Side
                         </th>
                         <th colSpan={2} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
-                          Part Identification &amp; Vendor Split
+                          Part Identification &amp; {tr('matrix.detailsOfParts')}
                         </th>
                         <th colSpan={5} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Shipment Requirement &amp; Actual
                         </th>
-                        <th colSpan={6} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
-                          Additional Requirement
+                        <th colSpan={1} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                          {tr('matrix.productionRequirement')}
                         </th>
                         <th colSpan={5} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Production, MIH &amp; Gate
@@ -1864,7 +1858,7 @@ function ProjectsMatrixView({
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         <th className="py-1.5 px-2.5 whitespace-nowrap">Config · Side</th>
                         <th className="py-1.5 px-2.5 whitespace-nowrap">APN / Rev · 7E Code</th>
-                        <th className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">Vendor Split / DOE</th>
+                        <th className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">{tr('matrix.detailsOfParts')}</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">FBU</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">Main</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">REL</th>
@@ -1874,13 +1868,8 @@ function ProjectsMatrixView({
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-bold">
                           Actual Ship
                         </th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">MBO</th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">IQC</th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">OQC</th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">DOE</th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Est. Loss</th>
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-amber-50/40 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 font-bold">
-                          Add. Req.
+                          {tr('matrix.productionReq')}
                         </th>
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100 font-bold">
                           Total Prod.
@@ -1950,7 +1939,27 @@ function ProjectsMatrixView({
                               </div>
                             </td>
                             <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-800/80">
-                              {row.vendors}
+                              {(() => {
+                                const filled = BUILD_MATRIX_PART_KEYS.filter((key) => c.parts[key]);
+                                if (filled.length === 0) {
+                                  return <span className="text-slate-400 dark:text-slate-500">—</span>;
+                                }
+                                return (
+                                  <div
+                                    className="space-y-0.5"
+                                    title={filled.map((key) => `${tr(`matrix.part.${key}`)}: ${c.parts[key]}`).join(' · ')}
+                                  >
+                                    {filled.map((key) => (
+                                      <div key={key} className="leading-tight">
+                                        <span className="font-semibold text-slate-500 dark:text-slate-400">
+                                          {tr(`matrix.part.${key}`)}:
+                                        </span>{' '}
+                                        {c.parts[key]}
+                                      </div>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.fbu.toLocaleString()}</td>
                             <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.main.toLocaleString()}</td>
@@ -1991,15 +2000,8 @@ function ProjectsMatrixView({
                                 </div>
                               )}
                             </td>
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.mbo.toLocaleString()}</td>
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.iqc.toLocaleString()}</td>
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.oqc.toLocaleString()}</td>
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.doe.toLocaleString()}</td>
-                            <td className="py-1.5 px-2 text-right text-rose-600 dark:text-rose-400 font-medium">
-                              {c.estYieldLoss.toLocaleString()}
-                            </td>
                             <td className="py-1.5 px-2.5 text-right font-bold text-amber-800 dark:text-amber-200 bg-amber-50/20 dark:bg-amber-950/20 border-r border-slate-200/80 dark:border-slate-800/80">
-                              {c.additionalReq.toLocaleString()}
+                              {c.productionReq.toLocaleString()}
                             </td>
                             <td className="py-1.5 px-2.5 text-right font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/30">
                               {c.totalProduction.toLocaleString()}
@@ -2084,15 +2086,8 @@ function ProjectsMatrixView({
                             '—'
                           )}
                         </td>
-                        <td className="py-1.5 px-2 text-right">{totals.mbo.toLocaleString()}</td>
-                        <td className="py-1.5 px-2 text-right">{totals.iqc.toLocaleString()}</td>
-                        <td className="py-1.5 px-2 text-right">{totals.oqc.toLocaleString()}</td>
-                        <td className="py-1.5 px-2 text-right">{totals.doe.toLocaleString()}</td>
-                        <td className="py-1.5 px-2 text-right text-rose-700 dark:text-rose-300">
-                          {totals.estYieldLoss.toLocaleString()}
-                        </td>
                         <td className="py-1.5 px-2.5 text-right text-amber-900 dark:text-amber-100 border-r border-slate-200 dark:border-slate-800">
-                          {totals.additionalReq.toLocaleString()}
+                          {totals.productionReq.toLocaleString()}
                         </td>
                         <td className="py-1.5 px-2.5 text-right text-emerald-800 dark:text-emerald-200">
                           {totals.totalProduction.toLocaleString()}

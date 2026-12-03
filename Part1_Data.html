@@ -9074,7 +9074,7 @@ function getLineVariantsForProject(project) {
         side,
         apnRev: row.apnRev || '—',
         code7E: row.code7E || '—',
-        vendors: row.vendors,
+        vendors: formatBuildMatrixParts(normalizeBuildMatrixParts(row.parts, row.vendors)),
         fatpMih: row.fatpMih || project.mihDate || '',
         qty: calc.totalProduction
       });
@@ -9182,14 +9182,88 @@ function pruneProjectFromWorkspace(projectId, tasks, gateRecords, scheduleOverri
   };
 }
 
+/**
+ * The parts a build-matrix line tracks, in display order. Each part is free text:
+ * the supplier, the material, or both.
+ */
+const BUILD_MATRIX_PART_KEYS = [
+  'pillow',
+  'cover',
+  'impeller',
+  'fpc',
+  'fdb',
+  'screw',
+  'foams',
+  'tape',
+  'pullTab',
+  'other'
+];
+
+// The first part word a legacy segment names claims the whole segment, so a vendor
+// note such as "Anjie Pillow (DOE1-3)" stays with Pillow. Word boundaries keep
+// "Tapered Cover" from reading as Tape.
+const BUILD_MATRIX_PART_PATTERNS = [
+  ['pillow', /\bpillow\b/i],
+  ['cover', /\bcover\b/i],
+  ['impeller', /\bimpeller\b/i],
+  ['fpc', /\bfpc\b/i],
+  ['fdb', /\bfdb\b/i],
+  ['screw', /\bscrew\b/i],
+  ['foams', /\bfoams?\b/i],
+  ['tape', /\btape\b/i],
+  ['pullTab', /\bpull\s*tab\b/i]
+];
+
+/** Splits the old one-line vendor sentence into the ten parts; unmatched text stays in Other. */
+function parseBuildMatrixParts(vendors) {
+  const parts = {};
+  BUILD_MATRIX_PART_KEYS.forEach((key) => (parts[key] = ''));
+  const other = [];
+  String(vendors || '')
+    .split('·')
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .forEach((segment) => {
+      const hit = BUILD_MATRIX_PART_PATTERNS.find(([, pattern]) => pattern.test(segment));
+      if (!hit) {
+        other.push(segment);
+        return;
+      }
+      const key = hit[0];
+      parts[key] = parts[key] ? `${parts[key]} · ${segment}` : segment;
+    });
+  if (other.length) parts.other = other.join(' · ');
+  return parts;
+}
+
+/** All ten keys to trimmed strings; a row with no parts derives them from its vendor text. */
+function normalizeBuildMatrixParts(parts, vendors) {
+  const source = parts && typeof parts === 'object' && !Array.isArray(parts) ? parts : null;
+  const base = source || parseBuildMatrixParts(vendors);
+  const next = {};
+  BUILD_MATRIX_PART_KEYS.forEach((key) => {
+    next[key] = String(base[key] == null ? '' : base[key]).trim();
+  });
+  return next;
+}
+
+/** The ten parts as the one-line summary older consumers (timeline sublabel) read. */
+function formatBuildMatrixParts(parts) {
+  const clean = normalizeBuildMatrixParts(parts);
+  return BUILD_MATRIX_PART_KEYS.map((key) => clean[key]).filter(Boolean).join(' · ');
+}
+
 function computeBuildMatrixRow(row) {
   const fbu = Math.max(0, Number(row?.fbu) || 0);
   const main = Math.max(0, Number(row?.main) || 0);
   const rel = Math.max(0, Number(row?.rel) || 0);
   const mbo = Math.max(0, Number(row?.mbo) || 0);
   const iqc = Math.max(0, Number(row?.iqc) || 0);
-  const oqc = Math.max(0, Number(row?.oqc) || 0);
-  const doe = Math.max(0, Number(row?.doe) || 0);
+  // OQC became IPQC and DOE became ORT; an archived row still reads by its old key.
+  const ipqcRaw = String(row?.ipqc == null ? '' : row.ipqc).trim() === '' ? row?.oqc : row?.ipqc;
+  const ortRaw = String(row?.ort == null ? '' : row.ort).trim() === '' ? row?.doe : row?.ort;
+  const ipqc = Math.max(0, Number(ipqcRaw) || 0);
+  const ort = Math.max(0, Number(ortRaw) || 0);
   const estYieldLoss = Math.max(0, Number(row?.estYieldLoss) || 0);
   // Actual shipment is an entered outcome, not a computed requirement, so a line
   // nobody has reported on stays blank instead of reading as a real zero.
@@ -9203,8 +9277,9 @@ function computeBuildMatrixRow(row) {
   const actualShipDate = firstIsoDateIn(row?.actualShipDate);
 
   const shipmentReq = fbu + main + rel;
-  const additionalReq = mbo + iqc + oqc + doe + estYieldLoss;
-  const totalProduction = shipmentReq + additionalReq;
+  const productionReq = mbo + iqc + ipqc + ort + estYieldLoss;
+  const totalProduction = shipmentReq + productionReq;
+  const parts = normalizeBuildMatrixParts(row?.parts, row?.vendors);
 
   return {
     fbu,
@@ -9212,15 +9287,21 @@ function computeBuildMatrixRow(row) {
     rel,
     mbo,
     iqc,
-    oqc,
-    doe,
+    ipqc,
+    ort,
     estYieldLoss,
+    // The old names stay in the result so archived callers keep reading.
+    oqc: ipqc,
+    doe: ort,
+    parts,
+    vendors: formatBuildMatrixParts(parts),
     hasActualShip,
     actualShip,
     hasActualShipDate: Boolean(actualShipDate),
     actualShipDate,
     shipmentReq,
-    additionalReq,
+    productionReq,
+    additionalReq: productionReq,
     totalProduction
   };
 }
@@ -10402,6 +10483,24 @@ const LANGUAGE_MESSAGES = {
     'view.stateHistory': 'State history',
     'view.kpiDeepDive': 'KPI Deep Dive',
     'view.addAddresses': 'Add addresses',
+    'matrix.productionRequirement': 'Production Requirement',
+    'matrix.productionReq': 'Prod. Req.',
+    'matrix.detailsOfParts': 'Details of Parts',
+    'matrix.part.pillow': 'Pillow',
+    'matrix.part.cover': 'Cover',
+    'matrix.part.impeller': 'Impeller',
+    'matrix.part.fpc': 'FPC',
+    'matrix.part.fdb': 'FDB',
+    'matrix.part.screw': 'Screw',
+    'matrix.part.foams': 'Foams',
+    'matrix.part.tape': 'Tape',
+    'matrix.part.pullTab': 'Pull tab',
+    'matrix.part.other': 'Other',
+    'matrix.mbo': 'MBO Qty',
+    'matrix.iqc': 'IQC',
+    'matrix.ipqc': 'IPQC',
+    'matrix.ort': 'ORT',
+    'matrix.loss': 'Est. Yield Loss',
     'view.unassignedWork': 'Unassigned work',
     'view.removeMember': 'Remove Team Member',
     'view.productMaster': 'Product Master',
@@ -11225,6 +11324,24 @@ const LANGUAGE_MESSAGES = {
     'view.stateHistory': 'ประวัติสถานะ',
     'view.kpiDeepDive': 'เจาะลึก KPI',
     'view.addAddresses': 'เพิ่มที่อยู่',
+    'matrix.productionRequirement': 'ข้อกำหนดการผลิต',
+    'matrix.productionReq': 'ผลิตที่ต้องใช้',
+    'matrix.detailsOfParts': 'รายละเอียดชิ้นส่วน',
+    'matrix.part.pillow': 'Pillow',
+    'matrix.part.cover': 'Cover',
+    'matrix.part.impeller': 'Impeller',
+    'matrix.part.fpc': 'FPC',
+    'matrix.part.fdb': 'FDB',
+    'matrix.part.screw': 'สกรู',
+    'matrix.part.foams': 'โฟม',
+    'matrix.part.tape': 'เทป',
+    'matrix.part.pullTab': 'หูดึง',
+    'matrix.part.other': 'อื่นๆ',
+    'matrix.mbo': 'จำนวน MBO',
+    'matrix.iqc': 'IQC',
+    'matrix.ipqc': 'IPQC',
+    'matrix.ort': 'ORT',
+    'matrix.loss': 'ประมาณการสูญเสีย',
     'view.unassignedWork': 'งานที่ยังไม่มอบหมาย',
     'view.removeMember': 'นำสมาชิกทีมออก',
     'view.productMaster': 'ทะเบียนสินค้า',
@@ -12048,6 +12165,24 @@ const LANGUAGE_MESSAGES = {
     'view.stateHistory': '状態履歴',
     'view.kpiDeepDive': 'KPI詳細',
     'view.addAddresses': 'アドレスを追加',
+    'matrix.productionRequirement': '生産要件',
+    'matrix.productionReq': '生産所要',
+    'matrix.detailsOfParts': '部品の詳細',
+    'matrix.part.pillow': 'ピロー',
+    'matrix.part.cover': 'カバー',
+    'matrix.part.impeller': 'インペラ',
+    'matrix.part.fpc': 'FPC',
+    'matrix.part.fdb': 'FDB',
+    'matrix.part.screw': 'ネジ',
+    'matrix.part.foams': 'フォーム',
+    'matrix.part.tape': 'テープ',
+    'matrix.part.pullTab': 'プルタブ',
+    'matrix.part.other': 'その他',
+    'matrix.mbo': 'MBO 数量',
+    'matrix.iqc': 'IQC',
+    'matrix.ipqc': 'IPQC',
+    'matrix.ort': 'ORT',
+    'matrix.loss': '推定歩留損失',
     'view.unassignedWork': '未割当の作業',
     'view.removeMember': 'チームメンバーを削除',
     'view.productMaster': '製品マスター',

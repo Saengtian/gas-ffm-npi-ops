@@ -25,7 +25,7 @@ assert.match(
 const part3 = read('Part3_ViewsA.html');
 const groupHeaders = part3
   .split(/\r?\n/)
-  .filter((line) => /<th colSpan=\{(5|6)\}/.test(line));
+  .filter((line) => /<th colSpan=\{(1|5)\}/.test(line));
 
 assert.equal(groupHeaders.length, 3, 'expected three Build Matrix group headers');
 for (const line of groupHeaders) {
