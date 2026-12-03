@@ -472,7 +472,9 @@ function NotificationBell({ tasks, today, onSelectTask, onNewTask, onOpenTasks }
 const LanguageContext = React.createContext('en');
 
 function App() {
-  const [activeView, setActiveView] = useState('overview');
+  const [activeView, setActiveView] = useState(() =>
+    deepLinkChoice(DEEP_LINK, 'view', DEEP_LINK_VIEW_IDS, 'overview')
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileScopeOpen, setMobileScopeOpen] = useState(false);
@@ -609,14 +611,42 @@ function App() {
 
   // Global Top-Header Dependency Filter Scope (Portfolio <->{tr('ui.family')}<->{tr('ui.model')}<->{tr('ui.phase')}<-> Side)
   // 'ALL' keeps both portfolios in view; NPI is the active NPI products, MP the rest.
-  const [globalPortfolio, setGlobalPortfolio] = useState('ALL');
-  const [globalFamily, setGlobalFamily] = useState('ALL');
-  const [globalModel, setGlobalModel] = useState('ALL');
-  const [globalPhase, setGlobalPhase] = useState('ALL');
-  const [globalProcess, setGlobalProcess] = useState('ALL');
-  const [globalSide, setGlobalSide] = useState('ALL');
-  const [globalPeriodFrom, setGlobalPeriodFrom] = useState('');
-  const [globalPeriodTo, setGlobalPeriodTo] = useState('');
+  const [globalPortfolio, setGlobalPortfolio] = useState(() =>
+    deepLinkChoice(DEEP_LINK, 'portfolio', DEEP_LINK_PORTFOLIOS, 'ALL')
+  );
+  const [globalFamily, setGlobalFamily] = useState(() => DEEP_LINK.family || 'ALL');
+  const [globalModel, setGlobalModel] = useState(() => DEEP_LINK.model || 'ALL');
+  const [globalPhase, setGlobalPhase] = useState(() => DEEP_LINK.phase || 'ALL');
+  const [globalProcess, setGlobalProcess] = useState(() => DEEP_LINK.process || 'ALL');
+  const [globalSide, setGlobalSide] = useState(() => DEEP_LINK.side || 'ALL');
+  const [globalPeriodFrom, setGlobalPeriodFrom] = useState(() => DEEP_LINK.from || '');
+  const [globalPeriodTo, setGlobalPeriodTo] = useState(() => DEEP_LINK.to || '');
+
+  // Keep the shareable fragment in step with the scope and the open view. Defaults
+  // are omitted so a copied link carries only the filters that are actually on.
+  useEffect(() => {
+    writeDeepLinkHash({
+      view: activeView === 'overview' ? '' : activeView,
+      portfolio: globalPortfolio,
+      family: globalFamily,
+      model: globalModel,
+      phase: globalPhase,
+      side: globalSide,
+      process: globalProcess,
+      from: globalPeriodFrom,
+      to: globalPeriodTo
+    });
+  }, [
+    activeView,
+    globalPortfolio,
+    globalFamily,
+    globalModel,
+    globalPhase,
+    globalSide,
+    globalProcess,
+    globalPeriodFrom,
+    globalPeriodTo
+  ]);
 
   const [activeTaskDrawerId, setActiveTaskDrawerId] = useState(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -715,7 +745,8 @@ function App() {
   }
 
   // The stored default portfolio is applied once per session, not on every Sync.
-  const defaultScopeAppliedRef = useRef(false);
+  // A scope carried in the URL wins over the saved default portfolio.
+  const defaultScopeAppliedRef = useRef(Boolean(DEEP_LINK.portfolio));
 
   const buildWorkspacePayload = () => ({
     projects,
@@ -4307,7 +4338,7 @@ function App() {
                 onClick={() => setScopeFiltersOpen((open) => !open)}
                 aria-expanded={scopeFiltersOpen}
                 aria-controls="global-scope-filters"
-                title={scopeFiltersOpen ? 'Collapse scope filters' : 'Expand scope filters'}
+                title={scopeFiltersOpen ? t('shell.collapseScopeFilters') : t('shell.expandScopeFilters')}
                 className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:inline-flex"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
@@ -4329,7 +4360,7 @@ function App() {
                 </span>
               </div>
               {scopeFiltersOpen && (
-                <>
+                <div id="global-scope-filters" className="contents">
               <div className="col-span-2 inline-flex w-full shrink-0 items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:col-auto sm:w-auto sm:justify-start">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('ui.portfolio')}</span>
                 <div className="inline-flex rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
@@ -4444,7 +4475,7 @@ function App() {
                   <span>{tr('ui.reset')}</span>
                 </button>
               )}
-                </>
+                </div>
               )}
             </div>
             </div>

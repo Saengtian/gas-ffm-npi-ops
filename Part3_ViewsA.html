@@ -5009,16 +5009,38 @@ function CpkMasterSpecsView({
   onEditSpec,
   onDeleteSpec
 }) {
-  const [subTab, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
+  const [subTab, setSubTab] = useState(() =>
+    deepLinkChoice(DEEP_LINK, 'cpkTab', DEEP_LINK_CPK_TABS, 'transposed')
+  ); // 'transposed' | 'specs'
   // A summary card focuses the matrix on its capability band: matching cells stay
   // fully drawn, the rest recede. Clicking the same card again clears the focus.
-  const [capabilityFocus, setCapabilityFocus] = useState(null); // 'green' | 'yellow' | 'orange' | null
+  const [capabilityFocus, setCapabilityFocus] = useState(() =>
+    deepLinkChoice(DEEP_LINK, 'cpkBand', DEEP_LINK_CPK_BANDS, null)
+  ); // 'green' | 'yellow' | 'orange' | null
   const matrixRef = useRef(null);
+  const [matrixScrollKey, setMatrixScrollKey] = useState(0);
+  const didMountRef = useRef(false);
+  // Scroll fires after the sub-tab re-render (see useEffect below).
+  const requestMatrixScroll = () => setMatrixScrollKey((key) => key + 1);
+  const openMatrix = () => {
+    setSubTab('transposed');
+    setCapabilityFocus(null);
+    requestMatrixScroll();
+  };
   const focusCapability = (band) => {
     setSubTab('transposed');
     setCapabilityFocus((current) => (current === band ? null : band));
-    if (matrixRef.current) matrixRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    requestMatrixScroll();
   };
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (matrixRef.current) {
+      matrixRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [matrixScrollKey]);
   const [compareSpecId, setCompareSpecId] = useState(null);
   const [compareFamily, setCompareFamily] = useState(null);
   const [uploadedOnly, setUploadedOnly] = useState(false);
@@ -5026,9 +5048,18 @@ function CpkMasterSpecsView({
   // starts a row once a reading covers the spec — would drop them entirely now
   // that the Overview panel no longer repeats them.
   const [provisionalOnly, setProvisionalOnly] = useState(false);
-  const [familyFilter, setFamilyFilter] = useState('ALL');
+  const [familyFilter, setFamilyFilter] = useState(() => DEEP_LINK.cpkFamily || 'ALL');
   const [search, setSearch] = useState('');
   const [specModel, setSpecModel] = useState('ALL');
+
+  // Keep the Cpk slice of the shareable fragment in step with the visible view.
+  useEffect(() => {
+    writeDeepLinkHash({
+      cpkTab: subTab === 'transposed' ? '' : subTab,
+      cpkFamily: familyFilter === 'ALL' ? '' : familyFilter,
+      cpkBand: capabilityFocus || ''
+    });
+  }, [subTab, familyFilter, capabilityFocus]);
 
   const specMap = useMemo(() => {
     const m = {};
@@ -5037,11 +5068,6 @@ function CpkMasterSpecsView({
     });
     return m;
   }, [masterSpecs]);
-
-  const ctqSpecCount = useMemo(
-    () => masterSpecs.filter((spec) => spec.ctq !== false).length,
-    [masterSpecs]
-  );
 
   const provisionalLimitSpecs = useMemo(
     () => masterSpecs.filter((spec) => spec.ctq !== false && spec.limitsProvisional === true),
@@ -5230,7 +5256,42 @@ function CpkMasterSpecsView({
     [compareSpec, compareColumns]
   );
 
-  const cpkRollup = useMemo(() => summarizeCpkCells(cpkCells), [cpkCells]);
+  // The summary strip and the matrix header describe what is on screen: when a
+  // family is selected, they count only that family's cells instead of every
+  // family's. undefined familyFilter falls back to ALL above, so this is safe.
+  const visibleCpkCells = useMemo(() => {
+    if (activeCpkFamily === 'ALL') return cpkCells;
+    const cells = new Map();
+    visibleCpkFamilyMatrices.forEach((section) => {
+      section.columns.forEach((col) => {
+        section.groups.forEach((group) => {
+          group.specs.forEach((spec) => {
+            const key = `${col.key}\u0000${spec.id}`;
+            const cell = cpkCells.get(key);
+            if (cell) cells.set(key, cell);
+          });
+        });
+      });
+    });
+    return cells;
+  }, [cpkCells, activeCpkFamily, visibleCpkFamilyMatrices]);
+
+  const cpkRollup = useMemo(() => summarizeCpkCells(visibleCpkCells), [visibleCpkCells]);
+
+  // A focus pointing at a band that the new scope has left empty would dim the
+  // whole matrix with nothing highlighted, so release it.
+  useEffect(() => {
+    if (capabilityFocus && cpkRollup[capabilityFocus] === 0) setCapabilityFocus(null);
+  }, [capabilityFocus, cpkRollup]);
+
+  // Specs that apply to the selected family; a blank model applies to every family.
+  const familyScopedSpecs = useMemo(() => {
+    if (activeCpkFamily === 'ALL') return masterSpecs;
+    return masterSpecs.filter(
+      (spec) => !spec.model || inferFamilyFromModel(spec.model) === activeCpkFamily
+    );
+  }, [masterSpecs, activeCpkFamily]);
+  const familyCtqCount = familyScopedSpecs.filter((spec) => spec.ctq !== false).length;
 
   const specLimitText = (spec) => {
     const limits = cpkSpecLimitFlags(spec);
@@ -5354,22 +5415,28 @@ function CpkMasterSpecsView({
         </section>
       )}
 
-      {/* Cpk Summary Strip — every card is a filter for the matrix below. */}
+      {/* Cpk Summary Strip — every card is a filter for the matrix below, and the
+          counts follow the Family filter so the strip describes the visible matrix. */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <span>{tr('cpk.capabilitySummary')}</span>
+          <span className="normal-case font-semibold">
+            {activeCpkFamily === 'ALL'
+              ? tr('cpk.summaryAllFamilies')
+              : tr('cpk.summaryFamily', { family: activeCpkFamily })}
+          </span>
+        </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
-          onClick={() => {
-            setSubTab('transposed');
-            setCapabilityFocus(null);
-            if (matrixRef.current) matrixRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
-          title="Open the Cpk matrix"
+          onClick={openMatrix}
+          title={tr('overview.openCpkMatrix')}
           className="text-left bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1 transition-colors hover:border-slate-400 dark:hover:border-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">CTQ Parameters</div>
           <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-            {ctqSpecCount}
-            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400"> / {masterSpecs.length}</span>
+            {familyCtqCount}
+            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400"> / {familyScopedSpecs.length}</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Defined CTQ · shown in the Cpk matrix</div>
         </button>
@@ -5378,8 +5445,9 @@ function CpkMasterSpecsView({
           type="button"
           onClick={() => focusCapability('green')}
           aria-pressed={capabilityFocus === 'green'}
-          title="Highlight only the Capable cells in the Cpk matrix"
-          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          disabled={cpkRollup.green === 0}
+          title={tr('cpk.focusCapable')}
+          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 disabled:cursor-not-allowed ${
             capabilityFocus === 'green'
               ? 'border-emerald-500 ring-2 ring-emerald-500/40'
               : 'border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 dark:hover:border-emerald-600'
@@ -5394,8 +5462,9 @@ function CpkMasterSpecsView({
           type="button"
           onClick={() => focusCapability('yellow')}
           aria-pressed={capabilityFocus === 'yellow'}
-          title="Highlight only the Marginal cells in the Cpk matrix"
-          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          disabled={cpkRollup.yellow === 0}
+          title={tr('cpk.focusMarginal')}
+          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 disabled:cursor-not-allowed ${
             capabilityFocus === 'yellow'
               ? 'border-yellow-500 ring-2 ring-yellow-500/40'
               : 'border-yellow-300 dark:border-yellow-700 hover:border-yellow-500 dark:hover:border-yellow-500'
@@ -5412,8 +5481,9 @@ function CpkMasterSpecsView({
           type="button"
           onClick={() => focusCapability('orange')}
           aria-pressed={capabilityFocus === 'orange'}
-          title="Highlight only the Incapable cells in the Cpk matrix"
-          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          disabled={cpkRollup.orange === 0}
+          title={tr('cpk.focusIncapable')}
+          className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 disabled:cursor-not-allowed ${
             capabilityFocus === 'orange'
               ? 'border-orange-500 ring-2 ring-orange-500/40'
               : 'border-orange-300 dark:border-orange-700 hover:border-orange-500 dark:hover:border-orange-500'
@@ -5425,6 +5495,7 @@ function CpkMasterSpecsView({
           <div className="text-2xl font-bold text-orange-700 dark:text-orange-300 tabular-nums">{cpkRollup.orange}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Orange · FACA / 100% screening required</div>
         </button>
+      </div>
       </div>
 
       {/* Sub-Navigation & Controls */}
@@ -5632,11 +5703,17 @@ function CpkMasterSpecsView({
                   <button
                     type="button"
                     onClick={() => setCapabilityFocus(null)}
-                    title="Stop highlighting and show every cell at full strength"
+                    title={tr('cpk.clearFocusTitle')}
                     className="inline-flex items-center gap-1.5 rounded border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 px-2 py-0.5 font-semibold text-white dark:text-slate-900"
                   >
-                    Highlighting{' '}
-                    {capabilityFocus === 'green' ? 'Capable' : capabilityFocus === 'yellow' ? 'Marginal' : 'Incapable'}
+                    {tr('cpk.clearFocus', {
+                      band:
+                        capabilityFocus === 'green'
+                          ? tr('cpk.bandCapable')
+                          : capabilityFocus === 'yellow'
+                            ? tr('cpk.bandMarginal')
+                            : tr('cpk.bandIncapable')
+                    })}{' '}
                     <span aria-hidden="true">×</span>
                   </button>
                 )}
@@ -5861,7 +5938,7 @@ function CpkMasterSpecsView({
                                     className={`w-full py-1 px-2 rounded-md border font-bold text-xs transition-all cursor-pointer ${
                                       tone.cellClass
                                     } ${isFromLastUpload ? 'ring-2 ring-blue-500/50' : ''} ${
-                                      capabilityFocus
+                                      capabilityFocus && counted
                                         ? tone.key === capabilityFocus
                                           ? 'ring-2 ring-slate-900/60 dark:ring-white/70'
                                           : 'opacity-25'

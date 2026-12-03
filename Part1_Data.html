@@ -9530,6 +9530,65 @@ function readStoredLanguage() {
   }
 }
 
+// ============================================================================
+// DEEP LINKS — the header scope and the Cpk view keep their state in the hash
+// ============================================================================
+
+// Two writers share one fragment (the scope bar and the Cpk view), so each one
+// merges its own keys instead of replacing the whole hash.
+const DEEP_LINK_VIEW_IDS = [
+  'overview', 'actions', 'projects', 'setup', 'timeline', 'tasks', 'gates',
+  'ledger', 'cpk', 'costs', 'feedback', 'production', 'quality', 'forecast',
+  'team', 'reports', 'settings'
+];
+// The values a link may name. A link can outlive the build it was copied from, so
+// each reader resolves the name against its own list and falls back to the
+// default instead of opening a screen with nothing on it.
+const DEEP_LINK_PORTFOLIOS = ['ALL', 'NPI', 'MP'];
+const DEEP_LINK_CPK_TABS = ['transposed', 'specs'];
+const DEEP_LINK_CPK_BANDS = ['green', 'yellow', 'orange'];
+
+function readDeepLinkHash() {
+  try {
+    if (typeof window === 'undefined') return {};
+    const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+    const out = {};
+    params.forEach((value, key) => {
+      if (value !== '') out[key] = value;
+    });
+    return out;
+  } catch (error) {
+    return {};
+  }
+}
+
+// Read once at load: the first render builds its state from it. Later writes keep
+// the fragment in step, without re-reading a hash that a writer may be midway through.
+const DEEP_LINK = readDeepLinkHash();
+
+function writeDeepLinkHash(patch) {
+  try {
+    if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;
+    const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+    Object.keys(patch).forEach((key) => {
+      const value = patch[key];
+      if (value === undefined || value === null || value === '' || value === 'ALL') params.delete(key);
+      else params.set(key, String(value));
+    });
+    const query = params.toString();
+    const base = `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState(null, '', query ? `${base}#${query}` : base);
+  } catch (error) {
+    /* A sandboxed frame can refuse history writes; the view still works. */
+  }
+}
+
+/** The choice a link names, or the fallback when the link is stale or unknown. */
+function deepLinkChoice(link, key, allowed, fallback) {
+  const value = link[key];
+  return allowed.indexOf(value) === -1 ? fallback : value;
+}
+
 const LANGUAGE_MESSAGES = {
   en: {
     'nav.run': 'Run',
@@ -9580,6 +9639,19 @@ const LANGUAGE_MESSAGES = {
     'shell.newTask': 'New Task',
     'shell.newTaskTitle': 'Raise a new task',
     'shell.scope': 'Scope',
+    'shell.expandScopeFilters': 'Expand scope filters',
+    'shell.collapseScopeFilters': 'Collapse scope filters',
+    'cpk.focusCapable': 'Highlight only the Capable cells in the Cpk matrix',
+    'cpk.focusMarginal': 'Highlight only the Marginal cells in the Cpk matrix',
+    'cpk.focusIncapable': 'Highlight only the Incapable cells in the Cpk matrix',
+    'cpk.clearFocus': 'Highlighting {band}',
+    'cpk.clearFocusTitle': 'Stop highlighting and show every cell at full strength',
+    'cpk.capabilitySummary': 'Capability summary',
+    'cpk.summaryAllFamilies': 'All families',
+    'cpk.summaryFamily': 'Family · {family}',
+    'cpk.bandCapable': 'Capable',
+    'cpk.bandMarginal': 'Marginal',
+    'cpk.bandIncapable': 'Incapable',
     'shell.programsShort': 'prog',
     'shell.linesShort': 'lines',
     'shell.toggleNav': 'Toggle Navigation',
@@ -10398,6 +10470,19 @@ const LANGUAGE_MESSAGES = {
     'shell.newTask': 'งานใหม่',
     'shell.newTaskTitle': 'สร้างงานใหม่',
     'shell.scope': 'ขอบเขต',
+    'shell.expandScopeFilters': 'ขยายตัวกรองขอบเขต',
+    'shell.collapseScopeFilters': 'ย่อตัวกรองขอบเขต',
+    'cpk.focusCapable': 'ไฮไลต์เฉพาะเซลล์ที่มีความสามารถในเมทริกซ์ Cpk',
+    'cpk.focusMarginal': 'ไฮไลต์เฉพาะเซลล์ระดับ Marginal ในเมทริกซ์ Cpk',
+    'cpk.focusIncapable': 'ไฮไลต์เฉพาะเซลล์ที่ไม่มีความสามารถในเมทริกซ์ Cpk',
+    'cpk.clearFocus': 'กำลังไฮไลต์ {band}',
+    'cpk.clearFocusTitle': 'หยุดไฮไลต์และแสดงทุกเซลล์เต็มความเข้ม',
+    'cpk.capabilitySummary': 'สรุปความสามารถกระบวนการ',
+    'cpk.summaryAllFamilies': 'ทุกครอบครัวสินค้า',
+    'cpk.summaryFamily': 'ครอบครัว · {family}',
+    'cpk.bandCapable': 'มีความสามารถ',
+    'cpk.bandMarginal': 'Marginal',
+    'cpk.bandIncapable': 'ไม่มีความสามารถ',
     'shell.programsShort': 'โปรแกรม',
     'shell.linesShort': 'ไลน์',
     'shell.toggleNav': 'เปิด-ปิดเมนูนำทาง',
@@ -11216,6 +11301,19 @@ const LANGUAGE_MESSAGES = {
     'shell.newTask': '新規タスク',
     'shell.newTaskTitle': '新しいタスクを作成',
     'shell.scope': 'スコープ',
+    'shell.expandScopeFilters': 'スコープフィルターを展開',
+    'shell.collapseScopeFilters': 'スコープフィルターを折りたたむ',
+    'cpk.focusCapable': 'CpkマトリクスのCapableセルのみをハイライト',
+    'cpk.focusMarginal': 'CpkマトリクスのMarginalセルのみをハイライト',
+    'cpk.focusIncapable': 'CpkマトリクスのIncapableセルのみをハイライト',
+    'cpk.clearFocus': 'ハイライト中: {band}',
+    'cpk.clearFocusTitle': 'ハイライトを解除して全セルを通常表示',
+    'cpk.capabilitySummary': '工程能力サマリー',
+    'cpk.summaryAllFamilies': 'すべてのファミリー',
+    'cpk.summaryFamily': 'ファミリー · {family}',
+    'cpk.bandCapable': 'Capable',
+    'cpk.bandMarginal': 'Marginal',
+    'cpk.bandIncapable': 'Incapable',
     'shell.programsShort': 'プログラム',
     'shell.linesShort': 'ライン',
     'shell.toggleNav': 'ナビゲーションの切替',
