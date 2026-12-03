@@ -6506,6 +6506,72 @@ function toIsoDate(value) {
 }
 
 /**
+ * The identity of one capability cell: Model × Phase × Side × Config × Spec ×
+ * Date. Uploads and hand-entered readings share it, so saving a reading over an
+ * existing one replaces that cell instead of leaving two readings side by side.
+ */
+function cpkReadingKey(record) {
+  const part = (value) => String(value === null || value === undefined ? '' : value);
+  return [
+    record && record.model,
+    record && record.phase,
+    record && record.side,
+    record && record.config,
+    record && record.specId,
+    record && record.date
+  ]
+    .map(part)
+    .join('\u0000');
+}
+
+/**
+ * The numbers typed into the manual reading box. Commas, semicolons, tabs and
+ * newlines all separate readings; an empty or unreadable cell is missing data,
+ * not a zero measurement — the same rule the upload path applies.
+ */
+function parseCpkReadingText(text) {
+  return String(text === null || text === undefined ? '' : text)
+    .split(/[\s,;]+/)
+    .filter((part) => part !== '')
+    .map((part) => Number(part))
+    .filter((value) => Number.isFinite(value));
+}
+
+/** Mean and sample standard deviation (n − 1) of one hand-entered reading set. */
+function describeCpkReadings(values) {
+  const list = (Array.isArray(values) ? values : [])
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value));
+  const sampleSize = list.length;
+  if (sampleSize === 0) return { sampleSize: 0, mean: null, stdDev: null };
+  const mean = list.reduce((sum, value) => sum + value, 0) / sampleSize;
+  const squared = list.reduce((sum, value) => sum + (value - mean) * (value - mean), 0);
+  const stdDev = sampleSize > 1 ? Math.sqrt(squared / (sampleSize - 1)) : 0;
+  return { sampleSize, mean: Number(mean.toFixed(5)), stdDev: Number(stdDev.toFixed(5)) };
+}
+
+/**
+ * Saves one reading into the set.
+ *
+ * Editing a cell can move it — a corrected config or date is a different cell —
+ * so the row being edited is dropped by id first; otherwise the moved reading
+ * and the row it came from would both survive under one id. Then an exact cell
+ * match is replaced in place, keeping that row's id, and anything else is
+ * appended. `replaced` is true whenever the caller is overwriting a reading
+ * rather than adding a new one.
+ */
+function upsertManualCpkRecord(records, record, existingId = null) {
+  const rows = Array.isArray(records) ? records : [];
+  const kept = existingId ? rows.filter((row) => row.id !== existingId) : rows;
+  const key = cpkReadingKey(record);
+  const index = kept.findIndex((row) => cpkReadingKey(row) === key);
+  if (index === -1) return { records: kept.concat([record]), replaced: Boolean(existingId) };
+  const next = kept.slice();
+  next[index] = Object.assign({}, record, { id: kept[index].id || record.id });
+  return { records: next, replaced: true };
+}
+
+/**
  * Merges uploaded Cpk readings into the saved workspace without erasing other
  * contexts. The old merge key omitted config and date, so a second upload could
  * replace a different line's reading; replace mode deleted the whole model×phase.
@@ -6518,9 +6584,7 @@ function mergeImportedCpkRecords(previousRows, importedRows, importMode) {
   const previous = Array.isArray(previousRows) ? previousRows : [];
   const imported = Array.isArray(importedRows) ? importedRows : [];
   const part = (value) => String(value === null || value === undefined ? '' : value);
-  const keyOf = (record) =>
-    [record && record.model, record && record.phase, record && record.side, record && record.config,
-     record && record.specId, record && record.date].map(part).join('\u0000');
+  const keyOf = (record) => cpkReadingKey(record);
   const scopeOf = (record) =>
     [record && record.model, record && record.phase, record && record.side, record && record.config]
       .map(part).join('\u0000');

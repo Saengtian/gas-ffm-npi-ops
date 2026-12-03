@@ -785,7 +785,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
   );
 }
 
-function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }) {
+function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec, onEditReading }) {
   useModalA11y(onClose);
   useModalA11y(onClose);
   const [hoveredBin, setHoveredBin] = useState(null);
@@ -1339,7 +1339,18 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0">
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          {onEditReading ? (
+            <button
+              type="button"
+              onClick={() => onEditReading(record)}
+              className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Edit reading →
+            </button>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -1347,6 +1358,264 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec }
           >{tr('ui.close')}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * One Cpk reading, entered by hand instead of uploaded. The matrix is a view of
+ * readings, so this is the create and update half of its CRUD: the context an
+ * upload would have carried (model · phase · side · config), the spec it belongs
+ * to, its measurement date and the readings themselves. Delete sits here too,
+ * because it needs the record in front of the reader before it removes it.
+ */
+function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onClose, onSubmit, onDelete }) {
+  useModalA11y(onClose);
+  const isEditing = Boolean(initialRecord);
+  // Only CTQ parameters reach the matrix, so only they can be given a reading.
+  const choices = specs.filter((spec) => spec.ctq !== false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [form, setForm] = useState(() => ({
+    specId: (initialRecord && initialRecord.specId) || defaults.specId || (choices[0] && choices[0].id) || '',
+    model: (initialRecord && initialRecord.model) || defaults.model || '',
+    phase: (initialRecord && initialRecord.phase) || defaults.phase || 'EVT',
+    config: (initialRecord && initialRecord.config) || defaults.config || '',
+    side: (initialRecord && initialRecord.side) || defaults.side || 'RHS',
+    date: (initialRecord && initialRecord.date) || todayIso(),
+    readings:
+      initialRecord && Array.isArray(initialRecord.rawValues) && initialRecord.rawValues.length > 0
+        ? initialRecord.rawValues.join(', ')
+        : ''
+  }));
+
+  const values = parseCpkReadingText(form.readings);
+  const summary = describeCpkReadings(values);
+  const spec = choices.find((entry) => entry.id === form.specId) || null;
+  const modelOptions = Array.from(
+    new Set(specs.map((entry) => entry.model).filter(Boolean).concat(form.model ? [form.model] : []))
+  ).sort();
+  const blocked =
+    !spec || !form.model.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || summary.sampleSize === 0;
+  // A reading set below the distribution test's floor is allowed but cannot
+  // produce capability, so the matrix will show it as skipped. Say so here.
+  const tooFew = summary.sampleSize > 0 && summary.sampleSize < 30;
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (blocked) return;
+    onSubmit({
+      ...form,
+      model: form.model.trim(),
+      config: form.config.trim(),
+      rawValues: values,
+      sampleSize: summary.sampleSize,
+      mean: summary.mean,
+      stdDev: summary.stdDev
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-cpk-reading-title"
+        onSubmit={handleSubmit}
+        className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 id="dialog-cpk-reading-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {isEditing ? 'Edit Cpk reading' : 'New Cpk reading'}
+          </h3>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5 min-h-0 overflow-y-auto">
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+              {tr('ui.paramName')}
+            </label>
+            <select
+              aria-label={tr('ui.paramName')}
+              value={form.specId}
+              onChange={(e) => setForm({ ...form, specId: e.target.value })}
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+            >
+              {choices.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.code} · {entry.name}
+                  {entry.model ? ` (${entry.model})` : ''}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              The row this reading fills. Only CTQ parameters appear in the matrix.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.model')}</label>
+              <input
+                aria-label={tr('ui.model')}
+                list="cpk-reading-model-options"
+                required
+                value={form.model}
+                onChange={(e) => setForm({ ...form, model: e.target.value })}
+                placeholder="X4151"
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg uppercase"
+              />
+              <datalist id="cpk-reading-model-options">
+                {modelOptions.map((model) => (
+                  <option key={model} value={model} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.config')}</label>
+              <input
+                aria-label={tr('ui.config')}
+                value={form.config}
+                onChange={(e) => setForm({ ...form, config: e.target.value })}
+                placeholder="MP11R"
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.phase')}</label>
+              <select
+                aria-label={tr('ui.phase')}
+                value={form.phase}
+                onChange={(e) => setForm({ ...form, phase: e.target.value })}
+                className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {PHASE_ORDER.map((phase) => (
+                  <option key={phase} value={phase}>
+                    {phaseLabel(phase)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.side')}</label>
+              <select
+                aria-label={tr('ui.side')}
+                value={form.side}
+                onChange={(e) => setForm({ ...form, side: e.target.value })}
+                className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {SIDE_ORDER.map((side) => (
+                  <option key={side} value={side}>
+                    {side}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Measured date</label>
+              <input
+                aria-label="Measured date"
+                type="date"
+                required
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+              Measurements ({spec ? spec.unit || 'unit' : 'unit'})
+            </label>
+            <textarea
+              aria-label="Measurements"
+              rows={4}
+              value={form.readings}
+              onChange={(e) => setForm({ ...form, readings: e.target.value })}
+              placeholder="10.01, 9.98, 10.03, 9.99, …"
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg tabular-nums font-mono text-[11px] leading-relaxed"
+            />
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-slate-500 dark:text-slate-400">
+                Separate readings with commas, spaces or new lines.
+              </span>
+              <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                n = {summary.sampleSize}
+                {summary.sampleSize > 0 &&
+                  ` · x̄ ${formatSpecNum(summary.mean, spec)} · σ ${formatSpecNum(summary.stdDev, spec)}`}
+              </span>
+            </div>
+          </div>
+
+          {tooFew && (
+            <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100">
+              <strong>{summary.sampleSize} readings.</strong> At least 30 are required to identify a distribution,
+              so this cell will be listed as skipped until more readings are entered.
+            </div>
+          )}
+
+          {isEditing && initialRecord && initialRecord.sourceFile && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Existing source: {initialRecord.sourceFile} · {initialRecord.date || 'no date'}
+            </p>
+          )}
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          {confirmingDelete ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-rose-700 dark:text-rose-300">Delete this reading?</span>
+              <button
+                type="button"
+                onClick={() => onDelete && onDelete()}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700"
+              >
+                Delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="px-3 py-1.5 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+              >
+                Keep it
+              </button>
+            </span>
+          ) : (
+            <span>
+              {isEditing && onDelete && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center gap-1.5 hover:bg-rose-100 dark:hover:bg-rose-900"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete reading
+                </button>
+              )}
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+            >{tr('ui.cancel')}</button>
+            <button
+              type="submit"
+              disabled={blocked}
+              className="px-4 py-2 rounded-lg font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition-colors"
+            >
+              {isEditing ? 'Save reading' : 'Add reading'}
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   );
 }

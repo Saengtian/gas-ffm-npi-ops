@@ -650,6 +650,9 @@ function App() {
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
+  // A matrix cell being entered or edited by hand: { record } to edit one,
+  // { defaults } to create one. Null when the dialog is closed.
+  const [cpkReadingDraft, setCpkReadingDraft] = useState(null);
   const [editingMasterSpec, setEditingMasterSpec] = useState(null);
   const [newMasterSpecModalOpen, setNewMasterSpecModalOpen] = useState(false);
   const [cpkImportModalOpen, setCpkImportModalOpen] = useState(false);
@@ -2710,6 +2713,69 @@ function App() {
     );
   };
 
+  // The matrix is a view of Cpk records, so CRUD on a matrix cell is CRUD on
+  // one reading: save replaces the cell it was opened from, delete removes the
+  // reading. Both write through setCpkRecords, the state an upload lands in, so
+  // a hand-entered reading behaves exactly like an imported one.
+  const handleSaveCpkReading = (form, existingId = null) => {
+    const spec = masterSpecs.find((s) => s.id === form.specId);
+    if (!spec) {
+      showToast('Choose a Master Specification for this reading', 'error');
+      return;
+    }
+    const values = Array.isArray(form.rawValues) ? form.rawValues : [];
+    const stats = describeCpkReadings(values);
+    if (stats.sampleSize === 0) {
+      showToast('Enter at least one measurement before saving the reading', 'error');
+      return;
+    }
+    const base = existingId ? cpkRecords.find((record) => record.id === existingId) : null;
+    const model = String(form.model || '').trim().toUpperCase();
+    // Limits are frozen against the revision in force on the measurement date,
+    // exactly as an upload would freeze them, so a later spec change cannot
+    // retroactively move this reading's capability.
+    const record = withFrozenSpecLimits(
+      {
+        ...(base || {}),
+        id: (base && base.id) || `CPK-${Date.now().toString(36).toUpperCase()}`,
+        specId: spec.id,
+        model,
+        phase: form.phase || 'EVT',
+        config: String(form.config || '').trim(),
+        side: form.side || 'RHS',
+        date: form.date,
+        rawValues: values,
+        mean: stats.mean,
+        stdDev: stats.stdDev,
+        sampleSize: stats.sampleSize,
+        familyGroup: (base && base.familyGroup) || inferFamilyFromModel(model),
+        // Entered by hand, not imported: no upload batch to highlight it in.
+        sourceFile: (base && base.sourceFile) || 'Manual entry',
+        manualEntry: true
+      },
+      spec
+    );
+    const saved = upsertManualCpkRecord(cpkRecords, record, existingId);
+    setCpkRecords(saved.records);
+    setCpkReadingDraft(null);
+    showToast(
+      `${saved.replaced ? 'Updated' : 'Added'} the ${spec.code} reading for ${model} · ${record.phase} · ${
+        record.side
+      }${record.config ? ` (${record.config})` : ''} — ${stats.sampleSize} measurements`
+    );
+  };
+
+  const handleDeleteCpkReading = (record) => {
+    if (!record) return;
+    setCpkRecords((prev) => prev.filter((entry) => entry.id !== record.id));
+    setActiveCpkChartRecord(null);
+    setCpkReadingDraft(null);
+    showToast(
+      `Deleted the ${record.model} ${record.phase} Cpk reading dated ${record.date || 'no date'}`,
+      'warning'
+    );
+  };
+
   const handleUpdateTaskStatus = (taskId, nextStatus) => {
     setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: nextStatus } : t)));
     showToast(`Updated ${taskId} to ${nextStatus}`);
@@ -4751,6 +4817,15 @@ function App() {
                     lastUploadBatch={lastUploadBatch}
                     onOpenCpkChart={(rec) => setActiveCpkChartRecord(rec)}
                     onOpenCpkImport={() => setCpkImportModalOpen(true)}
+                    onOpenNewReading={() =>
+                      setCpkReadingDraft({
+                        defaults: {
+                          model: globalModel !== 'ALL' ? globalModel : '',
+                          phase: globalPhase !== 'ALL' && globalPhase !== NPI_PHASE_FILTER ? globalPhase : 'EVT',
+                          side: globalSide !== 'ALL' ? globalSide : 'RHS'
+                        }
+                      })
+                    }
                     onGenerateFfmSpecs={handleGenerateFfmMasterSpecs}
                     onImportMasterSpecs={handleImportMasterSpecsCsv}
                     onOpenNewSpec={() => setNewMasterSpecModalOpen(true)}
@@ -5071,6 +5146,26 @@ function App() {
             setActiveCpkChartRecord(null);
             setEditingMasterSpec(spec);
           }}
+          onEditReading={(record) => {
+            setActiveCpkChartRecord(null);
+            setCpkReadingDraft({ record });
+          }}
+        />
+      )}
+
+      {/* Enter / edit / delete the Cpk reading behind a matrix cell */}
+      {cpkReadingDraft && (
+        <CpkReadingModal
+          initialRecord={cpkReadingDraft.record || null}
+          specs={masterSpecs}
+          defaults={cpkReadingDraft.defaults || {}}
+          onClose={() => setCpkReadingDraft(null)}
+          onSubmit={(form) =>
+            handleSaveCpkReading(form, (cpkReadingDraft.record && cpkReadingDraft.record.id) || null)
+          }
+          onDelete={
+            cpkReadingDraft.record ? () => handleDeleteCpkReading(cpkReadingDraft.record) : null
+          }
         />
       )}
 
