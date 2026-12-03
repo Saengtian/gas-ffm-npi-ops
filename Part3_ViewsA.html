@@ -2435,9 +2435,9 @@ function BuildTimelineGanttView({
   const showTodayLine = todayOffsetPx >= 0 && todayOffsetPx <= chartWidthPx;
 
   const sequenceLabelMap = {
-    'lhs-first': 'LHS All Configs → Convert → RHS',
-    'rhs-first': 'RHS All Configs → Convert → LHS',
-    readiness: 'Build Readiness Priority (Ready First)'
+    'lhs-first': 'timeline.sequenceLhsLong',
+    'rhs-first': 'timeline.sequenceRhsLong',
+    readiness: 'timeline.sequenceReadinessLong'
   };
 
   if (projects.length === 0) {
@@ -2455,7 +2455,7 @@ function BuildTimelineGanttView({
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Sequence Rule</div>
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
-            {sequenceLabelMap[sequenceMode]}
+            {tr(sequenceLabelMap[sequenceMode])}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {formatShortDate(timelineBounds.minIso)} – {formatShortDate(timelineBounds.maxIso)} ·{' '}
@@ -2535,7 +2535,7 @@ function BuildTimelineGanttView({
                       : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
                   }`}
                 >
-                  LHS → Convert → RHS
+                  {tr('timeline.sequenceLhs')}
                 </button>
                 <button
                   type="button"
@@ -2549,7 +2549,7 @@ function BuildTimelineGanttView({
                       : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
                   }`}
                 >
-                  RHS → Convert → LHS
+                  {tr('timeline.sequenceRhs')}
                 </button>
                 <button
                   type="button"
@@ -2563,7 +2563,7 @@ function BuildTimelineGanttView({
                       : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
                   }`}
                 >
-                  By Build Readiness
+                  {tr('timeline.sequenceReadiness')}
                 </button>
               </div>
             </div>
@@ -2615,7 +2615,7 @@ function BuildTimelineGanttView({
                     groupMode === 'side' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  Side Sequence
+                  {tr('timeline.groupSide')}
                 </button>
                 <button
                   type="button"
@@ -2624,7 +2624,7 @@ function BuildTimelineGanttView({
                     groupMode === 'config' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  Compact Config
+                  {tr('timeline.groupConfig')}
                 </button>
               </div>
 
@@ -2636,7 +2636,7 @@ function BuildTimelineGanttView({
                     zoomLevel === 'week' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  Weeks
+                  {tr('timeline.zoomWeeks')}
                 </button>
                 <button
                   type="button"
@@ -2645,7 +2645,7 @@ function BuildTimelineGanttView({
                     zoomLevel === 'day' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  Days
+                  {tr('timeline.zoomDays')}
                 </button>
               </div>
             </div>
@@ -5440,7 +5440,7 @@ function CpkMasterSpecsView({
                   : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
               }`}
             >
-              Station × Variable
+              {tr('cpkTab.transposed')}
             </button>
             <button
               type="button"
@@ -5451,7 +5451,7 @@ function CpkMasterSpecsView({
                   : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
               }`}
             >
-              Master Specifications ({masterSpecs.length})
+              {tr('cpkTab.specs')} ({masterSpecs.length})
             </button>
           </div>
 

@@ -50,15 +50,16 @@ const GROUPS = [
 
 const PAGE_VIEWS = GROUPS.flatMap((group) => group.views).filter((id) => id !== 'setup');
 
-// Sub-tabs / alternate panels that replace a view's main panel. Labels are the
-// default-English button text; a label matches exactly or as a prefix followed
-// by a count, because some tabs carry one ("Projects (4)").
+// Sub-tabs / alternate panels that replace a view's main panel. The labels are
+// translated, so these are message keys resolved through the app's tr(); a tab
+// matches its label exactly or as a prefix followed by a count, because some
+// tabs carry one ("Projects (4)").
 const PANELS = {
-  overview: ['FPY', 'Final yield', 'Efficiency', 'Claims', 'Cost saving', 'MIH'],
-  tasks: ['List', 'Kanban'],
-  production: ['FPY', 'Final yield', 'UPH', 'Efficiency'],
-  cpk: ['Station × Variable', 'Master Specifications'],
-  costs: ['Dashboard', 'Projects']
+  overview: ['kpiTab.fpy', 'kpiTab.fy', 'kpiTab.eff', 'kpiTab.claims', 'kpiTab.saving', 'kpiTab.mih'],
+  tasks: ['tasks.list', 'tasks.kanban'],
+  production: ['kpiTab.fpy', 'kpiTab.fy', 'kpiTab.uph', 'kpiTab.eff'],
+  cpk: ['cpkTab.transposed', 'cpkTab.specs'],
+  costs: ['costTab.dashboard', 'costTab.projects']
 };
 
 // Timeline controls, in click order. Unlike the tab groups these live in
@@ -67,10 +68,10 @@ const PANELS = {
 // so only the alternatives are clicked. Sequence buttons reset the grouping to
 // Side, so grouping and zoom are clicked afterwards.
 const TIMELINE_CONTROLS = [
-  'RHS → Convert → LHS',
-  'By Build Readiness',
-  'Compact Config',
-  'Days'
+  'timeline.sequenceRhs',
+  'timeline.sequenceReadiness',
+  'timeline.groupConfig',
+  'timeline.zoomDays'
 ];
 
 const PANEL_STATE_COUNT =
@@ -93,6 +94,9 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const FFM = window.__FFM;
   FFM.errors.length = 0;
+  // The tab and control labels are translated, so the walk resolves the message
+  // keys the app renders instead of matching one language's text.
+  const tr = (key) => FFM.tr(key);
   const targets = config.targets;
 
   // The language is read once at page load, so the caller reloads with the
@@ -224,11 +228,12 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
 
       // Open every alternate panel this view renders, not just the default one.
       if (id === 'timeline') {
-        for (const label of timeline) {
+        for (const key of timeline) {
+          const label = tr(key);
           const control = [...main.querySelectorAll('button')].find((candidate) =>
             (candidate.textContent || '').trim() === label
           );
-          if (!control) return { error: 'timeline control ' + label + ' was not found' };
+          if (!control) return { error: 'timeline control ' + label + ' (' + key + ') was not found' };
           control.click();
           await sleep(350);
           panelResults.push({
@@ -250,7 +255,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
           // found by English text. The KPI tab labels are not translated:
           // click collapsed disclosures until the FPY tab appears.
           const tabsPresent = () =>
-            [...main.querySelectorAll('button')].some((candidate) => (candidate.textContent || '').trim() === 'FPY');
+            [...main.querySelectorAll('button')].some((candidate) => (candidate.textContent || '').trim() === tr('kpiTab.fpy'));
           const openers = [...main.querySelectorAll('button[aria-expanded]')];
           if (!openers.length) return { error: 'the Overview deep-dive opener was not rendered' };
           for (const opener of openers) {
@@ -292,13 +297,14 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
               return text === label || text.startsWith(label + ' (');
             });
 
-          const labels = panels[id];
-          const anchor = findTab(main, labels[0]);
-          if (!anchor) return { error: 'panel tab ' + labels[0] + ' in ' + id + ' was not found' };
+          const keys = panels[id];
+          const anchor = findTab(main, tr(keys[0]));
+          if (!anchor) return { error: 'panel tab ' + tr(keys[0]) + ' (' + keys[0] + ') in ' + id + ' was not found' };
           const tabGroup = anchor.parentElement;
-          for (const label of labels) {
+          for (const key of keys) {
+            const label = tr(key);
             const tab = findTab(tabGroup, label);
-            if (!tab) return { error: 'panel tab ' + label + ' in ' + id + ' was not found' };
+            if (!tab) return { error: 'panel tab ' + label + ' (' + key + ') in ' + id + ' was not found' };
             tab.click();
             await sleep(300);
             panelResults.push({

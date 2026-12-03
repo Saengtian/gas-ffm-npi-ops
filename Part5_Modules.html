@@ -193,8 +193,8 @@ function CostSavingView({
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs">
             {[
-              { id: 'dashboard', label: 'Dashboard' },
-              { id: 'projects', label: `Projects (${filteredItems.length})` },
+              { id: 'dashboard', label: tr('costTab.dashboard') },
+              { id: 'projects', label: `${tr('costTab.projects')} (${filteredItems.length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -4336,22 +4336,24 @@ function buildKpiDeepDiveView({
 // INLINE KPI DEEP DIVE (Overview) — trend · by variant · Pareto of loss
 // ============================================================================
 
+// Labels are message keys, translated at render: the tabs are visible copy, so
+// they must follow the language like the rest of the page.
 const KPI_DEEP_DIVE_TABS = [
-  { key: 'fpy', label: 'FPY' },
-  { key: 'fy', label: 'Final yield' },
-  { key: 'eff', label: 'Efficiency' },
-  { key: 'claims', label: 'Claims' },
-  { key: 'saving', label: 'Cost saving' },
-  { key: 'mih', label: 'MIH' }
+  { key: 'fpy', label: 'kpiTab.fpy' },
+  { key: 'fy', label: 'kpiTab.fy' },
+  { key: 'eff', label: 'kpiTab.eff' },
+  { key: 'claims', label: 'kpiTab.claims' },
+  { key: 'saving', label: 'kpiTab.saving' },
+  { key: 'mih', label: 'kpiTab.mih' }
 ];
 
 // Production Records only tracks what the line produces: the two yields, the pace
 // and the efficiency that divides them. Claims, saving and MIH belong elsewhere.
 const PRODUCTION_KPI_TABS = [
-  { key: 'fpy', label: 'FPY' },
-  { key: 'fy', label: 'Final yield' },
-  { key: 'uph', label: 'UPH' },
-  { key: 'eff', label: 'Efficiency' }
+  { key: 'fpy', label: 'kpiTab.fpy' },
+  { key: 'fy', label: 'kpiTab.fy' },
+  { key: 'uph', label: 'kpiTab.uph' },
+  { key: 'eff', label: 'kpiTab.eff' }
 ];
 
 /**
@@ -4651,7 +4653,7 @@ function KpiDeepDiveSection({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
-              {tab.label}
+              {tr(tab.label)}
             </button>
           ))}
         </div>

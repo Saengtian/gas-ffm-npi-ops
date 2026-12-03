@@ -72,6 +72,9 @@ console.error = function (...args) {
 window.__FFM = {
   names: Object.keys(__DIALOGS),
   errors: __errors,
+  // The app's hook-free translator, so a test can resolve the same message keys
+  // the UI renders instead of hard-coding one language's labels.
+  tr,
   mount(name, props) {
     this.unmount();
     const host = document.createElement('div');
