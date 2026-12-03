@@ -4558,7 +4558,7 @@ function KpiDeepDiveSection({
             <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
               {meta.trendNotice}
             </div>
-          ) : view.trend.length >= 2 ? (
+          ) : view.trend.length >= 1 ? (
             <>
               <KpiTrendChart
                 points={view.trend}
@@ -4577,12 +4577,15 @@ function KpiDeepDiveSection({
                 point={trendPointIdx === null ? null : view.trend[trendPointIdx] || null}
                 onClose={() => setTrendPointIdx(null)}
               />
+              {view.trend.length === 1 && (
+                <p className="no-print mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Only one run in this scope — the point still opens the rows behind it.
+                </p>
+              )}
             </>
           ) : (
             <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              {view.trend.length === 1
-                ? 'Only one dated point in this range — widen the range to see a trend.'
-                : meta.emptyTrend || emptyRange}
+              {meta.emptyTrend || emptyRange}
             </div>
           )}
         </section>
