@@ -5,16 +5,6 @@
 // VIEW 7: PROJECTS & COST SAVING MODULE (NMB REV3 20261118: DASHBOARD & PROJECTS)
 // ============================================================================
 
-// A Gantt row starts where stage tracking first saw the initiative and ends at
-// the stage it is in now. An initiative saved before tracking existed has no
-// history, so it is drawn from the first stage rather than from an invented date.
-function costStageProgressSpan(item) {
-  const history = sanitizeCostStageHistory(item && item.stageHistory);
-  const end = costStageIndex(item && item.stage);
-  const first = history.length ? costStageIndex(history[0].stage) : 0;
-  return { start: Math.min(first, end), end };
-}
-
 function CostSavingView({
   items,
   allItemsCount,
@@ -318,195 +308,6 @@ function CostSavingView({
 
             </div>
 
-            {/* Workstream timeline: stage position per initiative, on the module's own
-                Dashboard rather than behind a third tab. */}
-          <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{tr('view.timeline')}</h3>
-                <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
-                  Every initiative runs the same ten steps, in this order. The filled part of a row is
-                  how far that initiative has got, and the bars show stage position rather than a
-                  calendar. A due date appears beside the stage line only when one is on file. The age
-                  beside each initiative, and the median under each stage, come from the stage moves
-                  this app has recorded.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-emerald-500" /> passed
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-blue-600" /> here now
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-slate-200 dark:bg-slate-700" /> ahead
-                </span>
-              </div>
-            </div>
-
-            {timelineRows.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No initiative matches the current filters.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <div
-                  role="table"
-                  aria-label="Cost initiative workstream timeline"
-                  className="min-w-[1040px]"
-                >
-                  <div
-                    className="grid items-end gap-1 border-b border-slate-200 dark:border-slate-800 pb-1.5"
-                    style={{ gridTemplateColumns: `240px repeat(${COST_SAVING_STAGES.length}, minmax(70px, 1fr))` }}
-                  >
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Initiative
-                    </div>
-                    {COST_SAVING_STAGES.map((stage, si) => (
-                      <div key={stage} className="text-center" title={stage}>
-                        <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                          {costStageShort(stage)}
-                        </div>
-                        <div
-                          className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
-                          title={`${stageCounts[si] || 0} here now`}
-                        >
-                          {stageCounts[si] || 0}
-                        </div>
-                        <div
-                          className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
-                          title={
-                            stageAges.medians[stage].samples
-                              ? `Median stay in ${stage}: ${stageAges.medians[stage].samples} initiative(s) have left it`
-                              : `No completed stay in ${stage} on record yet`
-                          }
-                        >
-                          {stageAges.medians[stage].days === null
-                            ? '—'
-                            : `med ${formatAge(stageAges.medians[stage].days)}d`}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {timelineRows.map(({ item, index, metrics }) => {
-                    const hereTone =
-                      item.feasibility === 'No-go'
-                        ? 'bg-rose-500'
-                        : item.feasibility === 'Pending'
-                        ? 'bg-amber-500'
-                        : 'bg-blue-600';
-                    const age = stageAges.byId[item.id];
-                    const ageUnknown = !age || age.days === null;
-                    // Blank, not a dash, when no date is on file: an initiative with no
-                    // due date has nothing to show, and a placeholder would read as one.
-                    const dueDate = isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '';
-                    const stalled = stageAges.stalledIds.has(item.id);
-                    return (
-                      <div
-                        key={item.id}
-                        className="grid items-center gap-1 border-b border-slate-100 dark:border-slate-800 py-1.5"
-                        style={{ gridTemplateColumns: `240px repeat(${COST_SAVING_STAGES.length}, minmax(70px, 1fr))` }}
-                      >
-                        <div className="min-w-0 pr-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                              {item.id}
-                            </span>
-                            <span
-                              className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-200"
-                              title={item.title}
-                            >
-                              {item.title}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {item.familyGroup} · {item.model} · {item.feasibility}
-                            {metrics.hc > 0 ? ` · ${metrics.hc} HC` : ''}
-                            {dueDate ? ` · due ${dueDate}` : ''}
-                            {' · '}
-                            <span
-                              className={
-                                stalled ? 'font-semibold text-amber-600 dark:text-amber-400' : undefined
-                              }
-                              title={
-                                ageUnknown
-                                  ? 'No stage entry date on file; ages begin with the first stage move the app records.'
-                                  : `In ${costStageShort(item.stage)} since ${age.since.slice(0, 10)}`
-                              }
-                            >
-                              {ageUnknown ? 'age unknown' : `${age.days} d here`}
-                            </span>
-                          </div>
-                        </div>
-
-                        {COST_SAVING_STAGES.map((stage, si) => {
-                          const passed = si < index;
-                          const here = si === index;
-                          return (
-                            <div
-                              key={stage}
-                              className="px-0.5"
-                              title={`${item.id} · ${stage} — ${here ? 'current stage' : passed ? 'passed' : 'not started'}`}
-                            >
-                              <div
-                                className={`h-2.5 rounded-full ${
-                                  here ? hereTone : passed ? 'bg-emerald-500/80' : 'bg-slate-200 dark:bg-slate-700'
-                                }`}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {stageAges.stalled.length > 0 && (
-              <div className="rounded-lg border border-amber-300/70 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 p-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                    Stalled — {COST_STAGE_STALL_DAYS}+ days in one stage
-                  </h4>
-                  <span className="text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
-                    {stageAges.stalled.length} of {timelineRows.length}
-                  </span>
-                </div>
-                <ul className="mt-1.5 space-y-1">
-                  {stageAges.stalled.map(({ item, days, stage }) => (
-                    <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
-                      <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        {item.id}
-                      </span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">{item.title}</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {costStageShort(stage)}
-                      </span>
-                      <span className="ml-auto tabular-nums font-bold text-amber-700 dark:text-amber-300">
-                        {formatAge(days)} d
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              The number under each stage is how many filtered initiatives are there now; the line
-              beneath it is the median of the stays that have ended there, so a stage nobody has left
-              yet reads as —. Ages begin with the first stage move this app records
-              {stageAges.unknown > 0
-                ? `, so ${stageAges.unknown} initiative${
-                    stageAges.unknown === 1 ? ' saved before that has' : 's saved before that have'
-                  } no age`
-                : ''}
-              . A No-go initiative keeps its stage and shows red, a pending one amber. The timeline
-              follows the portfolio filters, which are set on the Projects tab.
-            </p>
-          </div>
           </div>
         )}
 
@@ -714,39 +515,47 @@ function CostSavingView({
         {/* SUB-TAB 3: TIMELINE (GANTT) */}
         {subTab === 'timeline' && (
           <div className="p-5 space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   {tr('view.timeline')}
                 </h3>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  One bar per initiative over the {COST_SAVING_STAGES.length} stages, from the stage tracking first
-                  saw it to the stage it is in now. The due date stays in mm/dd, as the sheet records it.
+                <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
+                  Every initiative runs the same ten steps, in this order. The filled part of a row is how
+                  far that initiative has got, and the bars show stage position rather than a calendar. The
+                  age beside each initiative, and the median under each stage, come from the stage moves
+                  this app has recorded.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                {[
-                  { label: 'Go', dot: 'bg-emerald-500' },
-                  { label: 'Pending', dot: 'bg-amber-400' },
-                  { label: 'No-go', dot: 'bg-rose-400' }
-                ].map((key) => (
-                  <span key={key.label} className="inline-flex items-center gap-1">
-                    <span className={`h-2 w-2 rounded-full ${key.dot}`} aria-hidden="true" />
-                    {key.label}
-                  </span>
-                ))}
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-5 rounded-full bg-emerald-500/80" /> passed
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-5 rounded-full bg-blue-600" /> here now (Go)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-5 rounded-full bg-amber-500" /> here now (pending)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-5 rounded-full bg-rose-500" /> here now (No-go)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-5 rounded-full bg-slate-200 dark:bg-slate-700" /> ahead
+                </span>
               </div>
             </div>
+
             {timelineRows.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No initiative matches the current filters.
               </p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-                <div className="min-w-[900px]" role="table" aria-label="Cost saving timeline over ten stages">
+                <div role="table" aria-label="Cost initiative workstream timeline" className="min-w-[1040px]">
                   <div
                     role="row"
-                    className="grid items-stretch border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                    className="grid items-end border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400"
                     style={{ gridTemplateColumns: '240px minmax(0,1fr) 104px' }}
                   >
                     <div role="columnheader" className="px-3 py-2 font-bold whitespace-nowrap">
@@ -754,45 +563,57 @@ function CostSavingView({
                     </div>
                     <div
                       className="grid"
-                      style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(0,1fr))` }}
+                      style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(72px, 1fr))` }}
                     >
                       {COST_SAVING_STAGES.map((stage, si) => (
                         <div
                           key={stage}
                           role="columnheader"
                           title={stage}
-                          className="min-w-0 border-l border-slate-200/80 dark:border-slate-700/80 px-1 py-2 text-center first:border-l-0"
+                          className="border-l border-slate-200/80 dark:border-slate-700/80 px-1 py-1.5 text-center first:border-l-0"
                         >
-                          <div className="truncate font-bold normal-case text-slate-700 dark:text-slate-200">
+                          <div className="truncate font-semibold normal-case text-slate-600 dark:text-slate-300">
                             {costStageShort(stage)}
                           </div>
-                          <div className="mt-0.5 font-semibold normal-case tabular-nums text-slate-500 dark:text-slate-400">
-                            {stageCounts[si]}
+                          <div
+                            className="mt-0.5 font-bold normal-case tabular-nums text-slate-700 dark:text-slate-200"
+                            title={`${stageCounts[si] || 0} here now`}
+                          >
+                            {stageCounts[si] || 0}
+                          </div>
+                          <div
+                            className="font-semibold normal-case tabular-nums text-slate-500 dark:text-slate-400"
+                            title={
+                              stageAges.medians[stage].samples
+                                ? `Median stay in ${stage}: ${stageAges.medians[stage].samples} initiative(s) have left it`
+                                : `No completed stay in ${stage} on record yet`
+                            }
+                          >
+                            {stageAges.medians[stage].days === null
+                              ? 'med —'
+                              : `med ${formatAge(stageAges.medians[stage].days)}d`}
                           </div>
                         </div>
                       ))}
                     </div>
                     <div
                       role="columnheader"
-                      className="border-l border-slate-200/80 dark:border-slate-700/80 px-2 py-2 text-right font-bold whitespace-nowrap"
+                      className="border-l border-slate-200/80 dark:border-slate-700/80 px-2 py-1.5 text-right font-bold whitespace-nowrap"
                     >
                       Due <span className="normal-case">mm/dd</span>
                     </div>
                   </div>
-                  {timelineRows.map(({ item, index }) => {
-                    const span = costStageProgressSpan(item);
-                    const barTone =
-                      item.feasibility === 'Go'
-                        ? 'bg-emerald-500'
-                        : item.feasibility === 'No-go'
-                        ? 'bg-rose-400'
-                        : 'bg-amber-400';
-                    const feasTone =
-                      item.feasibility === 'Go'
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : item.feasibility === 'No-go'
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-amber-700 dark:text-amber-300';
+
+                  {timelineRows.map(({ item, index, metrics }) => {
+                    const hereTone =
+                      item.feasibility === 'No-go'
+                        ? 'bg-rose-500'
+                        : item.feasibility === 'Pending'
+                        ? 'bg-amber-500'
+                        : 'bg-blue-600';
+                    const age = stageAges.byId[item.id];
+                    const ageUnknown = !age || age.days === null;
+                    const stalled = stageAges.stalledIds.has(item.id);
                     return (
                       <div
                         key={item.id}
@@ -801,42 +622,59 @@ function CostSavingView({
                         style={{ gridTemplateColumns: '240px minmax(0,1fr) 104px' }}
                       >
                         <div role="cell" className="min-w-0 px-3 py-2">
-                          <div className="truncate font-semibold text-slate-800 dark:text-slate-200">{item.title}</div>
+                          <div className="truncate font-semibold text-slate-800 dark:text-slate-200" title={item.title}>
+                            {item.title}
+                          </div>
                           <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="font-mono font-bold">{item.id}</span> · {costStageShort(item.stage)}
+                            <span className="font-mono font-bold">{item.id}</span> · {item.familyGroup} ·{' '}
+                            {item.model} · {item.feasibility}
+                            {metrics.hc > 0 ? ` · ${metrics.hc} HC` : ''}
                           </div>
-                        </div>
-                        <div
-                          role="cell"
-                          title={`${item.title} — ${costStageOf(item.stage)} (stage ${index + 1} of ${COST_SAVING_STAGES.length})`}
-                          className="grid h-9 items-center border-l border-slate-200/80 dark:border-slate-800/80"
-                          style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(0,1fr))` }}
-                        >
-                          {COST_SAVING_STAGES.map((stage, si) => (
-                            <div
-                              key={stage}
-                              aria-hidden="true"
-                              style={{ gridRow: 1, gridColumn: si + 1 }}
-                              className={`h-full border-l border-slate-100 dark:border-slate-800 first:border-l-0 ${
-                                si === index ? 'bg-slate-100/70 dark:bg-slate-800/60' : ''
-                              }`}
-                            />
-                          ))}
                           <div
-                            style={{ gridRow: 1, gridColumn: `${span.start + 1} / ${span.end + 2}` }}
-                            className="relative z-10 mx-1 h-2.5 rounded-full"
+                            className={`text-[11px] ${
+                              stalled
+                                ? 'font-semibold text-amber-600 dark:text-amber-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                            title={
+                              ageUnknown
+                                ? 'No stage entry date on file; ages begin with the first stage move the app records.'
+                                : `In ${costStageShort(item.stage)} since ${age.since.slice(0, 10)}`
+                            }
                           >
-                            <div className={`h-full w-full rounded-full ${barTone}`} />
+                            {ageUnknown ? 'age unknown' : `${age.days} d here`}
                           </div>
                         </div>
                         <div
                           role="cell"
-                          className="border-l border-slate-200/80 dark:border-slate-800/80 px-2 py-2 text-right"
+                          className="grid h-10 items-center border-l border-slate-200/80 dark:border-slate-800/80"
+                          style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(72px, 1fr))` }}
                         >
-                          <div className="font-bold tabular-nums text-slate-700 dark:text-slate-300">
-                            {isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '—'}
-                          </div>
-                          <div className={`text-[11px] font-semibold ${feasTone}`}>{item.feasibility}</div>
+                          {COST_SAVING_STAGES.map((stage, si) => {
+                            const passed = si < index;
+                            const here = si === index;
+                            return (
+                              <div
+                                key={stage}
+                                className={`px-0.5 ${here ? 'bg-slate-100/70 dark:bg-slate-800/60' : ''}`}
+                                title={`${item.id} · ${stage} — ${
+                                  here ? 'current stage' : passed ? 'passed' : 'not started'
+                                }`}
+                              >
+                                <div
+                                  className={`h-2.5 rounded-full ${
+                                    here ? hereTone : passed ? 'bg-emerald-500/80' : 'bg-slate-200 dark:bg-slate-700'
+                                  }`}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div
+                          role="cell"
+                          className="border-l border-slate-200/80 dark:border-slate-800/80 px-2 py-2 text-right font-bold tabular-nums text-slate-700 dark:text-slate-300"
+                        >
+                          {isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '—'}
                         </div>
                       </div>
                     );
@@ -844,9 +682,50 @@ function CostSavingView({
                 </div>
               </div>
             )}
+
+            {stageAges.stalled.length > 0 && (
+              <div className="rounded-lg border border-amber-300/70 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Stalled — {COST_STAGE_STALL_DAYS}+ days in one stage
+                  </h4>
+                  <span className="text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
+                    {stageAges.stalled.length} of {timelineRows.length}
+                  </span>
+                </div>
+                <ul className="mt-1.5 space-y-1">
+                  {stageAges.stalled.map(({ item, days, stage }) => (
+                    <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
+                      <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        {item.id}
+                      </span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">{item.title}</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {costStageShort(stage)}
+                      </span>
+                      <span className="ml-auto tabular-nums font-bold text-amber-700 dark:text-amber-300">
+                        {formatAge(days)} d
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
+              The number under each stage is how many filtered initiatives are there now; the line
+              beneath it is the median of the stays that have ended there, so a stage nobody has left
+              yet reads as —. Ages begin with the first stage move this app records
+              {stageAges.unknown > 0
+                ? `, so ${stageAges.unknown} initiative${
+                    stageAges.unknown === 1 ? ' saved before that has' : 's saved before that have'
+                  } no age`
+                : ''}
+              . A No-go initiative keeps its stage and shows red, a pending one amber. The timeline
+              follows the portfolio filters, which are set on the Projects tab.
+            </p>
           </div>
         )}
-
 
       </section>
     </div>
