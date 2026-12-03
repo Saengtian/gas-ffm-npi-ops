@@ -104,12 +104,13 @@ const WALK_PROBE = `(async () => {
       entry.click();
       await sleep(300);
 
-      // The specs table lives behind the second Cpk sub-tab, not the default one.
+      // The specs table lives behind the second Cpk sub-tab, not the default one,
+      // and its label is translated, so resolve it through the app's translator.
       if (id === 'cpk') {
         const tab = [...document.querySelectorAll('button')].find((button) =>
-          /Master Specifications/.test(button.textContent || '')
+          (button.textContent || '').trim().startsWith(FFM.tr('cpkTab.specs'))
         );
-        if (!tab) return { error: 'the Master Specifications tab was not rendered' };
+        if (!tab) return { error: 'the specs tab (' + FFM.tr('cpkTab.specs') + ') was not rendered' };
         tab.click();
         await sleep(400);
       }
