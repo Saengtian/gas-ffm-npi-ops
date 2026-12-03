@@ -5,6 +5,16 @@
 // VIEW 7: PROJECTS & COST SAVING MODULE (NMB REV3 20261118: DASHBOARD & PROJECTS)
 // ============================================================================
 
+// A Gantt row starts where stage tracking first saw the initiative and ends at
+// the stage it is in now. An initiative saved before tracking existed has no
+// history, so it is drawn from the first stage rather than from an invented date.
+function costStageProgressSpan(item) {
+  const history = sanitizeCostStageHistory(item && item.stageHistory);
+  const end = costStageIndex(item && item.stage);
+  const first = history.length ? costStageIndex(history[0].stage) : 0;
+  return { start: Math.min(first, end), end };
+}
+
 function CostSavingView({
   items,
   allItemsCount,
@@ -704,40 +714,134 @@ function CostSavingView({
         {/* SUB-TAB 3: TIMELINE (GANTT) */}
         {subTab === 'timeline' && (
           <div className="p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              {tr('view.timeline')}
-            </h3>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  {tr('view.timeline')}
+                </h3>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  One bar per initiative over the {COST_SAVING_STAGES.length} stages, from the stage tracking first
+                  saw it to the stage it is in now. The due date stays in mm/dd, as the sheet records it.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                {[
+                  { label: 'Go', dot: 'bg-emerald-500' },
+                  { label: 'Pending', dot: 'bg-amber-400' },
+                  { label: 'No-go', dot: 'bg-rose-400' }
+                ].map((key) => (
+                  <span key={key.label} className="inline-flex items-center gap-1">
+                    <span className={`h-2 w-2 rounded-full ${key.dot}`} aria-hidden="true" />
+                    {key.label}
+                  </span>
+                ))}
+              </div>
+            </div>
             {timelineRows.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No initiative matches the current filters.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th className="py-2 px-3 min-w-[200px]">Initiative</th>
-                      <th className="py-2 px-3 whitespace-nowrap">Stage</th>
-                      <th className="py-2 px-3 whitespace-nowrap">Due (mm/dd)</th>
-                      <th className="py-2 px-3 whitespace-nowrap">Feasibility</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {timelineRows.map(({ item }) => (
-                      <tr key={item.id}>
-                        <td className="py-2 px-3">
-                          <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">{item.id}</span>{' '}
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">{item.title}</span>
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{costStageShort(item.stage)}</td>
-                        <td className="py-2 px-3 whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-300">
-                          {isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '—'}
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{item.feasibility}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <div className="min-w-[900px]" role="table" aria-label="Cost saving timeline over ten stages">
+                  <div
+                    role="row"
+                    className="grid items-stretch border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                    style={{ gridTemplateColumns: '240px minmax(0,1fr) 104px' }}
+                  >
+                    <div role="columnheader" className="px-3 py-2 font-bold whitespace-nowrap">
+                      Initiative
+                    </div>
+                    <div
+                      className="grid"
+                      style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(0,1fr))` }}
+                    >
+                      {COST_SAVING_STAGES.map((stage, si) => (
+                        <div
+                          key={stage}
+                          role="columnheader"
+                          title={stage}
+                          className="min-w-0 border-l border-slate-200/80 dark:border-slate-700/80 px-1 py-2 text-center first:border-l-0"
+                        >
+                          <div className="truncate font-bold normal-case text-slate-700 dark:text-slate-200">
+                            {costStageShort(stage)}
+                          </div>
+                          <div className="mt-0.5 font-semibold normal-case tabular-nums text-slate-500 dark:text-slate-400">
+                            {stageCounts[si]}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div
+                      role="columnheader"
+                      className="border-l border-slate-200/80 dark:border-slate-700/80 px-2 py-2 text-right font-bold whitespace-nowrap"
+                    >
+                      Due <span className="normal-case">mm/dd</span>
+                    </div>
+                  </div>
+                  {timelineRows.map(({ item, index }) => {
+                    const span = costStageProgressSpan(item);
+                    const barTone =
+                      item.feasibility === 'Go'
+                        ? 'bg-emerald-500'
+                        : item.feasibility === 'No-go'
+                        ? 'bg-rose-400'
+                        : 'bg-amber-400';
+                    const feasTone =
+                      item.feasibility === 'Go'
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : item.feasibility === 'No-go'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-700 dark:text-amber-300';
+                    return (
+                      <div
+                        key={item.id}
+                        role="row"
+                        className="grid items-center border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                        style={{ gridTemplateColumns: '240px minmax(0,1fr) 104px' }}
+                      >
+                        <div role="cell" className="min-w-0 px-3 py-2">
+                          <div className="truncate font-semibold text-slate-800 dark:text-slate-200">{item.title}</div>
+                          <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-mono font-bold">{item.id}</span> · {costStageShort(item.stage)}
+                          </div>
+                        </div>
+                        <div
+                          role="cell"
+                          title={`${item.title} — ${costStageOf(item.stage)} (stage ${index + 1} of ${COST_SAVING_STAGES.length})`}
+                          className="grid h-9 items-center border-l border-slate-200/80 dark:border-slate-800/80"
+                          style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(0,1fr))` }}
+                        >
+                          {COST_SAVING_STAGES.map((stage, si) => (
+                            <div
+                              key={stage}
+                              aria-hidden="true"
+                              style={{ gridRow: 1, gridColumn: si + 1 }}
+                              className={`h-full border-l border-slate-100 dark:border-slate-800 first:border-l-0 ${
+                                si === index ? 'bg-slate-100/70 dark:bg-slate-800/60' : ''
+                              }`}
+                            />
+                          ))}
+                          <div
+                            style={{ gridRow: 1, gridColumn: `${span.start + 1} / ${span.end + 2}` }}
+                            className="relative z-10 mx-1 h-2.5 rounded-full"
+                          >
+                            <div className={`h-full w-full rounded-full ${barTone}`} />
+                          </div>
+                        </div>
+                        <div
+                          role="cell"
+                          className="border-l border-slate-200/80 dark:border-slate-800/80 px-2 py-2 text-right"
+                        >
+                          <div className="font-bold tabular-nums text-slate-700 dark:text-slate-300">
+                            {isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '—'}
+                          </div>
+                          <div className={`text-[11px] font-semibold ${feasTone}`}>{item.feasibility}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
