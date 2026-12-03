@@ -14,9 +14,10 @@
  * side/compact grouping and the week/day zoom are separate renderings of the
  * same page, so each is clicked and measured as well.
  *
- * The panels are measured again under Thai and Japanese: longer translations
- * change how the tabs, boards and tables wrap, and the English labels alone
- * cannot show that.
+ * The panels are measured again under Thai and Japanese at 390 and 768px:
+ * longer translations change how the tabs, boards and tables wrap, and the
+ * narrow widths are where that can still overflow. At 1024 and 1280 the English
+ * pass already gives every panel more room than the translation can use.
  *
  * `Program Setup & Products` is a nav entry that opens a dialog rather than a
  * page. It is opened here too (and closed again) so a missing dialog fails
@@ -24,7 +25,7 @@
  *
  * Skipped, loudly, when no Chromium is installed.
  */
-// test-timeout: 240000  (the walk runs three times: English, Thai, Japanese)
+// test-timeout: 180000  (four English widths plus the Thai and Japanese passes)
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
@@ -61,15 +62,15 @@ const PANELS = {
 };
 
 // Timeline controls, in click order. Unlike the tab groups these live in
-// separate controls; each label is unique in the view. Sequence buttons reset
-// the grouping to Side, so grouping and zoom are clicked afterwards.
+// separate controls; each label is unique in the view. The default rendering
+// (LHS-first, Side grouping, weekly zoom) is already measured by the page pass,
+// so only the alternatives are clicked. Sequence buttons reset the grouping to
+// Side, so grouping and zoom are clicked afterwards.
 const TIMELINE_CONTROLS = [
-  'LHS → Convert → RHS',
   'RHS → Convert → LHS',
   'By Build Readiness',
   'Compact Config',
-  'Days',
-  'Weeks'
+  'Days'
 ];
 
 const PANEL_STATE_COUNT =
@@ -85,6 +86,8 @@ const LANGUAGES = [
   { code: 'th', script: '\\u0E00-\\u0E7F' },
   { code: 'ja', script: '\\u3040-\\u30FF\\u4E00-\\u9FFF' }
 ];
+
+const LANGUAGE_WIDTHS = [390, 768];
 
 const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -148,6 +151,11 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
     return { error: 'the overflow detector missed a deliberate 120px overflow (' + canaryOverflow + 'px)' };
   }
 
+  // The measured area is <main>, not the whole body: the shell's nav can be
+  // translated while the panel under test still renders English copy.
+  const translatedIn = (node) =>
+    config.script ? new RegExp('[' + config.script + ']').test(node.textContent || '') : true;
+
   const groupHeaders = () => [...nav.querySelectorAll('button[aria-expanded]')];
   // The active-program shortcuts are also buttons inside <nav>; only the
   // group's own container holds the page entries for this group.
@@ -210,11 +218,6 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
       }
 
       // The page title lives in the sticky header, outside <main>.
-      // The measured area is <main>, not the whole body: the shell's nav can be
-      // translated while the panel under test still renders English copy.
-      const translatedIn = (node) =>
-        config.script ? new RegExp('[' + config.script + ']').test(node.textContent || '') : true;
-
       const headingEl = document.querySelector('header h1') || main.querySelector('h1');
       const heading = (headingEl ? headingEl.textContent : '').trim().replace(/\\s+/g, ' ');
       results.push({ id, heading, ...measure(), console: FFM.errors.slice(0, 2) });
@@ -325,7 +328,6 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
     panels: panelResults,
     canaryOverflow,
     innerWidth: window.innerWidth,
-    language: config.language,
     translated,
     console: FFM.errors.slice(0, 3)
   };
@@ -441,7 +443,7 @@ try {
         // A mount per width keeps the walk independent: no dialog, scope or
         // navigation state carries over from the previous viewport.
         await openInLanguage('en');
-        const walked = await browser.evaluate(walkProbe({ language: 'en', targets: null, script: '' }));
+        const walked = await browser.evaluate(walkProbe({ targets: null, script: '' }));
         if (walked?.error) {
           const detail = walked.entries?.length ? ` (rendered: ${walked.entries.join(' | ')}; active: ${walked.active})` : '';
           throw new Error(`at ${width}px: ${walked.error}${detail}`);
@@ -495,17 +497,22 @@ try {
           assertPanelsClear(walked.panels || [], `${width}px`);
         });
 
+      }
+
+      for (const width of LANGUAGE_WIDTHS) {
+        const { height } = WIDTHS.find((entry) => entry.width === width);
+        await browser.setViewport(width, height);
         for (const { code, script } of LANGUAGES) {
           await openInLanguage(code);
           const localized = await browser.evaluate(
-            walkProbe({ language: code, targets: LANGUAGE_TARGETS, script })
+            walkProbe({ targets: LANGUAGE_TARGETS, script })
           );
           if (localized?.error) throw new Error(`at ${width}px ${code}: ${localized.error}`);
           if (localized.console?.length) {
             throw new Error(`at ${width}px ${code} console errors: ${localized.console.join(' | ')}`);
           }
 
-          test(`the ${code} panels rendered without overflow at ${width}px`, () => {
+          test(`the ${code} panels rendered translated and without overflow at ${width}px`, () => {
             assert.equal(localized.translated, true, `the page did not switch to ${code}`);
             assert.ok(localized.canaryOverflow > 0, 'the overflow detector did not see its own canary');
             assert.equal(
