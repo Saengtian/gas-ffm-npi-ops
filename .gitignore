@@ -7,3 +7,7 @@ _debug_*.mjs
 debug_*.mjs
 __review_diff.txt
 code_review_report.md
+
+# Not a debug artifact: a data export of the master specification table that
+# is regenerated on demand, so a local copy is never the source of truth.
+Master specification.txt
