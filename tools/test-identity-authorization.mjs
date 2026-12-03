@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = 'D:\\@DEV Projects\\GAS_FFM_CLONE_integration';
+// Read the tree this test lives in, not a sibling checkout: a hardcoded path made
+// a worktree session test another branch's sources.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(ROOT + '/Code.js', 'utf8');
 
 const api = new Function(src + '\nreturn {' +
