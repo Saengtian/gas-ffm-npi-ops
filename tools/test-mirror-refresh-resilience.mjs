@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = 'D:\\@DEV Projects\\GAS_FFM_CLONE_integration';
-const CODE_PATH = ROOT + '/Code.js';
+// Code.js ships in this checkout, next to the Part files. A machine that keeps
+// its copy in a separate clone points FFM_APP_ROOT at that folder instead.
+const ROOT = process.env.FFM_APP_ROOT
+  ? resolve(process.env.FFM_APP_ROOT)
+  : join(dirname(fileURLToPath(import.meta.url)), '..');
+const CODE_PATH = join(ROOT, 'Code.js');
+
+// Without the backend source there is nothing to evaluate: skip, do not fail.
+if (!existsSync(CODE_PATH)) {
+  console.log(
+    `SKIP mirror refresh resilience: no Code.js at ${CODE_PATH} — set FFM_APP_ROOT to the checkout that has it`
+  );
+  process.exit(0);
+}
 
 const src = readFileSync(CODE_PATH, 'utf8');
 

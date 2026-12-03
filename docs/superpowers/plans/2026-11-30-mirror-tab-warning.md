@@ -17,7 +17,7 @@
 - Banner text must begin `DERIVED VIEW`, say edits are not saved back to the web app, name `_FFM_STATE_STORE` as source of truth, and give both refresh paths (web app **Sync** button; Sheet menu **FFM NPI Ops → Refresh Mirror Tabs…**).
 - Row layout on every rebuilt mirror tab: row 1 banner, row 2 headers, row 3+ data, `setFrozenRows(2)`.
 - Data rows must still be passed through `safeSheetRow_()`; formula-injection protection must not be lost.
-- Reuse web-app deployment ID `AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ`; the URL must not change. Expected next deployment is `@9`.
+- Reuse web-app deployment ID `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` (now `@45`); the URL must not change. Expected next deployment is `@9`. See `docs/deployment.md`.
 - Do not set an amber tab colour; the banner row is sufficient.
 - Keep `PRODUCT.md` untouched.
 
@@ -148,7 +148,8 @@ Expected: upload succeeds (16 files).
 
 Run:
 ```bash
-clasp deploy --deploymentId AKfycbyIK-nbEIlPPn1y58w2pJR3IvLIzcRfsbBH863mDNNjXE9DP_ThWnlrEHXXZXmSx28myQ --description "Mirror tabs: derived-warning banner"
+# Live deployment ID (now @45); see docs/deployment.md.
+clasp update-deployment --versionNumber <NEW_VERSION> AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA --description "Mirror tabs: derived-warning banner"
 ```
 Expected: new version `@9`; `clasp deployments` still shows the same deployment ID and no new URL.
 

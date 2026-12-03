@@ -6,10 +6,14 @@
 # version, deploys to the existing deployment with the build digest in the
 # description, then pulls the project back and verifies what Apps Script holds.
 #
-# Usage:  bash tools/deploy.sh [description]
+# Usage:  bash tools/deploy.sh [--dry-run] [description]
 set -euo pipefail
 
-# Clean up temp dirs on exit.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+# Clean up temp dirs on exit. This is the only removal path: every early exit
+# leaves the temp trees to the trap, so no step can skip or repeat cleanup.
 cleanup() {
   if [ -d "$ROOT/.tmp-deploy/node_modules" ] && command -v powershell.exe >/dev/null 2>&1; then
     powershell.exe -NoProfile -Command "[System.IO.Directory]::Delete('$ROOT/.tmp-deploy/node_modules')" 2>/dev/null || true
@@ -17,23 +21,58 @@ cleanup() {
   rm -rf "$ROOT/.tmp-deploy" "$ROOT/.tmp-verify"
 }
 trap cleanup EXIT
+# Clear leftovers from a run that died before its trap could fire.
+cleanup
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+DRY_RUN=0
+if [ "${1:-}" = "--dry-run" ]; then
+  DRY_RUN=1
+  shift
+fi
 
 DEPLOY_ID="AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA"
+HEAD_DEPLOY_ID="AKfycbwfobaGEpywTzpxuhTtgoY2mojz2K_WwwPu2dFlvoXH"
 DESCRIPTION="${1:-Deployed from committed build}"
 
-# 1. Refuse a dirty tree.
-if ! git diff --quiet HEAD || [ -n "$(git status --porcelain)" ]; then
-  echo "ERROR: working tree is dirty. Commit or stash first." >&2
+# 1. Refuse tracked changes (untracked scratch files are ignored).
+if ! git diff --quiet HEAD; then
+  echo "ERROR: tracked files are modified. Commit or stash first." >&2
   git status --short >&2
   exit 1
 fi
-echo "✓ working tree clean"
+echo "✓ tracked tree clean"
+
+# 1.5. Refuse to deploy unless clasp shows only @HEAD and the live deployment.
+# A stale or unknown deployment means the project is not in the expected state;
+# prune it first (see the pruning step below) before attempting a deploy.
+echo "Checking deployment list..."
+DEPLOYMENTS_PREFLIGHT="$(clasp deployments 2>&1)" || {
+  echo "ERROR: 'clasp deployments' failed" >&2
+  echo "$DEPLOYMENTS_PREFLIGHT" >&2
+  exit 1
+}
+echo "$DEPLOYMENTS_PREFLIGHT"
+UNEXPECTED=0
+while IFS= read -r line; do
+  case "$line" in
+    "- "*)
+      id="${line#- }"
+      id="${id%% *}"
+      [ -z "$id" ] && continue
+      [ "$id" = "$DEPLOY_ID" ] && continue
+      [ "$id" = "$HEAD_DEPLOY_ID" ] && continue
+      echo "  unexpected: $id" >&2
+      UNEXPECTED=1
+      ;;
+  esac
+done <<< "$DEPLOYMENTS_PREFLIGHT"
+if [ "$UNEXPECTED" -ne 0 ]; then
+  echo "ERROR: prune unexpected deployments before deploying." >&2
+  exit 1
+fi
+echo "✓ deployment list contains only @HEAD and the live deployment"
 
 # 2. Build from a clean git archive of HEAD.
-rm -rf .tmp-deploy
 mkdir -p .tmp-deploy
 git archive HEAD | tar -x -C .tmp-deploy
 echo "✓ git archive extracted"
@@ -56,8 +95,6 @@ echo "$BUILD_OUTPUT"
 DIGEST="$(echo "$BUILD_OUTPUT" | grep -oP 'build \K[0-9a-f]+' || true)"
 if [ -z "$DIGEST" ]; then
   echo "ERROR: could not extract build digest from build output" >&2
-  cd "$ROOT"
-  rm -rf .tmp-deploy
   exit 1
 fi
 echo "✓ build digest: $DIGEST"
@@ -65,26 +102,59 @@ echo "✓ build digest: $DIGEST"
 # Assert rebuilt Bundle.html matches committed Bundle.html byte-for-byte.
 if ! cmp -s Bundle.html <(git -C "$ROOT" show "HEAD:Bundle.html"); then
   echo "ERROR: rebuilt Bundle.html does not match committed Bundle.html (drift)" >&2
-  cd "$ROOT"
-  rm -rf .tmp-deploy
   exit 1
 fi
 echo "✓ rebuilt Bundle.html matches committed"
 
-# 4. Push.
-clasp push -f
-echo "✓ pushed"
+# 4. Push (skipped in dry run).
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "DRY RUN: skipping push, version, and deploy"
+else
+  clasp push -f
+  echo "✓ pushed"
 
-# Create version and deploy with digest in description.
-FULL_DESC="$DESCRIPTION — Build $DIGEST"
-clasp version "$FULL_DESC"
-clasp deploy --deploymentId "$DEPLOY_ID" --description "$FULL_DESC"
-echo "✓ deployed"
+  # Create version and deploy with digest in description.
+  FULL_DESC="$DESCRIPTION — Build $DIGEST"
+  clasp version "$FULL_DESC"
+  clasp deploy --deploymentId "$DEPLOY_ID" --description "$FULL_DESC"
+  echo "✓ deployed"
+fi
+
+# Prune stale version-pinned deployments so the list cannot fill up again.
+# Keep the pinned live deployment and the platform-owned @HEAD deployment,
+# which the API refuses to delete. Best-effort: a failed undeploy is reported,
+# not fatal, so a single stuck deployment cannot abort a good deploy.
+echo "Pruning stale deployments..."
+# Capture first so a failure of `clasp deployments` cannot abort the script.
+DEPLOYMENTS_LIST="$(clasp deployments 2>/dev/null || true)"
+echo "$DEPLOYMENTS_LIST" | while IFS= read -r line; do
+  case "$line" in
+    "- "*)
+      id="${line#- }"
+      id="${id%% *}"
+      [ -z "$id" ] && continue
+      [ "$id" = "$DEPLOY_ID" ] && continue
+      case "$line" in *"@HEAD"*) continue ;; esac
+      if [ "$DRY_RUN" -eq 1 ]; then
+        echo "  would undeploy $id"
+      else
+        echo "  undeploying $id"
+        clasp undeploy "$id" 2>&1 || echo "  warning: could not undeploy $id" >&2
+      fi
+      ;;
+  esac
+done
+echo "✓ pruning done"
 
 cd "$ROOT"
 
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "DRY RUN: skipping pull and verify"
+  echo "✓ dry run complete — Build $DIGEST"
+  exit 0
+fi
+
 # 5. Pull back and verify what Apps Script holds.
-rm -rf .tmp-verify
 mkdir -p .tmp-verify
 cd .tmp-verify
 # Copy .clasp.json so clasp knows which project to pull.
@@ -93,14 +163,10 @@ clasp pull
 # Verify the pulled Bundle.html matches what we deployed.
 if ! cmp -s Bundle.html "$ROOT/Bundle.html"; then
   echo "ERROR: pulled Bundle.html does not match deployed Bundle.html" >&2
-  cd "$ROOT"
-  rm -rf .tmp-deploy .tmp-verify
   exit 1
 fi
 echo "✓ pulled project matches deployed Bundle.html"
 cd "$ROOT"
 
-# 6. Clean up.
-rm -rf .tmp-deploy .tmp-verify
-# Remove junction/symlink safely.
+# 6. Temp trees are removed by the EXIT trap; nothing to do here.
 echo "✓ deploy complete — Build $DIGEST"

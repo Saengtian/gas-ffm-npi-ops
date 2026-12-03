@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = 'D:\\@DEV Projects\\GAS_FFM_CLONE_integration';
-const src = readFileSync(ROOT + '/Code.js', 'utf8');
+// Code.js ships in this checkout, next to the Part files. A machine that keeps
+// its copy in a separate clone points FFM_APP_ROOT at that folder instead.
+const ROOT = process.env.FFM_APP_ROOT
+  ? resolve(process.env.FFM_APP_ROOT)
+  : join(dirname(fileURLToPath(import.meta.url)), '..');
+const CODE_PATH = join(ROOT, 'Code.js');
+
+// Nothing to assert against without the backend source, and a missing checkout
+// is a property of the machine, not of this commit: skip, do not fail.
+if (!existsSync(CODE_PATH)) {
+  console.log(
+    `SKIP identity authorization: no Code.js at ${CODE_PATH} — set FFM_APP_ROOT to the checkout that has it`
+  );
+  process.exit(0);
+}
+
+const src = readFileSync(CODE_PATH, 'utf8');
 
 const api = new Function(src + '\nreturn {' +
   'authorizeWorkspaceSave_: authorizeWorkspaceSave_,' +
@@ -133,9 +150,9 @@ test('Exact signature for foreignSignOffEdits_', () => {
 
 console.log('\n=== Test 4: Client source assertions (Task 5) ===');
 
-const settingsSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8');
-const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8');
-const modulesSrc = readFileSync(ROOT + '/Part5_Modules.html', 'utf8');
+const settingsSrc = readFileSync(join(ROOT, 'Part1_Data.html'), 'utf8');
+const appSrc = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
+const modulesSrc = readFileSync(join(ROOT, 'Part5_Modules.html'), 'utf8');
 
 test('No identityMode in Part1_Data.html', () => {
   assert.ok(!settingsSrc.includes('identityMode:'), 'settings still emit identityMode');
@@ -177,9 +194,10 @@ test('Local preview says identity is simulated', () => {
   assert.match(appSrc, /Local preview \u2014 identity is simulated/);
 });
 
-test('No preview actor picker that changes nothing', () => {
-  assert.ok(!appSrc.includes('previewActorId'), 'an inert preview picker remains');
-  assert.ok(!appSrc.includes('ffm-preview-actor'), 'the preview still persists an unused actor');
+test('Local preview keeps the spec-required simulated-user picker, display only', () => {
+  assert.match(appSrc, /aria-label="Simulate user"/);
+  assert.match(appSrc, /ffm-preview-actor/);
+  assert.ok(!appSrc.includes('teamMemberId'), 'the preview actor must not enter the save payload');
 });
 
 test('Sign-off records the roster name behind the signed-in address', () => {

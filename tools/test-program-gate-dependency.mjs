@@ -188,14 +188,15 @@ check('Every status the rollup can return has its own badge colour', () => {
   });
 });
 
-check('Partial badges as the step between Approved and In Review, not as slate', () => {
+check('Partial badges as the graphite tone', () => {
   const partial = STATUS_BADGE_CLASSES.Partial;
   assert.notEqual(partial, STATUS_BADGE_FALLBACK);
   assert.notEqual(partial, STATUS_BADGE_CLASSES['In Review']);
   assert.notEqual(partial, STATUS_BADGE_CLASSES.Pending);
   assert.notEqual(partial, STATUS_BADGE_CLASSES.Approved);
-  // Blue: under way, nothing waiting on a reviewer. Green says done, amber says review.
-  assert.match(partial, /bg-blue-50/);
+  // Graphite: under way, nothing waiting on a reviewer. Green says done, amber says review.
+  assert.doesNotMatch(partial, /bg-blue-50/, 'state must not wear the selection accent');
+  assert.match(partial, /bg-slate-200/, 'Partial wears the graphite tone');
 });
 
 check('An unknown status still falls back rather than printing unstyled', () => {

@@ -115,7 +115,11 @@ const measure = (name, props) => `(async () => {
   ${
     name === 'App'
       ? `let scope = document.getElementById('global-scope-filters');
-  const toggle = document.querySelector('button[aria-controls="global-scope-filters"]');
+  // One collapsible scope row: the phone summary and the desktop Scope button
+  // flip the same gate, so open it through whichever one this width shows.
+  const toggle = [...document.querySelectorAll('button[aria-controls="global-scope-controls"]')].find(
+    (button) => button.offsetParent !== null
+  );
   if (toggle && !scope) {
     toggle.click();
     await sleep(250);

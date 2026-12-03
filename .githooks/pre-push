@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuses a push whose test suite does not pass.
+#
+# Installed via core.hooksPath (.githooks); see tools/install-hooks.mjs.
+set -eu
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+npm test

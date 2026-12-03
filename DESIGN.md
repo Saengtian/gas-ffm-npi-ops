@@ -184,7 +184,7 @@ A graphite instrument with three signal lamps and one selection accent.
 **Body Font:** the same stack, one family only
 **Label/Mono Font:** none — numerals use `tabular-nums`, not a mono family
 
-**Character:** A neutral system sans at small sizes, held together by weight and letter-spacing rather than size. The scale is compressed on purpose: most of the interface lives between 10px and 14px.
+**Character:** A neutral system sans at small sizes, held together by weight and letter-spacing rather than size. The scale is compressed on purpose: most of the interface lives between 11px and 14px.
 
 ### Hierarchy
 Adjacent named steps are at least 1.25:1 apart: 12 → 16 → 20 → 24 → 32. The 11px tier is the functional floor for labels and micro-copy, not a body-text size.
@@ -239,7 +239,7 @@ Instrument-panel precise: small, square-shouldered controls that read like switc
 - **Ghost / Icon:** No fill or border until hover; 8px radius; used for header icons and row actions.
 
 ### Chips
-- **Style:** 4px radius, `text-[10px]`–`text-[11px]` bold, colored fill at the 50 step with matching 200 border and 700 text.
+- **Style:** 4px radius, `text-[11px]` bold, colored fill at the 50 step with matching 200 border and 700 text.
 - **State:** The segmented filter chip sits in a graphite-100 track; the selected segment is Signal Blue on white text with `shadow-2xs`.
 
 ### Cards / Containers
@@ -255,9 +255,9 @@ Instrument-panel precise: small, square-shouldered controls that read like switc
 - **Error / Disabled:** Rose-300 border and rose-700 helper text; disabled drops to 50% opacity and graphite-400 text.
 
 ### Navigation
-- **Rail:** Always graphite-950 (graphite-900 in dark mode), 264px / 74px, white wordmark in 12px bold uppercase, 10px graphite-400 subtitle.
+- **Rail:** Always graphite-950 (graphite-900 in dark mode), 264px / 74px, white wordmark in 12px bold uppercase, 11px graphite-400 subtitle.
 - **Item:** 12px medium, graphite-300 text, 8px radius, 40px tall. Active is Signal Blue fill with white text and `shadow-xs`. Hover is graphite-900.
-- **Badges:** 10px bold counters, `rounded`, graphite-800 on inactive, blue-500 on active.
+- **Badges:** 11px bold counters, `rounded`, graphite-800 on inactive, blue-500 on active.
 
 ### Status Badge (signature)
 The system's most-repeated component: a 4px-radius pill-less chip carrying one of ~18 states. Fill at the 50 step, 200 border, 700 text in light mode; 950 fill, 800 border, 300 text in dark. Always `text-[11px]` semibold, `whitespace-nowrap`. The color is the state; the word repeats it so color is never the only carrier.
