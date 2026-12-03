@@ -7,13 +7,15 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@59` (as of 2026-12-04) |
+| Version | `@61` (as of 2026-12-04) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
-`@59` is the first build carrying the merged feature work (build matrix parts,
-KPI variant-trend fix) on top of the `@57` startup fix: GAS HtmlService truncated
-the minified bundle at a literal `https://` in the in-app Help links.
+`@61` is the first build carrying the Cpk matrix column stack (Model → Stage →
+Config → Side) and the cost saving workstream timeline moved into its own tab,
+on top of `@59` (build matrix parts, KPI variant-trend fix) and the `@57` startup
+fix: GAS HtmlService truncated the minified bundle at a literal `https://` in the
+in-app Help links.
 
 Pinned in:
 
