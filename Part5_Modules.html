@@ -195,6 +195,7 @@ function CostSavingView({
             {[
               { id: 'dashboard', label: tr('costTab.dashboard') },
               { id: 'projects', label: `${tr('costTab.projects')} (${filteredItems.length})` },
+              { id: 'timeline', label: tr('costTab.timeline') },
             ].map((t) => (
               <button
                 key={t.id}
@@ -646,6 +647,11 @@ function CostSavingView({
                               </option>
                             ))}
                           </select>
+                          {isoDateParts(item.dueDate) && (
+                            <div className="mt-1 text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
+                              due {formatMonthDay(item.dueDate)}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
@@ -692,6 +698,48 @@ function CostSavingView({
                   </tr>
                 </tfoot>
               </table>
+          </div>
+        )}
+
+        {/* SUB-TAB 3: TIMELINE (GANTT) */}
+        {subTab === 'timeline' && (
+          <div className="p-5 space-y-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              {tr('view.timeline')}
+            </h3>
+            {timelineRows.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                No initiative matches the current filters.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <tr>
+                      <th className="py-2 px-3 min-w-[200px]">Initiative</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Stage</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Due (mm/dd)</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Feasibility</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {timelineRows.map(({ item }) => (
+                      <tr key={item.id}>
+                        <td className="py-2 px-3">
+                          <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">{item.id}</span>{' '}
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">{item.title}</span>
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{costStageShort(item.stage)}</td>
+                        <td className="py-2 px-3 whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-300">
+                          {isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '—'}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{item.feasibility}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 

@@ -59,7 +59,7 @@ const PANELS = {
   tasks: ['tasks.list', 'tasks.kanban'],
   production: ['kpiTab.fpy', 'kpiTab.fy', 'kpiTab.uph', 'kpiTab.eff'],
   cpk: ['cpkTab.transposed', 'cpkTab.specs'],
-  costs: ['costTab.dashboard', 'costTab.projects']
+  costs: ['costTab.dashboard', 'costTab.projects', 'costTab.timeline']
 };
 
 // Timeline controls, in click order. Unlike the tab groups these live in
