@@ -210,6 +210,11 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
       }
 
       // The page title lives in the sticky header, outside <main>.
+      // The measured area is <main>, not the whole body: the shell's nav can be
+      // translated while the panel under test still renders English copy.
+      const translatedIn = (node) =>
+        config.script ? new RegExp('[' + config.script + ']').test(node.textContent || '') : true;
+
       const headingEl = document.querySelector('header h1') || main.querySelector('h1');
       const heading = (headingEl ? headingEl.textContent : '').trim().replace(/\\s+/g, ' ');
       results.push({ id, heading, ...measure(), console: FFM.errors.slice(0, 2) });
@@ -226,6 +231,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
           panelResults.push({
             view: id,
             label,
+            translated: translatedIn(main),
             control: true,
             // Every control marks its active option with shadow-2xs; an
             // inactive click leaves it off, so this proves the panel switched.
@@ -270,6 +276,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
             panelResults.push({
               view: id,
               label: (tab.textContent || '').trim(),
+              translated: translatedIn(main),
               textLength: main.textContent.length,
               ...measure(),
               console: FFM.errors.slice(0, 2)
@@ -294,6 +301,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
             panelResults.push({
               view: id,
               label,
+              translated: translatedIn(main),
               textLength: main.textContent.length,
               ...measure(),
               console: FFM.errors.slice(0, 2)
@@ -377,6 +385,13 @@ function assertPanelsClear(panelStates, context) {
     if (panel.control) {
       assert.equal(panel.active, true, `${context}: timeline → "${panel.label}" did not become the active option`);
     }
+    // English has no script to look for (the probe sets this true); for th/ja
+    // this proves the measured area, not just the shell, is translated.
+    assert.equal(
+      panel.translated,
+      true,
+      `${context}: ${panel.view} → "${panel.label}" rendered no translated text in the measured area`
+    );
     const offenders = panel.offenders?.length
       ? `; ${panel.offenders.map((entry) => `${entry.tag}.${entry.cls} +${entry.over}px "${entry.text}"`).join(' | ')}`
       : '';
