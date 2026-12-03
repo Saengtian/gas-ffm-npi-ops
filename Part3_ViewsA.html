@@ -4905,22 +4905,43 @@ function buildCpkColumnModel(records) {
     if (!prev || String(r.date || '') >= String(prev.date || '')) col.bySpec[r.specId] = r;
   });
 
-  // Phase, then model, side and config; this also puts every phase's columns in
-  // one run so the header can span them with a single colSpan.
+  // Model, then stage, config and side: the header stacks those four levels, so a
+  // group can only be spanned when its members are adjacent in this order.
   const sorted = Array.from(columns.values()).sort(
     (a, b) =>
+      String(a.model || '').localeCompare(String(b.model || ''), undefined, { numeric: true }) ||
       orderedRank(PHASE_ORDER, a.phase) - orderedRank(PHASE_ORDER, b.phase) ||
-      String(a.model || '').localeCompare(String(b.model || '')) ||
-      orderedRank(SIDE_ORDER, a.side) - orderedRank(SIDE_ORDER, b.side) ||
-      String(a.config || '').localeCompare(String(b.config || ''))
+      String(a.config || '').localeCompare(String(b.config || ''), undefined, { numeric: true }) ||
+      orderedRank(SIDE_ORDER, a.side) - orderedRank(SIDE_ORDER, b.side)
   );
-  const phases = [];
+  const models = [];
+  const stages = [];
+  const configs = [];
   sorted.forEach((col) => {
-    const last = phases[phases.length - 1];
-    if (last && last.phase === col.phase) last.count += 1;
-    else phases.push({ phase: col.phase, count: 1 });
+    const lastModel = models[models.length - 1];
+    if (lastModel && lastModel.model === col.model) lastModel.count += 1;
+    else models.push({ model: col.model, count: 1 });
+
+    const lastStage = stages[stages.length - 1];
+    if (lastStage && lastStage.model === col.model && lastStage.phase === col.phase) {
+      lastStage.count += 1;
+    } else {
+      stages.push({ model: col.model, phase: col.phase, count: 1 });
+    }
+
+    const lastConfig = configs[configs.length - 1];
+    if (
+      lastConfig &&
+      lastConfig.model === col.model &&
+      lastConfig.phase === col.phase &&
+      lastConfig.config === col.config
+    ) {
+      lastConfig.count += 1;
+    } else {
+      configs.push({ model: col.model, phase: col.phase, config: col.config, count: 1 });
+    }
   });
-  return { columns: sorted, phases };
+  return { columns: sorted, models, stages, configs };
 }
 
 // One matrix cell is one identification result. The table, the rollups and the
@@ -5158,7 +5179,9 @@ function CpkMasterSpecsView({
         return {
           family,
           columns: model.columns,
-          phases: model.phases,
+          models: model.models,
+          stages: model.stages,
+          configs: model.configs,
           groups: Array.from(groups.entries())
             .map(([station, specs]) => ({ station, specs }))
             .sort((a, b) => stageRank(a.station) - stageRank(b.station) || a.station.localeCompare(b.station))
@@ -5602,12 +5625,12 @@ function CpkMasterSpecsView({
             <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Process Capability (Cpk) Matrix · Station × Variable × Spec
+                  Process Capability (Cpk) Matrix · Model × Stage × Config × Side
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
                   Split into one section per product family; within a family, one row per CTQ by station and one
-                  column per model · config · side. Click a variable to compare its distribution, or a Cpk value
-                  for that single reading.
+                  column per model · stage · config · side. Click a variable to compare its distribution, or a
+                  Cpk value for that single reading.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -5716,7 +5739,9 @@ function CpkMasterSpecsView({
                 visibleCpkFamilyMatrices.map((section) => {
                   const cpkColumns = section.columns;
                   const cpkSpecGroups = section.groups;
-                  const cpkPhases = section.phases;
+                  const cpkModels = section.models;
+                  const cpkStages = section.stages;
+                  const cpkConfigs = section.configs;
                   const rollup = cpkSectionRollup(section);
                   const ctqCount = section.groups.reduce((sum, group) => sum + group.specs.length, 0);
                   return (
@@ -5763,21 +5788,49 @@ function CpkMasterSpecsView({
                   <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <tr>
                       <th
-                        rowSpan={2}
+                        rowSpan={4}
                         scope="col"
                         className="py-2.5 px-3.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 align-bottom"
                       >
                         Station · Variable · Spec
                       </th>
-                      {cpkPhases.map((group) => (
+                      {cpkModels.map((group) => (
                         <th
-                          key={group.phase}
+                          key={`model-${group.model}`}
                           colSpan={group.count}
                           scope="colgroup"
                           className="py-2 px-2 text-center whitespace-nowrap min-w-[92px] border-r border-b border-slate-200 dark:border-slate-800"
                         >
+                          <span className="font-bold normal-case text-slate-800 dark:text-slate-100">
+                            {group.model}
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                    <tr>
+                      {cpkStages.map((group) => (
+                        <th
+                          key={`stage-${group.model}-${group.phase}`}
+                          colSpan={group.count}
+                          scope="colgroup"
+                          className="py-1.5 px-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800"
+                        >
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">
                             {phaseLabel(group.phase)}
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                    <tr>
+                      {cpkConfigs.map((group) => (
+                        <th
+                          key={`config-${group.model}-${group.phase}-${group.config}`}
+                          colSpan={group.count}
+                          scope="colgroup"
+                          className="py-1.5 px-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800"
+                        >
+                          <span className="font-bold normal-case text-slate-700 dark:text-slate-300 tabular-nums">
+                            {group.config}
                           </span>
                         </th>
                       ))}
@@ -5790,12 +5843,9 @@ function CpkMasterSpecsView({
                           className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px]"
                           title={`${col.model} ${phaseLabel(col.phase)} · ${col.config} · ${col.side}`}
                         >
-                          <div className="font-bold text-slate-800 dark:text-slate-200 normal-case">
-                            {col.model}
-                          </div>
-                          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 normal-case tabular-nums">
-                            {col.config} · {col.side}
-                          </div>
+                          <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
+                            {col.side}
+                          </span>
                         </th>
                       ))}
                     </tr>
