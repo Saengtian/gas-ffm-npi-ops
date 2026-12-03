@@ -1,0 +1,69 @@
+/**
+ * Design-token regression checks.
+ *
+ * `DESIGN.md` reserves the signal colours for status and keeps every functional
+ * label at 11px or above. These assertions read the sources directly so a
+ * category header, a KPI target, or a stray 10px label cannot drift back in
+ * without a rendered-browser test.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (name) => readFileSync(name, 'utf8');
+
+// Status colours belong to status. `Partial` is graphite, not the selection
+// accent, and the gate rail names how many lines are cleared.
+assert.match(read('Part1_Data.html'), /Partial: 'graphite'/);
+assert.match(read('Part3_ViewsA.html'), /roll\.status === 'Partial'/);
+assert.match(
+  read('Part3_ViewsA.html'),
+  /roll\.status === 'Partial' \? ` · \$\{roll\.approvedCount\}\/\$\{roll\.totalCount\}` : ''/
+);
+
+// Build Matrix group headers share one neutral style; signal colours label
+// state, not category.
+const part3 = read('Part3_ViewsA.html');
+const groupHeaders = part3
+  .split(/\r?\n/)
+  .filter((line) => /<th colSpan=\{(5|6)\}/.test(line));
+
+assert.equal(groupHeaders.length, 3, 'expected three Build Matrix group headers');
+for (const line of groupHeaders) {
+  assert.match(line, /bg-slate-100\/70 dark:bg-slate-800\/60/);
+  assert.match(line, /text-slate-700 dark:text-slate-200/);
+  assert.match(line, /border-slate-200 dark:border-slate-700/);
+  assert.doesNotMatch(line, /bg-(blue|amber|emerald)-50/);
+}
+
+// The sparkline target is a neutral reference, not a state colour.
+const trend = part3.slice(
+  part3.indexOf('function KpiMicroTrend'),
+  part3.indexOf('function OverviewView')
+);
+assert.match(trend, /stroke="currentColor"/);
+assert.match(trend, /className="text-slate-400 dark:text-slate-600"/);
+assert.doesNotMatch(trend, /#f43f5e/);
+
+assert.match(part3, /text-slate-500 dark:text-slate-400">\s*\{tile\.targetText\}/);
+assert.match(read('PART4_DESIGN_INTERNAL_IDENTITY.md'), /^> \*\*Superseded/m);
+
+// Functional text never drops below 11px; the design is dense by size, not by
+// making labels unreadable.
+for (const file of ['Part2_App.html', 'Part3_ViewsA.html', 'Part4_ViewsB.html']) {
+  assert.doesNotMatch(read(file), /text-\[(8|9|10)px\]/, `${file} still has functional text below 11px`);
+}
+
+const design = read('DESIGN.md');
+assert.doesNotMatch(design, /text-\[10px\]/);
+assert.doesNotMatch(design, /10px graphite-400 subtitle/);
+assert.doesNotMatch(design, /10px bold counters/);
+assert.doesNotMatch(design, /between 10px and 14px/);
+assert.match(design, /11px (?:tier is the|is the) functional floor/i);
+
+// Motion honours the OS preference rather than animating through it.
+const styles = read('Styles.html');
+assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+assert.match(styles, /animation-duration: 0\.01ms !important/);
+assert.match(styles, /transition-duration: 0\.01ms !important/);
+
+console.log('design token checks passed');

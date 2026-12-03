@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Read the tree this test lives in, not a sibling checkout: a hardcoded path made
-// a worktree session test another branch's sources.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(ROOT + '/Code.js', 'utf8');
 
@@ -181,9 +179,10 @@ test('Local preview says identity is simulated', () => {
   assert.match(appSrc, /Local preview \u2014 identity is simulated/);
 });
 
-test('No preview actor picker that changes nothing', () => {
-  assert.ok(!appSrc.includes('previewActorId'), 'an inert preview picker remains');
-  assert.ok(!appSrc.includes('ffm-preview-actor'), 'the preview still persists an unused actor');
+test('Local preview keeps the spec-required simulated-user picker, display only', () => {
+  assert.match(appSrc, /aria-label="Simulate user"/);
+  assert.match(appSrc, /ffm-preview-actor/);
+  assert.ok(!appSrc.includes('teamMemberId'), 'the preview actor must not enter the save payload');
 });
 
 test('Sign-off records the roster name behind the signed-in address', () => {
