@@ -1,1 +1,9 @@
 node_modules/
+
+# Scratch from debugging and review passes. These are ad-hoc probes and
+# captured output, never inputs to the build, so they should not appear as
+# untracked in every checkout or get swept into a commit.
+_debug_*.mjs
+debug_*.mjs
+__review_diff.txt
+code_review_report.md
