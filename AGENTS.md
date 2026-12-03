@@ -19,3 +19,12 @@ sources staged with it, because the bundle carries a digest of what it was built
 from.
 
 Live deployment ID and the never-create-a-new-deployment rule: `docs/deployment.md`.
+
+## Documentation
+
+- `README.md` — what the app is, how to use each view, the glossary, and the
+  repository/build layout.
+- `docs/SOP.md` — role-by-role operating procedure for gates, master specs, Cpk,
+  production, reports, backup and recovery.
+
+The in-app **Help and glossary** panel links to both files on GitHub.
