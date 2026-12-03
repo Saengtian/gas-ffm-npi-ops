@@ -125,7 +125,7 @@ const WALK_PROBE = `(async () => {
           overflow: scroller.scrollWidth - scroller.clientWidth,
           width: scroller.clientWidth,
           label: (first ? first.textContent : '').trim().slice(0, 40),
-          specs: (table.textContent || '').includes('Limits (LSL / Nom / USL)')
+          specs: (table.textContent || '').includes(FFM.tr('cpk.limits'))
         });
       });
       views.push({ id, tables });

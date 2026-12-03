@@ -78,6 +78,11 @@ html = f"""{stamp}
       webAppUrl: '',
       userEmail: 'local-preview@minebea.co.th'
     }};
+    // Preview-only demo history: a few runs per variant plus Cpk and gate history,
+    // so the KPI trend, the Pareto panels and a scoped deep dive have movement.
+    // Part2 reads this flag; Apps Script never sets it.
+    window.__FFM_DEMO__ = {{ runsPerVariant: 4, readingsPerSpec: 3, seed: 11 }};
+
   </script>
   <script>
     {sheetjs_source}

@@ -412,6 +412,128 @@ function buildCostStageAges(items, now = Date.now()) {
   return { byId, medians, stalled, unknown };
 }
 
+const COST_TIMELINE_PAD_DAYS = 10;
+const COST_TIMELINE_MIN_DAYS = 60;
+const COST_TIMELINE_DAY_MS = 86400000;
+
+/** Whole days from startIso to endIso; 0 when either date is unreadable. */
+function costTimelineDayOffset(startIso, endIso) {
+  if (!isoDateParts(startIso) || !isoDateParts(endIso)) return 0;
+  return Math.round(
+    (Date.parse(`${endIso}T00:00:00Z`) - Date.parse(`${startIso}T00:00:00Z`)) / COST_TIMELINE_DAY_MS
+  );
+}
+
+/** Where an ISO date sits across a timeline window, as a 0-100 percentage. */
+function costTimelinePct(iso, window) {
+  const days = Math.max(1, costTimelineDayOffset(window.start, window.end));
+  return Math.max(0, Math.min(100, (costTimelineDayOffset(window.start, iso) / days) * 100));
+}
+
+/**
+ * The calendar window the cost Gantt draws: the earliest recorded stage entry and
+ * the furthest due date, padded either side and widened to a minimum span so a
+ * single initiative is not stretched across the whole card. Today joins the range
+ * so the today line is always inside the chart.
+ */
+function costTimelineWindow(items, options = {}) {
+  const today = isoDateParts(options.today) ? options.today : todayIso();
+  const padDays = Number.isFinite(Number(options.padDays)) ? Number(options.padDays) : COST_TIMELINE_PAD_DAYS;
+  const minDays = Number.isFinite(Number(options.minDays)) ? Number(options.minDays) : COST_TIMELINE_MIN_DAYS;
+  const dates = [today];
+  (Array.isArray(items) ? items : []).forEach((item) => {
+    const history = sanitizeCostStageHistory(item && item.stageHistory);
+    if (history.length) {
+      const first = String(history[0].at || '').slice(0, 10);
+      if (isoDateParts(first)) dates.push(first);
+    }
+    const due = String((item && item.dueDate) || '').slice(0, 10);
+    if (isoDateParts(due)) dates.push(due);
+  });
+  dates.sort();
+  const start = addDaysIso(dates[0], -padDays);
+  let end = addDaysIso(dates[dates.length - 1], padDays);
+  if (costTimelineDayOffset(start, end) < minDays) end = addDaysIso(start, minDays);
+  return { start, end, days: costTimelineDayOffset(start, end) };
+}
+
+/** Month grid lines for a window, each on the first of the month. */
+function costTimelineMonths(window) {
+  if (!window || !isoDateParts(window.start) || !isoDateParts(window.end)) return [];
+  const months = [];
+  const lastMonth = window.end.slice(0, 7);
+  let cursor = `${window.start.slice(0, 7)}-01`;
+  while (cursor.slice(0, 7) <= lastMonth && months.length < 120) {
+    const parts = isoDateParts(cursor);
+    months.push({
+      iso: cursor,
+      label: `${MONTH_LABELS[parts.month - 1]} ${String(parts.year).slice(2)}`,
+      leftPct: costTimelinePct(cursor, window)
+    });
+    cursor =
+      parts.month === 12
+        ? `${parts.year + 1}-01-01`
+        : `${parts.year}-${String(parts.month + 1).padStart(2, '0')}-01`;
+  }
+  return months;
+}
+
+/**
+ * One bar per initiative on a real calendar.
+ *
+ * A bar starts at the first stage entry the app recorded and ends at the due date.
+ * When one end is missing the bar is not stretched over a guess: an initiative with
+ * only a due date gets a marker, and one with only a start runs to today and is
+ * flagged open-ended. A due date before the recorded start is drawn between the two
+ * dates and flagged, because that is a data error worth seeing rather than hiding.
+ */
+function buildCostTimelineRows(items, options = {}) {
+  const today = isoDateParts(options.today) ? options.today : todayIso();
+  const window = costTimelineWindow(items, { ...options, today });
+  const terminalStage = COST_SAVING_STAGES[COST_SAVING_STAGES.length - 1];
+  const rows = (Array.isArray(items) ? items : []).map((item) => {
+    const history = sanitizeCostStageHistory(item && item.stageHistory);
+    const stage = costStageOf(item && item.stage);
+    const recordedStart = history.length ? String(history[0].at || '').slice(0, 10) : '';
+    const startIso = isoDateParts(recordedStart) ? recordedStart : '';
+    const dueIso = isoDateParts(item && item.dueDate) ? String(item.dueDate).slice(0, 10) : '';
+    const endIso = dueIso || (startIso && startIso <= today ? today : startIso);
+    const overdue =
+      Boolean(dueIso) && dueIso < today && stage !== terminalStage && item.feasibility !== 'No-go';
+    const startPct = startIso ? costTimelinePct(startIso, window) : null;
+    const endPct = endIso ? costTimelinePct(addDaysIso(endIso, 1), window) : null;
+    return {
+      id: item.id,
+      item,
+      stage,
+      startIso,
+      dueIso,
+      overdue,
+      inverted: Boolean(startIso && dueIso) && dueIso < startIso,
+      openEnd: Boolean(startIso) && !dueIso,
+      leftPct: startPct === null || endPct === null ? null : Math.min(startPct, endPct),
+      widthPct: startPct === null || endPct === null ? null : Math.max(0.6, Math.abs(endPct - startPct)),
+      markerPct: dueIso ? costTimelinePct(dueIso, window) : null,
+      missing: !startIso && !dueIso ? 'no dates' : !startIso ? 'no stage entry date' : !dueIso ? 'no due date' : ''
+    };
+  });
+  rows.sort(
+    (a, b) =>
+      Number(b.overdue) - Number(a.overdue) ||
+      String(a.dueIso || '9999-12-31').localeCompare(String(b.dueIso || '9999-12-31')) ||
+      String((a.item && a.item.title) || '').localeCompare(String((b.item && b.item.title) || ''))
+  );
+  return {
+    window,
+    months: costTimelineMonths(window),
+    today,
+    todayPct: costTimelinePct(today, window),
+    rows,
+    overdue: rows.filter((row) => row.overdue).length,
+    unknownDates: rows.filter((row) => row.missing).length
+  };
+}
+
 const FEASIBILITY_STATUSES = ['Go', 'Pending', 'No-go'];
 
 // NMB Financial Baseline: ~฿56,000 / HC / month (2 shifts incl. OT; ฿25k/HC/shift base) & 30-month ROI cap
@@ -4573,6 +4695,263 @@ const INITIAL_PROJECTS = [
 // and evidence comes from an upload. The 16 demo rows this array used to hold
 // were invented numbers for measurements nobody took.
 const INITIAL_CPK_RECORDS = [];
+
+// ============================================================================
+// DEMO WORKSPACE FIXTURES (local preview only)
+// ============================================================================
+// The app ships one run per line, which leaves the KPI trend with a single point
+// and the Pareto panel with one or two modes. The preview needs history to show
+// what those panels do, so build_local_preview.py sets window.__FFM_DEMO__ and
+// Part2 then calls this generator. Nothing else sets that flag: Apps Script still
+// loads the real INITIAL_* seeds and none of this runs there.
+
+/** Small deterministic PRNG (LCG): the same seed must always show the same demo. */
+function demoRandom(seed) {
+  let state = (Number(seed) || 1) >>> 0;
+  return function next() {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+const DEMO_DEFECT_MODES = [
+  'Solder bridge',
+  'Cover gap',
+  'Z Para OOS',
+  'Magnet crack',
+  'Tape wrinkle',
+  'FPC crease',
+  'Contam pillow'
+];
+
+const DEMO_DOWNTIME = [
+  { category: 'Equipment / Machine', reason: 'Dispensing nozzle swap & purge' },
+  { category: 'Tester / Calibration', reason: 'Dynamic tester master verification' },
+  { category: 'Material Shortage', reason: 'Foam kit late from stores' },
+  { category: 'Operator Loss', reason: 'Changeover briefing' }
+];
+
+/** The first `limit` config x side variants the seeded projects actually build. */
+function demoVariantSeeds(limit = 6) {
+  const seeds = [];
+  (Array.isArray(INITIAL_PROJECTS) ? INITIAL_PROJECTS : []).forEach((project) => {
+    getLineVariantsForProject(project).forEach((variant) => {
+      seeds.push({
+        projectId: project.id,
+        model: project.model,
+        familyGroup: project.familyGroup,
+        phase: project.phase,
+        station: 'Fan Test & Accessory',
+        config: variant.config,
+        side: variant.side
+      });
+    });
+  });
+  return seeds.slice(0, Math.max(1, limit));
+}
+
+/**
+ * Several dated runs per variant, each drifting on its own slope, so the trend has
+ * direction and the Pareto panel has modes with different totals.
+ */
+function buildDemoProductionRecords({ runsPerVariant = 4, seed = 11, today = todayIso() } = {}) {
+  const rand = demoRandom(seed);
+  const records = [];
+  demoVariantSeeds().forEach((variant, variantIndex) => {
+    for (let run = 0; run < runsPerVariant; run += 1) {
+      const date = addDaysIso(today, -((runsPerVariant - run) * 7 + (variantIndex % 3) * 2));
+      const input = 760 + Math.round(rand() * 840);
+      // One variant improves run over run, the next slips, so a scoped deep dive
+      // reads differently from the whole-scope one.
+      const slope = variantIndex % 2 === 0 ? -0.004 : 0.006;
+      const lossRate = Math.min(0.18, Math.max(0.006, 0.05 + slope * run + (rand() - 0.5) * 0.02));
+      const modeCount = 2 + (run % 2);
+      const defectItems = [];
+      let remaining = Math.max(1, Math.round(input * lossRate));
+      for (let index = 0; index < modeCount; index += 1) {
+        // The first mode of a run carries most of its loss, so the Pareto has a
+        // leader instead of ten equal bars; the rotation keeps several modes alive.
+        const modeIndex =
+          index === 0 ? variantIndex % 3 : (variantIndex * 2 + index + 3) % DEMO_DEFECT_MODES.length;
+        const mode = DEMO_DEFECT_MODES[modeIndex];
+        const share =
+          index === modeCount - 1
+            ? remaining
+            : Math.max(1, Math.round(remaining * (index === 0 ? 0.62 : 0.26)));
+        defectItems.push({
+          id: `demo-${variantIndex + 1}-${run + 1}-d${index + 1}`,
+          mode,
+          falloutQty: share,
+          salvageQty: Math.round(share * rand() * 0.35)
+        });
+        remaining = Math.max(0, remaining - share);
+      }
+      const downtime = DEMO_DOWNTIME[(variantIndex + run) % DEMO_DOWNTIME.length];
+      records.push({
+        id: `DEMO-REC-${variantIndex + 1}-${run + 1}`,
+        model: variant.model,
+        familyGroup: variant.familyGroup,
+        phase: variant.phase,
+        station: variant.station,
+        config: variant.config,
+        side: variant.side,
+        input,
+        plannedTimeHr: 7 + (run % 3),
+        date,
+        defectItems,
+        downtimeEvents: [
+          {
+            id: `demo-${variantIndex + 1}-${run + 1}-dt1`,
+            category: downtime.category,
+            reason: downtime.reason,
+            durationMin: 12 + Math.round(rand() * 40)
+          }
+        ]
+      });
+    }
+  });
+  return records;
+}
+
+/**
+ * Readings taken on different dates against the same spec, with the spread moving
+ * between them, so the Cpk charts have history instead of one bar per spec.
+ */
+function buildDemoCpkRecords({ readingsPerSpec = 3, seed = 23, today = todayIso() } = {}) {
+  const rand = demoRandom(seed);
+  const variants = demoVariantSeeds();
+  const specs = (Array.isArray(INITIAL_MASTER_SPECS) ? INITIAL_MASTER_SPECS : [])
+    .filter((spec) => !spec.limitsProvisional)
+    .slice(0, 6);
+  const records = [];
+  specs.forEach((spec, specIndex) => {
+    const variant = variants.find((entry) => entry.model === spec.model) || variants[specIndex % variants.length] || {};
+    const nominal = Number(spec.nominal) || 0;
+    const lsl = Number(spec.lsl);
+    const usl = Number(spec.usl);
+    const width = Number.isFinite(usl - lsl) && usl > lsl ? usl - lsl : Math.abs(nominal) * 0.05 || 1;
+    for (let reading = 0; reading < readingsPerSpec; reading += 1) {
+      const date = addDaysIso(today, -((readingsPerSpec - reading) * 10 + (specIndex % 3) * 3));
+      // Even specs tighten reading over reading, odd specs loosen, so no two specs
+      // tell the same story.
+      const spread = (width / 9) * (specIndex % 2 === 0 ? 1.1 - reading * 0.15 : 0.55 + reading * 0.14);
+      const drift = (reading - (readingsPerSpec - 1) / 2) * width * 0.004;
+      const sampleSize = 25 + Math.round(rand() * 20);
+      const rawValues = [];
+      for (let sample = 0; sample < sampleSize; sample += 1) {
+        const wobble = (rand() + rand() + rand() + rand() - 2) * 0.7;
+        rawValues.push(Number((nominal + drift + wobble * spread).toFixed(4)));
+      }
+      const mean = rawValues.reduce((sum, value) => sum + value, 0) / rawValues.length;
+      const variance =
+        rawValues.reduce((sum, value) => sum + (value - mean) * (value - mean), 0) /
+        Math.max(1, rawValues.length - 1);
+      records.push({
+        id: `DEMO-CPK-${spec.id}-${reading + 1}`,
+        model: spec.model,
+        phase: variant.phase || 'EVT',
+        config: variant.config || 'ME11',
+        side: variant.side || 'RHS',
+        specId: spec.id,
+        date,
+        mean: Number(mean.toFixed(4)),
+        stdDev: Number(Math.sqrt(variance).toFixed(4)),
+        sampleSize: rawValues.length,
+        rawValues
+      });
+    }
+  });
+  return records;
+}
+
+/**
+ * Gate sign-offs the seeds do not carry: each demo line is walked further through
+ * the gate list with a dated approver decision, so the ledger, the MIH as-of day
+ * and the gate ageing panel have more than the seeded approvals.
+ */
+function buildDemoGateHistory({ seed = 11, today = todayIso() } = {}) {
+  const rand = demoRandom(seed + 7);
+  const patches = [];
+  const gates = NPI_GATES.map((gate) => gate.id);
+  demoVariantSeeds(4).forEach((variant, variantIndex) => {
+    // Deep enough to reach the MIH gate on some lines, so the MIH as-of day moves.
+    const depth = Math.min(gates.length, 6 + (variantIndex % 4));
+    for (let index = 0; index < depth; index += 1) {
+      patches.push({
+        projectId: variant.projectId,
+        lineKey: `${variant.config}-${variant.side}`,
+        gateId: gates[index],
+        approvedAt: addDaysIso(today, -(depth - index) * 9 - Math.round(rand() * 3))
+      });
+    }
+  });
+  return patches;
+}
+
+/** Marks the patched gate Approved and dates the approver decision, in place. */
+function applyDemoGateHistory(records, patches) {
+  (Array.isArray(patches) ? patches : []).forEach((patch) => {
+    const line = records && records[patch.projectId] ? records[patch.projectId][patch.lineKey] : null;
+    const gate = line ? line[patch.gateId] : null;
+    if (!gate) return;
+    const stamp = `${patch.approvedAt} 09:00`;
+    line[patch.gateId] = {
+      ...gate,
+      status: 'Approved',
+      decidedAt: patch.approvedAt,
+      approvers: (Array.isArray(gate.approvers) ? gate.approvers : []).map((approver) => ({
+        ...approver,
+        decision: 'Approved',
+        remark: approver.remark || 'Demo fixture: signed off for the local preview.',
+        updatedAt: stamp
+      })),
+      auditLog: (Array.isArray(gate.auditLog) ? gate.auditLog : []).concat([
+        {
+          actor: 'Demo fixture',
+          action: `Signed & Approved ${String(patch.gateId).toUpperCase()} gate`,
+          time: stamp,
+          note: 'Local preview history.'
+        }
+      ])
+    };
+  });
+  return records;
+}
+
+/**
+ * The seeded cost initiatives walked through the stages they have already passed:
+ * one dated entry per stage, ending in the stage on file. The dates are the demo's
+ * own history, which is what gives the cost Gantt a start for each bar.
+ */
+function buildDemoCostProjects({ today = todayIso(), daysPerStage = 24 } = {}) {
+  return (Array.isArray(INITIAL_COST_PROJECTS) ? INITIAL_COST_PROJECTS : []).map((item) => {
+    const stage = costStageOf(item.stage);
+    const index = Math.max(0, COST_SAVING_STAGES.indexOf(stage));
+    // Anchor on the due date once it has passed: a demo bar that started today
+    // would sit after a due date the seeds set months ago, which reads as an
+    // error in the chart rather than in the fixture.
+    const due = isoDateParts(item.dueDate) ? String(item.dueDate).slice(0, 10) : '';
+    const anchor = due && due < today ? due : today;
+    const history = [];
+    for (let step = 0; step <= index; step += 1) {
+      history.push({
+        stage: COST_SAVING_STAGES[step],
+        at: addDaysIso(anchor, -((index - step) * daysPerStage + 9))
+      });
+    }
+    return { ...item, stage, stageHistory: history };
+  });
+}
+
+/** Everything the preview swaps in when window.__FFM_DEMO__ is set. */
+function buildDemoWorkspace(options = {}) {
+  return {
+    productionRecords: buildDemoProductionRecords(options),
+    cpkRecords: buildDemoCpkRecords(options),
+    costProjects: buildDemoCostProjects(options),
+    gateRecords: applyDemoGateHistory(createInitialGateRecords(), buildDemoGateHistory(options))
+  };
+}
 
 // Rows that claimed capability for a measurement nobody took: the first group was
 // re-pointed at other CTQs, the second was the 16-row demo matrix a fresh
@@ -9705,6 +10084,48 @@ function readStoredLanguage() {
 
 const LANGUAGE_MESSAGES = {
   en: {
+    'matrix.buildTotalFormula': 'Total Production = Shipment Req. (FBU + Main + REL) + Production Req. (MBO + IQC + IPQC + ORT + Est. Loss)',
+    'matrix.apnRev': 'APN / Rev',
+    'matrix.sevenECode': '7E Code',
+    'cpk.draftLimitsNote': 'These limits are placeholders, not the released specification. Their Cpk is shown for reference only and excluded from the Cpk ≥ 1.33 share and family rollups until the real LSL / nominal / USL is entered and confirmed.',
+    'cpk.draftValuesNote': 'These are draft values, not the released specification. No capability number is reported or counted until the real limits are entered and confirmed.',
+    'cpk.marginalBracket': 'Marginal (target − 0.33 ≤ Cpk ≤ target)',
+    'cpk.incapableBracket': 'Incapable (Cpk below target − 0.33)',
+    'cpk.newReading': 'New reading',
+    'cpk.latestUpload': 'Latest Pipeline Upload:',
+    'cpk.matrixHeading': 'Process Capability (Cpk) Matrix · Model × Stage × Config × Side',
+    'cpk.matrixHint': 'Split into one section per product family; within a family, one row per CTQ by station and one column per model · stage · config · side. Click a variable to compare its distribution, or a Cpk value for that single reading.',
+    'cpk.noCtq': 'No CTQ',
+    'cpk.tooFewReadingsHint': 'At least 30 are required to identify a distribution, so this cell will be listed as skipped until more readings are entered.',
+    'cpk.readingCount': '{n} readings.',
+    'cpk.deleteReadingConfirm': 'Delete this reading?',
+    'cpk.keepReading': 'Keep it',
+    'cpk.importModeNote': 'Keep all adds this upload and updates only exact matches. Replace uploaded scope refreshes just this model · phase · side · config.',
+    'cpk.meanHeader': 'Mean (x̄)',
+    'cpk.stdDevHeader': 'StdDev (σ)',
+    'cpk.estPpm': 'Est. PPM',
+    'matrix.buildTotalFormula': 'Total Production = Shipment Req. (FBU + Main + REL) + Production Req. (MBO + IQC + IPQC + ORT + Est. Loss)',
+    'matrix.apnRev': 'APN / Rev',
+    'matrix.sevenECode': '7E Code',
+    'cpk.draftLimitsNote': 'These limits are placeholders, not the released specification. Their Cpk is shown for reference only and excluded from the Cpk ≥ 1.33 share and family rollups until the real LSL / nominal / USL is entered and confirmed.',
+    'cpk.draftValuesNote': 'These are draft values, not the released specification. No capability number is reported or counted until the real limits are entered and confirmed.',
+    'cpk.marginalBracket': 'Marginal (target − 0.33 ≤ Cpk ≤ target)',
+    'cpk.incapableBracket': 'Incapable (Cpk below target − 0.33)',
+    'cpk.newReading': 'New reading',
+    'cpk.latestUpload': 'Latest Pipeline Upload:',
+    'cpk.matrixHeading': 'Process Capability (Cpk) Matrix · Model × Stage × Config × Side',
+    'cpk.matrixHint': 'Split into one section per product family; within a family, one row per CTQ by station and one column per model · stage · config · side. Click a variable to compare its distribution, or a Cpk value for that single reading.',
+    'cpk.noCtq': 'No CTQ',
+    'cpk.tooFewReadingsHint': 'At least 30 are required to identify a distribution, so this cell will be listed as skipped until more readings are entered.',
+    'cpk.readingCount': '{n} readings.',
+    'cpk.deleteReadingConfirm': 'Delete this reading?',
+    'cpk.keepReading': 'Keep it',
+    'cpk.importModeNote': 'Keep all adds this upload and updates only exact matches. Replace uploaded scope refreshes just this model · phase · side · config.',
+    'cpk.meanHeader': 'Mean (x̄)',
+    'cpk.stdDevHeader': 'StdDev (σ)',
+    'cpk.estPpm': 'Est. PPM',
+    'deepDive.noRows': 'No data in this range.',
+    'deepDive.noLossRows': 'No loss records in this range.',
     'nav.run': 'Run',
     'nav.decide': 'Decide',
     'nav.record': 'Record',
@@ -10543,9 +10964,116 @@ const LANGUAGE_MESSAGES = {
     'view.deleteInitiative': 'Delete Initiative',
     'view.deleteCase': 'Delete Case',
     'view.removeMemberBtn': 'Remove member',
-    'view.deleteProduct': 'Delete Product'
+    'view.deleteProduct': 'Delete Product',
+    'deepDive.scopeHint': 'Click a row to scope the deep dive.',
+    'deepDive.singleRun': 'Only one run in this scope — the point still opens the rows behind it.',
+    'deepDive.downloadCsv': 'Download this deep dive as CSV',
+    'deepDive.print': 'Print this deep dive',
+    'cpk.editLimits': 'Edit limits',
+    'cpk.ctqParameters': 'CTQ Parameters',
+    'cpk.definedCtq': 'Defined CTQ · shown in the Cpk matrix',
+    'cpk.capableAboveTarget': 'Capable (Cpk above target)',
+    'cpk.legendCapable': 'Green · Above the spec target (default 1.33)',
+    'cpk.legendMarginal': 'Yellow · Within 0.33 of target · tight monitoring',
+    'cpk.legendIncapable': 'Orange · FACA / 100% screening required',
+    'cpk.generateStandardSpecs': 'Generate FFM Standard Specs',
+    'cpk.specsAutoGenerated': 'Master Specs auto-generated',
+    'cpk.allFamilies': 'All families',
+    'cpk.enterReadingByHand': 'Enter a reading by hand',
+    'cpk.noReadingYet': 'No valid capability reading yet',
+    'cpk.stationVariableSpec': 'Station · Variable · Spec',
+    'cpk.provisionalLimits': 'Provisional limits',
+    'cpk.limits': 'Limits (LSL / Nom / USL)',
+    'cpk.openMatrix': 'Open the Cpk matrix',
+    'cpk.highlightCapable': 'Highlight only the Capable cells in the Cpk matrix',
+    'cpk.highlightMarginal': 'Highlight only the Marginal cells in the Cpk matrix',
+    'cpk.highlightIncapable': 'Highlight only the Incapable cells in the Cpk matrix',
+    'cpk.enterReadingHint': 'Enter one Cpk reading by hand — one CTQ for one model · config · side',
+    'cpk.searchPlaceholder': 'Search parameter, model, gage, doc...',
+    'cpk.modelFilter': 'Master Spec Model Filter',
+    'cpk.familyFilter': 'Filter Cpk matrix by product family',
+    'cpk.provisionalNote': 'Shown in the grid with their Cpk, but excluded from the share and family totals',
+    'cpk.clearHighlight': 'Stop highlighting and show every cell at full strength',
+    'cpk.skippedNote': 'Shown for reference only: no distribution was accepted for this reading, so it stays out of the Cpk share and family totals',
+    'cpk.editSpec': 'Edit Master Specification',
+    'cpk.deleteSpec': 'Delete Master Specification',
+    'cpk.closeCompare': 'Close distribution comparison',
+    'cpk.stageConfigSide': 'Stage · Config · Side',
+    'cpk.observedNg': 'Observed %NG',
+    'cpk.readingRowNote': 'The row this reading fills. Only CTQ parameters appear in the matrix.',
+    'cpk.measuredDate': 'Measured date',
+    'cpk.readingsHint': 'Separate readings with commas, spaces or new lines.',
+    'cpk.deleteReading': 'Delete reading',
+    'matrix.fatpMihTarget': 'FATP MIH Target',
+    'matrix.shipmentRequirement': 'Shipment Requirement',
+    'matrix.actualShipQty': 'Actual Shipment Qty',
+    'matrix.actualShipDate': 'Actual Shipment Date',
+    'matrix.shipmentReq': 'Shipment Req.',
+    'matrix.totalProduction': 'Total Production',
+    'matrix.vendorNote': 'Vendor / note',
+    'matrix.notReported': 'Not reported',
+    'cpk.pipelineTitle': 'Process Capability (Cpk) Data Pipeline — Excel / CSV Upload',
+    'cpk.pipelineUploadHint': 'Upload raw OMM / Dynamic Tester measurements (.xlsx, .xls, .csv) or pre-aggregated Mean/StdDev sheets',
+    'cpk.defaultModel': 'Default Model',
+    'cpk.defaultPhase': 'Default Phase',
+    'cpk.defaultSide': 'Default Side',
+    'cpk.defaultConfig': 'Default Config',
+    'cpk.pipelineMode': 'Pipeline Mode',
+    'cpk.keepAll': 'Keep all (recommended)',
+    'cpk.replaceScope': 'Replace uploaded scope',
+    'cpk.browseFiles': 'Browse Excel / CSV',
+    'cpk.loadSample': 'Load Sample OMM Raw CSV (64 pcs)',
+    'cpk.rawTemplate': 'Raw CSV Template',
+    'cpk.summaryTemplate': 'Summary Template',
+    'cpk.uploadedColumn': 'Uploaded Column',
+    'cpk.modelPhaseSideConfig': 'Model · Phase · Side · Config',
+    'cpk.parameter': 'Parameter (Master Spec)',
+    'cpk.identified': 'Identified Cpk',
+    'cpk.uploadedHistogramNote': 'Uploaded raw datasets automatically power the interactive histogram in the Process Capability Chart.',
   },
   th: {
+    'matrix.buildTotalFormula': 'ผลิตรวม = จัดส่งที่ต้องส่ง (FBU + Main + REL) + ความต้องการผลิต (MBO + IQC + IPQC + ORT + ประมาณการสูญเสีย)',
+    'matrix.apnRev': 'APN / Rev',
+    'matrix.sevenECode': 'รหัส 7E',
+    'cpk.draftLimitsNote': 'เกณฑ์เหล่านี้เป็นค่าชั่วคราว ไม่ใช่สเปกที่ปล่อยใช้จริง ค่า Cpk จะแสดงเพื่ออ้างอิงเท่านั้นและไม่รวมในสัดส่วน Cpk ≥ 1.33 และยอดรวมตระกูล จนกว่าจะกรอกและยืนยัน LSL / ค่ากลาง / USL จริง',
+    'cpk.draftValuesNote': 'ค่าเหล่านี้เป็นฉบับร่าง ไม่ใช่สเปกที่ปล่อยใช้จริง จะไม่มีการรายงานหรือนับค่าความสามารถจนกว่าจะกรอกและยืนยันเกณฑ์จริง',
+    'cpk.marginalBracket': 'ใกล้เกณฑ์ (เป้า − 0.33 ≤ Cpk ≤ เป้า)',
+    'cpk.incapableBracket': 'ไม่ผ่าน (Cpk ต่ำกว่าเป้า − 0.33)',
+    'cpk.newReading': 'ค่าที่วัดใหม่',
+    'cpk.latestUpload': 'การอัปโหลดไปป์ไลน์ล่าสุด:',
+    'cpk.matrixHeading': 'เมทริกซ์ความสามารถกระบวนการ (Cpk) · รุ่น × ขั้นตอน × คอนฟิก × ด้าน',
+    'cpk.matrixHint': 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อรุ่น · ขั้นตอน · คอนฟิก · ด้าน คลิกที่ตัวแปรเพื่อเปรียบเทียบการแจกแจง หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น',
+    'cpk.noCtq': 'ไม่ใช่ CTQ',
+    'cpk.tooFewReadingsHint': 'ต้องมีอย่างน้อย 30 ค่าเพื่อระบุการแจกแจง ช่องนี้จะถูกระบุว่า skipped จนกว่าจะมีค่าที่วัดเพิ่มขึ้น',
+    'cpk.readingCount': '{n} ค่า',
+    'cpk.deleteReadingConfirm': 'ลบค่าที่วัดนี้หรือไม่?',
+    'cpk.keepReading': 'เก็บไว้',
+    'cpk.importModeNote': 'เก็บทั้งหมดจะเพิ่มการอัปโหลดนี้และอัปเดตเฉพาะรายการที่ตรงกันทุกประการ ส่วนแทนที่ขอบเขตที่อัปโหลดจะรีเฟรชเฉพาะรุ่น · เฟส · ด้าน · คอนฟิกนี้',
+    'cpk.meanHeader': 'ค่าเฉลี่ย (x̄)',
+    'cpk.stdDevHeader': 'ส่วนเบี่ยงเบนมาตรฐาน (σ)',
+    'cpk.estPpm': 'ประมาณการ PPM',
+    'matrix.buildTotalFormula': 'ผลิตรวม = จัดส่งที่ต้องส่ง (FBU + Main + REL) + ความต้องการผลิต (MBO + IQC + IPQC + ORT + ประมาณการสูญเสีย)',
+    'matrix.apnRev': 'APN / Rev',
+    'matrix.sevenECode': 'รหัส 7E',
+    'cpk.draftLimitsNote': 'เกณฑ์เหล่านี้เป็นค่าชั่วคราว ไม่ใช่สเปกที่ปล่อยใช้จริง ค่า Cpk จะแสดงเพื่ออ้างอิงเท่านั้นและไม่รวมในสัดส่วน Cpk ≥ 1.33 และยอดรวมตระกูล จนกว่าจะกรอกและยืนยัน LSL / ค่ากลาง / USL จริง',
+    'cpk.draftValuesNote': 'ค่าเหล่านี้เป็นฉบับร่าง ไม่ใช่สเปกที่ปล่อยใช้จริง จะไม่มีการรายงานหรือนับค่าความสามารถจนกว่าจะกรอกและยืนยันเกณฑ์จริง',
+    'cpk.marginalBracket': 'ใกล้เกณฑ์ (เป้า − 0.33 ≤ Cpk ≤ เป้า)',
+    'cpk.incapableBracket': 'ไม่ผ่าน (Cpk ต่ำกว่าเป้า − 0.33)',
+    'cpk.newReading': 'ค่าที่วัดใหม่',
+    'cpk.latestUpload': 'การอัปโหลดไปป์ไลน์ล่าสุด:',
+    'cpk.matrixHeading': 'เมทริกซ์ความสามารถกระบวนการ (Cpk) · รุ่น × ขั้นตอน × คอนฟิก × ด้าน',
+    'cpk.matrixHint': 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อรุ่น · ขั้นตอน · คอนฟิก · ด้าน คลิกที่ตัวแปรเพื่อเปรียบเทียบการแจกแจง หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น',
+    'cpk.noCtq': 'ไม่ใช่ CTQ',
+    'cpk.tooFewReadingsHint': 'ต้องมีอย่างน้อย 30 ค่าเพื่อระบุการแจกแจง ช่องนี้จะถูกระบุว่า skipped จนกว่าจะมีค่าที่วัดเพิ่มขึ้น',
+    'cpk.readingCount': '{n} ค่า',
+    'cpk.deleteReadingConfirm': 'ลบค่าที่วัดนี้หรือไม่?',
+    'cpk.keepReading': 'เก็บไว้',
+    'cpk.importModeNote': 'เก็บทั้งหมดจะเพิ่มการอัปโหลดนี้และอัปเดตเฉพาะรายการที่ตรงกันทุกประการ ส่วนแทนที่ขอบเขตที่อัปโหลดจะรีเฟรชเฉพาะรุ่น · เฟส · ด้าน · คอนฟิกนี้',
+    'cpk.meanHeader': 'ค่าเฉลี่ย (x̄)',
+    'cpk.stdDevHeader': 'ส่วนเบี่ยงเบนมาตรฐาน (σ)',
+    'cpk.estPpm': 'ประมาณการ PPM',
+    'deepDive.noRows': 'ไม่มีข้อมูลในช่วงนี้',
+    'deepDive.noLossRows': 'ไม่มีบันทึกการสูญเสียในช่วงนี้',
     'nav.run': 'การปฏิบัติงาน',
     'nav.decide': 'การตัดสินใจ',
     'nav.record': 'การบันทึก',
@@ -11384,9 +11912,116 @@ const LANGUAGE_MESSAGES = {
     'view.deleteInitiative': 'ลบโครงการ',
     'view.deleteCase': 'ลบเคส',
     'view.removeMemberBtn': 'นำสมาชิกออก',
-    'view.deleteProduct': 'ลบสินค้า'
+    'view.deleteProduct': 'ลบสินค้า',
+    'deepDive.scopeHint': 'คลิกแถวเพื่อจำกัดขอบเขตการเจาะลึก',
+    'deepDive.singleRun': 'มีเพียงรอบเดียวในขอบเขตนี้ — จุดยังเปิดแถวเบื้องหลังได้',
+    'deepDive.downloadCsv': 'ดาวน์โหลดการเจาะลึกนี้เป็น CSV',
+    'deepDive.print': 'พิมพ์การเจาะลึกนี้',
+    'cpk.editLimits': 'แก้ไขเกณฑ์',
+    'cpk.ctqParameters': 'พารามิเตอร์ CTQ',
+    'cpk.definedCtq': 'CTQ ที่กำหนด · แสดงในเมทริกซ์ Cpk',
+    'cpk.capableAboveTarget': 'ความสามารถผ่าน (Cpk สูงกว่าเป้า)',
+    'cpk.legendCapable': 'เขียว · สูงกว่าเป้าสเปก (ค่าเริ่มต้น 1.33)',
+    'cpk.legendMarginal': 'เหลือง · ต่างจากเป้าไม่เกิน 0.33 · เฝ้าระวังใกล้ชิด',
+    'cpk.legendIncapable': 'ส้ม · ต้องทำ FACA / คัดกรอง 100%',
+    'cpk.generateStandardSpecs': 'สร้างสเปกมาตรฐาน FFM',
+    'cpk.specsAutoGenerated': 'สร้าง Master Spec อัตโนมัติแล้ว',
+    'cpk.allFamilies': 'ทุกตระกูล',
+    'cpk.enterReadingByHand': 'กรอกค่าที่วัดด้วยมือ',
+    'cpk.noReadingYet': 'ยังไม่มีค่าความสามารถที่ใช้ได้',
+    'cpk.stationVariableSpec': 'สถานี · ตัวแปร · สเปก',
+    'cpk.provisionalLimits': 'เกณฑ์ชั่วคราว',
+    'cpk.limits': 'เกณฑ์ (LSL / Nom / USL)',
+    'cpk.openMatrix': 'เปิดเมทริกซ์ Cpk',
+    'cpk.highlightCapable': 'ไฮไลต์เฉพาะช่องที่ผ่านในเมทริกซ์ Cpk',
+    'cpk.highlightMarginal': 'ไฮไลต์เฉพาะช่องที่ใกล้เกณฑ์ในเมทริกซ์ Cpk',
+    'cpk.highlightIncapable': 'ไฮไลต์เฉพาะช่องที่ไม่ผ่านในเมทริกซ์ Cpk',
+    'cpk.enterReadingHint': 'กรอกค่าที่วัดหนึ่งค่า — หนึ่ง CTQ ต่อหนึ่งรุ่น · คอนฟิก · ด้าน',
+    'cpk.searchPlaceholder': 'ค้นหาพารามิเตอร์ รุ่น เกจ เอกสาร...',
+    'cpk.modelFilter': 'ตัวกรองรุ่นของ Master Spec',
+    'cpk.familyFilter': 'กรองเมทริกซ์ Cpk ตามตระกูลสินค้า',
+    'cpk.provisionalNote': 'แสดงในตารางพร้อม Cpk แต่ไม่รวมในการคำนวณสัดส่วนและยอดรวมตระกูล',
+    'cpk.clearHighlight': 'หยุดไฮไลต์และแสดงทุกช่องเต็มความเข้ม',
+    'cpk.skippedNote': 'แสดงเพื่ออ้างอิงเท่านั้น: ไม่มีการแจกแจงที่ยอมรับสำหรับค่านี้ จึงไม่รวมในสัดส่วน Cpk และยอดรวมตระกูล',
+    'cpk.editSpec': 'แก้ไข Master Specification',
+    'cpk.deleteSpec': 'ลบ Master Specification',
+    'cpk.closeCompare': 'ปิดการเปรียบเทียบการแจกแจง',
+    'cpk.stageConfigSide': 'ขั้นตอน · คอนฟิก · ด้าน',
+    'cpk.observedNg': 'ค่า %NG ที่พบ',
+    'cpk.readingRowNote': 'แถวที่ค่านี้จะไปเติม มีเพียงพารามิเตอร์ CTQ ที่แสดงในเมทริกซ์',
+    'cpk.measuredDate': 'วันที่วัด',
+    'cpk.readingsHint': 'แยกค่าที่วัดด้วยจุลภาค เว้นวรรค หรือขึ้นบรรทัดใหม่',
+    'cpk.deleteReading': 'ลบค่าที่วัด',
+    'matrix.fatpMihTarget': 'เป้า FATP MIH',
+    'matrix.shipmentRequirement': 'ความต้องการจัดส่ง',
+    'matrix.actualShipQty': 'จำนวนจัดส่งจริง',
+    'matrix.actualShipDate': 'วันที่จัดส่งจริง',
+    'matrix.shipmentReq': 'จัดส่งที่ต้องส่ง',
+    'matrix.totalProduction': 'ผลิตรวม',
+    'matrix.vendorNote': 'ผู้ขาย / หมายเหตุ',
+    'matrix.notReported': 'ยังไม่รายงาน',
+    'cpk.pipelineTitle': 'ไปป์ไลน์ข้อมูลความสามารถกระบวนการ (Cpk) — อัปโหลด Excel / CSV',
+    'cpk.pipelineUploadHint': 'อัปโหลดค่าดิบจาก OMM / Dynamic Tester (.xlsx, .xls, .csv) หรือชีต Mean/StdDev ที่สรุปแล้ว',
+    'cpk.defaultModel': 'รุ่นเริ่มต้น',
+    'cpk.defaultPhase': 'เฟสเริ่มต้น',
+    'cpk.defaultSide': 'ด้านเริ่มต้น',
+    'cpk.defaultConfig': 'คอนฟิกเริ่มต้น',
+    'cpk.pipelineMode': 'โหมดไปป์ไลน์',
+    'cpk.keepAll': 'เก็บทั้งหมด (แนะนำ)',
+    'cpk.replaceScope': 'แทนที่ขอบเขตที่อัปโหลด',
+    'cpk.browseFiles': 'เลือกไฟล์ Excel / CSV',
+    'cpk.loadSample': 'โหลดตัวอย่าง OMM Raw CSV (64 ชิ้น)',
+    'cpk.rawTemplate': 'เทมเพลต CSV ดิบ',
+    'cpk.summaryTemplate': 'เทมเพลตสรุป',
+    'cpk.uploadedColumn': 'คอลัมน์ที่อัปโหลด',
+    'cpk.modelPhaseSideConfig': 'รุ่น · เฟส · ด้าน · คอนฟิก',
+    'cpk.parameter': 'พารามิเตอร์ (Master Spec)',
+    'cpk.identified': 'Cpk ที่ระบุได้',
+    'cpk.uploadedHistogramNote': 'ชุดข้อมูลดิบที่อัปโหลดจะขับเคลื่อนฮิสโตแกรมแบบอินเทอร์แอกทีฟในแผนภูมิความสามารถกระบวนการโดยอัตโนมัติ',
   },
   ja: {
+    'matrix.buildTotalFormula': '総生産数 = 出荷所要（FBU + Main + REL）+ 生産所要（MBO + IQC + IPQC + ORT + 推定ロス）',
+    'matrix.apnRev': 'APN / Rev',
+    'matrix.sevenECode': '7E コード',
+    'cpk.draftLimitsNote': 'これらの規格値は暫定値であり、正式リリースされた仕様ではありません。実際の LSL / 公称値 / USL が入力・確定されるまで、Cpk は参照表示のみで、Cpk ≥ 1.33 のシェアとファミリ集計から除外されます。',
+    'cpk.draftValuesNote': 'これらはドラフト値であり、正式リリースされた仕様ではありません。実際の規格値が入力・確定されるまで能力値は報告も集計もされません。',
+    'cpk.marginalBracket': '僅かに不足（目標 − 0.33 ≤ Cpk ≤ 目標）',
+    'cpk.incapableBracket': '能力不足（Cpk が目標 − 0.33 未満）',
+    'cpk.newReading': '新しい測定値',
+    'cpk.latestUpload': '最新のパイプラインアップロード：',
+    'cpk.matrixHeading': '工程能力（Cpk）マトリクス · モデル × 工程 × 構成 × 側面',
+    'cpk.matrixHint': '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程 · 構成 · 側面ごとに 1 列にしています。変数をクリックすると分布を比較でき、Cpk 値をクリックするとその 1 件の測定値を確認できます。',
+    'cpk.noCtq': 'CTQ なし',
+    'cpk.tooFewReadingsHint': '分布を特定するには 30 件以上必要です。それまではこのセルはスキップとして表示されます。',
+    'cpk.readingCount': '{n} 件の測定値。',
+    'cpk.deleteReadingConfirm': 'この測定値を削除しますか？',
+    'cpk.keepReading': '保持する',
+    'cpk.importModeNote': 'すべて保持では今回のアップロードを追加し、完全一致のみ更新します。アップロード範囲を置き換えでは、このモデル · フェーズ · 側面 · 構成だけを更新します。',
+    'cpk.meanHeader': '平均（x̄）',
+    'cpk.stdDevHeader': '標準偏差（σ）',
+    'cpk.estPpm': '推定 PPM',
+    'matrix.buildTotalFormula': '総生産数 = 出荷所要（FBU + Main + REL）+ 生産所要（MBO + IQC + IPQC + ORT + 推定ロス）',
+    'matrix.apnRev': 'APN / Rev',
+    'matrix.sevenECode': '7E コード',
+    'cpk.draftLimitsNote': 'これらの規格値は暫定値であり、正式リリースされた仕様ではありません。実際の LSL / 公称値 / USL が入力・確定されるまで、Cpk は参照表示のみで、Cpk ≥ 1.33 のシェアとファミリ集計から除外されます。',
+    'cpk.draftValuesNote': 'これらはドラフト値であり、正式リリースされた仕様ではありません。実際の規格値が入力・確定されるまで能力値は報告も集計もされません。',
+    'cpk.marginalBracket': '僅かに不足（目標 − 0.33 ≤ Cpk ≤ 目標）',
+    'cpk.incapableBracket': '能力不足（Cpk が目標 − 0.33 未満）',
+    'cpk.newReading': '新しい測定値',
+    'cpk.latestUpload': '最新のパイプラインアップロード：',
+    'cpk.matrixHeading': '工程能力（Cpk）マトリクス · モデル × 工程 × 構成 × 側面',
+    'cpk.matrixHint': '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程 · 構成 · 側面ごとに 1 列にしています。変数をクリックすると分布を比較でき、Cpk 値をクリックするとその 1 件の測定値を確認できます。',
+    'cpk.noCtq': 'CTQ なし',
+    'cpk.tooFewReadingsHint': '分布を特定するには 30 件以上必要です。それまではこのセルはスキップとして表示されます。',
+    'cpk.readingCount': '{n} 件の測定値。',
+    'cpk.deleteReadingConfirm': 'この測定値を削除しますか？',
+    'cpk.keepReading': '保持する',
+    'cpk.importModeNote': 'すべて保持では今回のアップロードを追加し、完全一致のみ更新します。アップロード範囲を置き換えでは、このモデル · フェーズ · 側面 · 構成だけを更新します。',
+    'cpk.meanHeader': '平均（x̄）',
+    'cpk.stdDevHeader': '標準偏差（σ）',
+    'cpk.estPpm': '推定 PPM',
+    'deepDive.noRows': 'この範囲にデータはありません。',
+    'deepDive.noLossRows': 'この範囲に欠損記録はありません。',
     'nav.run': '実行',
     'nav.decide': '判断',
     'nav.record': '記録',
@@ -12225,7 +12860,72 @@ const LANGUAGE_MESSAGES = {
     'view.deleteInitiative': '施策を削除',
     'view.deleteCase': '案件を削除',
     'view.removeMemberBtn': 'メンバーを削除',
-    'view.deleteProduct': '製品を削除'
+    'view.deleteProduct': '製品を削除',
+    'deepDive.scopeHint': '行をクリックするとディープダイブの範囲を絞り込みます。',
+    'deepDive.singleRun': 'この範囲には実行が 1 回だけです — ポイントから内訳行を開けます。',
+    'deepDive.downloadCsv': 'このディープダイブを CSV でダウンロード',
+    'deepDive.print': 'このディープダイブを印刷',
+    'cpk.editLimits': '規格値を編集',
+    'cpk.ctqParameters': 'CTQ パラメータ',
+    'cpk.definedCtq': '定義済み CTQ · Cpk マトリクスに表示',
+    'cpk.capableAboveTarget': '能力あり（Cpk が目標以上）',
+    'cpk.legendCapable': '緑 · 仕様目標以上（既定 1.33）',
+    'cpk.legendMarginal': '黄 · 目標から 0.33 以内 · 厳重監視',
+    'cpk.legendIncapable': '橙 · FACA / 100% 選別が必要',
+    'cpk.generateStandardSpecs': 'FFM 標準仕様を生成',
+    'cpk.specsAutoGenerated': 'マスター仕様を自動生成しました',
+    'cpk.allFamilies': 'すべてのファミリ',
+    'cpk.enterReadingByHand': '測定値を手入力',
+    'cpk.noReadingYet': '有効な能力値はまだありません',
+    'cpk.stationVariableSpec': '工程 · 変数 · 仕様',
+    'cpk.provisionalLimits': '暫定規格値',
+    'cpk.limits': '規格値（LSL / Nom / USL）',
+    'cpk.openMatrix': 'Cpk マトリクスを開く',
+    'cpk.highlightCapable': 'Cpk マトリクスで能力ありのセルのみ強調',
+    'cpk.highlightMarginal': 'Cpk マトリクスで僅かに不足のセルのみ強調',
+    'cpk.highlightIncapable': 'Cpk マトリクスで能力不足のセルのみ強調',
+    'cpk.enterReadingHint': '1 件の Cpk 測定値を手入力 — 1 モデル · 構成 · 側面につき 1 CTQ',
+    'cpk.searchPlaceholder': 'パラメータ・モデル・ゲージ・文書を検索...',
+    'cpk.modelFilter': 'マスター仕様のモデル絞り込み',
+    'cpk.familyFilter': '製品ファミリで Cpk マトリクスを絞り込む',
+    'cpk.provisionalNote': 'グリッドには Cpk 付きで表示されますが、シェアとファミリ合計からは除外されます',
+    'cpk.clearHighlight': '強調を解除してすべてのセルを通常表示',
+    'cpk.skippedNote': '参照用のみ表示：この測定値で採用された分布がないため、Cpk シェアとファミリ合計には含まれません',
+    'cpk.editSpec': 'マスター仕様を編集',
+    'cpk.deleteSpec': 'マスター仕様を削除',
+    'cpk.closeCompare': '分布比較を閉じる',
+    'cpk.stageConfigSide': '工程 · 構成 · 側面',
+    'cpk.observedNg': '実測 %NG',
+    'cpk.readingRowNote': 'この測定値が入る行。マトリクスには CTQ パラメータのみ表示されます。',
+    'cpk.measuredDate': '測定日',
+    'cpk.readingsHint': '測定値はカンマ・スペース・改行で区切ります。',
+    'cpk.deleteReading': '測定値を削除',
+    'matrix.fatpMihTarget': 'FATP MIH 目標',
+    'matrix.shipmentRequirement': '出荷所要量',
+    'matrix.actualShipQty': '実出荷数量',
+    'matrix.actualShipDate': '実出荷日',
+    'matrix.shipmentReq': '出荷所要',
+    'matrix.totalProduction': '総生産数',
+    'matrix.vendorNote': 'ベンダー / 備考',
+    'matrix.notReported': '未報告',
+    'cpk.pipelineTitle': '工程能力（Cpk）データパイプライン — Excel / CSV アップロード',
+    'cpk.pipelineUploadHint': 'OMM / ダイナミックテスターの生データ（.xlsx, .xls, .csv）または集計済み Mean/StdDev シートをアップロード',
+    'cpk.defaultModel': '既定モデル',
+    'cpk.defaultPhase': '既定フェーズ',
+    'cpk.defaultSide': '既定の側面',
+    'cpk.defaultConfig': '既定構成',
+    'cpk.pipelineMode': 'パイプラインモード',
+    'cpk.keepAll': 'すべて保持（推奨）',
+    'cpk.replaceScope': 'アップロード範囲を置き換え',
+    'cpk.browseFiles': 'Excel / CSV を選択',
+    'cpk.loadSample': 'サンプル OMM 生 CSV を読み込む（64 個）',
+    'cpk.rawTemplate': '生 CSV テンプレート',
+    'cpk.summaryTemplate': 'サマリテンプレート',
+    'cpk.uploadedColumn': 'アップロード列',
+    'cpk.modelPhaseSideConfig': 'モデル · フェーズ · 側面 · 構成',
+    'cpk.parameter': 'パラメータ（マスター仕様）',
+    'cpk.identified': '識別された Cpk',
+    'cpk.uploadedHistogramNote': 'アップロードした生データは工程能力チャートのインタラクティブなヒストグラムに自動的に使われます。',
   }
 };
 

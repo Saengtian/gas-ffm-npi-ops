@@ -13,6 +13,7 @@ function CostSavingView({
   onDelete,
   onUpdateStage,
   onUpdateFeasibility,
+  onUpdateDueDate,
   onImportFile,
   onSyncFromSheet
 }) {
@@ -40,33 +41,10 @@ function CostSavingView({
     });
   }, [items, feasFilter, familyFilter, search]);
 
-  // The timeline reads the same filtered set as the portfolio table: stage
-  // position is the whole x-axis, there are no planned dates on file.
-  const timelineRows = useMemo(() => {
-    return filteredItems
-      .map((item) => ({ item, index: costStageIndex(item.stage) }))
-      .sort((a, b) => b.index - a.index || a.item.title.localeCompare(b.item.title));
-  }, [filteredItems]);
-
-  const stageCounts = useMemo(
-    () =>
-      COST_SAVING_STAGES.map(
-        (stage, si) => timelineRows.filter((row) => row.index === si).length
-      ),
-    [timelineRows]
-  );
-
-  // Stage ages come from the moves the app has recorded: how long each initiative
-  // has been in its current stage, the median stay per stage, and who has stopped
-  // moving. An initiative saved before tracking existed has no entry date, so it
-  // reads as unknown instead of being given an invented age.
-  const stageAges = useMemo(() => {
-    const ages = buildCostStageAges(filteredItems);
-    return { ...ages, stalledIds: new Set(ages.stalled.map((row) => row.id)) };
-  }, [filteredItems]);
-
-  const formatAge = (days) => (Number.isInteger(days) ? String(days) : days.toFixed(1));
-
+  // The timeline is a calendar Gantt: the x-axis is real time, and each bar runs
+  // from the first stage entry this app recorded to the initiative's due date.
+  // Nothing invents a start date; an initiative without one is marked instead.
+  const timeline = useMemo(() => buildCostTimelineRows(filteredItems), [filteredItems]);
   const summary = useMemo(() => {
     let totalHc = 0;
     let committedQuotedThb = 0;
@@ -508,9 +486,10 @@ function CostSavingView({
           </div>
         )}
 
-        {/* SUB-TAB 3: TIMELINE — stage position per initiative. A calendar Gantt would
-            need a start and end date per stage, which the sheet does not record; the
-            ten stages are the axis, so each row is one bar across them. */}
+        {/* SUB-TAB 3: TIMELINE — a date-scaled Gantt. Each bar runs from the first
+            stage entry this app recorded to the initiative's due date, so the x-axis
+            is the calendar rather than ten fixed stage columns. The due date in each
+            row is an input: editing it saves with the initiative. */}
         {subTab === 'timeline' && (
           <div className="p-5 space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -519,153 +498,162 @@ function CostSavingView({
                   {tr('view.timeline')}
                 </h3>
                 <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
-                  One row per initiative across the ten stages: passed, here now in its feasibility colour,
-                  and ahead. The count under a stage is how many sit there now; med is the median of stays
-                  already ended there.
+                  One bar per initiative on a real date axis: it starts at the first stage entry the app
+                  recorded and ends at its due date. A diamond means no stage entry is on file, so nothing
+                  invents a start. {timeline.overdue} past due, {timeline.unknownDates} with no dates.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-emerald-500/80" /> passed
+                  <span className="h-2 w-5 rounded-full bg-emerald-500/80" /> Go
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-blue-600" /> here now
+                  <span className="h-2 w-5 rounded-full bg-amber-500" /> Pending
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-slate-200 dark:bg-slate-700" /> ahead
+                  <span className="h-2 w-5 rounded-full bg-rose-500" /> No-go / overdue
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rotate-45 bg-slate-400 dark:bg-slate-500" /> due only
                 </span>
               </div>
             </div>
 
-            {timelineRows.length === 0 ? (
+            {timeline.rows.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No initiative matches the current filters.
               </p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-                <table className="w-full min-w-[1040px] text-left text-xs border-collapse">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th scope="col" className="min-w-[220px] px-3 py-2 font-bold">
-                        Initiative
-                      </th>
-                      {COST_SAVING_STAGES.map((stage, si) => (
-                        <th
-                          key={stage}
-                          scope="col"
-                          title={stage}
-                          className="min-w-[72px] border-l border-slate-200/80 px-1 py-2 text-center dark:border-slate-700/80"
+                <div className="min-w-[880px] text-xs">
+                  <div className="flex border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/60">
+                    <div className="w-[268px] shrink-0 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Initiative · due date
+                    </div>
+                    <div className="relative h-9 flex-1">
+                      {timeline.months.map((month) => (
+                        <div
+                          key={month.iso}
+                          className="absolute top-0 h-full border-l border-slate-200/80 dark:border-slate-700/80"
+                          style={{ left: `${month.leftPct}%` }}
                         >
-                          <div className="truncate font-semibold normal-case text-slate-600 dark:text-slate-300">
-                            {costStageShort(stage)}
-                          </div>
-                          <div
-                            className="font-bold normal-case tabular-nums text-slate-700 dark:text-slate-200"
-                            title={`${stageCounts[si] || 0} here now`}
-                          >
-                            {stageCounts[si] || 0}
-                          </div>
-                          <div
-                            className="font-semibold normal-case tabular-nums text-slate-500 dark:text-slate-400"
-                            title={
-                              stageAges.medians[stage].samples
-                                ? `Median stay in ${stage}: ${stageAges.medians[stage].samples} stay(s) ended there`
-                                : `No completed stay in ${stage} yet`
-                            }
-                          >
-                            {stageAges.medians[stage].days === null
-                              ? 'med —'
-                              : `med ${formatAge(stageAges.medians[stage].days)}d`}
-                          </div>
-                        </th>
+                          <span className="absolute left-1 top-2.5 whitespace-nowrap text-[10px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                            {month.label}
+                          </span>
+                        </div>
                       ))}
-                      <th
-                        scope="col"
-                        className="border-l border-slate-200/80 px-2 py-2 text-right font-bold whitespace-nowrap dark:border-slate-700/80"
+                      <div
+                        className="absolute top-0 h-full border-l-2 border-dashed border-sky-400/70 dark:border-sky-500/60"
+                        style={{ left: `${timeline.todayPct}%` }}
+                        title={`Today ${timeline.today}`}
+                        aria-hidden="true"
                       >
-                        Due <span className="normal-case">mm/dd</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="tabular-nums">
-                    {timelineRows.map(({ item, index }) => {
-                      const age = stageAges.byId[item.id];
-                      const ageUnknown = !age || age.days === null;
-                      const stalled = stageAges.stalledIds.has(item.id);
-                      const hereTone =
-                        item.feasibility === 'No-go'
+                        <span className="absolute left-1 top-2.5 whitespace-nowrap text-[10px] font-bold text-sky-600 dark:text-sky-400">
+                          today
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <ul>
+                    {timeline.rows.map((row) => {
+                      const tone =
+                        row.item.feasibility === 'No-go'
                           ? 'bg-rose-500'
-                          : item.feasibility === 'Pending'
+                          : row.item.feasibility === 'Pending'
                           ? 'bg-amber-500'
-                          : 'bg-blue-600';
+                          : 'bg-emerald-500/85';
+                      const barTitle = `${row.item.id} · ${row.stage} — ${
+                        row.startIso || 'start unknown'
+                      } → ${row.dueIso || 'no due date'}${row.openEnd ? ' (open end)' : ''}${
+                        row.inverted ? ' (due before recorded start)' : ''
+                      }`;
                       return (
-                        <tr
-                          key={item.id}
-                          className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/80 dark:border-slate-800 dark:hover:bg-slate-800/40"
+                        <li
+                          key={row.id}
+                          className="flex items-stretch border-b border-slate-100 last:border-b-0 hover:bg-slate-50/80 dark:border-slate-800 dark:hover:bg-slate-800/40"
                         >
-                          <th scope="row" className="px-3 py-2 font-normal">
+                          <div className="w-[268px] shrink-0 px-3 py-2">
                             <div
                               className="truncate font-semibold text-slate-800 dark:text-slate-200"
-                              title={item.title}
+                              title={row.item.title}
                             >
-                              {item.title}
+                              {row.item.title}
                             </div>
                             <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                              <span className="font-mono font-bold">{item.id}</span> · {item.model} ·{' '}
-                              {item.feasibility} ·{' '}
+                              <span className="font-mono font-bold">{row.item.id}</span> · {row.item.model} ·{' '}
+                              {costStageShort(row.stage)}
+                            </div>
+                            <label className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              Due
+                              <input
+                                type="date"
+                                value={row.item.dueDate || ''}
+                                onChange={(event) => onUpdateDueDate(row.item.id, event.target.value)}
+                                aria-label={`Due date for ${row.item.title}`}
+                                className="rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px] font-normal normal-case tabular-nums text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                              />
+                            </label>
+                          </div>
+                          <div className="relative flex-1 py-1">
+                            {timeline.months.map((month) => (
+                              <div
+                                key={month.iso}
+                                className="absolute top-0 h-full border-l border-slate-100 dark:border-slate-800"
+                                style={{ left: `${month.leftPct}%` }}
+                                aria-hidden="true"
+                              />
+                            ))}
+                            <div
+                              className="absolute top-0 h-full border-l-2 border-dashed border-sky-400/60 dark:border-sky-500/50"
+                              style={{ left: `${timeline.todayPct}%` }}
+                              aria-hidden="true"
+                            />
+                            {row.leftPct !== null ? (
+                              <div
+                                className={`absolute top-1/2 h-3 -translate-y-1/2 rounded-full ${tone} ${
+                                  row.overdue ? 'ring-2 ring-rose-300 dark:ring-rose-700' : ''
+                                }`}
+                                style={{ left: `${row.leftPct}%`, width: `${row.widthPct}%` }}
+                                title={barTitle}
+                                aria-label={barTitle}
+                              ></div>
+                            ) : (
+                              <div
+                                className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-slate-400 dark:bg-slate-500"
+                                style={{ left: `${row.markerPct === null ? 0 : row.markerPct}%` }}
+                                title={`${row.item.id} · ${row.stage} — due ${row.dueIso || 'unknown'}, no stage entry date on file`}
+                                aria-label={`${row.item.id} due ${row.dueIso || 'unknown'}, no stage entry date on file`}
+                              ></div>
+                            )}
+                            <div className="flex min-h-[28px] items-end justify-between px-1 pb-1 pt-4 text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
+                              <span title={row.startIso || 'No stage entry date on file'}>
+                                {row.startIso ? formatMonthDay(row.startIso) : 'no start'}
+                              </span>
                               <span
-                                className={
-                                  stalled
-                                    ? 'font-semibold text-amber-600 dark:text-amber-400'
-                                    : undefined
-                                }
-                                title={
-                                  ageUnknown
-                                    ? 'No stage entry date on file; ages begin with the first stage move the app records.'
-                                    : `In ${costStageShort(item.stage)} since ${age.since.slice(0, 10)}`
-                                }
+                                className={row.overdue ? 'font-bold text-rose-600 dark:text-rose-400' : ''}
+                                title={row.dueIso ? `Due ${row.dueIso}` : 'No due date on file'}
                               >
-                                {ageUnknown ? 'age unknown' : `${age.days} d here`}
+                                {row.dueIso
+                                  ? `${row.overdue ? 'overdue ' : ''}${formatMonthDay(row.dueIso)}`
+                                  : 'open end'}
                               </span>
                             </div>
-                          </th>
-                          {COST_SAVING_STAGES.map((stage, si) => (
-                            <td
-                              key={stage}
-                              title={`${item.id} · ${stage} — ${
-                                si === index ? 'current stage' : si < index ? 'passed' : 'not started'
-                              }`}
-                              className={`border-l border-slate-100 px-0.5 py-2 dark:border-slate-800 ${
-                                si === index ? 'bg-slate-100/70 dark:bg-slate-800/60' : ''
-                              }`}
-                            >
-                              <div
-                                className={`h-2.5 rounded-full ${
-                                  si === index
-                                    ? hereTone
-                                    : si < index
-                                    ? 'bg-emerald-500/80'
-                                    : 'bg-slate-200 dark:bg-slate-700'
-                                }`}
-                              />
-                            </td>
-                          ))}
-                          <td className="border-l border-slate-100 px-2 py-2 text-right font-bold text-slate-700 dark:border-slate-800 dark:text-slate-300">
-                            {isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '—'}
-                          </td>
-                        </tr>
+                          </div>
+                        </li>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </ul>
+                </div>
               </div>
             )}
 
             <p className="text-[11px] max-w-[75ch] text-slate-500 dark:text-slate-400">
-              Ages come from the first stage move this app recorded, so an initiative saved before that
-              reads age unknown; an amber age means {COST_STAGE_STALL_DAYS}+ days in one stage. A No-go
-              initiative shows red and a pending one amber in the here-now column. The portfolio filters
-              on the Projects tab set what this timeline shows.
+              Bars run from the first stage entry this app recorded to the due date, so a stage move extends
+              the bar and is the only thing that keeps it honest. Editing a due date in a row saves with the
+              initiative. A diamond marks an initiative with no stage entry on file; a bar with no due date
+              runs to today and reads open-ended rather than ending on a guess. An initiative past its due
+              date is ringed while it is short of the last stage. The portfolio filters on the Projects tab
+              set what this timeline shows.
             </p>
           </div>
         )}
@@ -3919,7 +3907,7 @@ function selectParetoRows(rows, maxRows = 8, contextRows = 2, threshold = 0.8) {
 
 function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
   if (!rows || rows.length === 0) {
-    return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || 'No data in this range.'}</div>;
+    return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || tr('deepDive.noRows')}</div>;
   }
   const interactive = typeof onSelect === 'function';
   return (
@@ -3981,7 +3969,7 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
 
 function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, rate, base }) {
   if (!rows || rows.length === 0) {
-    return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || 'No loss records in this range.'}</div>;
+    return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || tr('deepDive.noLossRows')}</div>;
   }
   const total = rows.reduce((sum, r) => sum + r.value, 0);
   const interactive = typeof onSelect === 'function';
@@ -4504,9 +4492,7 @@ function KpiDeepDiveSection({
                 onClose={() => setTrendPointIdx(null)}
               />
               {view.trend.length === 1 && (
-                <p className="no-print mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  Only one run in this scope — the point still opens the rows behind it.
-                </p>
+                <p className="no-print mt-1 text-[11px] text-slate-500 dark:text-slate-400">{tr('deepDive.singleRun')}</p>
               )}
             </>
           ) : (
@@ -4528,9 +4514,7 @@ function KpiDeepDiveSection({
         >
           <section>
             <h3 className={chartHeading}>{meta.variantHeading}</h3>
-            <p className="mb-1.5 mt-0.5 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">
-              Click a row to scope the deep dive.
-            </p>
+            <p className="mb-1.5 mt-0.5 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">{tr('deepDive.scopeHint')}</p>
             <KpiBarRows
               rows={view.variant}
               emptyText="No records in this range."
@@ -4595,8 +4579,8 @@ function KpiDeepDiveSection({
           <button
             type="button"
             onClick={handleExportCsv}
-            title="Download this deep dive as CSV"
-            aria-label="Download this deep dive as CSV"
+            title={tr('deepDive.downloadCsv')}
+            aria-label={tr('deepDive.downloadCsv')}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
@@ -4604,8 +4588,8 @@ function KpiDeepDiveSection({
           <button
             type="button"
             onClick={handlePrint}
-            title="Print this deep dive"
-            aria-label="Print this deep dive"
+            title={tr('deepDive.print')}
+            aria-label={tr('deepDive.print')}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />

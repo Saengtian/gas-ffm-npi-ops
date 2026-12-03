@@ -568,18 +568,35 @@ function App() {
     return undefined;
   }, [freezeFirstColumn]);
 
+  // Local preview only: build_local_preview.py sets __FFM_DEMO__, which swaps the
+  // one-run seeds for the generated demo workspace so the KPI trend, the Pareto
+  // panels and a variant-scoped deep dive have history. Apps Script never sets it.
+  const demoWorkspace =
+    typeof window !== "undefined" && window.__FFM_DEMO__
+      ? (() => {
+          try {
+            return buildDemoWorkspace(window.__FFM_DEMO__);
+          } catch (error) {
+            return null;
+          }
+        })()
+      : null;
   const [projects, setProjects] = useState(() => INITIAL_PROJECTS.map(withCanonicalProgramPhase));
   const [tasks, setTasks] = useState(() => INITIAL_TASKS.map(normalizeTask));
-  const [gateRecords, setGateRecords] = useState(() => createInitialGateRecords());
+  const [gateRecords, setGateRecords] = useState(() =>
+    demoWorkspace ? demoWorkspace.gateRecords : createInitialGateRecords()
+  );
   const [productionRecords, setProductionRecords] = useState(() =>
-    INITIAL_PRODUCTION_RECORDS.map(withCanonicalModelPhase)
+    (demoWorkspace ? demoWorkspace.productionRecords : INITIAL_PRODUCTION_RECORDS).map(withCanonicalModelPhase)
   );
   const [masterSpecs, setMasterSpecs] = useState(INITIAL_MASTER_SPECS);
   const [cpkRecords, setCpkRecords] = useState(() =>
-    migrateCpkRecords(INITIAL_CPK_RECORDS, INITIAL_MASTER_SPECS).map(withCanonicalModelPhase)
+    migrateCpkRecords(demoWorkspace ? demoWorkspace.cpkRecords : INITIAL_CPK_RECORDS, INITIAL_MASTER_SPECS).map(
+      withCanonicalModelPhase
+    )
   );
   const [costProjects, setCostProjects] = useState(() =>
-    INITIAL_COST_PROJECTS.map(withCanonicalModelPhase)
+    (demoWorkspace ? demoWorkspace.costProjects : INITIAL_COST_PROJECTS).map(withCanonicalModelPhase)
   );
   const [customerFeedback, setCustomerFeedback] = useState(() =>
     INITIAL_CUSTOMER_FEEDBACK.map(withCanonicalModelPhase)
@@ -2885,6 +2902,13 @@ function App() {
     showToast(`Moved ${id} to ${costStageOf(nextStage)}`);
   };
 
+  const handleUpdateCostDueDate = (id, nextDate) => {
+    // A cleared date stays cleared: an unreadable one is dropped rather than
+    // replaced with a guess, the same rule the modal applies on save.
+    const dueDate = normalizeProductionDate(nextDate);
+    setCostProjects((prev) => prev.map((c) => (c.id === id ? { ...c, dueDate } : c)));
+    showToast(dueDate ? `Set ${id} due ${formatMonthDay(dueDate)}` : `Cleared ${id} due date`);
+  };
   const handleImportCostCsv = async (file) => {
     try {
       const { headers, rows } = await parseUploadedTabularFile(file);
@@ -4854,6 +4878,7 @@ function App() {
                     onDelete={(item) => setDeletingCostProject(item)}
                     onUpdateStage={handleUpdateCostStage}
                     onUpdateFeasibility={handleUpdateCostFeasibility}
+                    onUpdateDueDate={handleUpdateCostDueDate}
                     onImportFile={handleImportCostCsv}
                     onSyncFromSheet={() => setCostSheetSync({ status: 'idle', fileId: '' })}
                   />

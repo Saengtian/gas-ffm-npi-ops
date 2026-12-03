@@ -239,9 +239,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                 {rows.length} build context{rows.length === 1 ? '' : 's'}
               </span>
               {provisionalLimits && (
-                <span className="px-2 py-0.5 rounded-md border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-[11px] font-bold text-amber-800 dark:text-amber-200">
-                  Provisional limits
-                </span>
+                <span className="px-2 py-0.5 rounded-md border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-[11px] font-bold text-amber-800 dark:text-amber-200">{tr('cpk.provisionalLimits')}</span>
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
@@ -254,7 +252,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close distribution comparison"
+            aria-label={tr('cpk.closeCompare')}
             className="p-1.5 -m-1.5 shrink-0 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <X className="w-4 h-4" />
@@ -265,8 +263,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {provisionalLimits && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100">
-              <strong>Provisional limits.</strong> These are draft values, not the released specification.
-              No capability number is reported or counted until the real limits are entered and confirmed.
+              <strong>{tr('cpk.provisionalLimits')}</strong>{' '}{tr('cpk.draftValuesNote')}
             </div>
           )}
           {skippedRows.length > 0 && (
@@ -700,7 +697,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
             <table className="table-freeze-first w-full text-left border-collapse text-[11px] tabular-nums">
               <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
-                  <th className="py-2 px-3">Stage · Config · Side</th>
+                  <th className="py-2 px-3">{tr('cpk.stageConfigSide')}</th>
                   <th className="py-2 px-2 text-right">n (raw)</th>
                   <th className="py-2 px-2 text-right">Min</th>
                   <th className="py-2 px-2 text-right">Max</th>
@@ -709,7 +706,7 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                   <th className="py-2 px-2 text-right">Fit</th>
                   <th className="py-2 px-2 text-right">Cpk</th>
                   <th className="py-2 px-2 text-right">OPPM</th>
-                  <th className="py-2 px-2 text-right">Observed %NG</th>
+                  <th className="py-2 px-2 text-right">{tr('cpk.observedNg')}</th>
                   <th className="py-2 px-3">Verdict</th>
                 </tr>
               </thead>
@@ -988,7 +985,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec, 
           {provisionalLimits && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100 flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>Provisional limits.</strong> These values are placeholders, so no capability number is
+                <strong>{tr('cpk.provisionalLimits')}</strong> These values are placeholders, so no capability number is
                 reported and this row is excluded from the matrix share. Enter the confirmed limits to enable it.
               </span>
               <button
@@ -1057,13 +1054,13 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec, 
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Mean (x̄)</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('cpk.meanHeader')}</div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                 {Number.isFinite(identification.mean) ? formatSpecNum(identification.mean, spec) : '—'}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">StdDev (σ)</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('cpk.stdDevHeader')}</div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                 {Number.isFinite(identification.stdDev) ? formatSpecNum(identification.stdDev, spec) : '—'}
               </div>
@@ -1450,9 +1447,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              The row this reading fills. Only CTQ parameters appear in the matrix.
-            </p>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{tr('cpk.readingRowNote')}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1517,9 +1512,9 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Measured date</label>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('cpk.measuredDate')}</label>
               <input
-                aria-label="Measured date"
+                aria-label={tr('cpk.measuredDate')}
                 type="date"
                 required
                 value={form.date}
@@ -1542,9 +1537,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
               className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg tabular-nums font-mono text-[11px] leading-relaxed"
             />
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="text-slate-500 dark:text-slate-400">
-                Separate readings with commas, spaces or new lines.
-              </span>
+              <span className="text-slate-500 dark:text-slate-400">{tr('cpk.readingsHint')}</span>
               <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
                 n = {summary.sampleSize}
                 {summary.sampleSize > 0 &&
@@ -1555,8 +1548,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
 
           {tooFew && (
             <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100">
-              <strong>{summary.sampleSize} readings.</strong> At least 30 are required to identify a distribution,
-              so this cell will be listed as skipped until more readings are entered.
+              <strong>{tr('cpk.readingCount', { n: summary.sampleSize })}</strong>{' '}{tr('cpk.tooFewReadingsHint')}
             </div>
           )}
 
@@ -1570,7 +1562,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
         <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
           {confirmingDelete ? (
             <span className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-rose-700 dark:text-rose-300">Delete this reading?</span>
+              <span className="font-semibold text-rose-700 dark:text-rose-300">{tr('cpk.deleteReadingConfirm')}</span>
               <button
                 type="button"
                 onClick={() => onDelete && onDelete()}
@@ -1582,9 +1574,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
                 className="px-3 py-1.5 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-              >
-                Keep it
-              </button>
+              >{tr('cpk.keepReading')}</button>
             </span>
           ) : (
             <span>
@@ -1594,9 +1584,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
                   onClick={() => setConfirmingDelete(true)}
                   className="px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center gap-1.5 hover:bg-rose-100 dark:hover:bg-rose-900"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete reading
-                </button>
+                  <Trash2 className="w-3.5 h-3.5" />{tr('cpk.deleteReading')}</button>
               )}
             </span>
           )}
@@ -2637,7 +2625,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               {project?.phase}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Total Production = Shipment Req. (FBU + Main + REL) + Production Req. (MBO + IQC + IPQC + ORT + Est. Loss)
+              {tr('matrix.buildTotalFormula')}
             </p>
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -2672,8 +2660,8 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">APN / Rev</label>
-              <input aria-label="APN / Rev"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('matrix.apnRev')}</label>
+              <input aria-label={tr('matrix.apnRev')}
                 value={form.apnRev}
                 onChange={(e) => setForm({ ...form, apnRev: e.target.value })}
                 placeholder="610-00873-03 / Rev.02"
@@ -2681,8 +2669,8 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">7E Code</label>
-              <input aria-label="7E Code"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('matrix.sevenECode')}</label>
+              <input aria-label={tr('matrix.sevenECode')}
                 value={form.code7E}
                 onChange={(e) => setForm({ ...form, code7E: e.target.value })}
                 placeholder="7E-4151R-11"
@@ -2706,7 +2694,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
                       onChange={(e) =>
                         setForm({ ...form, parts: { ...form.parts, [key]: e.target.value } })
                       }
-                      placeholder="Vendor / note"
+                      placeholder={tr('matrix.vendorNote')}
                       className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg"
                     />
                   </div>
@@ -2714,8 +2702,8 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               </div>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">FATP MIH Target</label>
-              <input aria-label="FATP MIH Target"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('matrix.fatpMihTarget')}</label>
+              <input aria-label={tr('matrix.fatpMihTarget')}
                 type="date"
                 value={form.fatpMih}
                 onChange={(e) => setForm({ ...form, fatpMih: e.target.value })}
@@ -2727,7 +2715,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           {/* Shipment Requirement */}
           <div className="p-3.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/80 space-y-2.5">
             <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-200">
-              <span>Shipment Requirement</span>
+              <span>{tr('matrix.shipmentRequirement')}</span>
               <span className="tabular-nums">Subtotal: {preview.shipmentReq.toLocaleString()}</span>
             </div>
             <div className="grid grid-cols-3 gap-3">
@@ -2763,13 +2751,11 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               </div>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Actual Shipment Qty
-              </label>
-              <input aria-label="Actual Shipment Qty"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('matrix.actualShipQty')}</label>
+              <input aria-label={tr('matrix.actualShipQty')}
                 type="number"
                 min="0"
-                placeholder="Not reported"
+                placeholder={tr('matrix.notReported')}
                 value={form.actualShip}
                 onChange={(e) => setForm({ ...form, actualShip: e.target.value })}
                 className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-right tabular-nums"
@@ -2781,10 +2767,8 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               </div>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Actual Shipment Date
-              </label>
-              <input aria-label="Actual Shipment Date"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('matrix.actualShipDate')}</label>
+              <input aria-label={tr('matrix.actualShipDate')}
                 type="date"
                 value={form.actualShipDate}
                 onChange={(e) => setForm({ ...form, actualShipDate: e.target.value })}
@@ -2829,7 +2813,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
           {/* Live Total Production Bar */}
           <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white tabular-nums text-center">
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Shipment Req.</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('matrix.shipmentReq')}</div>
               <div className="text-sm font-bold text-blue-300 dark:text-blue-300">
                 {preview.shipmentReq.toLocaleString()}
               </div>
@@ -2841,7 +2825,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit }) 
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Total Production</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('matrix.totalProduction')}</div>
               <div className="text-sm font-bold text-emerald-400 dark:text-emerald-400">
                 {preview.totalProduction.toLocaleString()}
               </div>
@@ -4236,12 +4220,8 @@ function CpkImportPipelineModal({
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="dialog-cpk-import-pipeline-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Process Capability (Cpk) Data Pipeline — Excel / CSV Upload
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-                Upload raw OMM / Dynamic Tester measurements (.xlsx, .xls, .csv) or pre-aggregated Mean/StdDev sheets
-              </p>
+              <h3 id="dialog-cpk-import-pipeline-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('cpk.pipelineTitle')}</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">{tr('cpk.pipelineUploadHint')}</p>
             </div>
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -4254,19 +4234,15 @@ function CpkImportPipelineModal({
           {/* Default Fallback Scope (Used when uploaded file omits Model / Phase / Side / Config columns) */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
             <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
-                Default Model
-              </label>
-              <input aria-label="Default Model"
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">{tr('cpk.defaultModel')}</label>
+              <input aria-label={tr('cpk.defaultModel')}
                 value={defaults.model}
                 onChange={(e) => handleDefaultChange('model', e.target.value.toUpperCase())}
                 className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-bold uppercase"
               />
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
-                Default Phase
-              </label>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">{tr('cpk.defaultPhase')}</label>
               <select
                 value={defaults.phase}
                 onChange={(e) => handleDefaultChange('phase', e.target.value)}
@@ -4280,9 +4256,7 @@ function CpkImportPipelineModal({
               </select>
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
-                Default Side
-              </label>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">{tr('cpk.defaultSide')}</label>
               <select
                 value={defaults.side}
                 onChange={(e) => handleDefaultChange('side', e.target.value)}
@@ -4294,30 +4268,25 @@ function CpkImportPipelineModal({
               </select>
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
-                Default Config
-              </label>
-              <input aria-label="Default Config"
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">{tr('cpk.defaultConfig')}</label>
+              <input aria-label={tr('cpk.defaultConfig')}
                 value={defaults.config}
                 onChange={(e) => handleDefaultChange('config', e.target.value.toUpperCase())}
                 className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold uppercase"
               />
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">
-                Pipeline Mode
-              </label>
+              <label className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">{tr('cpk.pipelineMode')}</label>
               <select
                 value={importMode}
                 onChange={(e) => setImportMode(e.target.value)}
                 className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
               >
-                <option value="upsert">Keep all (recommended)</option>
-                <option value="replace">Replace uploaded scope</option>
+                <option value="upsert">{tr('cpk.keepAll')}</option>
+                <option value="replace">{tr('cpk.replaceScope')}</option>
               </select>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
-                Keep all adds this upload and updates only exact matches. Replace uploaded scope
-                refreshes just this model · phase · side · config.
+                {tr('cpk.importModeNote')}
               </p>
             </div>
           </div>
@@ -4357,7 +4326,7 @@ function CpkImportPipelineModal({
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <label className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white font-semibold cursor-pointer inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
-                <span>Browse Excel / CSV</span>
+                <span>{tr('cpk.browseFiles')}</span>
                 <input
                   type="file"
                   accept=".xlsx,.xls,.csv,.tsv"
@@ -4376,7 +4345,7 @@ function CpkImportPipelineModal({
                 className="px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold inline-flex items-center gap-1.5"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Load Sample OMM Raw CSV (64 pcs)</span>
+                <span>{tr('cpk.loadSample')}</span>
               </button>
 
               <button
@@ -4387,7 +4356,7 @@ function CpkImportPipelineModal({
                 className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Raw CSV Template</span>
+                <span>{tr('cpk.rawTemplate')}</span>
               </button>
 
               <button
@@ -4398,7 +4367,7 @@ function CpkImportPipelineModal({
                 className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Summary Template</span>
+                <span>{tr('cpk.summaryTemplate')}</span>
               </button>
             </div>
           </div>
@@ -4466,7 +4435,7 @@ function CpkImportPipelineModal({
                       <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 dark:text-slate-400">
                         <tr>
                           <th className="py-1.5 px-2.5 w-8">Use</th>
-                          <th className="py-1.5 px-2">Uploaded Column</th>
+                          <th className="py-1.5 px-2">{tr('cpk.uploadedColumn')}</th>
                           <th className="py-1.5 px-2">{tr('ui.specCode')}</th>
                           <th className="py-1.5 px-2 text-right">LSL</th>
                           <th className="py-1.5 px-2 text-right">{tr('ui.nominal')}</th>
@@ -4576,13 +4545,13 @@ function CpkImportPipelineModal({
                     <table className="table-freeze-first w-full text-left border-collapse text-xs">
                       <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 sticky top-0">
                         <tr>
-                          <th className="py-2 px-3">Model · Phase · Side · Config</th>
-                          <th className="py-2 px-3">Parameter (Master Spec)</th>
+                          <th className="py-2 px-3">{tr('cpk.modelPhaseSideConfig')}</th>
+                          <th className="py-2 px-3">{tr('cpk.parameter')}</th>
                           <th className="py-2 px-2.5 text-right">n</th>
-                          <th className="py-2 px-2.5 text-right">Mean (x̄)</th>
-                          <th className="py-2 px-2.5 text-right">StdDev (σ)</th>
-                          <th className="py-2 px-2.5 text-right">Est. PPM</th>
-                          <th className="py-2 px-3 text-center">Identified Cpk</th>
+                          <th className="py-2 px-2.5 text-right">{tr('cpk.meanHeader')}</th>
+                          <th className="py-2 px-2.5 text-right">{tr('cpk.stdDevHeader')}</th>
+                          <th className="py-2 px-2.5 text-right">{tr('cpk.estPpm')}</th>
+                          <th className="py-2 px-3 text-center">{tr('cpk.identified')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -4678,9 +4647,7 @@ function CpkImportPipelineModal({
 
         {/* Footer */}
         <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Uploaded raw datasets automatically power the interactive histogram in the Process Capability Chart.
-          </span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('cpk.uploadedHistogramNote')}</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
