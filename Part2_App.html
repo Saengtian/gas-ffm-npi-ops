@@ -3,10 +3,11 @@
 // MAIN APPLICATION SHELL
 // ============================================================================
 
-// GAS HtmlService truncates a script at a literal `//` inside an href value,
-// which used to break the deployed app at startup. Build the scheme separator
-// at runtime so the compiled bundle contains no `https://` href literal.
-const DOCS_URL = 'https:' + String.fromCharCode(47, 47) + 'github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/';
+// GAS HtmlService truncates a script at `href:"https://..."`, which used to
+// break the deployed app at startup. Build the scheme separator through a
+// helper so the minifier cannot fold it back into a literal `//`.
+const schemeSlashes = (first, second) => String.fromCharCode(first, second);
+const DOCS_URL = 'https:' + schemeSlashes(47, 47) + 'github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/';
 
 /**
  * Debounced save scheduling with an explicit flush path. Without flush(), a
