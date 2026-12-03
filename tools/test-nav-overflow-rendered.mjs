@@ -24,6 +24,7 @@
  *
  * Skipped, loudly, when no Chromium is installed.
  */
+// test-timeout: 240000  (the walk runs three times: English, Thai, Japanese)
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 

@@ -6,10 +6,14 @@
  * captured per file and only printed in full when that file fails, which keeps
  * a passing run to one line per file.
  *
+ * Every file is capped at 120s. A file that legitimately needs longer declares
+ * its own cap near the top (`// test-timeout: 240000`, in milliseconds) rather
+ * than raising the cap for every other test.
+ *
  * Run: npm test   (or: node tools/run-tests.mjs)
  */
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,12 +32,22 @@ if (files.length === 0) {
 const failures = [];
 let checks = 0;
 
+const DEFAULT_TIMEOUT_MS = 120000;
+
+/** The cap this file declares in its header, or the default. */
+function timeoutFor(name) {
+  const head = readFileSync(join(TOOLS, name), 'utf8').slice(0, 2048);
+  const match = head.match(/^\/\/\s*test-timeout:\s*(\d+)/m);
+  return match ? Number(match[1]) : DEFAULT_TIMEOUT_MS;
+}
+
 for (const name of files) {
   const started = Date.now();
+  const timeout = timeoutFor(name);
   const result = spawnSync(process.execPath, [join(TOOLS, name)], {
     cwd: ROOT,
     encoding: 'utf8',
-    timeout: 240000
+    timeout
   });
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   const passed = (output.match(/^PASS /gm) || []).length;
@@ -46,7 +60,7 @@ for (const name of files) {
   } else {
     const reason =
       result.error && result.error.code === 'ETIMEDOUT'
-        ? 'timed out after 240s'
+        ? `timed out after ${timeout / 1000}s`
         : `exit ${result.status === null ? 'signal ' + result.signal : result.status}`;
     console.log(`FAIL  ${name}  (${passed} passed, ${failed} failed, ${ms} ms) — ${reason}`);
     if (output.trim()) {
