@@ -3,6 +3,11 @@
 // MAIN APPLICATION SHELL
 // ============================================================================
 
+// GAS HtmlService truncates a script at a literal `//` inside an href value,
+// which used to break the deployed app at startup. Build the scheme separator
+// at runtime so the compiled bundle contains no `https://` href literal.
+const DOCS_URL = 'https:' + String.fromCharCode(47, 47) + 'github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/';
+
 /**
  * Debounced save scheduling with an explicit flush path. Without flush(), a
  * pending auto-save is cancelled when the tab closes and those edits are lost.
@@ -4598,7 +4603,7 @@ function App() {
               <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">
                 Full documentation:{' '}
                 <a
-                  href="https://github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/README.md"
+                  href={DOCS_URL + 'README.md'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-semibold text-blue-700 dark:text-blue-300 underline"
@@ -4607,7 +4612,7 @@ function App() {
                 </a>
                 {' · '}
                 <a
-                  href="https://github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/docs/SOP.md"
+                  href={DOCS_URL + 'docs/SOP.md'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-semibold text-blue-700 dark:text-blue-300 underline"
