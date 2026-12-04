@@ -284,10 +284,6 @@ function costStageAgeDays(item, now = Date.now()) {
 /**
  * Stage ages across a set of initiatives.
  *
- * The median for a stage is over stays that have *ended*: an initiative still
- * sitting in DFM has no DFM duration yet, so counting it would drag the median
- * towards zero. `samples` says how many stays that median rests on.
- *
  * The stalled list holds initiatives that are still in a working stage past
  * COST_STAGE_STALL_DAYS. A No-go initiative and one already at the last stage are
  * not stalled - neither is going anywhere - and an initiative whose entry date is
@@ -296,22 +292,12 @@ function costStageAgeDays(item, now = Date.now()) {
 function buildCostStageAges(items, now = Date.now()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   const terminalStage = COST_SAVING_STAGES[COST_SAVING_STAGES.length - 1];
-  const stays = {};
   const byId = {};
   const stalled = [];
   let unknown = 0;
 
   (Array.isArray(items) ? items : []).forEach((item) => {
     const history = sanitizeCostStageHistory(item && item.stageHistory);
-    for (let i = 1; i < history.length; i += 1) {
-      const from = Date.parse(history[i - 1].at);
-      const to = Date.parse(history[i].at);
-      if (!(to >= from)) continue;
-      const days = Math.floor((to - from) / COST_STAGE_DAY_MS);
-      const stage = history[i - 1].stage;
-      if (!stays[stage]) stays[stage] = [];
-      stays[stage].push(days);
-    }
 
     const stage = costStageOf(item.stage);
     const since = history.length ? history[history.length - 1].at : '';
@@ -330,22 +316,8 @@ function buildCostStageAges(items, now = Date.now()) {
     stalled.push({ ...row, item });
   });
 
-  const medians = {};
-  COST_SAVING_STAGES.forEach((stage) => {
-    const sorted = (stays[stage] || []).slice().sort((a, b) => a - b);
-    const mid = sorted.length / 2;
-    medians[stage] = {
-      samples: sorted.length,
-      days: sorted.length
-        ? sorted.length % 2
-          ? sorted[(sorted.length - 1) / 2]
-          : (sorted[mid - 1] + sorted[mid]) / 2
-        : null
-    };
-  });
-
   stalled.sort((a, b) => b.days - a.days || String(a.id).localeCompare(String(b.id)));
-  return { byId, medians, stalled, unknown };
+  return { byId, stalled, unknown };
 }
 
 const COST_TIMELINE_PAD_DAYS = 10;
