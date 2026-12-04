@@ -309,21 +309,10 @@ function CostSavingView({
                   Every initiative runs the same ten steps, in this order. The filled part of a row is
                   how far that initiative has got, and the bars show stage position rather than a
                   calendar. A due date appears beside the stage line only when one is on file. The age
-                  beside each initiative, and the median under each stage, come from the stage moves
-                  this app has recorded.
+                  beside each initiative comes from the stage moves this app has recorded.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-emerald-500" /> passed
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-blue-600" /> here now
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-5 rounded-full bg-slate-200 dark:bg-slate-700" /> ahead
-                </span>
-              </div>
+
             </div>
 
             {timelineRows.length === 0 ? (
@@ -355,18 +344,7 @@ function CostSavingView({
                         >
                           {stageCounts[si] || 0}
                         </div>
-                        <div
-                          className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
-                          title={
-                            stageAges.medians[stage].samples
-                              ? `Median stay in ${stage}: ${stageAges.medians[stage].samples} initiative(s) have left it`
-                              : `No completed stay in ${stage} on record yet`
-                          }
-                        >
-                          {stageAges.medians[stage].days === null
-                            ? '—'
-                            : `med ${formatAge(stageAges.medians[stage].days)}d`}
-                        </div>
+
                       </div>
                     ))}
                   </div>
@@ -476,9 +454,8 @@ function CostSavingView({
             )}
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              The number under each stage is how many filtered initiatives are there now; the line
-              beneath it is the median of the stays that have ended there, so a stage nobody has left
-              yet reads as —. Ages begin with the first stage move this app records
+              The number under each stage is how many filtered initiatives are there now. Ages begin
+              with the first stage move this app records
               {stageAges.unknown > 0
                 ? `, so ${stageAges.unknown} initiative${
                     stageAges.unknown === 1 ? ' saved before that has' : 's saved before that have'
