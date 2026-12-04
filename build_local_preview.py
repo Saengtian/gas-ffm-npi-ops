@@ -178,10 +178,12 @@ html = f"""{stamp}
     .border-yellow-500 {{ border-color: rgb(234 179 8 / 1); }}
     .border-sky-400\\/60 {{ border-color: rgba(56, 189, 248, 0.6); }}
     .border-sky-400\\/70 {{ border-color: rgba(56, 189, 248, 0.7); }}
+    .border-rose-300\\/70 {{ border-color: rgba(253, 164, 175, 0.7); }}
     .text-sky-600 {{ color: rgb(2 132 199 / 1); }}
     .hover\\:border-emerald-400:hover {{ border-color: rgb(52 211 153 / 1); }}
     .hover\\:border-orange-500:hover {{ border-color: rgb(249 115 22 / 1); }}
     .hover\\:border-yellow-500:hover {{ border-color: rgb(234 179 8 / 1); }}
+    .hover\\:bg-amber-200:hover {{ background-color: rgb(254 230 138 / 1); }}
     .ring-emerald-500\\/40 {{ --tw-ring-color: rgba(16, 185, 129, 0.4); }}
     .ring-orange-500\\/40 {{ --tw-ring-color: rgba(249, 115, 22, 0.4); }}
     .ring-yellow-500\\/40 {{ --tw-ring-color: rgba(234, 179, 8, 0.4); }}
@@ -195,6 +197,12 @@ html = f"""{stamp}
     .dark\\:border-slate-700\\/80:is(.dark *) {{ border-color: rgba(51, 65, 85, 0.8); }}
     .dark\\:border-sky-500\\/50:is(.dark *) {{ border-color: rgba(14, 165, 233, 0.5); }}
     .dark\\:border-sky-500\\/60:is(.dark *) {{ border-color: rgba(14, 165, 233, 0.6); }}
+    .dark\\:bg-amber-500\\/20:is(.dark *) {{ background-color: rgba(245, 158, 11, 0.2); }}
+    .dark\\:bg-rose-500\\/10:is(.dark *) {{ background-color: rgba(244, 63, 94, 0.1); }}
+    .dark\\:bg-rose-500\\/20:is(.dark *) {{ background-color: rgba(244, 63, 94, 0.2); }}
+    .dark\\:border-amber-500\\/60:is(.dark *) {{ border-color: rgba(245, 158, 11, 0.6); }}
+    .dark\\:border-rose-500\\/40:is(.dark *) {{ border-color: rgba(244, 63, 94, 0.4); }}
+    .dark\\:border-rose-500\\/60:is(.dark *) {{ border-color: rgba(244, 63, 94, 0.6); }}
     .dark\\:ring-rose-700:is(.dark *) {{ --tw-ring-color: rgb(190 18 60 / 1); }}
     .dark\\:ring-white\\/70:is(.dark *) {{ --tw-ring-color: rgba(255, 255, 255, 0.7); }}
     .dark\\:hover\\:bg-slate-800\\/40:hover:is(.dark *) {{ background-color: rgba(30, 41, 59, 0.4); }}
@@ -203,6 +211,7 @@ html = f"""{stamp}
     .dark\\:hover\\:border-emerald-600:hover:is(.dark *) {{ border-color: rgb(5 150 105 / 1); }}
     .dark\\:hover\\:border-orange-500:hover:is(.dark *) {{ border-color: rgb(249 115 22 / 1); }}
     .dark\\:hover\\:border-yellow-500:hover:is(.dark *) {{ border-color: rgb(234 179 8 / 1); }}
+    .dark\\:hover\\:bg-amber-500\\/30:hover:is(.dark *) {{ background-color: rgba(245, 158, 11, 0.3); }}
     .group:focus-within .group-focus-within\\:opacity-100 {{ opacity: 1; }}
     @media (min-width: 640px) {{
       .sm\\:hidden {{ display: none; }}
