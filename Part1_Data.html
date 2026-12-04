@@ -222,6 +222,22 @@ const COST_STAGE_HISTORY_LIMIT = 40;
 
 const COST_STAGE_DAY_MS = 86400000;
 
+/**
+ * Due-soon status for a cost initiative: how many days remain until its due
+ * date (negative when overdue) and whether it is at risk of missing that date
+ * (not yet at the final stage and within COST_STAGE_DUE_SOON_DAYS). Returns
+ * null when the initiative has no readable due date.
+ */
+function costStageDueSoon(item, now = Date.now()) {
+  const due = String((item && item.dueDate) || '').slice(0, 10);
+  if (!isoDateParts(due)) return null;
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const days = Math.round((Date.parse(due) - (Number.isFinite(nowMs) ? nowMs : Date.now())) / COST_STAGE_DAY_MS);
+  const isFinal = costStageIndex(item && item.stage) === COST_SAVING_STAGES.length - 1;
+  const dueSoon = !isFinal && days <= COST_STAGE_DUE_SOON_DAYS;
+  return { days, dueSoon };
+}
+
 /** A stage entry only counts with a real timestamp behind it. */
 function costStageStamp(value) {
   const raw = String(value || '').trim();

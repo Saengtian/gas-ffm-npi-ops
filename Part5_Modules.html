@@ -68,13 +68,9 @@ function CostSavingView({
   const dueSoonRows = useMemo(() => {
     return filteredItems
       .map((item) => {
-        const index = costStageIndex(item.stage);
-        if (index === COST_SAVING_STAGES.length - 1) return null;
-        const due = String(item.dueDate || '').slice(0, 10);
-        if (!isoDateParts(due)) return null;
-        const days = Math.round((Date.parse(due) - Date.now()) / COST_STAGE_DAY_MS);
-        if (days > COST_STAGE_DUE_SOON_DAYS) return null;
-        return { item, days };
+        const status = costStageDueSoon(item);
+        if (!status || !status.dueSoon) return null;
+        return { item, days: status.days };
       })
       .filter(Boolean)
       .sort((a, b) => a.days - b.days);
@@ -413,13 +409,9 @@ function CostSavingView({
                               {ageUnknown ? 'age unknown' : `${age.days} d here`}
                             </span>
                             {(() => {
-                              const due = String(item.dueDate || '').slice(0, 10);
-                              const dueDays = isoDateParts(due)
-                                ? Math.round((Date.parse(due) - Date.now()) / COST_STAGE_DAY_MS)
-                                : null;
-                              const isFinal = index === COST_SAVING_STAGES.length - 1;
-                              const dueSoon = !isFinal && dueDays !== null && dueDays <= COST_STAGE_DUE_SOON_DAYS;
-                              if (!dueSoon) return null;
+                              const status = costStageDueSoon(item);
+                              if (!status || !status.dueSoon) return null;
+                              const dueDays = status.days;
                               const overdue = dueDays < 0;
                               return (
                                 <span
