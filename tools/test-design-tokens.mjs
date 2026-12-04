@@ -74,8 +74,8 @@ assert.match(design, /11px (?:tier is the|is the) functional floor/i);
 
 // Motion honours the OS preference rather than animating through it.
 const styles = read('Styles.html');
-assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
-assert.match(styles, /animation-duration: 0\.01ms !important/);
-assert.match(styles, /transition-duration: 0\.01ms !important/);
+assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+assert.match(styles, /animation-duration:\s*(?:0\.01ms|\.01ms)\s*!important/);
+assert.match(styles, /transition-duration:\s*(?:0\.01ms|\.01ms)\s*!important/);
 
 console.log('design token checks passed');

@@ -176,11 +176,13 @@ Code.js — Apps Script backend
 | `Part5_Modules.html` | Shared modules: tasks, data quality, MIH risk, team, settings, import modals. |
 | `Part6_Reports.html` | Reports & snapshots and the HTML export. |
 | `Icons.html` | Inline SVG icon set. |
-| `Styles.html` | Precompiled Tailwind CSS (upstream-owned, not edited by hand). |
+| `Styles.html` | **Built output**: Tailwind CSS compiled from `tailwind.config.js` and `tools/tailwind.css`. Never edit by hand. |
 | `SheetJs.html` | Vendored SheetJS for spreadsheet import (upstream-owned). |
 | `Bundle.html` | **Built output** served to the browser; carries a source digest. Never edit by hand. |
 | `LocalPreview.html` | **Built output** single-file preview for local work. |
 | `tools/build.mjs` | Builds `Bundle.html` from the `Part*.html` sources with esbuild. |
+| `tools/build-css.mjs` | Builds `Styles.html` from the committed Tailwind config and input CSS. |
+| `tailwind.config.js`, `tools/tailwind.css` | The sources for every utility class the views use. |
 | `build_local_preview.py` | Builds `LocalPreview.html` from the same sources. |
 | `tools/deploy.sh` | Pre-flight, prune stale deployments, deploy in place. |
 | `tools/test-*.mjs` | Test suite (see below). |
@@ -195,6 +197,11 @@ writes `Bundle.html` with an `APP_BUILD.digest` of the served sources. The
 pre-commit hook rejects a `Bundle.html` whose digest does not match the sources
 staged with it.
 
+`tools/build-css.mjs` scans the same view sources with Tailwind and writes
+`Styles.html`. A new utility class therefore needs only a `npm run build:css`;
+`Index.html` and `build_local_preview.py` no longer carry a hand-written utility
+fallback.
+
 ### Data model
 
 Authoritative state lives in `_FFM_STATE_STORE`; mirror tabs are derived. Cpk
@@ -208,14 +215,16 @@ in Node 22) and Python 3 for the preview script.
 
 ```sh
 npm install
-npm run build      # Bundle.html
+npm run build      # Bundle.html + Styles.html
+npm run build:css  # Styles.html only
 npm run preview    # LocalPreview.html
 npm test           # full suite
 ```
 
 Open `LocalPreview.html` in a browser (or serve it with `python -m http.server`)
 to work on the UI without deploying. Do not edit `Bundle.html`, `Styles.html`,
-`SheetJs.html` or `LocalPreview.html` by hand.
+`SheetJs.html` or `LocalPreview.html` by hand. Add utility classes to the view
+sources and rebuild the stylesheet; do not add them to the page shells.
 
 ## Testing
 

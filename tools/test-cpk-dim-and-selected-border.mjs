@@ -19,9 +19,7 @@ const BS = String.fromCharCode(92);
 const read = (name) => readFileSync(join(ROOT, name), 'utf8');
 
 const views = read('Part3_ViewsA.html');
-const index = read('Index.html');
 const bundle = read('Styles.html');
-const preview = read('build_local_preview.py');
 
 let failures = 0;
 function test(name, fn) {
@@ -71,19 +69,11 @@ test('the selected capability filter keeps a dark-mode border', () => {
   );
 });
 
-test('the dark border companion is declared in the bundle or the fallback', () => {
+test('the dark border companion is declared in Styles.html', () => {
   const selector = '.dark' + BS + ':border-emerald-400';
-  const declaredEverywhere = (css) => css.includes(selector);
   assert.ok(
-    declaredEverywhere(bundle) || declaredEverywhere(index),
+    bundle.includes(selector),
     `${selector} has no rule, so the selected border would fall back to the light colour`
-  );
-  // The Apps Script page and the local preview must agree, or the selected
-  // state would only exist in one of them.
-  assert.ok(declaredEverywhere(index), `${selector} is missing from Index.html`);
-  assert.ok(
-    declaredEverywhere(preview.split(BS + BS).join(BS)),
-    `${selector} is missing from build_local_preview.py`
   );
 });
 

@@ -4,3 +4,4 @@
 # can compare bytes instead of tolerating CRLF.
 Bundle.html -text
 LocalPreview.html -text
+Styles.html -text

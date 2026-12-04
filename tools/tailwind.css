@@ -1,0 +1,162 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Tailwind v3 has no currentColor alpha modifier, and the views use these two
+ * v4-style names. Keep them here rather than in a page-level fallback block.
+ */
+@layer utilities {
+  .text-current\/70 {
+    color: color-mix(in srgb, currentColor 70%, transparent);
+  }
+  .border-current\/10 {
+    border-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+
+/* Freeze-first-column tables: the widths and colours are runtime variables,
+   so these are component rules rather than utilities Tailwind can generate. */
+.table-freeze-first,
+.table-freeze-first-two {
+  --freeze-bg: #fff;
+  --freeze-head-bg: #f8fafc;
+  --freeze-border: #e2e8f0;
+  --freeze-first-width: 2rem;
+}
+.dark .table-freeze-first,
+.dark .table-freeze-first-two {
+  --freeze-bg: #0f172a;
+  --freeze-head-bg: #1e293b;
+  --freeze-border: #334155;
+}
+:where(.table-freeze-first tbody tr),
+:where(.table-freeze-first-two tbody tr) {
+  background-color: var(--freeze-bg);
+}
+:where(.table-freeze-first tbody td:first-child:not([colspan])),
+:where(.table-freeze-first thead th:first-child:not([colspan])),
+:where(.table-freeze-first-two tbody td:first-child:not([colspan])),
+:where(.table-freeze-first-two tbody td:nth-child(2):not([colspan])),
+:where(.table-freeze-first-two thead th:first-child),
+:where(.table-freeze-first-two thead th:nth-child(2):not([colspan])) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: inherit;
+  box-shadow: 1px 0 0 var(--freeze-border);
+}
+.table-freeze-first-wide {
+  --freeze-first-width: 6rem;
+}
+.table-freeze-first-wide :is(thead th:first-child, tbody td:first-child):not([colspan]) {
+  width: var(--freeze-first-width);
+  min-width: var(--freeze-first-width);
+}
+.table-freeze-first-wide .config-cell-clamp {
+  display: block;
+  max-width: calc(var(--freeze-first-width) - 1.25rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.table-freeze-first-two tbody td:nth-child(2):not([colspan])),
+:where(.table-freeze-first-two thead th:nth-child(2):not([colspan])) {
+  left: var(--freeze-first-width);
+}
+.table-freeze-first thead th:first-child:not([colspan]),
+.table-freeze-first-two thead th:first-child,
+.table-freeze-first-two thead th:nth-child(2):not([colspan]) {
+  z-index: 3;
+  background-color: var(--freeze-head-bg);
+}
+:where(.table-freeze-first tfoot td:first-child:not([colspan])),
+:where(.table-freeze-first-two tfoot td:first-child:not([colspan])) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: var(--freeze-head-bg);
+  box-shadow: 1px 0 0 var(--freeze-border);
+}
+@media print {
+  .table-freeze-first :is(th, td):first-child,
+  .table-freeze-first-two :is(th, td):first-child,
+  .table-freeze-first-two :is(th, td):nth-child(2) {
+    position: static !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  .table-freeze-first-wide .config-cell-clamp {
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+button:focus-visible,
+a[href]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #2563eb !important;
+  outline-offset: 1px !important;
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  #root,
+  .app-shell,
+  body,
+  html {
+    background: #fff !important;
+  }
+  .app-shell {
+    display: block !important;
+    min-height: 0 !important;
+  }
+  .app-shell > :not(.kpi-print-overlay) {
+    display: none !important;
+  }
+  .kpi-print-overlay {
+    display: block !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+  .kpi-print-area,
+  .kpi-print-overlay {
+    position: static !important;
+    overflow: visible !important;
+  }
+  .kpi-print-area {
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .kpi-print-area .no-print {
+    display: none !important;
+  }
+  .kpi-print-area section {
+    -moz-column-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .kpi-print-area h4 {
+    -moz-column-break-after: avoid;
+    break-after: avoid;
+  }
+}
