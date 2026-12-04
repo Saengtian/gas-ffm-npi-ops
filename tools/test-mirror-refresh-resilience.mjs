@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const ROOT = 'D:\\@DEV Projects\\GAS_FFM_CLONE_integration';
-const CODE_PATH = ROOT + '/Code.js';
-
-const src = readFileSync(CODE_PATH, 'utf8');
+const src = readFileSync('Code.js', 'utf8');
 
 // --- Extract saveWorkspaceState from Code.js ---
 const startMarker = 'function saveWorkspaceState(';

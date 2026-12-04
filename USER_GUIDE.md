@@ -144,10 +144,8 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 ชื่อหน้า: *FFM Projects & Cost Saving Portfolio (VA/VE · Yield · HC)*  
 มีแท็บ `Dashboard` และ `Projects (n)` Dashboard แสดงการใช้ budget, timeline 10 ขั้นตอน, ค่ามัธยฐาน, อายุโครงการ และ `Stalled — … days in one stage`
 
-**เครื่องมือ:** `Import CSV / Excel`, `Export CSV`, `Sync from sheet`, `New Initiative` ฟอร์มมี `New Cost Initiative / Automation Project` และ `Edit Cost Initiative (id)` บันทึกด้วย `Save Initiative` / `Update Initiative` ต้องกรอก title และ model ก่อนบันทึก
+**เครื่องมือ:** `Import CSV / Excel`, `Export CSV`, `New Initiative` ฟอร์มมี `New Cost Initiative / Automation Project` และ `Edit Cost Initiative (id)` บันทึกด้วย `Save Initiative` / `Update Initiative` ต้องกรอก title และ model ก่อนบันทึก
 
-**Sync from sheet:**
-1. กด `Sync from sheet` → หน้าต่าง `Sync from a Google Sheet`
 2. ใส่ `Sheet id or URL` (เว้นว่างเพื่อใช้สเปรดชีตของ workspace นี้) → `Read sheet`
 3. ตรวจ `Header mapping`, รายการ `New / Updated / Unchanged / Refused` และเหตุผลที่ปฏิเสธ
 4. กด `Write N change(s)` — มีเฉพาะรายการเพิ่ม/อัปเดตที่ถูก merge เข้า workspace

@@ -56,8 +56,7 @@ const PROBE = `(async () => {
     onUpdateStage: () => {},
     onUpdateFeasibility: () => {},
     onUpdateDueDate: (id, value) => { window.__dueCalls.push({ id, value }); },
-    onImportFile: () => {},
-    onSyncFromSheet: () => {}
+    onImportFile: () => {}
   });
   await sleep(400);
 

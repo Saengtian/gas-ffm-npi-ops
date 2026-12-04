@@ -166,10 +166,6 @@ refused. Negative downtime is clamped to 0.
 ## 11. Cost-saving procedure
 
 1. **Projects & Cost Saving** → `New Initiative` (or `Import CSV / Excel`).
-2. To pull from a sheet: `Sync from sheet`, enter the `Sheet id or URL` (leave
-   blank for this workspace), then `Read sheet`.
-3. Review header mapping and `New / Updated / Unchanged / Refused` rows.
-4. Press `Write N change(s)` to merge the accepted rows.
 
 ## 12. Customer feedback procedure
 

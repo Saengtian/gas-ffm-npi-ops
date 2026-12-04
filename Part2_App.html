@@ -691,7 +691,6 @@ function App() {
   const [editingTeamMember, setEditingTeamMember] = useState(null);
   const [deletingTeamMember, setDeletingTeamMember] = useState(null);
   const [costImportDraft, setCostImportDraft] = useState(null);
-  const [costSheetSync, setCostSheetSync] = useState(null);
   const [feedbackImportDraft, setFeedbackImportDraft] = useState(null);
   const [masterSpecImportDraft, setMasterSpecImportDraft] = useState(null);
   const [stateHistory, setStateHistory] = useState(null);
@@ -3172,48 +3171,6 @@ function App() {
   // Reading the sheet is a server call, because the spreadsheet is read with the
   // signed-in user's own access. The preview shows every header match and every
   // row; only a confirm writes, and it writes through the same merge as a file.
-  const handleReadCostSheet = (fileId) => {
-    if (!isGasEnv) {
-      showToast('The sheet is read on the server, so this needs the deployed web app.', 'info');
-      return;
-    }
-    setCostSheetSync({ status: 'reading', fileId });
-    window.google.script.run
-      .withSuccessHandler((res) => {
-        const preview = res && typeof res === 'object' ? res : { ok: false, error: 'the server returned nothing' };
-        if (!preview.ok) {
-          setCostSheetSync({
-            status: 'error',
-            fileId,
-            error: preview.error || 'the sheet could not be read',
-            spreadsheet: preview.spreadsheet || null,
-            tab: preview.tab || ''
-          });
-          return;
-        }
-        const plan = planCostSheetSync(preview.rows, costProjects);
-        setCostSheetSync({
-          status: 'ready',
-          fileId: (preview.spreadsheet && preview.spreadsheet.id) || fileId,
-          preview,
-          plan: { ...plan, refused: [...(preview.refused || []), ...plan.refused] }
-        });
-      })
-      .withFailureHandler((err) =>
-        setCostSheetSync({ status: 'error', fileId, error: (err && err.message) || String(err) })
-      )
-      .previewCostSheetSync({ fileId });
-  };
-
-  const handleApplyCostSheetSync = () => {
-    if (!costSheetSync || costSheetSync.status !== 'ready') return;
-    const plan = costSheetSync.plan;
-    if (plan.adds.length + plan.updates.length === 0) return;
-    const result = applyCostDraft({ adds: plan.adds, updates: plan.updates, removed: [], keptIds: [] }, 'merge');
-    setCostSheetSync(null);
-    showToast(`Sheet sync: ${result.added} added · ${result.updated} updated cost initiatives`);
-  };
-
   const handleDeleteCostProject = (proj) => {
     setCostProjects((prev) => prev.filter((c) => c.id !== proj.id));
     setDeletingCostProject(null);
@@ -4880,7 +4837,6 @@ function App() {
                     onUpdateFeasibility={handleUpdateCostFeasibility}
                     onUpdateDueDate={handleUpdateCostDueDate}
                     onImportFile={handleImportCostCsv}
-                    onSyncFromSheet={() => setCostSheetSync({ status: 'idle', fileId: '' })}
                   />
                 );
               case 'feedback':
@@ -5361,16 +5317,6 @@ function App() {
           rejected={masterSpecImportDraft.rejected}
           onClose={() => setMasterSpecImportDraft(null)}
           onConfirm={handleConfirmMasterSpecImport}
-        />
-      )}
-
-      {/* Google Sheet read preview — nothing is written until it is confirmed */}
-      {costSheetSync && (
-        <CostSheetSyncModal
-          state={costSheetSync}
-          onRead={handleReadCostSheet}
-          onApply={handleApplyCostSheetSync}
-          onClose={() => setCostSheetSync(null)}
         />
       )}
 

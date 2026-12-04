@@ -270,70 +270,6 @@ function recordCostStageMove(item, nextStage, at = new Date().toISOString()) {
  * belong to a family, and a row without one is refused here rather than filed
  * under a made-up model.
  */
-function planCostSheetSync(rows, costProjects) {
-  const norm = (value) => String(value === undefined || value === null ? '' : value).trim().toLowerCase();
-  const same = (a, b) =>
-    typeof a === 'number' || typeof b === 'number'
-      ? Number(a) === Number(b)
-      : String(a === undefined || a === null ? '' : a) === String(b === undefined || b === null ? '' : b);
-  const existing = Array.isArray(costProjects) ? costProjects : [];
-  const byId = new Map(existing.map((item) => [String(item.id), item]));
-  const adds = [];
-  const updates = [];
-  const refused = [];
-  let unchangedCount = 0;
-
-  (rows || []).forEach((row) => {
-    const provided = { ...row.provided };
-    let match = row.id ? byId.get(String(row.id)) || null : null;
-    if (!match) {
-      match =
-        existing.find(
-          (item) => norm(item.title) === norm(provided.title) && norm(item.model) === norm(provided.model)
-        ) || null;
-    }
-    if (!match) {
-      if (!provided.model) {
-        refused.push({ row: row.row, title: row.title, reason: 'no model in the row, so it cannot be added as a new initiative' });
-        return;
-      }
-      adds.push({
-        id: '',
-        title: provided.title,
-        model: provided.model,
-        familyGroup: provided.familyGroup || inferFamilyFromModel(provided.model),
-        phase: provided.phase || 'EVT',
-        side: provided.side || (provided.model === 'X3784' ? 'Single' : 'RHS & LHS'),
-        category: provided.category || COST_SAVING_CATEGORIES[0],
-        vendor: provided.vendor || 'NMB Internal',
-        hcReduction: provided.hcReduction || 0,
-        budgetThb: provided.budgetThb || 0,
-        quotedCostThb: provided.quotedCostThb || 0,
-        annualMaterialSavingThb: provided.annualMaterialSavingThb || 0,
-        feasibility: provided.feasibility || 'Pending',
-        stage: provided.stage,
-        fyTarget: provided.fyTarget || `FY${currentFiscalYear()}`,
-        dueDate: provided.dueDate || '',
-        owner: provided.owner || 'NMB Eng',
-        notes: provided.notes || ''
-      });
-      return;
-    }
-    const changed = Object.keys(provided).filter((key) => !same(match[key], provided[key]));
-    if (changed.length === 0) {
-      unchangedCount += 1;
-      return;
-    }
-    updates.push({
-      id: match.id,
-      label: `${match.id} · ${provided.title || match.title}`,
-      fields: provided,
-      changed
-    });
-  });
-
-  return { adds, updates, refused, unchangedCount };
-}
 
 /** Whole days the initiative has spent in its current stage, or null if unknown. */
 function costStageAgeDays(item, now = Date.now()) {
@@ -10839,7 +10775,6 @@ const LANGUAGE_MESSAGES = {
     'ui.expandAll': 'Expand all',
     'ui.collapseAll': 'Collapse all',
     'ui.reloadSheet': 'Reload from Sheet',
-    'ui.syncSheet': 'Sync from sheet',
     'ui.saveSheetNow': 'Save to Sheet now',
     'ui.openGateSignOff': 'Open Gate Sign-Off',
     'ui.openAil': 'Open AIL',
@@ -10898,7 +10833,6 @@ const LANGUAGE_MESSAGES = {
     'view.timeline': 'Workstream Timeline \u2014 Proposal to Qualification',
     'view.deleteCost': 'Delete Cost Initiative',
     'view.deleteFeedback': 'Delete Customer Feedback',
-    'view.syncSheetTitle': 'Sync from a Google Sheet',
     'view.restoreBackup': 'Restore workspace from backup',
     'view.workspaceJson': 'Workspace JSON',
     'view.stateHistory': 'State history',
@@ -11787,7 +11721,6 @@ const LANGUAGE_MESSAGES = {
     'ui.expandAll': 'ขยายทั้งหมด',
     'ui.collapseAll': 'ย่อทั้งหมด',
     'ui.reloadSheet': 'โหลดใหม่จากชีต',
-    'ui.syncSheet': 'ซิงก์จากชีต',
     'ui.saveSheetNow': 'บันทึกลงชีตทันที',
     'ui.openGateSignOff': 'เปิดการลงนามเกต',
     'ui.openAil': 'เปิด AIL',
@@ -11846,7 +11779,6 @@ const LANGUAGE_MESSAGES = {
     'view.timeline': 'ไทม์ไลน์งาน \u2014 ข้อเสนอถึงการรับรอง',
     'view.deleteCost': 'ลบโครงการลดต้นทุน',
     'view.deleteFeedback': 'ลบข้อคิดเห็นลูกค้า',
-    'view.syncSheetTitle': 'ซิงก์จาก Google Sheet',
     'view.restoreBackup': 'กู้คืนเวิร์กสเปซจากไฟล์สำรอง',
     'view.workspaceJson': 'JSON เวิร์กสเปซ',
     'view.stateHistory': 'ประวัติสถานะ',
@@ -12735,7 +12667,6 @@ const LANGUAGE_MESSAGES = {
     'ui.expandAll': 'すべて展開',
     'ui.collapseAll': 'すべて折りたたむ',
     'ui.reloadSheet': 'シートから再読込',
-    'ui.syncSheet': 'シートから同期',
     'ui.saveSheetNow': '今すぐシートに保存',
     'ui.openGateSignOff': 'ゲート承認を開く',
     'ui.openAil': 'AILを開く',
@@ -12794,7 +12725,6 @@ const LANGUAGE_MESSAGES = {
     'view.timeline': 'ワークストリームタイムライン \u2014 提案から認定まで',
     'view.deleteCost': 'コスト施策を削除',
     'view.deleteFeedback': '顧客フィードバックを削除',
-    'view.syncSheetTitle': 'Googleスプレッドシートから同期',
     'view.restoreBackup': 'バックアップからワークスペースを復元',
     'view.workspaceJson': 'ワークスペースJSON',
     'view.stateHistory': '状態履歴',
