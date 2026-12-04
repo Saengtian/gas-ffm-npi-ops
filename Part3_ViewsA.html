@@ -1842,7 +1842,10 @@ function ProjectsMatrixView({
                         <th className="py-1.5 px-3 whitespace-nowrap">
                           Config · Side
                         </th>
-                        <th colSpan={11} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
+                        <th
+                          colSpan={BUILD_MATRIX_PART_KEYS.length + 1}
+                          className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800"
+                        >
                           Part Identification &amp; {tr('matrix.detailsOfParts')}
                         </th>
                         <th colSpan={7} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
@@ -5042,12 +5045,20 @@ function cpkHiddenColumnsStorageKey() {
   return workspace ? `${CPK_HIDDEN_COLUMNS_KEY}:${workspace}` : CPK_HIDDEN_COLUMNS_KEY;
 }
 
+// The pre-scope key was shared by every workbook this browser opened, so the
+// entries in it cannot be attributed to one of them. Dropping it is the only
+// honest read; a hidden column is a view preference, not saved work. This runs
+// once at load, not on every read.
+function migrateHiddenCpkColumns() {
+  try {
+    localStorage.removeItem(CPK_HIDDEN_COLUMNS_KEY);
+  } catch (error) {}
+}
+
+migrateHiddenCpkColumns();
+
 function readHiddenCpkColumns() {
   try {
-    // The pre-scope key was shared by every workbook this browser opened, so the
-    // entries in it cannot be attributed to one of them. Dropping it is the only
-    // honest read; a hidden column is a view preference, not saved work.
-    localStorage.removeItem(CPK_HIDDEN_COLUMNS_KEY);
     const stored = JSON.parse(localStorage.getItem(cpkHiddenColumnsStorageKey()) || '[]');
     return new Set(Array.isArray(stored) ? stored.filter((key) => typeof key === 'string') : []);
   } catch (error) {

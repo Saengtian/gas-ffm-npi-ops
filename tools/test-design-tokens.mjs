@@ -37,10 +37,12 @@ for (const line of groupHeaders) {
   assert.doesNotMatch(line, /bg-(blue|amber|emerald)-50/);
 }
 
-const partGroupHeader = part3
-  .split(/\r?\n/)
-  .find((line) => /<th colSpan=\{\d+\} className="py-1\.5 px-3/.test(line));
-assert.ok(partGroupHeader, 'expected the Part Identification group header');
+// The Part Identification group spans the APN/Rev column plus every part key,
+// so its colSpan is derived from BUILD_MATRIX_PART_KEYS rather than a literal
+// that drifts when a part is added or removed.
+const partGroupStart = part3.indexOf('colSpan={BUILD_MATRIX_PART_KEYS.length + 1}');
+assert.ok(partGroupStart >= 0, 'expected the Part Identification group header to derive its colSpan');
+const partGroupHeader = part3.slice(partGroupStart, partGroupStart + 300);
 assert.match(partGroupHeader, /border-slate-200 dark:border-slate-800/);
 assert.doesNotMatch(partGroupHeader, /bg-(blue|amber|emerald)-50/);
 
