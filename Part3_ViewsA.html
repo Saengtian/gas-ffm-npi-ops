@@ -5221,9 +5221,7 @@ function CpkMasterSpecsView({
         return {
           family,
           columns: model.columns,
-          models: model.models,
-          stages: model.stages,
-          configs: model.configs,
+          modelStages: model.modelStages,
           groups: Array.from(groups.entries())
             .map(([station, specs]) => ({ station, specs }))
             .sort((a, b) => stageRank(a.station) - stageRank(b.station) || a.station.localeCompare(b.station))
