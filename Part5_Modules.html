@@ -52,41 +52,32 @@ function CostSavingView({
       .sort((a, b) => b.index - a.index || a.item.title.localeCompare(b.item.title));
   }, [filteredItems]);
 
-  const stageCounts = useMemo(
-    () =>
-      COST_SAVING_STAGES.map(
-        (stage, si) => timelineRows.filter((row) => row.index === si).length
-      ),
-    [timelineRows]
-  );
+  const stageAges = useMemo(() => buildCostStageAges(filteredItems), [filteredItems]);
 
-  const stageAges = useMemo(() => {
-    const ages = buildCostStageAges(filteredItems);
-    return { ...ages, stalledIds: new Set(ages.stalled.map((row) => row.id)) };
-  }, [filteredItems]);
-
-  const stageMedianDays = useMemo(() => {
+  const stageSummary = useMemo(() => {
+    const counts = COST_SAVING_STAGES.map(() => 0);
     const buckets = COST_SAVING_STAGES.map(() => []);
     filteredItems.forEach((item) => {
-      const age = stageAges.byId[item.id];
-      if (!age || age.days === null) return;
       const si = costStageIndex(item.stage);
-      if (si >= 0 && si < buckets.length) buckets[si].push(age.days);
+      if (si < 0 || si >= counts.length) return;
+      counts[si] += 1;
+      const age = stageAges.byId[item.id];
+      if (age && age.days !== null) buckets[si].push(age.days);
     });
-    return buckets.map((days) => medianOfNumbers(days));
+    return counts.map((count, si) => ({ count, median: medianOfNumbers(buckets[si]) }));
   }, [filteredItems, stageAges]);
 
   const dueSoonRows = useMemo(() => {
     return filteredItems
       .flatMap((item) => {
         const status = costStageDueSoon(item);
-        return status && status.dueSoon ? [{ item, days: status.days }] : [];
+        return status && status.dueSoon
+          ? [{ item, days: status.days, metrics: computeCostSavingMetrics(item) }]
+          : [];
       })
       .sort((a, b) => {
-        const ma = computeCostSavingMetrics(a.item);
-        const mb = computeCostSavingMetrics(b.item);
-        if (ma.annualSavingThb !== mb.annualSavingThb) return mb.annualSavingThb - ma.annualSavingThb;
-        if (ma.roiMonths !== mb.roiMonths) return ma.roiMonths - mb.roiMonths;
+        if (a.metrics.annualSavingThb !== b.metrics.annualSavingThb) return b.metrics.annualSavingThb - a.metrics.annualSavingThb;
+        if (a.metrics.roiMonths !== b.metrics.roiMonths) return a.metrics.roiMonths - b.metrics.roiMonths;
         return a.days - b.days;
       });
   }, [filteredItems]);
@@ -366,15 +357,15 @@ function CostSavingView({
                         </div>
                         <div
                           className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
-                          title={`${stageCounts[si] || 0} here now`}
+                          title={`${stageSummary[si].count || 0} here now`}
                         >
-                          {stageCounts[si] || 0}
+                          {stageSummary[si].count || 0}
                         </div>
                         <div
                           className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400"
-                          title={`median ${stageMedianDays[si] === null ? 'unknown' : `${formatAge(stageMedianDays[si])} d`} in stage`}
+                          title={`median ${stageSummary[si].median === null ? 'unknown' : `${formatAge(stageSummary[si].median)} d`} in stage`}
                         >
-                          {stageMedianDays[si] === null ? '—' : `${formatAge(stageMedianDays[si])} d`}
+                          {stageSummary[si].median === null ? '—' : `${formatAge(stageSummary[si].median)} d`}
                         </div>
 
                       </div>
@@ -495,8 +486,7 @@ function CostSavingView({
                   </span>
                 </div>
                 <ul className="mt-1.5 space-y-1">
-                  {dueSoonRows.map(({ item, days }) => {
-                    const m = computeCostSavingMetrics(item);
+                  {dueSoonRows.map(({ item, days, metrics: m }) => {
                     return (
                       <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
                         <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -530,8 +520,7 @@ function CostSavingView({
                   </span>
                 </div>
                 <ul className="mt-1.5 space-y-1">
-                  {stageAges.stalled.map(({ item, days, stage }) => {
-                    const m = computeCostSavingMetrics(item);
+                  {stageAges.stalled.map(({ item, days, stage, metrics: m }) => {
                     return (
                       <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
                         <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
