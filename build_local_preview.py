@@ -167,7 +167,6 @@ html = f"""{stamp}
     .whitespace-normal {{ white-space: normal; }}
     .underline {{ text-decoration-line: underline; }}
     .rounded-xs {{ border-radius: 0.125rem; }}
-    .opacity-25 {{ opacity: 0.25; }}
     .text-current\\/70 {{ color: color-mix(in srgb, currentColor 70%, transparent); }}
     .border-current\\/10 {{ border-color: color-mix(in srgb, currentColor 10%, transparent); }}
     .border-l-2 {{ border-left-width: 2px; }}
@@ -212,14 +211,10 @@ html = f"""{stamp}
       .sm\\:max-w-\\[9rem\\] {{ max-width: 9rem; }}
     }}
     @media (min-width: 1024px) {{
-      .lg\\:text-2xl {{ font-size: 24px; line-height: 1.33; }}
+      .lg\\:text-2xl {{ font-size: 1.5rem; line-height: 2rem; }}
     }}
     @media (min-width: 1280px) {{
       .xl\\:inline {{ display: inline; }}
-    }}
-    @media (min-width: 1536px) {{
-      .2xl\\:block {{ display: block; }}
-      .2xl\\:grid-cols-6 {{ grid-template-columns: repeat(6, minmax(0, 1fr)); }}
     }}
   </style>
 </head>

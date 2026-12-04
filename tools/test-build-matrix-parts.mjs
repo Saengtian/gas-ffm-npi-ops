@@ -167,14 +167,34 @@ check('the table no longer has the old numeric subheaders', () => {
   assert.doesNotMatch(views, />DOE</);
   assert.doesNotMatch(views, />Est\. Loss</);
   assert.doesNotMatch(views, />Add\. Req\.</);
-  assert.match(views, /Production Req\. \(MBO \+ IQC \+ IPQC \+ ORT \+ Est\. Loss\)/);
+  assert.match(views, /tr\('matrix\.buildTotalFormula'\)/);
 });
 
-check('the table keeps Total Prod. and one productionReq body cell', () => {
-  assert.match(views, /Total Prod\./);
+check('the two production columns are For Testing and Input, each with a body cell', () => {
+  assert.doesNotMatch(views, /Total Prod\./);
+  assert.match(views, /tr\('matrix\.productionReq'\)/);
+  assert.match(views, /tr\('matrix\.totalProduction'\)/);
   assert.match(views, /\{c\.productionReq\.toLocaleString\(\)\}/);
+  assert.match(views, /\{c\.totalProduction\.toLocaleString\(\)\}/);
   assert.doesNotMatch(views, /c\.additionalReq/);
   assert.doesNotMatch(views, /c\.oqc|c\.doe/);
+});
+
+check('MIH sits under Shipment Requirement and Production Requirement holds two columns', () => {
+  const shipmentHeading = views.indexOf('Shipment Requirement &amp; Actual');
+  const header = views.slice(shipmentHeading - 400, views.indexOf('</thead>', shipmentHeading));
+  assert.match(header, /colSpan=\{7\}[\s\S]*?Shipment Requirement &amp; Actual/);
+  assert.match(header, /colSpan=\{2\}[\s\S]*?matrix\.productionRequirement/);
+  // The two MIH columns close the shipment group, before any production column.
+  const shipment = header.slice(header.indexOf('Actual Ship'), header.indexOf("tr('matrix.productionReq')"));
+  assert.match(shipment, /FATP MIH/);
+  assert.match(shipment, /MIH Status/);
+});
+
+check('Details of Parts is one column per part, not one wide cell', () => {
+  assert.doesNotMatch(views, /min-w-\[200px\]/);
+  assert.match(views, /BUILD_MATRIX_PART_KEYS\.map\(\(key, partIdx\) =>[\s\S]{0,40}?<th/);
+  assert.match(views, /tr\(`matrix\.part\.\$\{key\}`\)/);
 });
 
 check('the dialog has ten part inputs and the new numeric labels', () => {

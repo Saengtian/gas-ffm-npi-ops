@@ -109,7 +109,20 @@ function selectorsIn(text) {
     for (; j < css.length; j++) {
       const ch = css[j];
       if (escaped) { name += ch; escaped = false; continue; }
-      if (ch === '\\') { escaped = true; continue; }
+      if (ch === '\\') {
+        // Tailwind escapes a leading digit as its hex code: `.\32xl\:block` is
+        // the selector for `2xl:block`. Reading it literally would file that
+        // class under `32xl:block` and report the real one as missing.
+        const hex = /^[0-9a-fA-F]{1,6}/.exec(css.slice(j + 1, j + 7));
+        if (hex) {
+          name += String.fromCharCode(parseInt(hex[0], 16));
+          j += hex[0].length;
+          if (css[j + 1] === ' ') j += 1;
+        } else {
+          escaped = true;
+        }
+        continue;
+      }
       if (skip.has(ch)) break;
       name += ch;
     }
@@ -138,6 +151,15 @@ for (const file of partFiles) {
 
 const dead = [...uses.keys()].filter((token) => !resolvable.has(token)).sort();
 
+// The hand-written half of the coverage: the classes a view names that only
+// the fallback blocks declare. Shell and print rules in Index.html are not
+// utilities and drop out through the usage filter.
+const used = new Set(uses.keys());
+const handDeclared = (selectors) =>
+  [...selectors].filter((name) => used.has(name) && !bundle.has(name)).sort();
+const indexPatched = handDeclared(fallback);
+const previewPatched = handDeclared(stylesheets('LocalPreview.html'));
+
 let failures = 0;
 function check(name, fn) {
   try {
@@ -161,27 +183,16 @@ check(`every class named in ${partFiles.length} Part files resolves to a rule`, 
 });
 
 check('Index.html and the local preview declare the same fallback classes', () => {
-  // Only classes a view actually names: the Apps Script page also carries print
-  // rules the local preview does not need.
-  const used = new Set(uses.keys());
-  const patched = (set) => new Set([...set].filter((name) => used.has(name) && !bundle.has(name)));
-  const preview = patched(stylesheets('LocalPreview.html'));
-  const index = patched(fallback);
   assert.deepEqual(
-    [...preview].filter((name) => !index.has(name)).sort(),
-    [],
-    'the preview declares classes Index.html does not'
-  );
-  assert.deepEqual(
-    [...index].filter((name) => !preview.has(name)).sort(),
-    [],
-    'Index.html declares classes the preview does not'
+    previewPatched,
+    indexPatched,
+    'Index.html and LocalPreview.html disagree on the hand-written utilities'
   );
 });
 
 console.log(
   `utility coverage: ${partFiles.length} Part files, ${uses.size} classes used, ` +
-    `${bundle.size} bundled + ${fallback.size} patched selectors, ${dead.length} dead`
+    `${bundle.size} bundled selectors, ${indexPatched.length} hand-declared, ${dead.length} dead`
 );
 
 if (failures > 0) process.exitCode = 1;
