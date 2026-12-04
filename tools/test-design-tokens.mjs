@@ -40,9 +40,10 @@ for (const line of groupHeaders) {
 // The Part Identification group spans the APN/Rev column plus every part key,
 // so its colSpan is derived from BUILD_MATRIX_PART_KEYS rather than a literal
 // that drifts when a part is added or removed.
-const partGroupStart = part3.indexOf('colSpan={BUILD_MATRIX_PART_KEYS.length + 1}');
-assert.ok(partGroupStart >= 0, 'expected the Part Identification group header to derive its colSpan');
-const partGroupHeader = part3.slice(partGroupStart, partGroupStart + 300);
+const partGroupHeader = part3.match(
+  /<th\s+colSpan=\{BUILD_MATRIX_PART_KEYS\.length \+ 1\}[\s\S]*?>/
+)?.[0];
+assert.ok(partGroupHeader, 'expected the Part Identification group header to derive its colSpan');
 assert.match(partGroupHeader, /border-slate-200 dark:border-slate-800/);
 assert.doesNotMatch(partGroupHeader, /bg-(blue|amber|emerald)-50/);
 
