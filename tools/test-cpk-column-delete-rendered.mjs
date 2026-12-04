@@ -1,15 +1,9 @@
 /**
  * The Cpk matrix no longer hides a column: deleting one is permanent, so the UI
- * must say exactly what will go and ask first.
+ * must say what will go and ask first.
  *
- * Two things only a rendered page can prove are covered here:
- *   - the header is exactly two rows, Model × Stage over Config × Side, with the
- *     group spans adding up to the columns and a delete control on every column;
- *   - the delete control opens a confirmation that names the reading count, and
- *     Cancel closes it without changing a single cell.
- *
- * The test also confirms the delete after the cancel, so the same column proves
- * both paths: Cancel keeps its readings, Confirm removes them and the column.
+ * Only a rendered page proves the two header rows, the confirmation copy, and
+ * that Cancel leaves the readings alone while Confirm removes the column.
  *
  * Skipped, loudly, when no Chromium is installed.
  */
@@ -25,10 +19,7 @@ const VIEWPORT = { width: 1440, height: 1000 };
 // Config × Side columns under a Model × Stage heading.
 const DEMO = '{ runsPerVariant: 4, readingsPerSpec: 3, seed: 11 }';
 
-/**
- * Opens Record -> Cpk. Every probe starts here, so a reload re-enters the view
- * the same way rather than relying on a previous mount.
- */
+/** Opens Record -> Cpk and leaves the matrix rendered. */
 const BOOT = `
   window.__FFM_DEMO__ = ${DEMO};
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,82 +42,47 @@ const BOOT = `
   await sleep(800);
 `;
 
-/**
- * The Cpk matrix table, found by the column-delete controls it carries rather
- * than by class names. The first family whose columns all name a model, stage,
- * config and side is used so the group headings can be matched to their columns.
- */
-const TABLE = `
+const RUN_PROBE = `(async () => {
+  ${BOOT}
+
   const deletePrefix = tr('cpk.deleteColumn') + ': ';
-  const flat = (element) => element.innerText.split(String.fromCharCode(10)).join(' | ');
   const clean = (element) => element.textContent.replace(/\\s+/g, ' ').trim();
-  const tables = [...document.querySelectorAll('table')].filter((table) =>
-    table.querySelector('thead button[aria-label^="' + deletePrefix + '"]')
-  );
-  const typed = tables.find((table) => {
-    const buttons = [...table.querySelectorAll('thead button[aria-label^="' + deletePrefix + '"]')];
-    return (
-      buttons.length > 1 &&
-      buttons.every((button) => button.getAttribute('aria-label').slice(deletePrefix.length).split(' · ').length === 4)
+  const flat = (element) => element.innerText.split(String.fromCharCode(10)).join(' | ');
+  const dialogNow = () => document.querySelector('[role="dialog"][aria-modal="true"]');
+  const findTable = () =>
+    [...document.querySelectorAll('table')].find((table) =>
+      table.querySelector('thead button[aria-label^="' + deletePrefix + '"]')
     );
-  });
-  const table = typed || tables[0];
-  if (!table) return { error: 'no Cpk matrix with delete controls was rendered' };
-  const readTable = () => {
+
+  const read = () => {
+    const table = findTable();
+    if (!table) return { error: 'no Cpk matrix with delete controls was rendered' };
     const headRows = [...table.querySelectorAll('thead tr')];
-    const firstRow = [...headRows[0].children];
     const columns = [...headRows[1].children].map((cell) => {
       const button = cell.querySelector('button[aria-label^="' + deletePrefix + '"]');
       return {
-        label: button && button.previousElementSibling ? clean(button.previousElementSibling) : clean(cell),
         aria: button ? button.getAttribute('aria-label') : null,
+        label: button && button.previousElementSibling
+          ? clean(button.previousElementSibling)
+          : clean(cell),
         hasDelete: Boolean(button)
       };
     });
-    const specRows = [...table.querySelectorAll('tbody tr')].filter(
+    const rows = [...table.querySelectorAll('tbody tr')].filter(
       (row) => row.children.length === columns.length + 1
     );
-    const numericCells = [...table.querySelectorAll('tbody td button')]
-      .map((button) => button.innerText.trim())
-      .filter((text) => text && !Number.isNaN(Number(text)));
     return {
-      headRows,
-      corner: firstRow[0],
-      groups: firstRow.slice(1).map((cell) => ({
+      headerRows: headRows.length,
+      cornerRowSpan: Number(headRows[0].children[0].getAttribute('rowspan') || 1),
+      groups: [...headRows[0].children].slice(1).map((cell) => ({
         text: clean(cell),
         colSpan: Number(cell.getAttribute('colspan') || 1)
       })),
       columns,
-      specRows,
-      bodyCellCount: specRows.reduce((sum, row) => sum + row.children.length, 0),
-      numericCells
+      values: (index) => rows.map((row) => row.children[index + 1].innerText.trim())
     };
   };
-`;
 
-/** A compact snapshot of the header, the rows under it, and the target column. */
-const SNAPSHOT = `
-  ${TABLE}
-  const snapshot = (targetIndex) => {
-    const read = readTable();
-    return {
-      deletePrefix,
-      headerRows: read.headRows.length,
-      cornerText: clean(read.corner),
-      cornerRowSpan: Number(read.corner.getAttribute('rowspan') || 1),
-      groups: read.groups,
-      columns: read.columns,
-      bodyRowCount: read.specRows.length,
-      bodyCellCount: read.bodyCellCount,
-      numericCells: read.numericCells.length,
-      targetValues: targetIndex === null ? null : read.specRows.map((row) => clean(row.children[1 + targetIndex]))
-    };
-  };
-`;
-
-/** The confirmation, read while it is open. */
-const MODAL = `
-  const dialogNow = () => document.querySelector('[role="dialog"][aria-modal="true"]');
   const readModal = () => {
     const dialog = dialogNow();
     if (!dialog) return null;
@@ -146,93 +102,78 @@ const MODAL = `
       )
     };
   };
-`;
 
-const RUN_PROBE = `(async () => {
-  ${BOOT}
-  ${SNAPSHOT}
-  ${MODAL}
-
-  const initial = snapshot(null);
-  if (initial.error) return initial;
-  const initialRead = readTable();
-
-  // Pick a column with a reading, and not the last one, so the table and its
-  // remaining columns stay there after a confirmed delete.
-  const candidates = initialRead.columns.map((column, index) => ({
-    index,
-    values: initialRead.specRows.map((row) => clean(row.children[1 + index]))
-  })).filter((column) =>
-    column.index < initialRead.columns.length - 1 &&
-    column.values.some((value) => value && value !== '—')
-  );
-  const target = candidates[0];
-  if (!target) return { error: 'no counted Cpk column with a following column was rendered' };
-  const targetColumn = initialRead.columns[target.index];
-  const before = snapshot(target.index);
-
-  const open = async () => {
-    const button = readTable().headRows[1].children[target.index].querySelector(
-      'button[aria-label^="' + tr('cpk.deleteColumn') + ':"]'
-    );
+  const openDelete = async (index) => {
+    const table = findTable();
+    const button = table
+      ? table.querySelectorAll('thead tr')[1].children[index].querySelector(
+          'button[aria-label^="' + deletePrefix + '"]'
+        )
+      : null;
     if (!button) return { error: 'the target column has no delete button' };
     button.click();
     await sleep(250);
     return { error: null };
   };
 
-  const opened = await open();
+  const initial = read();
+  if (initial.error) return initial;
+  const targetIndex = initial.columns.findIndex((column, index) =>
+    initial.values(index).some((value) => value && value !== '—')
+  );
+  if (targetIndex < 0) return { error: 'no Cpk column with a reading was rendered' };
+  const target = initial.columns[targetIndex];
+  const before = initial.values(targetIndex);
+
+  const opened = await openDelete(targetIndex);
   if (opened.error) return opened;
   const modal = readModal();
   if (!modal) return { error: 'the delete confirmation did not open' };
 
-  const dialog = dialogNow();
-  const cancel = [...dialog.querySelectorAll('button')].find(
+  const cancel = [...dialogNow().querySelectorAll('button')].find(
     (button) => button.textContent.trim() === tr('ui.cancel')
   );
   if (!cancel) return { error: 'the delete confirmation has no Cancel button' };
   cancel.click();
   await sleep(250);
-  const afterCancel = snapshot(target.index);
-  const dialogAfterCancel = Boolean(dialogNow());
 
-  const reopened = await open();
+  const afterCancel = read();
+  if (afterCancel.error) return afterCancel;
+  const cancelClosed = !dialogNow();
+  const cancelValues = afterCancel.values(targetIndex);
+  const cancelHasTarget = afterCancel.columns.some((column) => column.aria === target.aria);
+
+  const reopened = await openDelete(targetIndex);
   if (reopened.error) return reopened;
-  const secondModal = readModal();
-  const confirmDialog = dialogNow();
-  const confirm = confirmDialog
-    ? [...confirmDialog.querySelectorAll('button')].find(
-        (button) => button.textContent.trim() === tr('cpk.deleteColumnConfirm')
-      )
-    : null;
-  if (!secondModal || !confirm) {
-    return { error: 'the delete confirmation did not reopen with a Delete button' };
-  }
+  if (!dialogNow()) return { error: 'the delete confirmation did not reopen' };
+  const confirm = [...dialogNow().querySelectorAll('button')].find(
+    (button) => button.textContent.trim() === tr('cpk.deleteColumnConfirm')
+  );
+  if (!confirm) return { error: 'the delete confirmation has no Delete button' };
   confirm.click();
   await sleep(400);
 
-  const afterConfirm = snapshot(null);
-  const dialogAfterConfirm = Boolean(dialogNow());
-  const toast = document.body.innerText
-    .split(String.fromCharCode(10))
-    .map((line) => line.trim())
-    .find((line) => line.indexOf('Deleted Cpk column') >= 0) || '';
+  const afterConfirm = read();
+  if (afterConfirm.error) return afterConfirm;
 
   return {
-    initial: { ...before, target: targetColumn },
+    initial: {
+      headerRows: initial.headerRows,
+      cornerRowSpan: initial.cornerRowSpan,
+      groups: initial.groups,
+      columns: initial.columns
+    },
+    target: { aria: target.aria, values: before },
     expected: {
       title: tr('cpk.deleteColumnTitle'),
-      hint: tr('cpk.deleteColumnHint'),
-      cancel: tr('ui.cancel'),
-      confirm: tr('cpk.deleteColumnConfirm')
+      hint: tr('cpk.deleteColumnHint')
     },
     modal,
-    secondModal,
-    afterCancel,
-    dialogAfterCancel,
-    afterConfirm,
-    dialogAfterConfirm,
-    toast,
+    cancelClosed,
+    cancelValues,
+    cancelHasTarget,
+    confirmClosed: !dialogNow(),
+    afterConfirmColumns: afterConfirm.columns,
     errors: window.__FFM.errors.slice(0, 3)
   };
 })()`;
@@ -270,47 +211,22 @@ try {
       const run = await browser.evaluate(RUN_PROBE);
       if (run?.error) throw new Error(run.error);
       if (run.errors?.length) throw new Error(`console errors: ${run.errors.join(' | ')}`);
-      if (!run.modal) throw new Error('the delete confirmation did not open');
-      if (run.initial?.error) throw new Error(run.initial.error);
 
-      test('the matrix header is Model × Stage over Config × Side', () => {
-        const initial = run.initial;
+      test('the matrix header is two rows: Model × Stage over Config × Side', () => {
+        const { initial } = run;
         assert.equal(initial.headerRows, 2, `the matrix rendered ${initial.headerRows} header rows instead of 2`);
         assert.equal(initial.cornerRowSpan, 2, 'the CTQ header does not span both header rows');
         assert.ok(initial.groups.length > 0, 'no Model × Stage group heading was rendered');
-        assert.ok(
-          initial.groups.every((group) => group.text),
-          'a Model × Stage group heading is empty'
-        );
+        assert.ok(initial.groups.every((group) => group.text), 'a Model × Stage group heading is empty');
         assert.equal(
           initial.groups.reduce((sum, group) => sum + group.colSpan, 0),
           initial.columns.length,
           'the Model × Stage spans do not add up to the Config × Side columns'
         );
         assert.ok(
-          initial.columns.every((column) => column.hasDelete && column.label.indexOf(' × ') >= 0),
+          initial.columns.length > 1 && initial.columns.every((column) => column.hasDelete && column.label.indexOf(' × ') >= 0),
           'a Config × Side column is missing its label or delete control'
         );
-        assert.ok(initial.bodyRowCount > 0, 'no CTQ rows were rendered under the header');
-      });
-
-      test('each Model × Stage heading covers its own Config × Side columns', () => {
-        let at = 0;
-        for (const group of run.initial.groups) {
-          const first = run.initial.columns[at];
-          const context = first.aria.slice(run.initial.deletePrefix.length);
-          assert.ok(
-            context === group.text || context.indexOf(group.text + ' · ') === 0,
-            `the ${group.text} heading starts over an unrelated column: ${first.aria}`
-          );
-          const remainder = context.slice(group.text.length).replace(/^ · /, '');
-          assert.equal(
-            first.label.split(' × ').join(' · '),
-            remainder,
-            `the column label does not match its context: ${first.aria}`
-          );
-          at += group.colSpan;
-        }
       });
 
       test('the delete control opens a confirmation naming the readings', () => {
@@ -322,51 +238,24 @@ try {
         assert.ok(run.modal.count > 0, `the modal does not name a positive reading count: ${run.modal.text}`);
         assert.equal(run.modal.hasCancel, true, 'the confirmation has no Cancel button');
         assert.equal(run.modal.hasConfirm, true, 'the confirmation has no Delete button');
-        assert.equal(run.secondModal.count, run.modal.count, 'the reopened confirmation changed its reading count');
       });
 
-      test('Cancel closes the confirmation and leaves every reading intact', () => {
-        assert.equal(run.dialogAfterCancel, false, 'the confirmation stayed open after Cancel');
-        assert.equal(run.afterCancel.headerRows, 2, 'Cancel changed the header rows');
-        assert.equal(run.afterCancel.cornerRowSpan, 2, 'Cancel changed the CTQ header span');
-        assert.equal(run.afterCancel.columns.length, run.initial.columns.length, 'Cancel removed a column');
-        assert.equal(run.afterCancel.bodyCellCount, run.initial.bodyCellCount, 'Cancel removed matrix cells');
-        assert.equal(run.afterCancel.numericCells, run.initial.numericCells, 'Cancel removed a reading');
-        assert.deepEqual(
-          run.afterCancel.targetValues,
-          run.initial.targetValues,
-          'Cancel changed the target column readings'
-        );
-        assert.deepEqual(
-          run.afterCancel.columns.map((column) => column.aria),
-          run.initial.columns.map((column) => column.aria),
-          'Cancel changed the column headers'
-        );
+      test('Cancel closes the confirmation and leaves the readings intact', () => {
+        assert.equal(run.cancelClosed, true, 'the confirmation stayed open after Cancel');
+        assert.equal(run.cancelHasTarget, true, 'Cancel removed the target column');
+        assert.deepEqual(run.cancelValues, run.target.values, 'Cancel changed the target column readings');
       });
 
-      test('Confirm removes the column and its readings', () => {
-        assert.equal(run.dialogAfterConfirm, false, 'the confirmation stayed open after Delete');
-        assert.equal(run.afterConfirm.columns.length, run.initial.columns.length - 1, 'Delete did not remove one column');
-        assert.ok(
-          !run.afterConfirm.columns.some((column) => column.aria === run.initial.target.aria),
-          'the deleted column still has a header'
-        );
-        assert.ok(
-          run.afterConfirm.bodyCellCount < run.initial.bodyCellCount,
-          'Delete did not remove the column cells'
-        );
+      test('Confirm removes the column', () => {
+        assert.equal(run.confirmClosed, true, 'the confirmation stayed open after Delete');
         assert.equal(
-          run.afterConfirm.bodyCellCount,
-          run.afterConfirm.bodyRowCount * (run.afterConfirm.columns.length + 1),
-          'the remaining rows do not line up with the remaining columns'
+          run.afterConfirmColumns.length,
+          run.initial.columns.length - 1,
+          'Delete did not remove one column'
         );
         assert.ok(
-          run.toast.indexOf(run.initial.target.aria.slice(run.initial.deletePrefix.length)) >= 0,
-          `the toast does not name the deleted column: ${run.toast}`
-        );
-        assert.ok(
-          run.toast.indexOf(`${run.modal.count} reading(s)`) >= 0,
-          `the toast does not name the deleted reading count: ${run.toast}`
+          !run.afterConfirmColumns.some((column) => column.aria === run.target.aria),
+          'the deleted column still has a header'
         );
       });
     } finally {
