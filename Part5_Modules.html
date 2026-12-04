@@ -12,13 +12,11 @@ function CostSavingView({
   onEdit,
   onDelete,
   onUpdateStage,
-  onBulkUpdateStage,
   onUpdateFeasibility,
   onUpdateDueDate,
   onImportFile
 }) {
   const [subTab, setSubTab] = useState('dashboard'); // 'dashboard' | 'projects'
-  const [selectedStalled, setSelectedStalled] = useState([]);
   const [feasFilter, setFeasFilter] = useState('ALL');
   const [familyFilter, setFamilyFilter] = useState('ALL');
   const [search, setSearch] = useState('');
@@ -345,32 +343,6 @@ function CostSavingView({
 
             </div>
 
-            <div className="overflow-x-auto">
-              <div
-                className="grid gap-2"
-                style={{ gridTemplateColumns: `repeat(${COST_SAVING_STAGES.length}, minmax(88px, 1fr))` }}
-                aria-label="Initiative count and median days in stage by stage"
-              >
-                {COST_SAVING_STAGES.map((stage, si) => (
-                  <div
-                    key={stage}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/40 px-2 py-1.5 text-center"
-                    title={`${stage}: ${stageCounts[si] || 0} initiative${(stageCounts[si] || 0) === 1 ? '' : 's'}; median ${stageMedianDays[si] === null ? 'unknown' : `${formatAge(stageMedianDays[si])} d`} in stage`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                      {costStageShort(stage)}
-                    </div>
-                    <div className="text-sm font-bold tabular-nums text-slate-800 dark:text-slate-200">
-                      {stageCounts[si] || 0}
-                    </div>
-                    <div className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
-                      {stageMedianDays[si] === null ? '—' : `${formatAge(stageMedianDays[si])} d`}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             {timelineRows.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No initiative matches the current filters.
@@ -399,6 +371,12 @@ function CostSavingView({
                           title={`${stageCounts[si] || 0} here now`}
                         >
                           {stageCounts[si] || 0}
+                        </div>
+                        <div
+                          className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400"
+                          title={`median ${stageMedianDays[si] === null ? 'unknown' : `${formatAge(stageMedianDays[si])} d`} in stage`}
+                        >
+                          {stageMedianDays[si] === null ? '—' : `${formatAge(stageMedianDays[si])} d`}
                         </div>
 
                       </div>
@@ -553,56 +531,11 @@ function CostSavingView({
                     {stageAges.stalled.length} of {timelineRows.length}
                   </span>
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                    <input
-                      type="checkbox"
-                      checked={stageAges.stalled.length > 0 && selectedStalled.length === stageAges.stalled.length}
-                      onChange={(e) => {
-                        if (e.target.checked) setSelectedStalled(stageAges.stalled.map((row) => row.item.id));
-                        else setSelectedStalled([]);
-                      }}
-                    />
-                    Select all
-                  </label>
-                  <button
-                    type="button"
-                    disabled={selectedStalled.length === 0}
-                    onClick={() => {
-                      const ids = selectedStalled.filter((id) =>
-                        stageAges.stalled.some((row) => row.item.id === id)
-                      );
-                      if (ids.length === 0) return;
-                      if (!window.confirm(`Advance ${ids.length} stalled initiative${ids.length === 1 ? '' : 's'} to their next stage?`)) return;
-                      if (onBulkUpdateStage) onBulkUpdateStage(ids);
-                      else ids.forEach((id) => {
-                        const row = stageAges.stalled.find((r) => r.item.id === id);
-                        if (row) onUpdateStage(id, COST_SAVING_STAGES[costStageIndex(row.item.stage) + 1]);
-                      });
-                      setSelectedStalled([]);
-                    }}
-                    className="rounded-md border border-amber-300 dark:border-amber-500/60 bg-amber-100 dark:bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Advance selected ({selectedStalled.length})
-                  </button>
-                </div>
                 <ul className="mt-1.5 space-y-1">
                   {stageAges.stalled.map(({ item, days, stage }) => {
                     const m = computeCostSavingMetrics(item);
                     return (
                       <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
-                        <input
-                          type="checkbox"
-                          checked={selectedStalled.includes(item.id)}
-                          onChange={(e) => {
-                            setSelectedStalled((prev) =>
-                              e.target.checked
-                                ? (prev.includes(item.id) ? prev : prev.concat(item.id))
-                                : prev.filter((id) => id !== item.id)
-                            );
-                          }}
-                          aria-label={`Select ${item.id} for bulk advance`}
-                        />
                         <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
                           {item.id}
                         </span>
@@ -611,7 +544,7 @@ function CostSavingView({
                           {costStageShort(stage)}
                         </span>
                         <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                          {formatThbCompact(m.annualSavingThb)}/yr · ROI {m.roiMonths.toFixed(1)} mo
+                          {formatThbCompact(m.annualSavingThb)}/yr · ROI {m.roiMonths.toFixed(1)} mo · delay cost {formatThbCompact(m.monthlySavingThb * days / 30.44)}
                         </span>
                         <span className="ml-auto tabular-nums font-bold text-amber-700 dark:text-amber-300">
                           {formatAge(days)} d

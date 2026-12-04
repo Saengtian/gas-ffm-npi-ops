@@ -2901,18 +2901,6 @@ function App() {
     showToast(`Moved ${id} to ${costStageOf(nextStage)}`);
   };
 
-  const handleBulkUpdateCostStage = (ids) => {
-    const stamp = new Date().toISOString();
-    const idSet = new Set(Array.isArray(ids) ? ids : []);
-    setCostProjects((prev) =>
-      prev.map((c) =>
-        idSet.has(c.id) && costStageIndex(c.stage) < COST_SAVING_STAGES.length - 1
-          ? recordCostStageMove(c, COST_SAVING_STAGES[costStageIndex(c.stage) + 1], stamp)
-          : c
-      )
-    );
-    showToast(`Moved ${idSet.size} initiative${idSet.size === 1 ? '' : 's'} to their next stage`);
-  };
 
   const handleUpdateCostDueDate = (id, nextDate) => {
     // A cleared date stays cleared: an unreadable one is dropped rather than
@@ -4847,7 +4835,6 @@ function App() {
                     onEdit={(item) => setEditingCostProject(item)}
                     onDelete={(item) => setDeletingCostProject(item)}
                     onUpdateStage={handleUpdateCostStage}
-                    onBulkUpdateStage={handleBulkUpdateCostStage}
                     onUpdateFeasibility={handleUpdateCostFeasibility}
                     onUpdateDueDate={handleUpdateCostDueDate}
                     onImportFile={handleImportCostCsv}
