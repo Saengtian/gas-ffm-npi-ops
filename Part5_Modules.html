@@ -78,12 +78,10 @@ function CostSavingView({
 
   const dueSoonRows = useMemo(() => {
     return filteredItems
-      .map((item) => {
+      .flatMap((item) => {
         const status = costStageDueSoon(item);
-        if (!status || !status.dueSoon) return null;
-        return { item, days: status.days };
+        return status && status.dueSoon ? [{ item, days: status.days }] : [];
       })
-      .filter(Boolean)
       .sort((a, b) => {
         const ma = computeCostSavingMetrics(a.item);
         const mb = computeCostSavingMetrics(b.item);
@@ -544,7 +542,7 @@ function CostSavingView({
                           {costStageShort(stage)}
                         </span>
                         <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                          {formatThbCompact(m.annualSavingThb)}/yr · ROI {m.roiMonths.toFixed(1)} mo · delay cost {formatThbCompact(m.monthlySavingThb * days / 30.44)}
+                          {formatThbCompact(m.annualSavingThb)}/yr · ROI {m.roiMonths.toFixed(1)} mo · delay cost {formatThbCompact(m.monthlySavingThb * days / 30)}
                         </span>
                         <span className="ml-auto tabular-nums font-bold text-amber-700 dark:text-amber-300">
                           {formatAge(days)} d
