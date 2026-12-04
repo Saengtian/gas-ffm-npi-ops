@@ -1826,7 +1826,7 @@ function ProjectsMatrixView({
                   Multi-Vendor Split Build Matrix ({visibleRows.length} Config × Side Lines)
                 </h3>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  Total Production = Shipment Req. (FBU + Main + REL) + Production Req. (MBO + IQC + IPQC + ORT + Est. Loss)
+                  {tr('matrix.buildTotalFormula')}
                 </div>
               </div>
 
@@ -1842,40 +1842,53 @@ function ProjectsMatrixView({
                         <th className="py-1.5 px-3 whitespace-nowrap">
                           Config · Side
                         </th>
-                        <th colSpan={2} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
+                        <th colSpan={11} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
                           Part Identification &amp; {tr('matrix.detailsOfParts')}
                         </th>
-                        <th colSpan={5} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                        <th colSpan={7} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Shipment Requirement &amp; Actual
                         </th>
-                        <th colSpan={1} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                        <th colSpan={2} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           {tr('matrix.productionRequirement')}
                         </th>
-                        <th colSpan={5} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
-                          Production, MIH &amp; Gate
+                        <th colSpan={2} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                          Gate &amp; Actions
                         </th>
                       </tr>
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         <th className="py-1.5 px-2.5 whitespace-nowrap">Config · Side</th>
                         <th className="py-1.5 px-2.5 whitespace-nowrap">APN / Rev · 7E Code</th>
-                        <th className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">{tr('matrix.detailsOfParts')}</th>
+                        {BUILD_MATRIX_PART_KEYS.map((key, partIdx) => (
+                          <th
+                            key={key}
+                            className={`py-1.5 px-2 whitespace-nowrap ${
+                              partIdx === BUILD_MATRIX_PART_KEYS.length - 1
+                                ? 'border-r border-slate-200 dark:border-slate-800'
+                                : ''
+                            }`}
+                          >
+                            {tr(`matrix.part.${key}`)}
+                          </th>
+                        ))}
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">FBU</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">Main</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">REL</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">
                           Ship Req.
                         </th>
-                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-bold">
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap bg-blue-50/40 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-bold">
                           Actual Ship
                         </th>
-                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200 dark:border-slate-800 bg-amber-50/40 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 font-bold">
+                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">FATP MIH</th>
+                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                          MIH Status
+                        </th>
+                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap bg-amber-50/40 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 font-bold">
                           {tr('matrix.productionReq')}
                         </th>
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100 font-bold">
-                          Total Prod.
+                          {tr('matrix.totalProduction')}
                         </th>
-                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">FATP MIH</th>
-                        <th className="py-1.5 px-2.5 text-center whitespace-nowrap">MIH Status</th>
                         <th className="py-1.5 px-2.5 text-center whitespace-nowrap">{tr('ui.gate')}</th>
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                       </tr>
@@ -1938,29 +1951,23 @@ function ProjectsMatrixView({
                                 {row.code7E || '—'}
                               </div>
                             </td>
-                            <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-800/80">
-                              {(() => {
-                                const filled = BUILD_MATRIX_PART_KEYS.filter((key) => c.parts[key]);
-                                if (filled.length === 0) {
-                                  return <span className="text-slate-400 dark:text-slate-500">—</span>;
-                                }
-                                return (
-                                  <div
-                                    className="space-y-0.5"
-                                    title={filled.map((key) => `${tr(`matrix.part.${key}`)}: ${c.parts[key]}`).join(' · ')}
-                                  >
-                                    {filled.map((key) => (
-                                      <div key={key} className="leading-tight">
-                                        <span className="font-semibold text-slate-500 dark:text-slate-400">
-                                          {tr(`matrix.part.${key}`)}:
-                                        </span>{' '}
-                                        {c.parts[key]}
-                                      </div>
-                                    ))}
-                                  </div>
-                                );
-                              })()}
-                            </td>
+                            {BUILD_MATRIX_PART_KEYS.map((key, partIdx) => (
+                              <td
+                                key={key}
+                                className={`py-1.5 px-2 text-slate-600 dark:text-slate-400 ${
+                                  partIdx === BUILD_MATRIX_PART_KEYS.length - 1
+                                    ? 'border-r border-slate-200/80 dark:border-slate-800/80'
+                                    : ''
+                                }`}
+                                title={c.parts[key] ? `${tr(`matrix.part.${key}`)}: ${c.parts[key]}` : undefined}
+                              >
+                                {c.parts[key] ? (
+                                  c.parts[key]
+                                ) : (
+                                  <span className="text-slate-300 dark:text-slate-600">—</span>
+                                )}
+                              </td>
+                            ))}
                             <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.fbu.toLocaleString()}</td>
                             <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.main.toLocaleString()}</td>
                             <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.rel.toLocaleString()}</td>
@@ -2000,22 +2007,22 @@ function ProjectsMatrixView({
                                 </div>
                               )}
                             </td>
-                            <td className="py-1.5 px-2.5 text-right font-bold text-amber-800 dark:text-amber-200 bg-amber-50/20 dark:bg-amber-950/20 border-r border-slate-200/80 dark:border-slate-800/80">
-                              {c.productionReq.toLocaleString()}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-right font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/30">
-                              {c.totalProduction.toLocaleString()}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
+                                                        <td className="py-1.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
                               {row.fatpMih || p.mihDate || '—'}
                             </td>
                             <td
-                              className="py-1.5 px-2 text-center whitespace-nowrap"
+                              className="py-1.5 px-2 text-center whitespace-nowrap border-r border-slate-200/80 dark:border-slate-800/80"
                               title={`${c.hasActualShipDate ? `Shipped ${c.actualShipDate}` : `Planned ETD ${lineSchedule?.etd || '—'}`} vs FATP MIH ${lineMih || '—'} · shipped ${(
                                 c.hasActualShip ? c.actualShip : 0
                               ).toLocaleString()} of ${c.shipmentReq.toLocaleString()} required`}
                             >
                               <StatusBadge status={mihStatus} />
+                            </td>
+<td className="py-1.5 px-2.5 text-right font-bold text-amber-800 dark:text-amber-200 bg-amber-50/20 dark:bg-amber-950/20">
+                              {c.productionReq.toLocaleString()}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/30">
+                              {c.totalProduction.toLocaleString()}
                             </td>
                             <td className="py-1.5 px-2 text-center whitespace-nowrap">
                               <button
@@ -5024,6 +5031,36 @@ function summarizeCpkCells(cells) {
   };
 }
 
+// Hidden Cpk columns belong to one workbook, not to this browser: two workspaces
+// share a machine and a localStorage, and a hole in one must not swallow a
+// column in the other. The key therefore carries the spreadsheet it was made in.
+const CPK_HIDDEN_COLUMNS_KEY = 'ffm-cpk-hidden-columns';
+
+function cpkHiddenColumnsStorageKey() {
+  const config = (typeof window !== 'undefined' && window.__FFM_GAS_CONFIG__) || {};
+  const workspace = String(config.spreadsheetId || '').trim();
+  return workspace ? `${CPK_HIDDEN_COLUMNS_KEY}:${workspace}` : CPK_HIDDEN_COLUMNS_KEY;
+}
+
+function readHiddenCpkColumns() {
+  try {
+    // The pre-scope key was shared by every workbook this browser opened, so the
+    // entries in it cannot be attributed to one of them. Dropping it is the only
+    // honest read; a hidden column is a view preference, not saved work.
+    localStorage.removeItem(CPK_HIDDEN_COLUMNS_KEY);
+    const stored = JSON.parse(localStorage.getItem(cpkHiddenColumnsStorageKey()) || '[]');
+    return new Set(Array.isArray(stored) ? stored.filter((key) => typeof key === 'string') : []);
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function writeHiddenCpkColumns(hidden) {
+  try {
+    localStorage.setItem(cpkHiddenColumnsStorageKey(), JSON.stringify(Array.from(hidden)));
+  } catch (error) {}
+}
+
 const CPK_FAMILY_ORDER = ['MB14"', 'MB16"', 'MacMini', 'iMac', 'Display'];
 
 function cpkFamilyRank(family) {
@@ -5035,6 +5072,9 @@ function cpkFamilyRank(family) {
 function CpkMasterSpecsView({
   masterSpecs,
   cpkRecords,
+  // The unfiltered records of this workspace: pruning a hidden column needs the
+  // whole variant list, not the header-filtered slice the matrix renders.
+  workspaceCpkRecords = [],
   uploadHistory = [],
   lastUploadBatch = null,
   onOpenCpkChart,
@@ -5066,6 +5106,29 @@ function CpkMasterSpecsView({
   const [familyFilter, setFamilyFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [specModel, setSpecModel] = useState('ALL');
+
+  // A context column can be deleted when that variant is outside the workspace's
+  // scope. The slot stays behind as a hole so the model · stage · config header
+  // stack keeps its alignment, and the column can be restored from the hole.
+  // Kept in localStorage like the theme and the frozen first column, so the
+  // scope survives a reload without touching the saved workbook state.
+  const [hiddenCpkColumns, setHiddenCpkColumns] = useState(readHiddenCpkColumns);
+  const toggleCpkColumn = (key) => {
+    setHiddenCpkColumns((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      writeHiddenCpkColumns(next);
+      return next;
+    });
+  };
+  const restoreAllCpkColumns = () => {
+    setHiddenCpkColumns(() => {
+      writeHiddenCpkColumns(new Set());
+      return new Set();
+    });
+  };
+  const hiddenCpkColumnCount = hiddenCpkColumns.size;
 
   const specMap = useMemo(() => {
     const m = {};
@@ -5126,6 +5189,26 @@ function CpkMasterSpecsView({
   // that context's latest reading for the spec, not an average of them.
   const cpkMatrix = useMemo(() => buildCpkColumnModel(activeCpkRecords), [activeCpkRecords]);
   const cpkColumns = cpkMatrix.columns;
+
+  // A hidden key can outlive its variant: replacing the scope of an upload, or
+  // deleting the last reading, removes the model · stage · config · side the key
+  // was made for, and the hole would then report a column that no longer exists.
+  // Pruning compares against the workspace's whole column set — never against
+  // the filtered matrix, or switching on "uploaded only" would drop every hole.
+  const workspaceCpkColumnKeys = useMemo(() => {
+    const records = workspaceCpkRecords.length ? workspaceCpkRecords : cpkRecords;
+    return new Set(buildCpkColumnModel(records).columns.map((col) => col.key));
+  }, [workspaceCpkRecords, cpkRecords]);
+
+  useEffect(() => {
+    if (workspaceCpkColumnKeys.size === 0) return;
+    setHiddenCpkColumns((current) => {
+      const next = new Set([...current].filter((key) => workspaceCpkColumnKeys.has(key)));
+      if (next.size === current.size) return current;
+      writeHiddenCpkColumns(next);
+      return next;
+    });
+  }, [workspaceCpkColumnKeys]);
 
   // One section per product family. Each section keeps only that family's
   // contexts, so MB14" and MB16" readings never share a column header; within a
@@ -5208,6 +5291,7 @@ function CpkMasterSpecsView({
   const cpkSectionRollup = (section) => {
     const cells = [];
     section.columns.forEach((col) => {
+      if (hiddenCpkColumns.has(col.key)) return;
       section.groups.forEach((group) => {
         group.specs.forEach((spec) => {
           const cell = cpkCells.get(`${col.key}\u0000${spec.id}`);
@@ -5233,6 +5317,7 @@ function CpkMasterSpecsView({
     const visibleIds = new Set(visibleSpecsForMatrix.map((spec) => spec.id));
     const cells = new Map();
     cpkColumns.forEach((col) => {
+      if (hiddenCpkColumns.has(col.key)) return;
       Object.keys(col.bySpec).forEach((specId) => {
         if (!visibleIds.has(specId)) return;
         const spec = specMap[specId];
@@ -5241,7 +5326,7 @@ function CpkMasterSpecsView({
       });
     });
     return cells;
-  }, [cpkColumns, visibleSpecsForMatrix, specMap]);
+  }, [cpkColumns, hiddenCpkColumns, visibleSpecsForMatrix, specMap]);
 
   const compareSpec = compareSpecId
     ? visibleSpecsForMatrix.find((spec) => spec.id === compareSpecId) || null
@@ -5249,9 +5334,11 @@ function CpkMasterSpecsView({
   // Compare inside the clicked family: a spec with a blank model is matched by
   // every family, so taking the whole matrix would put MB14 and MB16 readings in
   // one chart.
-  const compareColumns = compareFamily
-    ? (cpkFamilyMatrices.find((section) => section.family === compareFamily) || cpkMatrix).columns
-    : cpkColumns;
+  const compareColumns = (
+    compareFamily
+      ? (cpkFamilyMatrices.find((section) => section.family === compareFamily) || cpkMatrix).columns
+      : cpkColumns
+  ).filter((col) => !hiddenCpkColumns.has(col.key));
   const compareGroups = useMemo(
     () =>
       !compareSpec
@@ -5417,7 +5504,7 @@ function CpkMasterSpecsView({
           title={tr('cpk.highlightCapable')}
           className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             capabilityFocus === 'green'
-              ? 'border-emerald-500 ring-2 ring-emerald-500/40'
+              ? 'border-emerald-500 dark:border-emerald-400 ring-2 ring-emerald-500/40'
               : 'border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 dark:hover:border-emerald-600'
           }`}
         >
@@ -5671,6 +5758,21 @@ function CpkMasterSpecsView({
                     Skipped: {formatCpkSkippedReasons(cpkRollup.skippedReasons)}
                   </span>
                 )}
+                {hiddenCpkColumnCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={restoreAllCpkColumns}
+                    title={tr('cpk.restoreAllColumns')}
+                    aria-label={tr('cpk.restoreAllColumns')}
+                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>
+                      {hiddenCpkColumnCount}{' '}
+                      {hiddenCpkColumnCount === 1 ? tr('cpk.hiddenColumn') : tr('cpk.hiddenColumns')}
+                    </span>
+                  </button>
+                )}
                 {capabilityFocus && (
                   <button
                     type="button"
@@ -5739,6 +5841,7 @@ function CpkMasterSpecsView({
                   const cpkConfigs = section.configs;
                   const rollup = cpkSectionRollup(section);
                   const ctqCount = section.groups.reduce((sum, group) => sum + group.specs.length, 0);
+                  const hiddenColumnCount = section.columns.filter((col) => hiddenCpkColumns.has(col.key)).length;
                   return (
                     <div key={section.family}>
                       <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2">
@@ -5750,6 +5853,13 @@ function CpkMasterSpecsView({
                           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                             {ctqCount} CTQ{ctqCount === 1 ? '' : 's'} · {section.columns.length} context
                             {section.columns.length === 1 ? '' : 's'}
+                            {hiddenColumnCount > 0 && (
+                              <span className="text-slate-400 dark:text-slate-500">
+                                {' '}
+                                · {hiddenColumnCount}{' '}
+                                {hiddenColumnCount === 1 ? tr('cpk.hiddenColumn') : tr('cpk.hiddenColumns')}
+                              </span>
+                            )}
                           </span>
                         </div>
                         <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
@@ -5829,18 +5939,53 @@ function CpkMasterSpecsView({
                       ))}
                     </tr>
                     <tr>
-                      {cpkColumns.map((col) => (
-                        <th
-                          key={col.key}
-                          scope="col"
-                          className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px]"
-                          title={`${col.model} ${phaseLabel(col.phase)} · ${col.config} · ${col.side}`}
-                        >
-                          <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
-                            {col.side}
-                          </span>
-                        </th>
-                      ))}
+                      {cpkColumns.map((col) => {
+                        // A MB14"/MB16" record carries no model of its own; the family
+                        // names it, so the label skips the missing level instead of
+                        // printing "undefined".
+                        const columnContext = [col.model, phaseLabel(col.phase), col.config, col.side]
+                          .filter(Boolean)
+                          .join(' · ');
+                        const deleted = hiddenCpkColumns.has(col.key);
+                        return (
+                          <th
+                            key={col.key}
+                            scope="col"
+                            className={`py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] ${
+                              deleted ? 'border-dashed bg-slate-50 dark:bg-slate-900' : ''
+                            }`}
+                            title={deleted ? `${columnContext} · ${tr('cpk.deletedColumn')}` : columnContext}
+                          >
+                            {deleted ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleCpkColumn(col.key)}
+                                title={tr('cpk.restoreColumn')}
+                                aria-label={`${tr('cpk.restoreColumn')}: ${columnContext}`}
+                                className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span className="font-semibold normal-case line-through">{col.side}</span>
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1">
+                                <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
+                                  {col.side}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCpkColumn(col.key)}
+                                  title={tr('cpk.deleteColumn')}
+                                  aria-label={`${tr('cpk.deleteColumn')}: ${columnContext}`}
+                                  className="rounded px-1 leading-none text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-600 dark:hover:text-rose-400 dark:hover:bg-rose-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                >
+                                  <span aria-hidden="true">×</span>
+                                </button>
+                              </span>
+                            )}
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody className="tabular-nums">
@@ -5876,7 +6021,7 @@ function CpkMasterSpecsView({
                                     )}
                                   </div>
                                 </div>
-                                {section.columns.filter((col) => col.bySpec[spec.id]).length > 1 && (
+                                {section.columns.filter((col) => col.bySpec[spec.id] && !hiddenCpkColumns.has(col.key)).length > 1 && (
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -5893,6 +6038,19 @@ function CpkMasterSpecsView({
                               </div>
                             </td>
                             {cpkColumns.map((col) => {
+                              if (hiddenCpkColumns.has(col.key)) {
+                                return (
+                                  <td
+                                    key={col.key}
+                                    aria-hidden="true"
+                                    className="py-1.5 px-1.5 border-r border-dashed border-slate-200 dark:border-slate-800"
+                                    style={{
+                                      backgroundImage:
+                                        'repeating-linear-gradient(45deg, rgba(148,163,184,0.16) 0 4px, transparent 4px 8px)'
+                                    }}
+                                  />
+                                );
+                              }
                               const cell = cpkCells.get(`${col.key}\u0000${spec.id}`);
                               if (!cell) {
                                 return (
@@ -5940,7 +6098,7 @@ function CpkMasterSpecsView({
                                       capabilityFocus
                                         ? tone.key === capabilityFocus
                                           ? 'ring-2 ring-slate-900/60 dark:ring-white/70'
-                                          : 'opacity-25'
+                                          : 'opacity-80'
                                         : ''
                                     }`}
                                   >
@@ -5949,7 +6107,7 @@ function CpkMasterSpecsView({
                                         {displayCpk.toFixed(2)}
                                         {referenceOnly && (
                                           <span
-                                            className="align-super text-[11px] font-bold opacity-70"
+                                            className="align-super text-[11px] font-bold opacity-80"
                                             title={tr('cpk.skippedNote')}
                                           >
                                             †

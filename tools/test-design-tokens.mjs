@@ -23,17 +23,26 @@ assert.match(
 // Build Matrix group headers share one neutral style; signal colours label
 // state, not category.
 const part3 = read('Part3_ViewsA.html');
+// The three quantity groups (Shipment, Production, Gate) share one neutral
+// style; the Part Identification group above them carries its own border.
 const groupHeaders = part3
   .split(/\r?\n/)
-  .filter((line) => /<th colSpan=\{(1|5)\}/.test(line));
+  .filter((line) => /<th colSpan=\{\d+\} className="py-1\.5 px-2\.5 text-center/.test(line));
 
-assert.equal(groupHeaders.length, 3, 'expected three Build Matrix group headers');
+assert.equal(groupHeaders.length, 3, 'expected three quantity group headers');
 for (const line of groupHeaders) {
   assert.match(line, /bg-slate-100\/70 dark:bg-slate-800\/60/);
   assert.match(line, /text-slate-700 dark:text-slate-200/);
   assert.match(line, /border-slate-200 dark:border-slate-700/);
   assert.doesNotMatch(line, /bg-(blue|amber|emerald)-50/);
 }
+
+const partGroupHeader = part3
+  .split(/\r?\n/)
+  .find((line) => /<th colSpan=\{\d+\} className="py-1\.5 px-3/.test(line));
+assert.ok(partGroupHeader, 'expected the Part Identification group header');
+assert.match(partGroupHeader, /border-slate-200 dark:border-slate-800/);
+assert.doesNotMatch(partGroupHeader, /bg-(blue|amber|emerald)-50/);
 
 // The sparkline target is a neutral reference, not a state colour.
 const trend = part3.slice(
