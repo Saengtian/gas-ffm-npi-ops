@@ -238,6 +238,18 @@ function costStageDueSoon(item, now = Date.now()) {
   return { days, dueSoon };
 }
 
+/** Median of a list of numbers, or null when there are none. */
+function medianOfNumbers(values) {
+  const nums = (Array.isArray(values) ? values : [])
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
+  if (!nums.length) return null;
+  const mid = Math.floor(nums.length / 2);
+  return nums.length % 2 === 1
+    ? nums[mid]
+    : (nums[mid - 1] + nums[mid]) / 2;
+}
+
 /** A stage entry only counts with a real timestamp behind it. */
 function costStageStamp(value) {
   const raw = String(value || '').trim();
@@ -337,7 +349,16 @@ function buildCostStageAges(items, now = Date.now()) {
     stalled.push({ ...row, item });
   });
 
-  stalled.sort((a, b) => b.days - a.days || String(a.id).localeCompare(String(b.id)));
+  // Value-weighted: annual saving first, then faster payback (lower ROI), then
+  // how long it has been stuck, so ROI and urgency both shape the order.
+  stalled.sort((a, b) => {
+    const ma = computeCostSavingMetrics(a.item);
+    const mb = computeCostSavingMetrics(b.item);
+    if (ma.annualSavingThb !== mb.annualSavingThb) return mb.annualSavingThb - ma.annualSavingThb;
+    if (ma.roiMonths !== mb.roiMonths) return ma.roiMonths - mb.roiMonths;
+    if (a.days !== b.days) return b.days - a.days;
+    return String(a.id).localeCompare(String(b.id));
+  });
   return { byId, stalled, unknown };
 }
 
