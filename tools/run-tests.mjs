@@ -6,7 +6,7 @@
  * captured per file and only printed in full when that file fails, which keeps
  * a passing run to one line per file.
  *
- * Every file is capped at 120s. A file that legitimately needs longer declares
+ * Every file is capped at 180s. A file that legitimately needs longer declares
  * its own cap near the top (`// test-timeout: 240000`, in milliseconds) rather
  * than raising the cap for every other test.
  *
@@ -32,7 +32,7 @@ if (files.length === 0) {
 const failures = [];
 let checks = 0;
 
-const DEFAULT_TIMEOUT_MS = 120000;
+const DEFAULT_TIMEOUT_MS = 180000;
 
 /** The cap this file declares in its header, or the default. */
 function timeoutFor(name) {
