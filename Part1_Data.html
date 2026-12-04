@@ -211,6 +211,11 @@ function withCanonicalCostStage(item) {
 // it has been there, which is where a cost-down programme actually loses money.
 const COST_STAGE_STALL_DAYS = 30;
 
+// An initiative whose due date is this close (or already past) but which is not
+// yet at the final stage is at risk of missing its date. Used by the dashboard
+// workstream matrix overlay.
+const COST_STAGE_DUE_SOON_DAYS = 14;
+
 // Enough history to age an initiative for years without letting one saved list
 // grow without limit.
 const COST_STAGE_HISTORY_LIMIT = 40;
