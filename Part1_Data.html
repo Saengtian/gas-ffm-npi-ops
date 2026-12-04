@@ -304,16 +304,6 @@ function recordCostStageMove(item, nextStage, at = new Date().toISOString()) {
  * under a made-up model.
  */
 
-/** Whole days the initiative has spent in its current stage, or null if unknown. */
-function costStageAgeDays(item, now = Date.now()) {
-  const history = sanitizeCostStageHistory(item && item.stageHistory);
-  const last = history[history.length - 1];
-  if (!last) return null;
-  const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  if (!Number.isFinite(nowMs)) return null;
-  return Math.max(0, Math.floor((nowMs - Date.parse(last.at)) / COST_STAGE_DAY_MS));
-}
-
 /**
  * Stage ages across a set of initiatives.
  *
@@ -346,20 +336,18 @@ function buildCostStageAges(items, now = Date.now()) {
     }
     if (days < COST_STAGE_STALL_DAYS) return;
     if (stage === terminalStage || item.feasibility === 'No-go') return;
-    stalled.push({ ...row, item });
+    stalled.push({ ...row, item, metrics: computeCostSavingMetrics(item) });
   });
 
   // Value-weighted: annual saving first, then faster payback (lower ROI), then
   // how long it has been stuck, so ROI and urgency both shape the order.
   stalled.sort((a, b) => {
-    const ma = computeCostSavingMetrics(a.item);
-    const mb = computeCostSavingMetrics(b.item);
-    if (ma.annualSavingThb !== mb.annualSavingThb) return mb.annualSavingThb - ma.annualSavingThb;
-    if (ma.roiMonths !== mb.roiMonths) return ma.roiMonths - mb.roiMonths;
+    if (a.metrics.annualSavingThb !== b.metrics.annualSavingThb) return b.metrics.annualSavingThb - a.metrics.annualSavingThb;
+    if (a.metrics.roiMonths !== b.metrics.roiMonths) return a.metrics.roiMonths - b.metrics.roiMonths;
     if (a.days !== b.days) return b.days - a.days;
     return String(a.id).localeCompare(String(b.id));
   });
-  return { byId, stalled, unknown };
+  return { byId, stalled, stalledIds: new Set(stalled.map((row) => row.id)), unknown };
 }
 
 const COST_TIMELINE_PAD_DAYS = 10;
