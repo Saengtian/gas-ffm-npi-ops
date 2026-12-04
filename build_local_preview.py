@@ -199,6 +199,7 @@ html = f"""{stamp}
     .dark\\:ring-white\\/70:is(.dark *) {{ --tw-ring-color: rgba(255, 255, 255, 0.7); }}
     .dark\\:hover\\:bg-slate-800\\/40:hover:is(.dark *) {{ background-color: rgba(30, 41, 59, 0.4); }}
     .dark\\:hover\\:text-white:hover:is(.dark *) {{ color: rgb(255 255 255 / 1); }}
+    .dark\\:border-emerald-400:is(.dark *) {{ border-color: rgb(52 211 153 / 1); }}
     .dark\\:hover\\:border-emerald-600:hover:is(.dark *) {{ border-color: rgb(5 150 105 / 1); }}
     .dark\\:hover\\:border-orange-500:hover:is(.dark *) {{ border-color: rgb(249 115 22 / 1); }}
     .dark\\:hover\\:border-yellow-500:hover:is(.dark *) {{ border-color: rgb(234 179 8 / 1); }}

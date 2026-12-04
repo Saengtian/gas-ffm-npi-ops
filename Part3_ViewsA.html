@@ -5504,7 +5504,7 @@ function CpkMasterSpecsView({
           title={tr('cpk.highlightCapable')}
           className={`text-left bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             capabilityFocus === 'green'
-              ? 'border-emerald-500 ring-2 ring-emerald-500/40'
+              ? 'border-emerald-500 dark:border-emerald-400 ring-2 ring-emerald-500/40'
               : 'border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 dark:hover:border-emerald-600'
           }`}
         >
@@ -6098,7 +6098,7 @@ function CpkMasterSpecsView({
                                       capabilityFocus
                                         ? tone.key === capabilityFocus
                                           ? 'ring-2 ring-slate-900/60 dark:ring-white/70'
-                                          : 'opacity-70'
+                                          : 'opacity-80'
                                         : ''
                                     }`}
                                   >
@@ -6107,7 +6107,7 @@ function CpkMasterSpecsView({
                                         {displayCpk.toFixed(2)}
                                         {referenceOnly && (
                                           <span
-                                            className="align-super text-[11px] font-bold opacity-70"
+                                            className="align-super text-[11px] font-bold opacity-80"
                                             title={tr('cpk.skippedNote')}
                                           >
                                             †
