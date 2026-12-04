@@ -7,11 +7,14 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@65` (as of 2026-12-04, build `b7e1377`) |
+| Version | `@66` (as of 2026-12-04, build `3418dc2`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
-`@65` fixes the build matrix dialog's Details of Parts: the block relied on
+`@66` scopes hidden Cpk columns to the workbook that made them (with a restore-all
+chip), reworks the build matrix to one column per part, and raises the Cpk focus dim
+to `opacity-80` with a dark border on the selected filter card. Under it, `@65`
+fixes the build matrix dialog's Details of Parts: the block relied on
 `sm:col-span-3`, which the compiled Tailwind bundle never shipped, so it stayed
 in one ~190 px column and its five-column grid squeezed each part field to about
 30 px, clipping every vendor value. Under it, `@63` draws the cost saving Timeline
