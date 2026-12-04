@@ -14,8 +14,7 @@ function CostSavingView({
   onUpdateStage,
   onUpdateFeasibility,
   onUpdateDueDate,
-  onImportFile,
-  onSyncFromSheet
+  onImportFile
 }) {
   const [subTab, setSubTab] = useState('dashboard'); // 'dashboard' | 'projects'
   const [feasFilter, setFeasFilter] = useState('ALL');
@@ -40,6 +39,59 @@ function CostSavingView({
       return true;
     });
   }, [items, feasFilter, familyFilter, search]);
+
+  // The timeline reads the same filtered set as the portfolio table: stage
+  // position is the whole x-axis, there are no planned dates on file.
+  const timelineRows = useMemo(() => {
+    return filteredItems
+      .map((item) => ({
+        item,
+        index: costStageIndex(item.stage),
+        metrics: computeCostSavingMetrics(item)
+      }))
+      .sort((a, b) => b.index - a.index || a.item.title.localeCompare(b.item.title));
+  }, [filteredItems]);
+
+  const stageCounts = useMemo(
+    () =>
+      COST_SAVING_STAGES.map(
+        (stage, si) => timelineRows.filter((row) => row.index === si).length
+      ),
+    [timelineRows]
+  );
+
+  const stageAges = useMemo(() => {
+    const ages = buildCostStageAges(filteredItems);
+    return { ...ages, stalledIds: new Set(ages.stalled.map((row) => row.id)) };
+  }, [filteredItems]);
+
+  const stageMedianDays = useMemo(() => {
+    const buckets = COST_SAVING_STAGES.map(() => []);
+    filteredItems.forEach((item) => {
+      const age = stageAges.byId[item.id];
+      if (!age || age.days === null) return;
+      const si = costStageIndex(item.stage);
+      if (si >= 0 && si < buckets.length) buckets[si].push(age.days);
+    });
+    return buckets.map((days) => medianOfNumbers(days));
+  }, [filteredItems, stageAges]);
+
+  const dueSoonRows = useMemo(() => {
+    return filteredItems
+      .flatMap((item) => {
+        const status = costStageDueSoon(item);
+        return status && status.dueSoon ? [{ item, days: status.days }] : [];
+      })
+      .sort((a, b) => {
+        const ma = computeCostSavingMetrics(a.item);
+        const mb = computeCostSavingMetrics(b.item);
+        if (ma.annualSavingThb !== mb.annualSavingThb) return mb.annualSavingThb - ma.annualSavingThb;
+        if (ma.roiMonths !== mb.roiMonths) return ma.roiMonths - mb.roiMonths;
+        return a.days - b.days;
+      });
+  }, [filteredItems]);
+
+  const formatAge = (days) => (Number.isInteger(days) ? String(days) : days.toFixed(1));
 
   // The timeline is a calendar Gantt: the x-axis is real time, and each bar runs
   // from the first stage entry this app recorded to the initiative's due date.
@@ -211,14 +263,6 @@ function CostSavingView({
             </button>
             <button
               type="button"
-              onClick={onSyncFromSheet}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{tr('ui.syncSheet')}</span>
-            </button>
-            <button
-              type="button"
               onClick={onOpenNew}
               className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
@@ -232,8 +276,7 @@ function CostSavingView({
         {subTab === 'dashboard' && (
           <div className="p-5 space-y-5">
             {/* Budget Utilization & Top Committed Investments */}
-            <div className="grid grid-cols-1 gap-4">
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     Authorized Budget Utilization (THB)
@@ -280,9 +323,251 @@ function CostSavingView({
                 </div>
               </div>
 
+            {/* Workstream timeline: stage position per initiative, on the module's own
+                Dashboard rather than behind a third tab. */}
+          <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  Workstream Timeline — Proposal to Qualification
+                </h3>
+                <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
+                  Every initiative runs the same ten steps, in this order. The filled part of a row is
+                  how far that initiative has got, and the bars show stage position rather than a
+                  calendar. A due date appears beside the stage line only when one is on file. The age
+                  beside each initiative comes from the stage moves this app has recorded.
+                </p>
+              </div>
+
             </div>
 
+            {timelineRows.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                No initiative matches the current filters.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <div
+                  role="table"
+                  aria-label="Cost initiative workstream timeline"
+                  className="min-w-[1040px]"
+                >
+                  <div
+                    className="grid items-end gap-1 border-b border-slate-200 dark:border-slate-800 pb-1.5"
+                    style={{ gridTemplateColumns: `240px repeat(${COST_SAVING_STAGES.length}, minmax(70px, 1fr))` }}
+                  >
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Initiative
+                    </div>
+                    {COST_SAVING_STAGES.map((stage, si) => (
+                      <div key={stage} className="text-center" title={stage}>
+                        <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          {costStageShort(stage)}
+                        </div>
+                        <div
+                          className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
+                          title={`${stageCounts[si] || 0} here now`}
+                        >
+                          {stageCounts[si] || 0}
+                        </div>
+                        <div
+                          className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400"
+                          title={`median ${stageMedianDays[si] === null ? 'unknown' : `${formatAge(stageMedianDays[si])} d`} in stage`}
+                        >
+                          {stageMedianDays[si] === null ? '—' : `${formatAge(stageMedianDays[si])} d`}
+                        </div>
+
+                      </div>
+                    ))}
+                  </div>
+
+                  {timelineRows.map(({ item, index, metrics }) => {
+                    const hereTone =
+                      item.feasibility === 'No-go'
+                        ? 'bg-rose-500'
+                        : item.feasibility === 'Pending'
+                        ? 'bg-amber-500'
+                        : 'bg-blue-600';
+                    const age = stageAges.byId[item.id];
+                    const ageUnknown = !age || age.days === null;
+                    // Blank, not a dash, when no date is on file: an initiative with no
+                    // due date has nothing to show, and a placeholder would read as one.
+                    const dueDate = isoDateParts(item.dueDate) ? formatMonthDay(item.dueDate) : '';
+                    const stalled = stageAges.stalledIds.has(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className="grid items-center gap-1 border-b border-slate-100 dark:border-slate-800 py-1.5"
+                        style={{ gridTemplateColumns: `240px repeat(${COST_SAVING_STAGES.length}, minmax(70px, 1fr))` }}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                              {item.id}
+                            </span>
+                            <span
+                              className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-200"
+                              title={item.title}
+                            >
+                              {item.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.familyGroup} · {item.model} · {item.feasibility}
+                            {metrics.hc > 0 ? ` · ${metrics.hc} HC` : ''}
+                            {dueDate ? ` · due ${dueDate}` : ''}
+                            {' · '}
+                            <span
+                              className={
+                                stalled ? 'font-semibold text-amber-600 dark:text-amber-400' : undefined
+                              }
+                              title={
+                                ageUnknown
+                                  ? 'No stage entry date on file; ages begin with the first stage move the app records.'
+                                  : `In ${costStageShort(item.stage)} since ${age.since.slice(0, 10)}`
+                              }
+                            >
+                              {ageUnknown ? 'age unknown' : `${age.days} d here`}
+                            </span>
+                            {(() => {
+                              const status = costStageDueSoon(item);
+                              if (!status || !status.dueSoon) return null;
+                              const dueDays = status.days;
+                              const overdue = dueDays < 0;
+                              return (
+                                <span
+                                  className={`ml-1.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                                    overdue
+                                      ? 'border-rose-300 dark:border-rose-500/60 bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200'
+                                      : 'border-amber-300 dark:border-amber-500/60 bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                  }`}
+                                  title={overdue ? `Overdue by ${-dueDays} d` : `Due in ${dueDays} d`}
+                                >
+                                  {overdue ? `overdue ${-dueDays}d` : `due in ${dueDays}d`}
+                                </span>
+                              );
+                            })()}
+                            {stalled && index < COST_SAVING_STAGES.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateStage(item.id, COST_SAVING_STAGES[index + 1])}
+                                className="ml-1.5 inline-flex items-center gap-1 rounded-md border border-amber-300 dark:border-amber-500/60 bg-amber-100 dark:bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/30"
+                                title={`Advance ${item.id} to ${costStageShort(COST_SAVING_STAGES[index + 1])}`}
+                              >
+                                Advance → {costStageShort(COST_SAVING_STAGES[index + 1])}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {COST_SAVING_STAGES.map((stage, si) => {
+                          const passed = si < index;
+                          const here = si === index;
+                          return (
+                            <div
+                              key={stage}
+                              className="px-0.5"
+                              title={`${item.id} · ${stage} — ${here ? 'current stage' : passed ? 'passed' : 'not started'}`}
+                            >
+                              <div
+                                className={`h-2.5 rounded-full ${
+                                  here ? hereTone : passed ? 'bg-emerald-500/80' : 'bg-slate-200 dark:bg-slate-700'
+                                }`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {dueSoonRows.length > 0 && (
+              <div className="rounded-lg border border-rose-300/70 dark:border-rose-500/40 bg-rose-50/70 dark:bg-rose-500/10 p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                    Due soon — within {COST_STAGE_DUE_SOON_DAYS} days, not yet done
+                  </h4>
+                  <span className="text-[11px] tabular-nums text-rose-700 dark:text-rose-300">
+                    {dueSoonRows.length} of {timelineRows.length}
+                  </span>
+                </div>
+                <ul className="mt-1.5 space-y-1">
+                  {dueSoonRows.map(({ item, days }) => {
+                    const m = computeCostSavingMetrics(item);
+                    return (
+                      <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
+                        <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          {item.id}
+                        </span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">{item.title}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {costStageShort(item.stage)}
+                        </span>
+                        <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                          {formatThbCompact(m.annualSavingThb)}/yr · ROI {m.roiMonths.toFixed(1)} mo
+                        </span>
+                        <span className="ml-auto tabular-nums font-bold text-rose-700 dark:text-rose-300">
+                          {days < 0 ? `${-days}d overdue` : `${days}d left`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {stageAges.stalled.length > 0 && (
+              <div className="rounded-lg border border-amber-300/70 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Stalled — {COST_STAGE_STALL_DAYS}+ days in one stage
+                  </h4>
+                  <span className="text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
+                    {stageAges.stalled.length} of {timelineRows.length}
+                  </span>
+                </div>
+                <ul className="mt-1.5 space-y-1">
+                  {stageAges.stalled.map(({ item, days, stage }) => {
+                    const m = computeCostSavingMetrics(item);
+                    return (
+                      <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
+                        <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          {item.id}
+                        </span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">{item.title}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {costStageShort(stage)}
+                        </span>
+                        <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                          {formatThbCompact(m.annualSavingThb)}/yr · ROI {m.roiMonths.toFixed(1)} mo · delay cost {formatThbCompact(m.monthlySavingThb * days / 30)}
+                        </span>
+                        <span className="ml-auto tabular-nums font-bold text-amber-700 dark:text-amber-300">
+                          {formatAge(days)} d
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
+              The number under each stage is how many filtered initiatives are there now. Ages begin
+              with the first stage move this app records
+              {stageAges.unknown > 0
+                ? `, so ${stageAges.unknown} initiative${
+                    stageAges.unknown === 1 ? ' saved before that has' : 's saved before that have'
+                  } no age`
+                : ''}
+              . A No-go initiative keeps its stage and shows red, a pending one amber. The timeline
+              follows the portfolio filters, which are set on the Projects tab.
+            </p>
           </div>
+          </div>
+
         )}
 
         {/* The filters drive the portfolio table and its workstream timeline */}
@@ -1818,201 +2103,6 @@ function DeleteCustomerFeedbackModal({ item, onClose, onConfirm }) {
 // ============================================================================
 // IMPORT PREVIEW (merge / replace) — shared by Cost Saving & Customer Feedback
 // ============================================================================
-
-/**
- * The sheet read, shown before anything is written: which header feeds which
- * field, which rows were read, and which rows were refused and why. Only the
- * confirm button reaches the workspace.
- */
-function CostSheetSyncModal({ state, onRead, onApply, onClose }) {
-  useModalA11y(onClose);
-  const [fileId, setFileId] = useState(state.fileId || '');
-  const preview = state.preview || null;
-  const plan = state.plan || null;
-  const reading = state.status === 'reading';
-  const writes = plan ? plan.adds.length + plan.updates.length : 0;
-  const refused = plan ? plan.refused || [] : [];
-  const stats = [
-    { label: 'New', value: plan ? plan.adds.length : 0, tone: 'text-emerald-700 dark:text-emerald-300' },
-    { label: 'Updated', value: plan ? plan.updates.length : 0, tone: 'text-blue-700 dark:text-blue-300' },
-    { label: 'Unchanged', value: plan ? plan.unchangedCount : 0, tone: 'text-slate-700 dark:text-slate-300' },
-    { label: 'Refused', value: refused.length, tone: refused.length ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400' }
-  ];
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-cost-sheet-sync-modal-title"
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
-      >
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <h3 id="dialog-cost-sheet-sync-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.syncSheetTitle')}</h3>
-          </div>
-          <button aria-label={tr('ui.closeDialog')}
-            type="button"
-            onClick={onClose}
-            className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-3 overflow-y-auto">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="flex-1 min-w-[220px]">
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Sheet id or URL</label>
-              <input aria-label="Sheet id or URL"
-                value={fileId}
-                onChange={(e) => setFileId(e.target.value)}
-                placeholder="Leave blank for this workspace's own sheet"
-                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono text-[11px]"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => onRead(fileId)}
-              disabled={reading}
-              className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-60 text-white font-semibold"
-            >
-              {reading ? 'Reading…' : 'Read sheet'}
-            </button>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-            The server reads the <span className="font-mono">CostProjects</span> tab with your own access and matches
-            its headers to the fields the app stores. Nothing is written to the workspace until you confirm, and a row
-            whose stage or date it cannot read is refused rather than guessed at.
-          </p>
-
-          {state.status === 'error' && (
-            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200">
-              <div className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                Nothing was read
-              </div>
-              <p className="mt-1 break-words">{state.error}</p>
-            </div>
-          )}
-
-          {preview && (
-            <>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 break-all">
-                <span className="font-semibold">{preview.spreadsheet?.name || preview.spreadsheet?.id}</span>
-                {' · '}tab <span className="font-mono">{preview.tab}</span>
-                {' · '}{preview.readCount} row(s) read
-                {' · '}{preview.acceptedCount} readable
-                {' · '}{preview.refusedCount} refused
-              </p>
-
-              {preview.missingFields.length > 0 && (
-                <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    No {preview.missingFields.join(' or ')} column found
-                  </div>
-                  <p className="mt-1">Rows cannot be placed without those fields, so none of them will be written.</p>
-                </div>
-              )}
-
-              <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-                <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Header mapping
-                </div>
-                <table className="w-full text-[11px]">
-                  <tbody>
-                    {preview.columns.map((column) => (
-                      <tr key={`col-${column.index}`} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="px-3 py-1 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {column.header || <span className="italic text-slate-500 dark:text-slate-400">{tr('ui.blank')}</span>}
-                        </td>
-                        <td className={`px-3 py-1 ${column.used ? 'text-slate-600 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-                          {column.used ? column.label : column.note}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {stats.map((stat) => (
-                  <div key={stat.label} className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-                    <div className={`text-base font-bold tabular-nums ${stat.tone}`}>{stat.value}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{stat.label}</div>
-                  </div>
-                ))}
-              </div>
-
-              {preview.rows.length > 0 && (
-                <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-                  {preview.rows.slice(0, 8).map((row) => (
-                    <div key={`row-${row.row}`} className="px-3 py-1.5">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                        R{row.row} · {row.id || 'new'} · {row.title}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {row.stage}
-                        {row.dueDate ? ` · due ${formatMonthDay(row.dueDate)}` : ' · no due date on file'}
-                        {row.model ? ` · ${row.model}` : ''}
-                      </div>
-                    </div>
-                  ))}
-                  {preview.rows.length > 8 && (
-                    <div className="px-3 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                      +{preview.rows.length - 8} more readable row(s)
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {refused.length > 0 && (
-                <div className="border border-rose-200 dark:border-rose-800 rounded-lg divide-y divide-rose-100 dark:divide-rose-900 overflow-hidden">
-                  {refused.slice(0, 8).map((row) => (
-                    <div key={`refused-${row.row}`} className="px-3 py-1.5">
-                      <div className="font-semibold text-rose-800 dark:text-rose-200 truncate">
-                        R{row.row}{row.title ? ` · ${row.title}` : ''}
-                      </div>
-                      <div className="text-[11px] text-rose-700 dark:text-rose-300">{row.reason}</div>
-                    </div>
-                  ))}
-                  {refused.length > 8 && (
-                    <div className="px-3 py-1.5 text-[11px] text-rose-700 dark:text-rose-300">
-                      +{refused.length - 8} more refused row(s)
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            {preview ? (writes > 0 ? `${writes} change(s) ready to write` : 'Nothing new to write') : 'Nothing read yet'}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >{tr('ui.cancel')}</button>
-            <button
-              type="button"
-              onClick={onApply}
-              disabled={writes === 0}
-              className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Write {writes} change(s)
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function ImportMergePreviewModal({ kind, fileName, summary, samples, removedSamples, rejected, onClose, onConfirm }) {
   useModalA11y(onClose);

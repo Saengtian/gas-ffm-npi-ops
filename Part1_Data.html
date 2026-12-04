@@ -211,11 +211,44 @@ function withCanonicalCostStage(item) {
 // it has been there, which is where a cost-down programme actually loses money.
 const COST_STAGE_STALL_DAYS = 30;
 
+// An initiative whose due date is this close (or already past) but which is not
+// yet at the final stage is at risk of missing its date. Used by the dashboard
+// workstream matrix overlay.
+const COST_STAGE_DUE_SOON_DAYS = 14;
+
 // Enough history to age an initiative for years without letting one saved list
 // grow without limit.
 const COST_STAGE_HISTORY_LIMIT = 40;
 
 const COST_STAGE_DAY_MS = 86400000;
+
+/**
+ * Due-soon status for a cost initiative: how many days remain until its due
+ * date (negative when overdue) and whether it is at risk of missing that date
+ * (not yet at the final stage and within COST_STAGE_DUE_SOON_DAYS). Returns
+ * null when the initiative has no readable due date.
+ */
+function costStageDueSoon(item, now = Date.now()) {
+  const due = String((item && item.dueDate) || '').slice(0, 10);
+  if (!isoDateParts(due)) return null;
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const days = Math.round((Date.parse(due) - (Number.isFinite(nowMs) ? nowMs : Date.now())) / COST_STAGE_DAY_MS);
+  const isFinal = costStageIndex(item && item.stage) === COST_SAVING_STAGES.length - 1;
+  const dueSoon = !isFinal && days <= COST_STAGE_DUE_SOON_DAYS;
+  return { days, dueSoon };
+}
+
+/** Median of a list of numbers, or null when there are none. */
+function medianOfNumbers(values) {
+  const nums = (Array.isArray(values) ? values : [])
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
+  if (!nums.length) return null;
+  const mid = Math.floor(nums.length / 2);
+  return nums.length % 2 === 1
+    ? nums[mid]
+    : (nums[mid - 1] + nums[mid]) / 2;
+}
 
 /** A stage entry only counts with a real timestamp behind it. */
 function costStageStamp(value) {
@@ -270,70 +303,6 @@ function recordCostStageMove(item, nextStage, at = new Date().toISOString()) {
  * belong to a family, and a row without one is refused here rather than filed
  * under a made-up model.
  */
-function planCostSheetSync(rows, costProjects) {
-  const norm = (value) => String(value === undefined || value === null ? '' : value).trim().toLowerCase();
-  const same = (a, b) =>
-    typeof a === 'number' || typeof b === 'number'
-      ? Number(a) === Number(b)
-      : String(a === undefined || a === null ? '' : a) === String(b === undefined || b === null ? '' : b);
-  const existing = Array.isArray(costProjects) ? costProjects : [];
-  const byId = new Map(existing.map((item) => [String(item.id), item]));
-  const adds = [];
-  const updates = [];
-  const refused = [];
-  let unchangedCount = 0;
-
-  (rows || []).forEach((row) => {
-    const provided = { ...row.provided };
-    let match = row.id ? byId.get(String(row.id)) || null : null;
-    if (!match) {
-      match =
-        existing.find(
-          (item) => norm(item.title) === norm(provided.title) && norm(item.model) === norm(provided.model)
-        ) || null;
-    }
-    if (!match) {
-      if (!provided.model) {
-        refused.push({ row: row.row, title: row.title, reason: 'no model in the row, so it cannot be added as a new initiative' });
-        return;
-      }
-      adds.push({
-        id: '',
-        title: provided.title,
-        model: provided.model,
-        familyGroup: provided.familyGroup || inferFamilyFromModel(provided.model),
-        phase: provided.phase || 'EVT',
-        side: provided.side || (provided.model === 'X3784' ? 'Single' : 'RHS & LHS'),
-        category: provided.category || COST_SAVING_CATEGORIES[0],
-        vendor: provided.vendor || 'NMB Internal',
-        hcReduction: provided.hcReduction || 0,
-        budgetThb: provided.budgetThb || 0,
-        quotedCostThb: provided.quotedCostThb || 0,
-        annualMaterialSavingThb: provided.annualMaterialSavingThb || 0,
-        feasibility: provided.feasibility || 'Pending',
-        stage: provided.stage,
-        fyTarget: provided.fyTarget || `FY${currentFiscalYear()}`,
-        dueDate: provided.dueDate || '',
-        owner: provided.owner || 'NMB Eng',
-        notes: provided.notes || ''
-      });
-      return;
-    }
-    const changed = Object.keys(provided).filter((key) => !same(match[key], provided[key]));
-    if (changed.length === 0) {
-      unchangedCount += 1;
-      return;
-    }
-    updates.push({
-      id: match.id,
-      label: `${match.id} · ${provided.title || match.title}`,
-      fields: provided,
-      changed
-    });
-  });
-
-  return { adds, updates, refused, unchangedCount };
-}
 
 /** Whole days the initiative has spent in its current stage, or null if unknown. */
 function costStageAgeDays(item, now = Date.now()) {
@@ -348,10 +317,6 @@ function costStageAgeDays(item, now = Date.now()) {
 /**
  * Stage ages across a set of initiatives.
  *
- * The median for a stage is over stays that have *ended*: an initiative still
- * sitting in DFM has no DFM duration yet, so counting it would drag the median
- * towards zero. `samples` says how many stays that median rests on.
- *
  * The stalled list holds initiatives that are still in a working stage past
  * COST_STAGE_STALL_DAYS. A No-go initiative and one already at the last stage are
  * not stalled - neither is going anywhere - and an initiative whose entry date is
@@ -360,22 +325,12 @@ function costStageAgeDays(item, now = Date.now()) {
 function buildCostStageAges(items, now = Date.now()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   const terminalStage = COST_SAVING_STAGES[COST_SAVING_STAGES.length - 1];
-  const stays = {};
   const byId = {};
   const stalled = [];
   let unknown = 0;
 
   (Array.isArray(items) ? items : []).forEach((item) => {
     const history = sanitizeCostStageHistory(item && item.stageHistory);
-    for (let i = 1; i < history.length; i += 1) {
-      const from = Date.parse(history[i - 1].at);
-      const to = Date.parse(history[i].at);
-      if (!(to >= from)) continue;
-      const days = Math.floor((to - from) / COST_STAGE_DAY_MS);
-      const stage = history[i - 1].stage;
-      if (!stays[stage]) stays[stage] = [];
-      stays[stage].push(days);
-    }
 
     const stage = costStageOf(item.stage);
     const since = history.length ? history[history.length - 1].at : '';
@@ -394,22 +349,17 @@ function buildCostStageAges(items, now = Date.now()) {
     stalled.push({ ...row, item });
   });
 
-  const medians = {};
-  COST_SAVING_STAGES.forEach((stage) => {
-    const sorted = (stays[stage] || []).slice().sort((a, b) => a - b);
-    const mid = sorted.length / 2;
-    medians[stage] = {
-      samples: sorted.length,
-      days: sorted.length
-        ? sorted.length % 2
-          ? sorted[(sorted.length - 1) / 2]
-          : (sorted[mid - 1] + sorted[mid]) / 2
-        : null
-    };
+  // Value-weighted: annual saving first, then faster payback (lower ROI), then
+  // how long it has been stuck, so ROI and urgency both shape the order.
+  stalled.sort((a, b) => {
+    const ma = computeCostSavingMetrics(a.item);
+    const mb = computeCostSavingMetrics(b.item);
+    if (ma.annualSavingThb !== mb.annualSavingThb) return mb.annualSavingThb - ma.annualSavingThb;
+    if (ma.roiMonths !== mb.roiMonths) return ma.roiMonths - mb.roiMonths;
+    if (a.days !== b.days) return b.days - a.days;
+    return String(a.id).localeCompare(String(b.id));
   });
-
-  stalled.sort((a, b) => b.days - a.days || String(a.id).localeCompare(String(b.id)));
-  return { byId, medians, stalled, unknown };
+  return { byId, stalled, unknown };
 }
 
 const COST_TIMELINE_PAD_DAYS = 10;
@@ -10845,7 +10795,6 @@ const LANGUAGE_MESSAGES = {
     'ui.expandAll': 'Expand all',
     'ui.collapseAll': 'Collapse all',
     'ui.reloadSheet': 'Reload from Sheet',
-    'ui.syncSheet': 'Sync from sheet',
     'ui.saveSheetNow': 'Save to Sheet now',
     'ui.openGateSignOff': 'Open Gate Sign-Off',
     'ui.openAil': 'Open AIL',
@@ -10904,7 +10853,6 @@ const LANGUAGE_MESSAGES = {
     'view.timeline': 'Workstream Timeline \u2014 Proposal to Qualification',
     'view.deleteCost': 'Delete Cost Initiative',
     'view.deleteFeedback': 'Delete Customer Feedback',
-    'view.syncSheetTitle': 'Sync from a Google Sheet',
     'view.restoreBackup': 'Restore workspace from backup',
     'view.workspaceJson': 'Workspace JSON',
     'view.stateHistory': 'State history',
@@ -11799,7 +11747,6 @@ const LANGUAGE_MESSAGES = {
     'ui.expandAll': 'ขยายทั้งหมด',
     'ui.collapseAll': 'ย่อทั้งหมด',
     'ui.reloadSheet': 'โหลดใหม่จากชีต',
-    'ui.syncSheet': 'ซิงก์จากชีต',
     'ui.saveSheetNow': 'บันทึกลงชีตทันที',
     'ui.openGateSignOff': 'เปิดการลงนามเกต',
     'ui.openAil': 'เปิด AIL',
@@ -11858,7 +11805,6 @@ const LANGUAGE_MESSAGES = {
     'view.timeline': 'ไทม์ไลน์งาน \u2014 ข้อเสนอถึงการรับรอง',
     'view.deleteCost': 'ลบโครงการลดต้นทุน',
     'view.deleteFeedback': 'ลบข้อคิดเห็นลูกค้า',
-    'view.syncSheetTitle': 'ซิงก์จาก Google Sheet',
     'view.restoreBackup': 'กู้คืนเวิร์กสเปซจากไฟล์สำรอง',
     'view.workspaceJson': 'JSON เวิร์กสเปซ',
     'view.stateHistory': 'ประวัติสถานะ',
@@ -12753,7 +12699,6 @@ const LANGUAGE_MESSAGES = {
     'ui.expandAll': 'すべて展開',
     'ui.collapseAll': 'すべて折りたたむ',
     'ui.reloadSheet': 'シートから再読込',
-    'ui.syncSheet': 'シートから同期',
     'ui.saveSheetNow': '今すぐシートに保存',
     'ui.openGateSignOff': 'ゲート承認を開く',
     'ui.openAil': 'AILを開く',
@@ -12812,7 +12757,6 @@ const LANGUAGE_MESSAGES = {
     'view.timeline': 'ワークストリームタイムライン \u2014 提案から認定まで',
     'view.deleteCost': 'コスト施策を削除',
     'view.deleteFeedback': '顧客フィードバックを削除',
-    'view.syncSheetTitle': 'Googleスプレッドシートから同期',
     'view.restoreBackup': 'バックアップからワークスペースを復元',
     'view.workspaceJson': 'ワークスペースJSON',
     'view.stateHistory': '状態履歴',

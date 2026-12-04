@@ -27,7 +27,6 @@ Users saw `Sheet Synced · Rev #27` but edited `Projects` / `Tasks` in the Googl
 ## Constraints
 
 - `syncMirrorSheets_()` is the only writer of the seven mirror tabs; `writeTable()` currently writes headers at row 1 and data from row 2.
-- `previewCostSheetSync()` expects row 1 to be headers on whatever sheet/tab the user selects. A user could point it at the internal `CostProjects` tab, so the row shift is a known, documented trade-off.
 - Only `Code.js` needs to change; the web bundle does not.
 
 ## Approaches considered

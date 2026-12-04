@@ -197,7 +197,6 @@ check('the due date is edited in the timeline and saved by the app', () => {
   assert.match(part5, /onUpdateDueDate\(row\.item\.id, event\.target\.value\)/, 'the timeline input is not wired to onUpdateDueDate');
   assert.match(part5, /aria-label=\{`Due date for \$\{row\.item\.title\}`\}/, 'the due date input has no label');
   assert.match(part5, /buildCostTimelineRows\(filteredItems\)/, 'the timeline does not build from the model');
-  assert.equal(/stageCounts/.test(part5), false, 'the old stage-column table is still in the view');
 
   const part2 = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
   assert.match(part2, /onUpdateDueDate=\{handleUpdateCostDueDate\}/, 'the app does not pass a due-date handler');

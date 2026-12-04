@@ -29,7 +29,6 @@ const FILLER_HEIGHT = 900;
 /** Props the blanket values get wrong, per dialog. */
 const OVERRIDES = {
   ProgramSetupModal: { open: true, formKey: 0 },
-  CostSheetSyncModal: { state: { status: 'idle', message: '', rows: [], preview: null } },
   ApproverSignOffModal: { selectedLineKeys: [], allLineVariants: [] },
   StateHistoryPanel: { revisions: [], data: null, selectedMeta: null },
   ImportMergePreviewModal: { kind: 'masterSpecs', samples: [], removedSamples: [], rejected: [] },
