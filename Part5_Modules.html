@@ -397,6 +397,16 @@ function CostSavingView({
                             >
                               {ageUnknown ? 'age unknown' : `${age.days} d here`}
                             </span>
+                            {stalled && index < COST_SAVING_STAGES.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateStage(item.id, COST_SAVING_STAGES[index + 1])}
+                                className="ml-1.5 inline-flex items-center gap-1 rounded-md border border-amber-300 dark:border-amber-500/60 bg-amber-100 dark:bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/30"
+                                title={`Advance ${item.id} to ${costStageShort(COST_SAVING_STAGES[index + 1])}`}
+                              >
+                                Advance → {costStageShort(COST_SAVING_STAGES[index + 1])}
+                              </button>
+                            )}
                           </div>
                         </div>
 
