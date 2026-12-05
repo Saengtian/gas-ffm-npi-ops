@@ -160,18 +160,29 @@ const RUN_PROBE = `(async () => {
   };
 })()`;
 
-const HEADING_WORDING = {
-  en: 'Model × Stage / Config × Side',
-  th: 'รุ่น × ขั้นตอน / คอนฟิก × ด้าน',
-  ja: 'モデル × 工程 / 構成 × 側面'
+const COPY_WORDING = {
+  en: {
+    heading: 'Model × Stage / Config × Side',
+    hint: 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to compare its distribution, or a Cpk value for that single reading.'
+  },
+  th: {
+    heading: 'รุ่น × ขั้นตอน / คอนฟิก × ด้าน',
+    hint: 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อคอนฟิก · ด้าน ภายใต้รุ่น · ขั้นตอน คลิกที่ตัวแปรเพื่อเปรียบเทียบการแจกแจง หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น'
+  },
+  ja: {
+    heading: 'モデル × 工程 / 構成 × 側面',
+    hint: '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程ごとの構成 · 側面を 1 列にしています。変数をクリックすると分布を比較でき、Cpk 値をクリックするとその 1 件の測定値を確認できます。'
+  }
 };
 
-const RUN_HEADING_PROBE = `(async () => {
+const RUN_COPY_PROBE = `(async () => {
   ${BOOT}
+  const clean = (element) => element.textContent.replace(/\\s+/g, ' ').trim();
   return {
-    headings: [...document.querySelectorAll('main h2')].map((heading) =>
-      heading.textContent.replace(/\\s+/g, ' ').trim()
-    )
+    copy: [...document.querySelectorAll('main h2')].map((heading) => ({
+      heading: clean(heading),
+      hint: heading.nextElementSibling ? clean(heading.nextElementSibling) : ''
+    }))
   };
 })()`;
 
@@ -247,21 +258,29 @@ try {
         );
       });
 
-      const headings = {};
-      for (const code of Object.keys(HEADING_WORDING)) {
+      const copy = {};
+      for (const code of Object.keys(COPY_WORDING)) {
         await browser.evaluate(`localStorage.setItem('ffm-language', '${code}')`);
         await browser.navigate(url);
-        const heading = await browser.evaluate(RUN_HEADING_PROBE);
-        if (heading?.error) throw new Error(`${code} heading: ${heading.error}`);
-        headings[code] = heading.headings;
+        const rendered = await browser.evaluate(RUN_COPY_PROBE);
+        if (rendered?.error) throw new Error(`${code} copy: ${rendered.error}`);
+        copy[code] = rendered.copy;
       }
 
       test('cpk.matrixHeading is localized in English, Thai and Japanese', () => {
-        for (const [code, expected] of Object.entries(HEADING_WORDING)) {
+        for (const [code, expected] of Object.entries(COPY_WORDING)) {
           assert.ok(
-            headings[code].includes(expected),
-            `${code} matrix heading read ${JSON.stringify(headings[code])}`
+            copy[code].some((entry) => entry.heading === expected.heading),
+            `${code} matrix heading read ${JSON.stringify(copy[code].map((entry) => entry.heading))}`
           );
+        }
+      });
+
+      test('cpk.matrixHint matches the two-row heading in every language', () => {
+        for (const [code, expected] of Object.entries(COPY_WORDING)) {
+          const entry = copy[code].find((candidate) => candidate.heading === expected.heading);
+          assert.ok(entry, `${code} matrix heading was not found`);
+          assert.equal(entry.hint, expected.hint, `${code} matrix hint read ${JSON.stringify(entry.hint)}`);
         }
       });
     } finally {
