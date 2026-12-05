@@ -6017,12 +6017,12 @@ function CpkMasterSpecsView({
                             id={cpkColumnFocusId(col)}
                             tabIndex={-1}
                             scope="col"
-                            className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            className="py-0.5 px-1 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             title={columnContext}
                           >
                             <span className="inline-flex items-center gap-1">
                               <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
-                                {[col.config, col.side].filter(Boolean).join(' × ')}
+                                {[col.config, col.side].filter(Boolean).join('*')}
                               </span>
                               <button
                                 type="button"
@@ -6045,7 +6045,7 @@ function CpkMasterSpecsView({
                         <tr>
                           <td
                             colSpan={1 + cpkColumns.length}
-                            className="py-1.5 px-3.5 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
+                            className="py-0.5 px-2 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
                           >
                             {stationLabel(group.station)}
                           </td>
@@ -6055,7 +6055,7 @@ function CpkMasterSpecsView({
                             key={spec.id}
                             className="border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:bg-slate-50/80 dark:hover:bg-slate-800/80"
                           >
-                            <td className="py-1.5 px-3.5 border-r border-slate-200/80 dark:border-slate-800/80">
+                            <td className="py-0.5 px-2 border-r border-slate-200/80 dark:border-slate-800/80">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
                                   <div className="font-bold text-slate-900 dark:text-slate-100">
@@ -6094,7 +6094,7 @@ function CpkMasterSpecsView({
                                 return (
                                   <td
                                     key={col.key}
-                                    className="py-1.5 px-1.5 text-center text-slate-300 dark:text-slate-300"
+                                    className="py-0.5 px-1 text-center text-slate-300 dark:text-slate-300"
                                   >
                                     —
                                   </td>
@@ -6123,7 +6123,7 @@ function CpkMasterSpecsView({
                                   })` +
                                   (referenceOnly ? ' · shown for reference, not counted' : '');
                               return (
-                                <td key={col.key} className="py-1.5 px-1.5 text-center">
+                                <td key={col.key} className="py-0.5 px-1 text-center">
                                   <button
                                     type="button"
                                     onClick={() => onOpenCpkChart(rec)}
