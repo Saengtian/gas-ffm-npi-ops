@@ -5988,14 +5988,14 @@ function CpkMasterSpecsView({
                       <th
                         rowSpan={2}
                         scope="col"
-                        className="py-2.5 px-3.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 align-bottom"
+                        className="py-1 px-3.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 align-bottom"
                       >{tr('cpk.stationVariableSpec')}</th>
                       {cpkModelStages.map((group) => (
                         <th
                           key={`model-stage-${group.model}-${group.phase}`}
                           colSpan={group.count}
                           scope="colgroup"
-                          className="py-2 px-2 text-center whitespace-nowrap min-w-[92px] border-r border-b border-slate-200 dark:border-slate-800"
+                          className="py-1 px-2 text-center whitespace-nowrap min-w-[92px] border-r border-b border-slate-200 dark:border-slate-800"
                         >
                           <span className="font-bold normal-case text-slate-800 dark:text-slate-100">
                             {[group.model, phaseLabel(group.phase)].filter(Boolean).join(' × ')}
@@ -6017,7 +6017,7 @@ function CpkMasterSpecsView({
                             id={cpkColumnFocusId(col)}
                             tabIndex={-1}
                             scope="col"
-                            className="py-0.5 px-1 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            className="py-0 px-1 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             title={columnContext}
                           >
                             <span className="inline-flex items-center gap-1">
@@ -6045,7 +6045,7 @@ function CpkMasterSpecsView({
                         <tr>
                           <td
                             colSpan={1 + cpkColumns.length}
-                            className="py-0.5 px-2 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
+                            className="py-0 px-2 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
                           >
                             {stationLabel(group.station)}
                           </td>
@@ -6055,7 +6055,7 @@ function CpkMasterSpecsView({
                             key={spec.id}
                             className="border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:bg-slate-50/80 dark:hover:bg-slate-800/80"
                           >
-                            <td className="py-0.5 px-2 border-r border-slate-200/80 dark:border-slate-800/80">
+                            <td className="py-0 px-2 border-r border-slate-200/80 dark:border-slate-800/80">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
                                   <div className="font-bold text-slate-900 dark:text-slate-100">
@@ -6068,7 +6068,7 @@ function CpkMasterSpecsView({
                                       cpkColumns.some(
                                         (col) => cpkCells.get(`${col.key}\u0000${spec.id}`)?.provisional
                                       )) && (
-                                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[11px] font-bold">{tr('cpk.provisionalLimits')}</span>
+                                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[11px] font-bold">{tr('cpk.provisionalLimits')}</span>
                                     )}
                                   </div>
                                 </div>
@@ -6094,7 +6094,7 @@ function CpkMasterSpecsView({
                                 return (
                                   <td
                                     key={col.key}
-                                    className="py-0.5 px-1 text-center text-slate-300 dark:text-slate-300"
+                                    className="py-0 px-1 text-center text-slate-300 dark:text-slate-300"
                                   >
                                     —
                                   </td>
@@ -6123,7 +6123,7 @@ function CpkMasterSpecsView({
                                   })` +
                                   (referenceOnly ? ' · shown for reference, not counted' : '');
                               return (
-                                <td key={col.key} className="py-0.5 px-1 text-center">
+                                <td key={col.key} className="py-0 px-1 text-center">
                                   <button
                                     type="button"
                                     onClick={() => onOpenCpkChart(rec)}
