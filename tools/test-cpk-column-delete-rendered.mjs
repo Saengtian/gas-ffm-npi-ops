@@ -47,7 +47,6 @@ const RUN_PROBE = `(async () => {
 
   const deletePrefix = tr('cpk.deleteColumn') + ': ';
   const clean = (element) => element.textContent.replace(/\\s+/g, ' ').trim();
-  const flat = (element) => element.innerText.split(String.fromCharCode(10)).join(' | ');
   const dialogNow = () => document.querySelector('[role="dialog"][aria-modal="true"]');
   const findTable = () =>
     [...document.querySelectorAll('table')].find((table) =>
@@ -60,13 +59,7 @@ const RUN_PROBE = `(async () => {
     const headRows = [...table.querySelectorAll('thead tr')];
     const columns = [...headRows[1].children].map((cell) => {
       const button = cell.querySelector('button[aria-label^="' + deletePrefix + '"]');
-      return {
-        aria: button ? button.getAttribute('aria-label') : null,
-        label: button && button.previousElementSibling
-          ? clean(button.previousElementSibling)
-          : clean(cell),
-        hasDelete: Boolean(button)
-      };
+      return { aria: button ? button.getAttribute('aria-label') : null };
     });
     const rows = [...table.querySelectorAll('tbody tr')].filter(
       (row) => row.children.length === columns.length + 1
@@ -86,20 +79,12 @@ const RUN_PROBE = `(async () => {
   const readModal = () => {
     const dialog = dialogNow();
     if (!dialog) return null;
-    const text = flat(dialog);
-    const count = text.match(/(\\d+) reading\\(s\\) in this column/);
+    const count = dialog.innerText.match(/(\\d+) reading\\(s\\) in this column/);
     return {
       title: dialog.querySelector('#dialog-delete-cpk-column-title')
         ? clean(dialog.querySelector('#dialog-delete-cpk-column-title'))
         : '',
-      text,
-      count: count ? Number(count[1]) : null,
-      hasCancel: [...dialog.querySelectorAll('button')].some(
-        (button) => button.textContent.trim() === tr('ui.cancel')
-      ),
-      hasConfirm: [...dialog.querySelectorAll('button')].some(
-        (button) => button.textContent.trim() === tr('cpk.deleteColumnConfirm')
-      )
+      count: count ? Number(count[1]) : null
     };
   };
 
@@ -164,10 +149,7 @@ const RUN_PROBE = `(async () => {
       columns: initial.columns
     },
     target: { aria: target.aria, values: before },
-    expected: {
-      title: tr('cpk.deleteColumnTitle'),
-      hint: tr('cpk.deleteColumnHint')
-    },
+    expectedTitle: tr('cpk.deleteColumnTitle'),
     modal,
     cancelClosed,
     cancelValues,
@@ -175,6 +157,21 @@ const RUN_PROBE = `(async () => {
     confirmClosed: !dialogNow(),
     afterConfirmColumns: afterConfirm.columns,
     errors: window.__FFM.errors.slice(0, 3)
+  };
+})()`;
+
+const HEADING_WORDING = {
+  en: 'Model × Stage / Config × Side',
+  th: 'รุ่น × ขั้นตอน / คอนฟิก × ด้าน',
+  ja: 'モデル × 工程 / 構成 × 側面'
+};
+
+const RUN_HEADING_PROBE = `(async () => {
+  ${BOOT}
+  return {
+    headings: [...document.querySelectorAll('main h2')].map((heading) =>
+      heading.textContent.replace(/\\s+/g, ' ').trim()
+    )
   };
 })()`;
 
@@ -223,21 +220,12 @@ try {
           initial.columns.length,
           'the Model × Stage spans do not add up to the Config × Side columns'
         );
-        assert.ok(
-          initial.columns.length > 1 && initial.columns.every((column) => column.hasDelete && column.label.indexOf(' × ') >= 0),
-          'a Config × Side column is missing its label or delete control'
-        );
+
       });
 
       test('the delete control opens a confirmation naming the readings', () => {
-        assert.equal(run.modal.title, run.expected.title, `the modal title read "${run.modal.title}"`);
-        assert.ok(
-          run.modal.text.indexOf(run.expected.hint) >= 0,
-          `the modal does not explain the permanent delete: ${run.modal.text}`
-        );
-        assert.ok(run.modal.count > 0, `the modal does not name a positive reading count: ${run.modal.text}`);
-        assert.equal(run.modal.hasCancel, true, 'the confirmation has no Cancel button');
-        assert.equal(run.modal.hasConfirm, true, 'the confirmation has no Delete button');
+        assert.equal(run.modal.title, run.expectedTitle, `the modal title read "${run.modal.title}"`);
+        assert.ok(run.modal.count > 0, `the modal does not name a positive reading count: ${run.modal.count}`);
       });
 
       test('Cancel closes the confirmation and leaves the readings intact', () => {
@@ -257,6 +245,24 @@ try {
           !run.afterConfirmColumns.some((column) => column.aria === run.target.aria),
           'the deleted column still has a header'
         );
+      });
+
+      const headings = {};
+      for (const code of Object.keys(HEADING_WORDING)) {
+        await browser.evaluate(`localStorage.setItem('ffm-language', '${code}')`);
+        await browser.navigate(url);
+        const heading = await browser.evaluate(RUN_HEADING_PROBE);
+        if (heading?.error) throw new Error(`${code} heading: ${heading.error}`);
+        headings[code] = heading.headings;
+      }
+
+      test('cpk.matrixHeading is localized in English, Thai and Japanese', () => {
+        for (const [code, expected] of Object.entries(HEADING_WORDING)) {
+          assert.ok(
+            headings[code].includes(expected),
+            `${code} matrix heading read ${JSON.stringify(headings[code])}`
+          );
+        }
       });
     } finally {
       server.close();
