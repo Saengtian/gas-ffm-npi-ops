@@ -151,6 +151,8 @@ const RUN_PROBE = `(async () => {
   const toastMatch = document.body.innerText.match(/Deleted Cpk column[^\\n]*?(\\d+) reading\\(s\\)/);
   const toastCount = toastMatch ? Number(toastMatch[1]) : null;
   const emptyBadge = document.body.innerText.match(/(\\d+) CTQs? (?:has|have) no readings/);
+  const active = document.activeElement;
+  const live = document.querySelector('[role="status"][aria-live="polite"]');
 
   return {
     initial: {
@@ -169,6 +171,15 @@ const RUN_PROBE = `(async () => {
     afterConfirmColumns: afterConfirm.columns,
     afterConfirmSpecs: afterConfirm.specNames,
     emptyBadge: emptyBadge ? emptyBadge[0] : null,
+    focusAfterConfirm: active
+      ? {
+          tag: active.tagName,
+          id: active.id || null,
+          aria: active.getAttribute('aria-label'),
+          text: active.innerText.replace(/\\s+/g, ' ').trim()
+        }
+      : null,
+    liveRegionText: live ? live.innerText.replace(/\\s+/g, ' ').trim() : null,
     toastCount,
     errors: window.__FFM.errors.slice(0, 3)
   };
@@ -310,6 +321,31 @@ try {
         assert.ok(
           run.emptyBadge,
           'the section does not say how many CTQ have no readings after the delete'
+        );
+      });
+
+      test('the delete reports itself in a live region', () => {
+        assert.ok(run.liveRegionText !== null, 'no aria-live status region was rendered');
+        assert.match(
+          run.liveRegionText,
+          /Deleted Cpk column/,
+          `the live region read ${JSON.stringify(run.liveRegionText)}`
+        );
+        assert.match(
+          run.liveRegionText,
+          /\d+ reading\(s\)/,
+          'the announced message carries no reading count'
+        );
+      });
+
+      test('focus moves to a surviving column header, not the removed button', () => {
+        const focus = run.focusAfterConfirm;
+        assert.ok(focus, 'nothing held focus after the delete');
+        assert.notEqual(focus.tag, 'BODY', 'focus fell back to the document body after the delete');
+        assert.equal(focus.tag, 'TH', `focus landed on ${focus.tag} instead of a column header`);
+        assert.ok(
+          focus.id && focus.id.startsWith('cpk-col-'),
+          `the focus target has no column id: ${focus.id}`
         );
       });
 

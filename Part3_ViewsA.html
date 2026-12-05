@@ -5028,6 +5028,30 @@ function summarizeCpkCells(cells) {
   };
 }
 
+const CPK_MATRIX_ID = 'cpk-matrix';
+
+// A delete removes the very button that opened its dialog, so focus has to move to
+// something that survives it. These ids are built from the context, not from a
+// column's position, so the neighbour keeps its id when the deleted column leaves.
+function cpkFocusSlug(value) {
+  return String(value || '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase();
+}
+
+function cpkColumnFocusId(column) {
+  return `cpk-col-${cpkFocusSlug(
+    [column.family, column.model, column.phase, column.config, column.side]
+      .filter(Boolean)
+      .join('-')
+  )}`;
+}
+
+function cpkSectionFocusId(family) {
+  return `cpk-section-${cpkFocusSlug(family)}`;
+}
+
 const CPK_FAMILY_ORDER = ['MB14"', 'MB16"', 'MacMini', 'iMac', 'Display'];
 
 function cpkFamilyRank(family) {
@@ -5167,6 +5191,10 @@ function CpkMasterSpecsView({
   // Deleting a column is permanent: the modal holds the column whose readings
   // will be removed, and Cancel leaves the matrix untouched.
   const [pendingCpkColumn, setPendingCpkColumn] = useState(null);
+  // A delete removes the button that opened the dialog, so the modal's own focus
+  // restore lands on a detached node. Park the surviving element's id here and
+  // focus it once the matrix has re-rendered without the column.
+  const [focusAfterCpkDelete, setFocusAfterCpkDelete] = useState(null);
 
   const specMap = useMemo(() => {
     const m = {};
@@ -5311,6 +5339,25 @@ function CpkMasterSpecsView({
     activeCpkFamily === 'ALL'
       ? cpkFamilyMatrices
       : cpkFamilyMatrices.filter((section) => section.family === activeCpkFamily);
+
+  useEffect(() => {
+    if (!focusAfterCpkDelete) return;
+    const target =
+      document.getElementById(focusAfterCpkDelete) || document.getElementById(CPK_MATRIX_ID);
+    if (target && typeof target.focus === 'function') target.focus();
+    setFocusAfterCpkDelete(null);
+  }, [focusAfterCpkDelete, visibleCpkFamilyMatrices]);
+
+  // Where focus goes after a delete: the next surviving column header in the same
+  // family, else the previous one, else the section heading, else the matrix.
+  const cpkFocusAfterDelete = (column) => {
+    const section = visibleCpkFamilyMatrices.find((candidate) => candidate.family === column.family);
+    if (!section) return CPK_MATRIX_ID;
+    const index = section.columns.findIndex((candidate) => candidate.key === column.key);
+    const neighbour =
+      index >= 0 ? section.columns[index + 1] || section.columns[index - 1] : null;
+    return neighbour ? cpkColumnFocusId(neighbour) : cpkSectionFocusId(section.family);
+  };
 
   const cpkSectionRollup = (section) => {
     const cells = [];
@@ -5805,7 +5852,12 @@ function CpkMasterSpecsView({
               </div>
             </div>
 
-            <div ref={matrixRef} className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div
+              id={CPK_MATRIX_ID}
+              ref={matrixRef}
+              tabIndex={-1}
+              className="divide-y divide-slate-200 dark:divide-slate-800 focus:outline-none"
+            >
               {cpkFamilyMatrices.length === 0 ? (
                 <div className="px-6 py-10 text-center">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -5849,7 +5901,11 @@ function CpkMasterSpecsView({
                       <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="w-2.5 h-2.5 rounded-sm bg-blue-500" aria-hidden="true" />
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                          <h3
+                            id={cpkSectionFocusId(section.family)}
+                            tabIndex={-1}
+                            className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          >
                             Family · {section.family}
                           </h3>
                           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
@@ -5929,8 +5985,10 @@ function CpkMasterSpecsView({
                         return (
                           <th
                             key={col.key}
+                            id={cpkColumnFocusId(col)}
+                            tabIndex={-1}
                             scope="col"
-                            className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px]"
+                            className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             title={columnContext}
                           >
                             <span className="inline-flex items-center gap-1">
@@ -6227,8 +6285,10 @@ function CpkMasterSpecsView({
               onClose={() => setPendingCpkColumn(null)}
               onConfirm={() => {
                 const column = pendingCpkColumn;
+                const nextFocus = cpkFocusAfterDelete(column);
                 setPendingCpkColumn(null);
                 if (column && onDeleteCpkColumn) onDeleteCpkColumn(column);
+                setFocusAfterCpkDelete(nextFocus);
               }}
             />
           );

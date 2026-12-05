@@ -5487,31 +5487,39 @@ function App() {
         );
       })()}
 
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-start gap-2 max-w-md ${
-            toast.tone === 'warning'
-              ? 'bg-amber-950 text-amber-100 dark:text-amber-100 border-amber-800'
-              : 'bg-slate-900 dark:bg-slate-700 text-white border-slate-700'
-          }`}
-        >
-          {toast.tone === 'warning' ? (
-            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-400 shrink-0" />
-          )}
-          <span className="whitespace-pre-line">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => toastControllerRef.current.hide()}
-            aria-label="Dismiss notification"
-            className="ml-1 p-1.5 rounded text-current/70 hover:text-current shrink-0"
+      {/* Toast Notification: the live region is always mounted, so a message that
+          appears inside it is announced rather than only drawn. */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none"
+      >
+        {toast && (
+          <div
+            className={`pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-start gap-2 max-w-md ${
+              toast.tone === 'warning'
+                ? 'bg-amber-950 text-amber-100 dark:text-amber-100 border-amber-800'
+                : 'bg-slate-900 dark:bg-slate-700 text-white border-slate-700'
+            }`}
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            {toast.tone === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-400 shrink-0" />
+            )}
+            <span className="whitespace-pre-line">{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => toastControllerRef.current.hide()}
+              aria-label="Dismiss notification"
+              className="ml-1 p-1.5 rounded text-current/70 hover:text-current shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
     </LanguageContext.Provider>
     </ErrorBoundary>
