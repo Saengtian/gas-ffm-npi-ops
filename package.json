@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "description": "FFM NPI Ops — Google Apps Script web app. Local tooling only; nothing here is deployed.",
   "scripts": {
-    "build": "node tools/build.mjs",
+    "build": "node tools/build.mjs && node tools/build-css.mjs",
+    "build:css": "node tools/build-css.mjs",
     "preview": "python build_local_preview.py",
     "test": "node tools/run-tests.mjs",
     "prepare": "node tools/install-hooks.mjs",
@@ -14,6 +15,7 @@
   "devDependencies": {
     "esbuild": "0.24.2",
     "react": "18.2.0",
-    "react-dom": "18.2.0"
+    "react-dom": "18.2.0",
+    "tailwindcss": "3.4.17"
   }
 }
