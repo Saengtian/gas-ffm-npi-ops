@@ -153,6 +153,11 @@ const RUN_PROBE = `(async () => {
   const emptyBadge = document.body.innerText.match(/(\\d+) CTQs? (?:has|have) no readings/);
   const active = document.activeElement;
   const live = document.querySelector('[role="status"][aria-live="polite"]');
+  // The section's share line, not the workspace headline: the Cpk view prints
+  // "Cpk ≥ 1.33:" with a percentage and a green/valid total.
+  const share = [...document.querySelectorAll('span')].find(
+    (node) => node.textContent.indexOf('Cpk ≥ 1.33:') >= 0
+  );
 
   return {
     initial: {
@@ -171,6 +176,8 @@ const RUN_PROBE = `(async () => {
     afterConfirmColumns: afterConfirm.columns,
     afterConfirmSpecs: afterConfirm.specNames,
     emptyBadge: emptyBadge ? emptyBadge[0] : null,
+    emptyBadgeCount: emptyBadge ? Number(emptyBadge[1]) : null,
+    shareText: share ? share.textContent.replace(/\\s+/g, ' ').trim() : null,
     focusAfterConfirm: active
       ? {
           tag: active.tagName,
@@ -321,6 +328,26 @@ try {
         assert.ok(
           run.emptyBadge,
           'the section does not say how many CTQ have no readings after the delete'
+        );
+      });
+
+      test('the section share names the CTQs it cannot measure', () => {
+        assert.ok(run.shareText, 'the section rendered no Cpk ≥ 1.33 share');
+        assert.match(
+          run.shareText,
+          /Cpk ≥ 1\.33: \d+% \(\d+\/\d+\)/,
+          `the share lost its percentage or valid total: ${JSON.stringify(run.shareText)}`
+        );
+        assert.ok(run.emptyBadgeCount > 0, 'the delete left no CTQ without readings to account for');
+        assert.ok(
+          run.shareText.indexOf(`${run.emptyBadgeCount} of `) >= 0,
+          `the share does not name the ${run.emptyBadgeCount} CTQ(s) it cannot measure: ` +
+            JSON.stringify(run.shareText)
+        );
+        assert.match(
+          run.shareText,
+          /CTQs? without readings/,
+          `the share does not say what the missing CTQ count means: ${JSON.stringify(run.shareText)}`
         );
       });
 

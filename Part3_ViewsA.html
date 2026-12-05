@@ -5932,6 +5932,20 @@ function CpkMasterSpecsView({
                           ) : (
                             <>{tr('cpk.noReadingYet')}</>
                           )}
+                          {/* The share counts readings, so a CTQ whose last column was
+                              deleted leaves the denominator and lifts the percentage.
+                              Naming the CTQs the family still has but cannot measure
+                              keeps the number next to what it does not cover. */}
+                          {section.withoutReadings > 0 && (
+                            <span className="font-medium text-slate-500 dark:text-slate-400">
+                              {' '}
+                              ·{' '}
+                              {tr('cpk.shareWithoutReadings', {
+                                without: section.withoutReadings,
+                                ctqs: ctqCount
+                              })}
+                            </span>
+                          )}
                           {rollup.provisional > 0 && (
                             <span className="font-medium text-slate-500 dark:text-slate-400">
                               {' '}
