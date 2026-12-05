@@ -5274,6 +5274,16 @@ function CpkMasterSpecsView({
       });
     }
 
+    // A family whose every column was deleted still has its CTQs, and they must
+    // stay listed as dashes with the family's share instead of the whole section
+    // vanishing. Seed the family from its confirmed CTQs so the section survives
+    // with zero columns; families that still carry a reading are already present.
+    visibleSpecsForMatrix.forEach((spec) => {
+      if (spec.limitsProvisional === true) return;
+      const family = familyOf(spec.model);
+      if (!byFamily.has(family)) byFamily.set(family, []);
+    });
+
     const stageRank = (station) => orderedRank(PROCESS_STEPS, PROCESS_STEP_BY_STATION[station] || '');
     return Array.from(byFamily.entries())
       .map(([family, familyRecords]) => {
