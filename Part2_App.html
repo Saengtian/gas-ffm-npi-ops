@@ -2697,7 +2697,7 @@ function App() {
     // reading in the column, so the toast reports the same records the confirmation
     // named. The key names one family, so no other family's readings go.
     const readings = readingsForCpkColumn(column);
-    setCpkRecords((prev) => prev.filter((record) => cpkColumnKey(record) !== column.key));
+    setCpkRecords((prev) => removeCpkColumnRecords(prev, column.key));
     const context = [column.family, column.model, column.phase, column.config, column.side]
       .filter(Boolean)
       .join(' · ');

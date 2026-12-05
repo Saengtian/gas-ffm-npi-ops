@@ -4943,6 +4943,15 @@ function cpkColumnRecords(records, key) {
 }
 
 /**
+ * The records a column delete leaves behind. Two families can share model ·
+ * phase · config · side, so the filter goes through the same key as the count:
+ * a delete can only ever clear one family's readings.
+ */
+function removeCpkColumnRecords(records, key) {
+  return (records || []).filter((record) => cpkColumnKey(record) !== key);
+}
+
+/**
  * The readings a column delete is about to remove, one CSV row per reading, so
  * the operator can keep a copy before a permanent delete. The raw measurements
  * ride along in one field because the reading is the row, not each measurement.
