@@ -13,7 +13,7 @@ const slice = html.slice(start, end + 'pushRef.current = pushToGoogleSheet;'.len
 // Isolate the success branch from `revisionRef.current = outcome.revision` to `.withFailureHandler`
 const successStart = slice.indexOf('revisionRef.current = outcome.revision;');
 if (successStart === -1) throw new Error('success branch start not found');
-const failureStart = slice.indexOf('.withFailureHandler');
+const failureStart = slice.indexOf('.withFailureHandler', successStart);
 if (failureStart === -1) throw new Error('.withFailureHandler not found');
 const successBranch = slice.slice(successStart, failureStart);
 
