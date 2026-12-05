@@ -2701,7 +2701,7 @@ function App() {
     const context = [column.family, column.model, column.phase, column.config, column.side]
       .filter(Boolean)
       .join(' · ');
-    showToast(`Deleted Cpk column ${context} — ${readings.length} reading(s)`, 'warning');
+    showToast(tr('cpk.deleteColumnToast', { context, count: readings.length }), 'warning');
   };
 
   const handleGenerateFfmMasterSpecs = () => {

@@ -59,7 +59,10 @@ const RUN_PROBE = `(async () => {
     const headRows = [...table.querySelectorAll('thead tr')];
     const columns = [...headRows[1].children].map((cell) => {
       const button = cell.querySelector('button[aria-label^="' + deletePrefix + '"]');
-      return { aria: button ? button.getAttribute('aria-label') : null };
+      return {
+        aria: button ? button.getAttribute('aria-label') : null,
+        context: cell.getAttribute('title')
+      };
     });
     const rows = [...table.querySelectorAll('tbody tr')].filter(
       (row) => row.children.length === columns.length + 1
@@ -160,9 +163,41 @@ const RUN_PROBE = `(async () => {
   const live = document.querySelector('[role="status"][aria-live="polite"]');
   // The section's share line, not the workspace headline: the Cpk view prints
   // "Cpk ≥ 1.33:" with a percentage and a green/valid total.
-  const share = [...document.querySelectorAll('span')].find(
-    (node) => node.textContent.indexOf('Cpk ≥ 1.33:') >= 0
+  const NEWLINE = String.fromCharCode(10);
+  const TAB = String.fromCharCode(9);
+  const flat = (value) =>
+    String(value)
+      .split(NEWLINE)
+      .join(' ')
+      .split(TAB)
+      .join(' ')
+      .split(' ')
+      .filter(Boolean)
+      .join(' ');
+  const sharePrefix = flat(
+    tr('cpk.sectionShare', { pct: '@@', pass: '@@', total: '@@' }).split('@@')[0]
   );
+  const share = [...document.querySelectorAll('span')].find(
+    (node) => flat(node.textContent).indexOf(sharePrefix) === 0
+  );
+  const shareText = share ? flat(share.textContent) : null;
+  // The outcome has to be the translated string, not the English template it
+  // replaced. Build the same key with a placeholder context and compare its two
+  // halves around it, so the assertion holds in every language.
+  const toastTemplate = modal
+    ? tr('cpk.deleteColumnToast', { context: '@@', count: modal.count })
+    : '';
+  const toastParts = toastTemplate ? toastTemplate.split('@@') : null;
+  const shareRest = shareText ? shareText.slice(sharePrefix.length) : '';
+  const sharePieces = shareRest ? shareRest.split('% (') : [];
+  const shareCounts = sharePieces.length === 2 ? sharePieces[1].split(')')[0].split('/') : [];
+  const shareNumbers =
+    sharePieces.length === 2 && shareCounts.length === 2 && sharePieces[0].trim() && shareCounts[1]
+      ? [sharePieces[0].trim(), shareCounts[0], shareCounts[1]]
+      : null;
+  const expectedShare = shareNumbers
+    ? tr('cpk.sectionShare', { pct: shareNumbers[0], pass: shareNumbers[1], total: shareNumbers[2] })
+    : null;
 
   return {
     initial: {
@@ -182,7 +217,10 @@ const RUN_PROBE = `(async () => {
     afterConfirmSpecs: afterConfirm.specNames,
     emptyBadge: emptyBadge ? emptyBadge[0] : null,
     emptyBadgeCount: emptyBadge ? Number(emptyBadge[1]) : null,
-    shareText: share ? share.textContent.replace(/\\s+/g, ' ').trim() : null,
+    shareText,
+    expectedShare,
+    toastPrefix: toastParts ? toastParts[0] : null,
+    toastSuffix: toastParts ? toastParts[1] : null,
     focusAfterConfirm: active
       ? {
           tag: active.tagName,
@@ -352,11 +390,10 @@ try {
       });
 
       test('the section share names the CTQs it cannot measure', () => {
-        assert.ok(run.shareText, 'the section rendered no Cpk ≥ 1.33 share');
-        assert.match(
-          run.shareText,
-          /Cpk ≥ 1\.33: \d+% \(\d+\/\d+\)/,
-          `the share lost its percentage or valid total: ${JSON.stringify(run.shareText)}`
+        assert.ok(run.shareText, 'the section rendered no translated share line');
+        assert.ok(
+          run.expectedShare && run.shareText.startsWith(run.expectedShare),
+          `the share is not the translated cpk.sectionShare: ${JSON.stringify(run.shareText)}`
         );
         assert.ok(run.emptyBadgeCount > 0, 'the delete left no CTQ without readings to account for');
         assert.ok(
@@ -371,17 +408,16 @@ try {
         );
       });
 
-      test('the delete reports itself in a live region', () => {
+      test('the delete reports itself in a live region, through tr()', () => {
         assert.ok(run.liveRegionText !== null, 'no aria-live status region was rendered');
-        assert.match(
-          run.liveRegionText,
-          /Deleted Cpk column/,
-          `the live region read ${JSON.stringify(run.liveRegionText)}`
+        assert.ok(run.toastPrefix && run.toastSuffix, 'the probe could not build cpk.deleteColumnToast');
+        assert.ok(
+          run.liveRegionText.startsWith(run.toastPrefix),
+          `the announced message does not open with cpk.deleteColumnToast: ${JSON.stringify(run.liveRegionText)}`
         );
-        assert.match(
-          run.liveRegionText,
-          /\d+ reading\(s\)/,
-          'the announced message carries no reading count'
+        assert.ok(
+          run.liveRegionText.endsWith(run.toastSuffix),
+          `the announced message does not close with tr('cpk.deleteColumnToast') ('${run.toastSuffix}'): ${JSON.stringify(run.liveRegionText)}`
         );
       });
 

@@ -5924,7 +5924,13 @@ function CpkMasterSpecsView({
                         </div>
                         <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                           {rollup.total > 0 ? (
-                            <>Cpk ≥ 1.33: {rollup.pct.toFixed(0)}% ({rollup.green}/{rollup.total})</>
+                            <>
+                              {tr('cpk.sectionShare', {
+                                pct: rollup.pct.toFixed(0),
+                                pass: rollup.green,
+                                total: rollup.total
+                              })}
+                            </>
                           ) : (
                             <>{tr('cpk.noReadingYet')}</>
                           )}
@@ -5945,19 +5951,22 @@ function CpkMasterSpecsView({
                           {rollup.provisional > 0 && (
                             <span className="font-medium text-slate-500 dark:text-slate-400">
                               {' '}
-                              · {rollup.provisional} provisional
+                              · {tr('cpk.sectionProvisional', { count: rollup.provisional })}
                             </span>
                           )}
                           {rollup.reference > 0 && (
                             <span className="font-medium text-slate-500 dark:text-slate-400">
                               {' '}
-                              · {rollup.reference} for reference (†), not counted
+                              · {tr('cpk.sectionReference', { count: rollup.reference })}
                             </span>
                           )}
                           {rollup.skipped > 0 && (
                             <span className="font-medium text-slate-500 dark:text-slate-400">
                               {' '}
-                              · skipped: {formatCpkSkippedReasons(rollup.skippedReasons)}
+                              ·{' '}
+                              {tr('overview.skipped', {
+                                reasons: formatCpkSkippedReasons(rollup.skippedReasons)
+                              })}
                             </span>
                           )}
                         </span>
