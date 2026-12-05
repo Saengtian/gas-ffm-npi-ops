@@ -7,7 +7,7 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@77` (as of 2026-12-05, saved version `76`, build `ff70471`) |
+| Version | `@79` (as of 2026-12-05, saved version `78`, build `d042a59`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
