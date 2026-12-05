@@ -238,7 +238,7 @@ const RUN_PROBE = `(async () => {
 const COPY_WORDING = {
   en: {
     heading: 'Model × Stage / Config*Side',
-    hint: 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to compare its distribution, or a Cpk value for that single reading.'
+    hint: 'Split into one section per product family; within a family, one row per CTQ by station and one column per config*side under each model × stage. Click a variable to compare its distribution, or a Cpk value for that single reading.'
   },
   th: {
     heading: 'รุ่น × ขั้นตอน / คอนฟิก*ด้าน',
