@@ -4902,8 +4902,8 @@ function ProductionRecordsView({
 // VIEW 6: PROCESS CAPABILITY (CPK) & MASTER SPECIFICATIONS
 // ============================================================================
 
-// Columns are model · config · side contexts, not averages: one latest reading
-// per spec stays visible for each context in the given record set.
+// Columns are family · model · config · side contexts, not averages: one latest
+// reading per spec stays visible for each context in the given record set.
 // A column holds every reading taken in its context even though the matrix shows
 // only each spec's latest, which is what the delete confirmation counts.
 function buildCpkColumnModel(records) {
@@ -4911,7 +4911,15 @@ function buildCpkColumnModel(records) {
   (records || []).forEach((r) => {
     const key = cpkColumnKey(r);
     if (!columns.has(key)) {
-      columns.set(key, { key, model: r.model, phase: r.phase, config: r.config, side: r.side, bySpec: {} });
+      columns.set(key, {
+        key,
+        family: cpkColumnFamily(r),
+        model: r.model,
+        phase: r.phase,
+        config: r.config,
+        side: r.side,
+        bySpec: {}
+      });
     }
     const col = columns.get(key);
     const prev = col.bySpec[r.specId];
@@ -4922,6 +4930,7 @@ function buildCpkColumnModel(records) {
   // spans the Config × Side columns, so the members stay adjacent in this order.
   const sorted = Array.from(columns.values()).sort(
     (a, b) =>
+      cpkFamilyRank(a.family) - cpkFamilyRank(b.family) ||
       String(a.model || '').localeCompare(String(b.model || ''), undefined, { numeric: true }) ||
       orderedRank(PHASE_ORDER, a.phase) - orderedRank(PHASE_ORDER, b.phase) ||
       String(a.config || '').localeCompare(String(b.config || ''), undefined, { numeric: true }) ||
@@ -4933,8 +4942,8 @@ function buildCpkColumnModel(records) {
   const modelStages = [];
   sorted.forEach((col) => {
     const last = modelStages[modelStages.length - 1];
-    if (last && last.model === col.model && last.phase === col.phase) last.count += 1;
-    else modelStages.push({ model: col.model, phase: col.phase, count: 1 });
+    if (last && last.family === col.family && last.model === col.model && last.phase === col.phase) last.count += 1;
+    else modelStages.push({ family: col.family, model: col.model, phase: col.phase, count: 1 });
   });
   return { columns: sorted, modelStages };
 }
@@ -5085,7 +5094,8 @@ function CpkMasterSpecsView({
   onOpenNewSpec,
   onEditSpec,
   onDeleteSpec,
-  onDeleteCpkColumn
+  onDeleteCpkColumn,
+  countCpkColumnReadings
 }) {
   const [subTab, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
   // A summary card focuses the matrix on its capability band: matching cells stay
@@ -5180,7 +5190,7 @@ function CpkMasterSpecsView({
     const familyOf = (model) => inferFamilyFromModel(model) || 'Other';
     const byFamily = new Map();
     activeCpkRecords.forEach((record) => {
-      const family = record.familyGroup || familyOf(record.model);
+      const family = cpkColumnFamily(record);
       if (!byFamily.has(family)) byFamily.set(family, []);
       byFamily.get(family).push(record);
     });
@@ -6139,7 +6149,7 @@ function CpkMasterSpecsView({
 
       {pendingCpkColumn && (
         <DeleteCpkColumnModal
-          readings={cpkColumnRecordCount(cpkRecords, pendingCpkColumn.key)}
+          readings={countCpkColumnReadings(pendingCpkColumn)}
           onClose={() => setPendingCpkColumn(null)}
           onConfirm={() => {
             const column = pendingCpkColumn;
