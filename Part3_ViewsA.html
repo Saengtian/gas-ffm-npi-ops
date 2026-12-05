@@ -5254,14 +5254,6 @@ function CpkMasterSpecsView({
   const cpkMatrix = useMemo(() => buildCpkColumnModel(activeCpkRecords), [activeCpkRecords]);
   const cpkColumns = cpkMatrix.columns;
 
-  useEffect(() => {
-    const el = cpkScrollRef.current;
-    if (el) {
-      // Show the last (most recent) column first: scroll to the right end.
-      el.scrollLeft = el.scrollWidth;
-    }
-  }, [cpkColumns, cpkFamilyMatrices]);
-
   // One section per product family. Each section keeps only that family's
   // contexts, so MB14" and MB16" readings never share a column header; within a
   // section only variables with a reading in that family get a row, grouped by
@@ -5341,6 +5333,14 @@ function CpkMasterSpecsView({
       .filter((section) => section.groups.length > 0)
       .sort((a, b) => cpkFamilyRank(a.family) - cpkFamilyRank(b.family) || a.family.localeCompare(b.family));
   }, [activeCpkRecords, visibleSpecsForMatrix, provisionalActive, provisionalLimitSpecs]);
+
+  useEffect(() => {
+    const el = cpkScrollRef.current;
+    if (el) {
+      // Show the last (most recent) column first: scroll to the right end.
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [cpkColumns, cpkFamilyMatrices]);
 
   const cpkFamilyOptions = useMemo(
     () => cpkFamilyMatrices.map((section) => section.family),
