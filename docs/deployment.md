@@ -7,17 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@73` (as of 2026-12-05, saved version `72`, build `396af22`) |
+| Version | `@75` (as of 2026-12-05, saved version `74`, build `ee6272a`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
-`@73` makes a Cpk matrix column deletable for good: the delete clears one product
-family only, even where two families share model · phase · config · side, the
-confirmation names every spec, measured date and reading it takes (with a CSV copy
-to keep), and a CTQ whose last reading went stays listed as dashes and is counted
-in its section. The commits after it — the delete's live-region announcement and
-focus hand-off, a family-scope fixture test, and the section share line naming the
-CTQs it cannot measure — are built but not yet published. Under it, `@66`
+`@75` finishes the Cpk column delete: the delete announces itself through a status
+live region and hands focus to the next column header, its family scope is pinned
+by a fixture test, the section share line names the CTQs it cannot measure, and
+the delete's outcome and share-line fragments speak in English, Thai and Japanese.
+Under it, `@73` makes a Cpk matrix column deletable for good: the delete clears
+one product family only, even where two families share model · phase · config ·
+side, the confirmation names every spec, measured date and reading it takes (with
+a CSV copy to keep), and a CTQ whose last reading went stays listed as dashes and
+is counted in its section. Under it, `@66`
 scopes hidden Cpk columns to the workbook that made them (with a restore-all
 chip), reworks the build matrix to one column per part, and raises the Cpk focus dim
 to `opacity-80` with a dark border on the selected filter card. Under it, `@65`
