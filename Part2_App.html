@@ -756,6 +756,9 @@ function App() {
       send: (...args) => { if (pushRef.current) pushRef.current(...args); }
     });
   }
+  // A column delete is reconciled against the server on conflict so a colleague's
+  // newer readings survive. Holds the record ids this delete actually removed.
+  const pendingCpkDeleteRef = useRef(null);
 
   // The stored default portfolio is applied once per session, not on every Sync.
   const defaultScopeAppliedRef = useRef(false);
@@ -869,7 +872,7 @@ function App() {
   // (defaults to the loaded revision), payload (restores pass the parsed backup,
   // because state has not re-rendered yet), force (skip the revision guard for
   // the one retry after another user saved), retryCount (bounds that retry).
-  const pushToGoogleSheet = (summaryText = 'Auto-sync from FFM NPI Ops', { toast = false, refreshMirrors = false, expectedRevision: expectedRevisionOption, payload, force = false, retryCount = 0 } = {}) => {
+  const pushToGoogleSheet = (summaryText = 'Auto-sync from FFM NPI Ops', { toast = false, refreshMirrors = false, expectedRevision: expectedRevisionOption, payload, force = false, retryCount = 0, reconcileCpkDelete = false } = {}) => {
     if (!isGasEnv) {
       if (toast) showToast('Running in Local Preview mode (deploy to GAS for Google Sheets sync).', 'info');
       return;
@@ -888,6 +891,51 @@ function App() {
       .withSuccessHandler((res) => {
         const outcome = resolveSaveResult(res, revisionRef.current);
         if (outcome.conflict && retryCount < CONFLICT_RETRY_LIMIT) {
+          const pendingDelete = pendingCpkDeleteRef.current;
+          if (pendingDelete) {
+            window.google.script.run
+              .withSuccessHandler((res) => {
+                if (res && res.data) {
+                  const serverData = res.data;
+                  const serverRecords = Array.isArray(serverData.cpkRecords) ? serverData.cpkRecords : [];
+                  const reconciledRecords = serverRecords.filter((record) => !pendingDelete.removedIds.has(record.id));
+                  const reconciledPayload = Object.assign({}, serverData, { cpkRecords: reconciledRecords });
+                  revisionRef.current = res.revision || revisionRef.current;
+                  saveAttemptRef.current = null;
+                  pendingCpkDeleteRef.current = null;
+                  pushToGoogleSheet(summaryText, {
+                    toast,
+                    refreshMirrors,
+                    payload: reconciledPayload,
+                    retryCount: retryCount + 1,
+                    force: true
+                  });
+                } else {
+                  saveAttemptRef.current = null;
+                  pendingCpkDeleteRef.current = null;
+                  pushToGoogleSheet(summaryText, {
+                    toast,
+                    refreshMirrors,
+                    payload: payloadObject,
+                    retryCount: retryCount + 1,
+                    force: true
+                  });
+                }
+              })
+              .withFailureHandler(() => {
+                saveAttemptRef.current = null;
+                pendingCpkDeleteRef.current = null;
+                pushToGoogleSheet(summaryText, {
+                  toast,
+                  refreshMirrors,
+                  payload: payloadObject,
+                  retryCount: retryCount + 1,
+                  force: true
+                });
+              })
+              .loadWorkspaceState();
+            return;
+          }
           saveAttemptRef.current = null;
           pushToGoogleSheet(summaryText, {
             toast,
@@ -909,6 +957,7 @@ function App() {
           saveAttemptRef.current = null;
         }
         revisionRef.current = outcome.revision;
+        if (pendingCpkDeleteRef.current) pendingCpkDeleteRef.current = null;
         setCloudSync((prev) => ({
           ...prev,
           status: 'synced',
@@ -2697,11 +2746,20 @@ function App() {
     // reading in the column, so the toast reports the same records the confirmation
     // named. The key names one family, so no other family's readings go.
     const readings = readingsForCpkColumn(column);
+    const removedIds = new Set(readings.map((record) => record.id));
     setCpkRecords((prev) => removeCpkColumnRecords(prev, column.key));
     const context = [column.family, column.model, column.phase, column.config, column.side]
       .filter(Boolean)
       .join(' · ');
     showToast(tr('cpk.deleteColumnToast', { context, count: readings.length }), 'warning');
+    // Save explicitly instead of waiting for the debounced autosave, and reconcile
+    // against the server on conflict so a colleague's newer readings survive.
+    if (saveSchedulerRef.current) saveSchedulerRef.current.cancel();
+    pendingCpkDeleteRef.current = { removedIds };
+    pushToGoogleSheet(tr('cpk.deleteColumnToast', { context, count: readings.length }), {
+      toast: false,
+      reconcileCpkDelete: true
+    });
   };
 
   const handleGenerateFfmMasterSpecs = () => {
