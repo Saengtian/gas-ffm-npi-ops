@@ -150,6 +150,7 @@ const RUN_PROBE = `(async () => {
   // the number the confirmation promised before Delete was pressed.
   const toastMatch = document.body.innerText.match(/Deleted Cpk column[^\\n]*?(\\d+) reading\\(s\\)/);
   const toastCount = toastMatch ? Number(toastMatch[1]) : null;
+  const emptyBadge = document.body.innerText.match(/(\\d+) CTQs? (?:has|have) no readings/);
 
   return {
     initial: {
@@ -166,6 +167,8 @@ const RUN_PROBE = `(async () => {
     cancelHasTarget,
     confirmClosed: !dialogNow(),
     afterConfirmColumns: afterConfirm.columns,
+    afterConfirmSpecs: afterConfirm.specNames,
+    emptyBadge: emptyBadge ? emptyBadge[0] : null,
     toastCount,
     errors: window.__FFM.errors.slice(0, 3)
   };
@@ -291,6 +294,23 @@ try {
         );
         assert.match(run.modal.body, /\d{4}-\d{2}-\d{2}/, 'the confirmation shows no measured date');
         assert.equal(run.modal.hasDownload, true, 'the confirmation has no CSV download for the readings');
+      });
+
+      test('a CTQ whose last reading was deleted stays listed and is counted', () => {
+        const emptied = run.target.values
+          .map((value, index) => (value && value !== '\u2014' ? run.target.roster[index] : null))
+          .filter(Boolean);
+        assert.ok(emptied.length > 0, 'the target column rendered no spec');
+        const stillListed = emptied.filter((name) => run.afterConfirmSpecs.includes(name));
+        assert.deepEqual(
+          stillListed,
+          emptied,
+          'a CTQ whose last reading was deleted disappeared from the matrix'
+        );
+        assert.ok(
+          run.emptyBadge,
+          'the section does not say how many CTQ have no readings after the delete'
+        );
       });
 
       const copy = {};
