@@ -42,6 +42,7 @@ const CONFIG = {
   STATE_SHEET: '_FFM_STATE_STORE',
   STATE_HISTORY_SHEET: '_FFM_STATE_HISTORY',
   AUDIT_SHEET: 'AuditLog',
+  CPK_DELETION_SHEET: 'CpkColumnDeletions',
   SIGN_OFF_SHEET: 'SignOffLog',
   CHUNK_SIZE: 40000,
   // How many replaced copies of the state store to keep, oldest dropped first.
@@ -268,6 +269,12 @@ function ensureAllTabs_() {
   } else if (String(auditSheet.getRange(1, 6).getValue() || '') !== 'Executor') {
     // Migrate an older 5-column AuditLog in place; existing rows keep their values.
     auditSheet.getRange(1, 6).setValue('Executor').setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+  }
+  const cpkDeletionSheet = getOrCreateSheet_(ss, CONFIG.CPK_DELETION_SHEET);
+  if (cpkDeletionSheet.getLastRow() === 0) {
+    cpkDeletionSheet.getRange(1, 1, 1, 7).setValues([['Timestamp', 'UserEmail', 'ColumnContext', 'Specs', 'ReadingCount', 'Dates', 'Executor']]);
+    cpkDeletionSheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    cpkDeletionSheet.setFrozenRows(1);
   }
   const ledgerSheet = getOrCreateSheet_(ss, CONFIG.SIGN_OFF_SHEET);
   if (ledgerSheet.getLastRow() === 0) {
@@ -856,6 +863,43 @@ function parseChunkGroup_(chunks) {
     return { ok: true, value: JSON.parse(chunks.map(function(c) { return c.text; }).join('')) };
   } catch (e) {
     return { ok: false, missing: false };
+  }
+}
+
+/**
+ * Append-only audit record for a permanent Cpk column delete. The delete itself
+ * is not reversible; this row is what makes it auditable: column context, the
+ * specs it carried, the reading count and the measured dates.
+ */
+function recordCpkColumnDeletion(payloadJson) {
+  const payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : (payloadJson || {});
+  const userEmail = getActiveUserEmail_();
+  const ss = getSpreadsheet_();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
+    throw new Error('Another user is currently saving. Please retry in a few seconds.');
+  }
+  try {
+    const sheet = getOrCreateSheet_(ss, CONFIG.CPK_DELETION_SHEET);
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, 7).setValues([['Timestamp', 'UserEmail', 'ColumnContext', 'Specs', 'ReadingCount', 'Dates', 'Executor']]);
+      sheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+      sheet.setFrozenRows(1);
+    }
+    const nowIso = new Date().toISOString();
+    const executorEmail = getExecutorEmail_();
+    sheet.appendRow(safeSheetRow_([
+      nowIso,
+      userEmail,
+      String(payload.context || ''),
+      String(payload.specs || ''),
+      Number(payload.count) || 0,
+      String(payload.dates || ''),
+      executorEmail
+    ]));
+    return { ok: true, timestamp: nowIso };
+  } finally {
+    lock.releaseLock();
   }
 }
 

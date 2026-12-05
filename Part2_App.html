@@ -902,7 +902,6 @@ function App() {
                   const reconciledPayload = Object.assign({}, serverData, { cpkRecords: reconciledRecords });
                   revisionRef.current = res.revision || revisionRef.current;
                   saveAttemptRef.current = null;
-                  pendingCpkDeleteRef.current = null;
                   pushToGoogleSheet(summaryText, {
                     toast,
                     refreshMirrors,
@@ -912,7 +911,6 @@ function App() {
                   });
                 } else {
                   saveAttemptRef.current = null;
-                  pendingCpkDeleteRef.current = null;
                   pushToGoogleSheet(summaryText, {
                     toast,
                     refreshMirrors,
@@ -957,7 +955,20 @@ function App() {
           saveAttemptRef.current = null;
         }
         revisionRef.current = outcome.revision;
-        if (pendingCpkDeleteRef.current) pendingCpkDeleteRef.current = null;
+        const pendingDelete = pendingCpkDeleteRef.current;
+        if (pendingDelete) {
+          if (isGasEnv) {
+            window.google.script.run
+              .withFailureHandler((err) => { console.error('Cpk deletion audit failed:', err && err.message ? err.message : err); })
+              .recordCpkColumnDeletion(JSON.stringify({
+                context: pendingDelete.context,
+                specs: pendingDelete.specs,
+                count: pendingDelete.count,
+                dates: pendingDelete.dates
+              }));
+          }
+          pendingCpkDeleteRef.current = null;
+        }
         setCloudSync((prev) => ({
           ...prev,
           status: 'synced',
@@ -2747,6 +2758,9 @@ function App() {
     // named. The key names one family, so no other family's readings go.
     const readings = readingsForCpkColumn(column);
     const removedIds = new Set(readings.map((record) => record.id));
+    const specNameById = new Map(masterSpecs.map((spec) => [String((spec && spec.id) || '').trim(), spec.name || spec.code || spec.id]));
+    const specs = Array.from(new Set(readings.map((record) => specNameById.get(String((record && record.specId) || '').trim()) || String((record && record.specId) || '').trim()).filter(Boolean)));
+    const dates = Array.from(new Set(readings.map((record) => String((record && record.date) || '').trim()).filter(Boolean))).sort();
     setCpkRecords((prev) => removeCpkColumnRecords(prev, column.key));
     const context = [column.family, column.model, column.phase, column.config, column.side]
       .filter(Boolean)
@@ -2755,7 +2769,7 @@ function App() {
     // Save explicitly instead of waiting for the debounced autosave, and reconcile
     // against the server on conflict so a colleague's newer readings survive.
     if (saveSchedulerRef.current) saveSchedulerRef.current.cancel();
-    pendingCpkDeleteRef.current = { removedIds };
+    pendingCpkDeleteRef.current = { removedIds, context, specs: specs.join(', '), count: readings.length, dates: dates.join(', ') };
     pushToGoogleSheet(tr('cpk.deleteColumnToast', { context, count: readings.length }), {
       toast: false,
       reconcileCpkDelete: true
