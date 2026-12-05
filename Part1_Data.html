@@ -4938,8 +4938,56 @@ function cpkColumnKey(record) {
   return [cpkColumnFamily(record), record.model, record.phase, record.config, record.side].join('\u0000');
 }
 
-function cpkColumnRecordCount(records, key) {
-  return (records || []).filter((record) => cpkColumnKey(record) === key).length;
+function cpkColumnRecords(records, key) {
+  return (records || []).filter((record) => cpkColumnKey(record) === key);
+}
+
+/**
+ * The readings a column delete is about to remove, one CSV row per reading, so
+ * the operator can keep a copy before a permanent delete. The raw measurements
+ * ride along in one field because the reading is the row, not each measurement.
+ */
+function buildCpkColumnCsv(records, specs) {
+  const specById = {};
+  (specs || []).forEach((spec) => {
+    specById[spec.id] = spec;
+  });
+  const header = [
+    'ReadingID',
+    'Date',
+    'Family',
+    'Model',
+    'Phase',
+    'Config',
+    'Side',
+    'SpecCode',
+    'SpecName',
+    'Mean',
+    'StdDev',
+    'SampleSize',
+    'SourceFile',
+    'RawValues'
+  ].join(',');
+  const rows = (records || []).map((record) => {
+    const spec = specById[record.specId] || {};
+    return [
+      csvText(record.id),
+      csvText(record.date),
+      csvText(cpkColumnFamily(record)),
+      csvText(record.model),
+      csvText(record.phase),
+      csvText(record.config),
+      csvText(record.side),
+      csvText(spec.code || ''),
+      csvText(spec.name || ''),
+      csvText(record.mean),
+      csvText(record.stdDev),
+      csvText(record.sampleSize),
+      csvText(record.sourceFile || ''),
+      csvText(Array.isArray(record.rawValues) ? record.rawValues.join(' ') : '')
+    ].join(',');
+  });
+  return [header, ...rows].join('\n');
 }
 
 function normalCdf(z) {
@@ -10060,6 +10108,10 @@ const LANGUAGE_MESSAGES = {
     'cpk.deleteColumnTitle': 'Delete Cpk column',
     'cpk.deleteColumnHint': 'This permanently deletes every Cpk reading in this Model × Stage · Config × Side column. Master Specs and their limits stay.',
     'cpk.deleteColumnCount': '{count} reading(s) in this column',
+    'cpk.deleteColumnSpecs': 'Master Specs: {specs}',
+    'cpk.deleteColumnSpan': 'Measured {from} – {to}',
+    'cpk.deleteColumnDate': 'Measured {date}',
+    'cpk.deleteColumnDownload': 'Download these readings (CSV)',
     'cpk.deleteColumnConfirm': 'Delete column',
     'cpk.noCtq': 'No CTQ',
     'cpk.tooFewReadingsHint': 'At least 30 are required to identify a distribution, so this cell will be listed as skipped until more readings are entered.',
@@ -11011,6 +11063,10 @@ const LANGUAGE_MESSAGES = {
     'cpk.deleteColumnTitle': 'ลบคอลัมน์ Cpk',
     'cpk.deleteColumnHint': 'การลบนี้จะลบค่าอ่าน Cpk ทั้งหมดในคอลัมน์ Model × Stage · Config × Side นี้อย่างถาวร Master Spec และลิมิตจะยังอยู่',
     'cpk.deleteColumnCount': '{count} ค่าในคอลัมน์นี้',
+    'cpk.deleteColumnSpecs': 'Master Spec: {specs}',
+    'cpk.deleteColumnSpan': 'วัดเมื่อ {from} – {to}',
+    'cpk.deleteColumnDate': 'วัดเมื่อ {date}',
+    'cpk.deleteColumnDownload': 'ดาวน์โหลดค่าอ่านเหล่านี้ (CSV)',
     'cpk.deleteColumnConfirm': 'ลบคอลัมน์',
     'cpk.noCtq': 'ไม่ใช่ CTQ',
     'cpk.tooFewReadingsHint': 'ต้องมีอย่างน้อย 30 ค่าเพื่อระบุการแจกแจง ช่องนี้จะถูกระบุว่า skipped จนกว่าจะมีค่าที่วัดเพิ่มขึ้น',
@@ -11962,6 +12018,10 @@ const LANGUAGE_MESSAGES = {
     'cpk.deleteColumnTitle': 'Cpk 列を削除',
     'cpk.deleteColumnHint': 'この Model × Stage · Config × Side 列の Cpk 測定値をすべて完全に削除します。Master Spec と限度は残ります。',
     'cpk.deleteColumnCount': 'この列に {count} 件の測定値',
+    'cpk.deleteColumnSpecs': 'Master Spec: {specs}',
+    'cpk.deleteColumnSpan': '測定日 {from} – {to}',
+    'cpk.deleteColumnDate': '測定日 {date}',
+    'cpk.deleteColumnDownload': 'この測定値をダウンロード (CSV)',
     'cpk.deleteColumnConfirm': '列を削除',
     'cpk.noCtq': 'CTQ なし',
     'cpk.tooFewReadingsHint': '分布を特定するには 30 件以上必要です。それまではこのセルはスキップとして表示されます。',

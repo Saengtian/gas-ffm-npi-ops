@@ -66,6 +66,7 @@ const RUN_PROBE = `(async () => {
     );
     return {
       headerRows: headRows.length,
+      specNames: rows.map((row) => row.children[0].innerText.split('\\n')[0].trim()),
       cornerRowSpan: Number(headRows[0].children[0].getAttribute('rowspan') || 1),
       groups: [...headRows[0].children].slice(1).map((cell) => ({
         text: clean(cell),
@@ -84,7 +85,11 @@ const RUN_PROBE = `(async () => {
       title: dialog.querySelector('#dialog-delete-cpk-column-title')
         ? clean(dialog.querySelector('#dialog-delete-cpk-column-title'))
         : '',
-      count: count ? Number(count[1]) : null
+      count: count ? Number(count[1]) : null,
+      body: dialog.innerText,
+      hasDownload: [...dialog.querySelectorAll('button')].some(
+        (button) => button.textContent.trim() === tr('cpk.deleteColumnDownload')
+      )
     };
   };
 
@@ -153,7 +158,7 @@ const RUN_PROBE = `(async () => {
       groups: initial.groups,
       columns: initial.columns
     },
-    target: { aria: target.aria, values: before, shownSpecs },
+    target: { aria: target.aria, values: before, shownSpecs, roster: initial.specNames },
     expectedTitle: tr('cpk.deleteColumnTitle'),
     modal,
     cancelClosed,
@@ -276,6 +281,16 @@ try {
           run.modal.count,
           `the delete reported ${run.toastCount} removed reading(s) after the confirmation promised ${run.modal.count}`
         );
+      });
+
+      test('the confirmation names the specs, the date span and a CSV download', () => {
+        const named = run.target.roster.filter((name) => name && run.modal.body.includes(name));
+        assert.ok(
+          named.length > 0,
+          `the confirmation names no spec it will remove: ${JSON.stringify(run.target.roster)}`
+        );
+        assert.match(run.modal.body, /\d{4}-\d{2}-\d{2}/, 'the confirmation shows no measured date');
+        assert.equal(run.modal.hasDownload, true, 'the confirmation has no CSV download for the readings');
       });
 
       const copy = {};

@@ -5036,15 +5036,36 @@ function cpkFamilyRank(family) {
   return family === 'Other' ? 99 : 50;
 }
 
-function DeleteCpkColumnModal({ readings, onClose, onConfirm }) {
+function DeleteCpkColumnModal({ readings, specs, onClose, onConfirm }) {
   useModalA11y(onClose);
+  // A permanent delete should never be just a number: the dialog names the specs
+  // and the measured dates it takes, and hands over a CSV of exactly those
+  // readings. The CSV is a keep-a-copy, not a restore path — nothing reads it back.
+  const list = Array.isArray(readings) ? readings : [];
+  const specNames = (specs || []).map((spec) => spec.name || spec.code).filter(Boolean);
+  const maxNames = 6;
+  const extraSpecs = Math.max(0, specNames.length - maxNames);
+  const dates = list
+    .map((record) => String(record.date || ''))
+    .filter(Boolean)
+    .sort();
+  const from = dates[0] || '';
+  const to = dates[dates.length - 1] || '';
+  const downloadCsv = () => {
+    const first = list[0] || {};
+    const context = [cpkColumnFamily(first), first.model, first.phase, first.config, first.side]
+      .filter(Boolean)
+      .join('_')
+      .replace(/[^A-Za-z0-9._-]+/g, '_');
+    triggerCsvDownload(`FFM_Cpk_${context || 'Column'}.csv`, buildCpkColumnCsv(list, specs));
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-delete-cpk-column-title"
-        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-sm max-h-[85vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl text-xs"
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
@@ -5057,8 +5078,33 @@ function DeleteCpkColumnModal({ readings, onClose, onConfirm }) {
             {tr('cpk.deleteColumnHint')}
           </p>
           <p className="text-[11px] font-bold tabular-nums text-rose-700 dark:text-rose-300">
-            {tr('cpk.deleteColumnCount', { count: Number(readings) || 0 })}
+            {tr('cpk.deleteColumnCount', { count: list.length })}
           </p>
+          {specNames.length > 0 && (
+            <p className="text-[11px] leading-relaxed text-slate-700 dark:text-slate-200">
+              {tr('cpk.deleteColumnSpecs', {
+                specs:
+                  extraSpecs > 0
+                    ? `${specNames.slice(0, maxNames).join(', ')} …+${extraSpecs}`
+                    : specNames.join(', ')
+              })}
+            </p>
+          )}
+          {from && (
+            <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+              {from === to
+                ? tr('cpk.deleteColumnDate', { date: from })
+                : tr('cpk.deleteColumnSpan', { from, to })}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={downloadCsv}
+            disabled={list.length === 0}
+            className="inline-flex items-center rounded-md border border-slate-300 dark:border-slate-600 px-2 py-1 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            {tr('cpk.deleteColumnDownload')}
+          </button>
         </div>
         <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
           <button
@@ -5095,7 +5141,7 @@ function CpkMasterSpecsView({
   onEditSpec,
   onDeleteSpec,
   onDeleteCpkColumn,
-  countCpkColumnReadings
+  readingsForCpkColumn
 }) {
   const [subTab, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
   // A summary card focuses the matrix on its capability band: matching cells stay
@@ -6147,17 +6193,25 @@ function CpkMasterSpecsView({
         )}
       </section>
 
-      {pendingCpkColumn && (
-        <DeleteCpkColumnModal
-          readings={countCpkColumnReadings(pendingCpkColumn)}
-          onClose={() => setPendingCpkColumn(null)}
-          onConfirm={() => {
-            const column = pendingCpkColumn;
-            setPendingCpkColumn(null);
-            if (column && onDeleteCpkColumn) onDeleteCpkColumn(column);
-          }}
-        />
-      )}
+      {pendingCpkColumn &&
+        (() => {
+          const readings = readingsForCpkColumn(pendingCpkColumn);
+          const specs = Array.from(new Set(readings.map((record) => record.specId))).map(
+            (id) => specMap[id] || { id, code: '', name: id }
+          );
+          return (
+            <DeleteCpkColumnModal
+              readings={readings}
+              specs={specs}
+              onClose={() => setPendingCpkColumn(null)}
+              onConfirm={() => {
+                const column = pendingCpkColumn;
+                setPendingCpkColumn(null);
+                if (column && onDeleteCpkColumn) onDeleteCpkColumn(column);
+              }}
+            />
+          );
+        })()}
 
       {compareSpec && (
         <CpkDistributionCompareModal

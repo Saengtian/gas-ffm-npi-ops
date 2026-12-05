@@ -2688,20 +2688,20 @@ function App() {
   // A column delete spans the whole workspace, not the scope on screen, so the
   // confirmation counts here instead of over the view's scoped slice: a family
   // or scope filter would otherwise let it promise fewer readings than it takes.
-  const countCpkColumnReadings = (column) =>
-    column ? cpkColumnRecordCount(cpkRecords, column.key) : 0;
+  const readingsForCpkColumn = (column) =>
+    column ? cpkColumnRecords(cpkRecords, column.key) : [];
 
   const handleDeleteCpkColumn = (column) => {
     if (!column) return;
     // The matrix shows one latest reading per spec, but the delete removes every
-    // reading in the column, so the toast reports the same count the confirmation
-    // promised. The key names one family, so no other family's readings go.
-    const readings = countCpkColumnReadings(column);
+    // reading in the column, so the toast reports the same records the confirmation
+    // named. The key names one family, so no other family's readings go.
+    const readings = readingsForCpkColumn(column);
     setCpkRecords((prev) => prev.filter((record) => cpkColumnKey(record) !== column.key));
     const context = [column.family, column.model, column.phase, column.config, column.side]
       .filter(Boolean)
       .join(' · ');
-    showToast(`Deleted Cpk column ${context} — ${readings} reading(s)`, 'warning');
+    showToast(`Deleted Cpk column ${context} — ${readings.length} reading(s)`, 'warning');
   };
 
   const handleGenerateFfmMasterSpecs = () => {
@@ -4847,7 +4847,7 @@ function App() {
                     onEditSpec={(spec) => setEditingMasterSpec(spec)}
                     onDeleteSpec={handleDeleteMasterSpec}
                     onDeleteCpkColumn={handleDeleteCpkColumn}
-                    countCpkColumnReadings={countCpkColumnReadings}
+                    readingsForCpkColumn={readingsForCpkColumn}
                   />
                 );
               case 'costs':
