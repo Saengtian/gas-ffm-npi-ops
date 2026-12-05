@@ -1849,13 +1849,13 @@ function ProjectsMatrixView({
                         >
                           Part Identification &amp; {tr('matrix.detailsOfParts')}
                         </th>
-                        <th colSpan={7} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                        <th colSpan={BUILD_MATRIX_SHIPMENT_COLUMNS.length} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Shipment Requirement &amp; Actual
                         </th>
-                        <th colSpan={2} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                        <th colSpan={BUILD_MATRIX_PRODUCTION_COLUMNS.length} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           {tr('matrix.productionRequirement')}
                         </th>
-                        <th colSpan={2} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                        <th colSpan={BUILD_MATRIX_GATE_COLUMNS.length} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           Gate &amp; Actions
                         </th>
                       </tr>
@@ -4916,8 +4916,8 @@ function buildCpkColumnModel(records) {
     if (!prev || String(r.date || '') >= String(prev.date || '')) col.bySpec[r.specId] = r;
   });
 
-  // Model, then stage, config and side: the header stacks those four levels, so a
-  // group can only be spanned when its members are adjacent in this order.
+  // Model, then stage, config and side: the combined Model × Stage heading
+  // spans the Config × Side columns, so the members stay adjacent in this order.
   const sorted = Array.from(columns.values()).sort(
     (a, b) =>
       String(a.model || '').localeCompare(String(b.model || ''), undefined, { numeric: true }) ||
@@ -4925,34 +4925,16 @@ function buildCpkColumnModel(records) {
       String(a.config || '').localeCompare(String(b.config || ''), undefined, { numeric: true }) ||
       orderedRank(SIDE_ORDER, a.side) - orderedRank(SIDE_ORDER, b.side)
   );
-  const models = [];
-  const stages = [];
-  const configs = [];
+  // Model and stage are one heading, and config and side one column label, so
+  // the matrix reads as Model × Stage over Config × Side instead of stacking
+  // four header rows for two pairs.
+  const modelStages = [];
   sorted.forEach((col) => {
-    const lastModel = models[models.length - 1];
-    if (lastModel && lastModel.model === col.model) lastModel.count += 1;
-    else models.push({ model: col.model, count: 1 });
-
-    const lastStage = stages[stages.length - 1];
-    if (lastStage && lastStage.model === col.model && lastStage.phase === col.phase) {
-      lastStage.count += 1;
-    } else {
-      stages.push({ model: col.model, phase: col.phase, count: 1 });
-    }
-
-    const lastConfig = configs[configs.length - 1];
-    if (
-      lastConfig &&
-      lastConfig.model === col.model &&
-      lastConfig.phase === col.phase &&
-      lastConfig.config === col.config
-    ) {
-      lastConfig.count += 1;
-    } else {
-      configs.push({ model: col.model, phase: col.phase, config: col.config, count: 1 });
-    }
+    const last = modelStages[modelStages.length - 1];
+    if (last && last.model === col.model && last.phase === col.phase) last.count += 1;
+    else modelStages.push({ model: col.model, phase: col.phase, count: 1 });
   });
-  return { columns: sorted, models, stages, configs };
+  return { columns: sorted, modelStages };
 }
 
 // One matrix cell is one identification result. The table, the rollups and the
@@ -5035,34 +5017,6 @@ function summarizeCpkCells(cells) {
   };
 }
 
-// Hidden Cpk columns belong to one workbook, not to this browser: two workspaces
-// share a machine and a localStorage, and a hole in one must not swallow a
-// column in the other. The key therefore carries the spreadsheet it was made in;
-// a workspace without an id gets its own local scope instead of the old
-// pre-scope key, whose entries cannot be attributed to any workbook.
-const CPK_HIDDEN_COLUMNS_PREFIX = 'ffm-cpk-hidden-columns';
-
-function cpkHiddenColumnsStorageKey() {
-  const config = (typeof window !== 'undefined' && window.__FFM_GAS_CONFIG__) || {};
-  const workspace = String(config.spreadsheetId || '').trim();
-  return `${CPK_HIDDEN_COLUMNS_PREFIX}:${workspace || 'local'}`;
-}
-
-function readHiddenCpkColumns() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(cpkHiddenColumnsStorageKey()) || '[]');
-    return new Set(Array.isArray(stored) ? stored.filter((key) => typeof key === 'string') : []);
-  } catch (error) {
-    return new Set();
-  }
-}
-
-function writeHiddenCpkColumns(hidden) {
-  try {
-    localStorage.setItem(cpkHiddenColumnsStorageKey(), JSON.stringify(Array.from(hidden)));
-  } catch (error) {}
-}
-
 const CPK_FAMILY_ORDER = ['MB14"', 'MB16"', 'MacMini', 'iMac', 'Display'];
 
 function cpkFamilyRank(family) {
@@ -5071,12 +5025,54 @@ function cpkFamilyRank(family) {
   return family === 'Other' ? 99 : 50;
 }
 
+function DeleteCpkColumnModal({ readings, onClose, onConfirm }) {
+  useModalA11y(onClose);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-cpk-column-title"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+          <h3 id="dialog-delete-cpk-column-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {tr('cpk.deleteColumnTitle')}
+          </h3>
+        </div>
+        <div className="px-5 py-4 space-y-2">
+          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+            {tr('cpk.deleteColumnHint')}
+          </p>
+          <p className="text-[11px] font-bold tabular-nums text-rose-700 dark:text-rose-300">
+            {tr('cpk.deleteColumnCount', { count: Number(readings) || 0 })}
+          </p>
+        </div>
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            {tr('ui.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
+          >
+            {tr('cpk.deleteColumnConfirm')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CpkMasterSpecsView({
   masterSpecs,
   cpkRecords,
-  // The unfiltered records of this workspace: pruning a hidden column needs the
-  // whole variant list, not the header-filtered slice the matrix renders.
-  workspaceCpkRecords = [],
   uploadHistory = [],
   lastUploadBatch = null,
   onOpenCpkChart,
@@ -5086,7 +5082,8 @@ function CpkMasterSpecsView({
   onImportMasterSpecs,
   onOpenNewSpec,
   onEditSpec,
-  onDeleteSpec
+  onDeleteSpec,
+  onDeleteCpkColumn
 }) {
   const [subTab, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
   // A summary card focuses the matrix on its capability band: matching cells stay
@@ -5109,28 +5106,9 @@ function CpkMasterSpecsView({
   const [search, setSearch] = useState('');
   const [specModel, setSpecModel] = useState('ALL');
 
-  // A context column can be deleted when that variant is outside the workspace's
-  // scope. The slot stays behind as a hole so the model · stage · config header
-  // stack keeps its alignment, and the column can be restored from the hole.
-  // Kept in localStorage like the theme and the frozen first column, so the
-  // scope survives a reload without touching the saved workbook state.
-  const [hiddenCpkColumns, setHiddenCpkColumns] = useState(readHiddenCpkColumns);
-  const toggleCpkColumn = (key) => {
-    setHiddenCpkColumns((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      writeHiddenCpkColumns(next);
-      return next;
-    });
-  };
-  const restoreAllCpkColumns = () => {
-    setHiddenCpkColumns(() => {
-      writeHiddenCpkColumns(new Set());
-      return new Set();
-    });
-  };
-  const hiddenCpkColumnCount = hiddenCpkColumns.size;
+  // Deleting a column is permanent: the modal holds the column whose readings
+  // will be removed, and Cancel leaves the matrix untouched.
+  const [pendingCpkColumn, setPendingCpkColumn] = useState(null);
 
   const specMap = useMemo(() => {
     const m = {};
@@ -5191,26 +5169,6 @@ function CpkMasterSpecsView({
   // that context's latest reading for the spec, not an average of them.
   const cpkMatrix = useMemo(() => buildCpkColumnModel(activeCpkRecords), [activeCpkRecords]);
   const cpkColumns = cpkMatrix.columns;
-
-  // A hidden key can outlive its variant: replacing the scope of an upload, or
-  // deleting the last reading, removes the model · stage · config · side the key
-  // was made for, and the hole would then report a column that no longer exists.
-  // Pruning compares against the workspace's whole column set — never against
-  // the filtered matrix, or switching on "uploaded only" would drop every hole.
-  const workspaceCpkColumnKeys = useMemo(() => {
-    const records = workspaceCpkRecords.length ? workspaceCpkRecords : cpkRecords;
-    return new Set(buildCpkColumnModel(records).columns.map((col) => col.key));
-  }, [workspaceCpkRecords, cpkRecords]);
-
-  useEffect(() => {
-    if (workspaceCpkColumnKeys.size === 0) return;
-    setHiddenCpkColumns((current) => {
-      const next = new Set([...current].filter((key) => workspaceCpkColumnKeys.has(key)));
-      if (next.size === current.size) return current;
-      writeHiddenCpkColumns(next);
-      return next;
-    });
-  }, [workspaceCpkColumnKeys]);
 
   // One section per product family. Each section keeps only that family's
   // contexts, so MB14" and MB16" readings never share a column header; within a
@@ -5293,7 +5251,6 @@ function CpkMasterSpecsView({
   const cpkSectionRollup = (section) => {
     const cells = [];
     section.columns.forEach((col) => {
-      if (hiddenCpkColumns.has(col.key)) return;
       section.groups.forEach((group) => {
         group.specs.forEach((spec) => {
           const cell = cpkCells.get(`${col.key}\u0000${spec.id}`);
@@ -5319,7 +5276,6 @@ function CpkMasterSpecsView({
     const visibleIds = new Set(visibleSpecsForMatrix.map((spec) => spec.id));
     const cells = new Map();
     cpkColumns.forEach((col) => {
-      if (hiddenCpkColumns.has(col.key)) return;
       Object.keys(col.bySpec).forEach((specId) => {
         if (!visibleIds.has(specId)) return;
         const spec = specMap[specId];
@@ -5328,7 +5284,7 @@ function CpkMasterSpecsView({
       });
     });
     return cells;
-  }, [cpkColumns, hiddenCpkColumns, visibleSpecsForMatrix, specMap]);
+  }, [cpkColumns, visibleSpecsForMatrix, specMap]);
 
   const compareSpec = compareSpecId
     ? visibleSpecsForMatrix.find((spec) => spec.id === compareSpecId) || null
@@ -5336,11 +5292,9 @@ function CpkMasterSpecsView({
   // Compare inside the clicked family: a spec with a blank model is matched by
   // every family, so taking the whole matrix would put MB14 and MB16 readings in
   // one chart.
-  const compareColumns = (
-    compareFamily
-      ? (cpkFamilyMatrices.find((section) => section.family === compareFamily) || cpkMatrix).columns
-      : cpkColumns
-  ).filter((col) => !hiddenCpkColumns.has(col.key));
+  const compareColumns = compareFamily
+    ? (cpkFamilyMatrices.find((section) => section.family === compareFamily) || cpkMatrix).columns
+    : cpkColumns;
   const compareGroups = useMemo(
     () =>
       !compareSpec
@@ -5760,21 +5714,6 @@ function CpkMasterSpecsView({
                     Skipped: {formatCpkSkippedReasons(cpkRollup.skippedReasons)}
                   </span>
                 )}
-                {hiddenCpkColumnCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={restoreAllCpkColumns}
-                    title={tr('cpk.restoreAllColumns')}
-                    aria-label={tr('cpk.restoreAllColumns')}
-                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>
-                      {hiddenCpkColumnCount}{' '}
-                      {hiddenCpkColumnCount === 1 ? tr('cpk.hiddenColumn') : tr('cpk.hiddenColumns')}
-                    </span>
-                  </button>
-                )}
                 {capabilityFocus && (
                   <button
                     type="button"
@@ -5838,12 +5777,9 @@ function CpkMasterSpecsView({
                 visibleCpkFamilyMatrices.map((section) => {
                   const cpkColumns = section.columns;
                   const cpkSpecGroups = section.groups;
-                  const cpkModels = section.models;
-                  const cpkStages = section.stages;
-                  const cpkConfigs = section.configs;
+                  const cpkModelStages = section.modelStages;
                   const rollup = cpkSectionRollup(section);
                   const ctqCount = section.groups.reduce((sum, group) => sum + group.specs.length, 0);
-                  const hiddenColumnCount = section.columns.filter((col) => hiddenCpkColumns.has(col.key)).length;
                   return (
                     <div key={section.family}>
                       <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2">
@@ -5855,13 +5791,6 @@ function CpkMasterSpecsView({
                           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                             {ctqCount} CTQ{ctqCount === 1 ? '' : 's'} · {section.columns.length} context
                             {section.columns.length === 1 ? '' : 's'}
-                            {hiddenColumnCount > 0 && (
-                              <span className="text-slate-400 dark:text-slate-500">
-                                {' '}
-                                · {hiddenColumnCount}{' '}
-                                {hiddenColumnCount === 1 ? tr('cpk.hiddenColumn') : tr('cpk.hiddenColumns')}
-                              </span>
-                            )}
                           </span>
                         </div>
                         <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
@@ -5895,47 +5824,19 @@ function CpkMasterSpecsView({
                   <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <tr>
                       <th
-                        rowSpan={4}
+                        rowSpan={2}
                         scope="col"
                         className="py-2.5 px-3.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 align-bottom"
                       >{tr('cpk.stationVariableSpec')}</th>
-                      {cpkModels.map((group) => (
+                      {cpkModelStages.map((group) => (
                         <th
-                          key={`model-${group.model}`}
+                          key={`model-stage-${group.model}-${group.phase}`}
                           colSpan={group.count}
                           scope="colgroup"
                           className="py-2 px-2 text-center whitespace-nowrap min-w-[92px] border-r border-b border-slate-200 dark:border-slate-800"
                         >
                           <span className="font-bold normal-case text-slate-800 dark:text-slate-100">
-                            {group.model}
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                    <tr>
-                      {cpkStages.map((group) => (
-                        <th
-                          key={`stage-${group.model}-${group.phase}`}
-                          colSpan={group.count}
-                          scope="colgroup"
-                          className="py-1.5 px-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800"
-                        >
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">
-                            {phaseLabel(group.phase)}
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                    <tr>
-                      {cpkConfigs.map((group) => (
-                        <th
-                          key={`config-${group.model}-${group.phase}-${group.config}`}
-                          colSpan={group.count}
-                          scope="colgroup"
-                          className="py-1.5 px-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800"
-                        >
-                          <span className="font-bold normal-case text-slate-700 dark:text-slate-300 tabular-nums">
-                            {group.config}
+                            {[group.model, phaseLabel(group.phase)].filter(Boolean).join(' × ')}
                           </span>
                         </th>
                       ))}
@@ -5948,43 +5849,27 @@ function CpkMasterSpecsView({
                         const columnContext = [col.model, phaseLabel(col.phase), col.config, col.side]
                           .filter(Boolean)
                           .join(' · ');
-                        const deleted = hiddenCpkColumns.has(col.key);
                         return (
                           <th
                             key={col.key}
                             scope="col"
-                            className={`py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px] ${
-                              deleted ? 'border-dashed bg-slate-50 dark:bg-slate-900' : ''
-                            }`}
-                            title={deleted ? `${columnContext} · ${tr('cpk.deletedColumn')}` : columnContext}
+                            className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px]"
+                            title={columnContext}
                           >
-                            {deleted ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
+                                {[col.config, col.side].filter(Boolean).join(' × ')}
+                              </span>
                               <button
                                 type="button"
-                                onClick={() => toggleCpkColumn(col.key)}
-                                title={tr('cpk.restoreColumn')}
-                                aria-label={`${tr('cpk.restoreColumn')}: ${columnContext}`}
-                                className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                onClick={() => setPendingCpkColumn(col)}
+                                title={tr('cpk.deleteColumn')}
+                                aria-label={`${tr('cpk.deleteColumn')}: ${columnContext}`}
+                                className="rounded px-1 leading-none text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-600 dark:hover:text-rose-400 dark:hover:bg-rose-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                               >
-                                <RotateCcw className="h-3 w-3" />
-                                <span className="font-semibold normal-case line-through">{col.side}</span>
+                                <span aria-hidden="true">×</span>
                               </button>
-                            ) : (
-                              <span className="inline-flex items-center gap-1">
-                                <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
-                                  {col.side}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCpkColumn(col.key)}
-                                  title={tr('cpk.deleteColumn')}
-                                  aria-label={`${tr('cpk.deleteColumn')}: ${columnContext}`}
-                                  className="rounded px-1 leading-none text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-600 dark:hover:text-rose-400 dark:hover:bg-rose-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                >
-                                  <span aria-hidden="true">×</span>
-                                </button>
-                              </span>
-                            )}
+                            </span>
                           </th>
                         );
                       })}
@@ -6023,7 +5908,7 @@ function CpkMasterSpecsView({
                                     )}
                                   </div>
                                 </div>
-                                {section.columns.filter((col) => col.bySpec[spec.id] && !hiddenCpkColumns.has(col.key)).length > 1 && (
+                                {section.columns.filter((col) => col.bySpec[spec.id]).length > 1 && (
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -6040,19 +5925,6 @@ function CpkMasterSpecsView({
                               </div>
                             </td>
                             {cpkColumns.map((col) => {
-                              if (hiddenCpkColumns.has(col.key)) {
-                                return (
-                                  <td
-                                    key={col.key}
-                                    aria-hidden="true"
-                                    className="py-1.5 px-1.5 border-r border-dashed border-slate-200 dark:border-slate-800"
-                                    style={{
-                                      backgroundImage:
-                                        'repeating-linear-gradient(45deg, rgba(148,163,184,0.16) 0 4px, transparent 4px 8px)'
-                                    }}
-                                  />
-                                );
-                              }
                               const cell = cpkCells.get(`${col.key}\u0000${spec.id}`);
                               if (!cell) {
                                 return (
@@ -6264,6 +6136,18 @@ function CpkMasterSpecsView({
           </div>
         )}
       </section>
+
+      {pendingCpkColumn && (
+        <DeleteCpkColumnModal
+          readings={Object.keys(pendingCpkColumn.bySpec || {}).length}
+          onClose={() => setPendingCpkColumn(null)}
+          onConfirm={() => {
+            const column = pendingCpkColumn;
+            setPendingCpkColumn(null);
+            if (column && onDeleteCpkColumn) onDeleteCpkColumn(column);
+          }}
+        />
+      )}
 
       {compareSpec && (
         <CpkDistributionCompareModal

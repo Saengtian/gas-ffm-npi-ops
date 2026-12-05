@@ -32,6 +32,9 @@ new Function(
   code +
     '\nObject.assign(module.exports, {' +
     'BUILD_MATRIX_PART_KEYS: typeof BUILD_MATRIX_PART_KEYS !== "undefined" ? BUILD_MATRIX_PART_KEYS : undefined,' +
+    'BUILD_MATRIX_SHIPMENT_COLUMNS: typeof BUILD_MATRIX_SHIPMENT_COLUMNS !== "undefined" ? BUILD_MATRIX_SHIPMENT_COLUMNS : undefined,' +
+    'BUILD_MATRIX_PRODUCTION_COLUMNS: typeof BUILD_MATRIX_PRODUCTION_COLUMNS !== "undefined" ? BUILD_MATRIX_PRODUCTION_COLUMNS : undefined,' +
+    'BUILD_MATRIX_GATE_COLUMNS: typeof BUILD_MATRIX_GATE_COLUMNS !== "undefined" ? BUILD_MATRIX_GATE_COLUMNS : undefined,' +
     'computeBuildMatrixRow: typeof computeBuildMatrixRow !== "undefined" ? computeBuildMatrixRow : undefined,' +
     'parseBuildMatrixParts: typeof parseBuildMatrixParts !== "undefined" ? parseBuildMatrixParts : undefined,' +
     'normalizeBuildMatrixParts: typeof normalizeBuildMatrixParts !== "undefined" ? normalizeBuildMatrixParts : undefined,' +
@@ -41,6 +44,9 @@ new Function(
 
 const {
   BUILD_MATRIX_PART_KEYS,
+  BUILD_MATRIX_SHIPMENT_COLUMNS,
+  BUILD_MATRIX_PRODUCTION_COLUMNS,
+  BUILD_MATRIX_GATE_COLUMNS,
   computeBuildMatrixRow,
   parseBuildMatrixParts,
   normalizeBuildMatrixParts,
@@ -69,6 +75,20 @@ const PART_KEYS = [
 
 check('the ten parts are fixed and in display order', () => {
   assert.deepEqual(BUILD_MATRIX_PART_KEYS, PART_KEYS);
+});
+
+check('Shipment, Production and Gate name their columns in table order', () => {
+  assert.deepEqual(BUILD_MATRIX_SHIPMENT_COLUMNS, [
+    'fbu',
+    'main',
+    'rel',
+    'shipmentReq',
+    'actualShip',
+    'fatpMih',
+    'mihStatus'
+  ]);
+  assert.deepEqual(BUILD_MATRIX_PRODUCTION_COLUMNS, ['productionReq', 'totalProduction']);
+  assert.deepEqual(BUILD_MATRIX_GATE_COLUMNS, ['gate', 'actions']);
 });
 
 check('Production Requirement sums MBO + IQC + IPQC + ORT + Loss', () => {
@@ -183,12 +203,53 @@ check('the two production columns are For Testing and Input, each with a body ce
 check('MIH sits under Shipment Requirement and Production Requirement holds two columns', () => {
   const shipmentHeading = views.indexOf('Shipment Requirement &amp; Actual');
   const header = views.slice(shipmentHeading - 400, views.indexOf('</thead>', shipmentHeading));
-  assert.match(header, /colSpan=\{7\}[\s\S]*?Shipment Requirement &amp; Actual/);
-  assert.match(header, /colSpan=\{2\}[\s\S]*?matrix\.productionRequirement/);
+  assert.match(
+    header,
+    /colSpan=\{BUILD_MATRIX_SHIPMENT_COLUMNS\.length\}[\s\S]*?Shipment Requirement &amp; Actual/
+  );
+  assert.match(
+    header,
+    /colSpan=\{BUILD_MATRIX_PRODUCTION_COLUMNS\.length\}[\s\S]*?matrix\.productionRequirement/
+  );
+  assert.match(
+    header,
+    /colSpan=\{BUILD_MATRIX_GATE_COLUMNS\.length\}[\s\S]*?Gate &amp; Actions/
+  );
   // The two MIH columns close the shipment group, before any production column.
   const shipment = header.slice(header.indexOf('Actual Ship'), header.indexOf("tr('matrix.productionReq')"));
   assert.match(shipment, /FATP MIH/);
   assert.match(shipment, /MIH Status/);
+});
+
+check('each group spans exactly the columns under it', () => {
+  const groupRowEnd = views.indexOf('</tr>', views.indexOf('Gate &amp; Actions'));
+  assert.ok(groupRowEnd >= 0, 'the group header row is missing from the table');
+  const subHeaderEnd = views.indexOf('</tr>', groupRowEnd + '</tr>'.length);
+  assert.ok(subHeaderEnd > groupRowEnd, 'the sub-header row is missing from the table');
+  const cells = views.slice(groupRowEnd, subHeaderEnd);
+  const countHeaders = (slice) => (slice.match(/<th\b/g) || []).length;
+  const productionStart = cells.lastIndexOf('<th', cells.indexOf("{tr('matrix.productionReq')}"));
+  const gateStart = cells.lastIndexOf('<th', cells.indexOf("{tr('ui.gate')}"));
+  const fbuStart = cells.lastIndexOf('<th', cells.indexOf('FBU'));
+  assert.ok(
+    fbuStart > 0 && productionStart > fbuStart && gateStart > productionStart,
+    'the group sub-headers moved'
+  );
+  assert.equal(
+    countHeaders(cells.slice(fbuStart, productionStart)),
+    BUILD_MATRIX_SHIPMENT_COLUMNS.length,
+    'the shipment heading and its columns disagree'
+  );
+  assert.equal(
+    countHeaders(cells.slice(productionStart, gateStart)),
+    BUILD_MATRIX_PRODUCTION_COLUMNS.length,
+    'the production heading and its columns disagree'
+  );
+  assert.equal(
+    countHeaders(cells.slice(gateStart)),
+    BUILD_MATRIX_GATE_COLUMNS.length,
+    'the gate heading and its columns disagree'
+  );
 });
 
 check('Details of Parts is one column per part, not one wide cell', () => {

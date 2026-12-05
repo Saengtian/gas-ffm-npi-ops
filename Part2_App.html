@@ -2682,6 +2682,24 @@ function App() {
     showToast(`Deleted Master Specification ${spec.code}`, 'warning');
   };
 
+  // Deleting a Cpk column is a complete delete, not a hidden view state: every
+  // reading for that model · stage · config · side goes, which is why the matrix
+  // asks first. The Master Specs themselves are workspace-wide and stay.
+  const handleDeleteCpkColumn = (column) => {
+    if (!column) return;
+    const readings = Object.keys(column.bySpec || {}).length;
+    setCpkRecords((prev) =>
+      prev.filter(
+        (record) =>
+          [record.model, record.phase, record.config, record.side].join('\u0000') !== column.key
+      )
+    );
+    const context = [column.model, column.phase, column.config, column.side]
+      .filter(Boolean)
+      .join(' · ');
+    showToast(`Deleted Cpk column ${context} — ${readings} reading(s)`, 'warning');
+  };
+
   const handleGenerateFfmMasterSpecs = () => {
     const existingCodes = new Set(masterSpecs.map((s) => s.code.toUpperCase()));
     const toAdd = FFM_STANDARD_MASTER_SPEC_LIBRARY.filter(
@@ -2860,6 +2878,10 @@ function App() {
       // Stored as YYYY-MM-DD and shown as MM/DD. Empty stays empty: a cleared or
       // unreadable date is not replaced with a guess.
       dueDate: normalizeProductionDate(form.dueDate),
+      // One due date per workstream gate, keyed by the stage's own name. Gate
+      // dates are cleared one at a time, so the object is rebuilt from the form
+      // rather than merged with what was on file.
+      stageDueDates: sanitizeCostStageDueDates(form.stageDueDates),
       owner: form.owner.trim() || 'Touchakorn',
       notes: (form.notes || '').trim()
     };
@@ -4806,7 +4828,6 @@ function App() {
                   <CpkMasterSpecsView
                     masterSpecs={scopedMasterSpecs}
                     cpkRecords={scopedCpkRecords}
-                    workspaceCpkRecords={cpkRecords}
                     uploadHistory={cpkUploadHistory}
                     lastUploadBatch={lastUploadBatch}
                     onOpenCpkChart={(rec) => setActiveCpkChartRecord(rec)}
@@ -4825,6 +4846,7 @@ function App() {
                     onOpenNewSpec={() => setNewMasterSpecModalOpen(true)}
                     onEditSpec={(spec) => setEditingMasterSpec(spec)}
                     onDeleteSpec={handleDeleteMasterSpec}
+                    onDeleteCpkColumn={handleDeleteCpkColumn}
                   />
                 );
               case 'costs':

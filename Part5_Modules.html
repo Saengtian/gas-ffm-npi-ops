@@ -47,7 +47,8 @@ function CostSavingView({
       .map((item) => ({
         item,
         index: costStageIndex(item.stage),
-        metrics: computeCostSavingMetrics(item)
+        metrics: computeCostSavingMetrics(item),
+        stageDueDates: sanitizeCostStageDueDates(item.stageDueDates)
       }))
       .sort((a, b) => b.index - a.index || a.item.title.localeCompare(b.item.title));
   }, [filteredItems]);
@@ -325,8 +326,8 @@ function CostSavingView({
                 <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
                   Every initiative runs the same ten steps, in this order. The filled part of a row is
                   how far that initiative has got, and the bars show stage position rather than a
-                  calendar. A due date appears beside the stage line only when one is on file. The age
-                  beside each initiative comes from the stage moves this app has recorded.
+                  calendar. A gate due date appears under its stage as MM/DD only when one is on file.
+                  The age beside each initiative comes from the stage moves this app has recorded.
                 </p>
               </div>
 
@@ -372,7 +373,7 @@ function CostSavingView({
                     ))}
                   </div>
 
-                  {timelineRows.map(({ item, index, metrics }) => {
+                  {timelineRows.map(({ item, index, metrics, stageDueDates }) => {
                     const hereTone =
                       item.feasibility === 'No-go'
                         ? 'bg-rose-500'
@@ -392,12 +393,12 @@ function CostSavingView({
                         style={{ gridTemplateColumns: `240px repeat(${COST_SAVING_STAGES.length}, minmax(70px, 1fr))` }}
                       >
                         <div className="min-w-0 pr-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
                               {item.id}
                             </span>
                             <span
-                              className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-200"
+                              className="min-w-0 truncate text-[11px] font-semibold text-slate-800 dark:text-slate-200"
                               title={item.title}
                             >
                               {item.title}
@@ -454,17 +455,23 @@ function CostSavingView({
                         {COST_SAVING_STAGES.map((stage, si) => {
                           const passed = si < index;
                           const here = si === index;
+                          const gateDate = stageDueDates[stage] || '';
                           return (
                             <div
                               key={stage}
                               className="px-0.5"
-                              title={`${item.id} · ${stage} — ${here ? 'current stage' : passed ? 'passed' : 'not started'}`}
+                              title={`${item.id} · ${stage} — ${here ? 'current stage' : passed ? 'passed' : 'not started'}${gateDate ? ` · gate due ${gateDate}` : ''}`}
                             >
                               <div
                                 className={`h-2.5 rounded-full ${
                                   here ? hereTone : passed ? 'bg-emerald-500/80' : 'bg-slate-200 dark:bg-slate-700'
                                 }`}
                               />
+                              {gateDate ? (
+                                <div className="mt-0.5 text-center text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                                  {formatMonthDay(gateDate)}
+                                </div>
+                              ) : null}
                             </div>
                           );
                         })}
@@ -773,8 +780,10 @@ function CostSavingView({
                 </h3>
                 <p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
                   One bar per initiative on a real date axis: it starts at the first stage entry the app
-                  recorded and ends at its due date. A diamond means no stage entry is on file, so nothing
-                  invents a start. {timeline.overdue} past due, {timeline.unknownDates} with no dates.
+                  recorded and ends at its overall due date, never at a gate. Ticks mark its gate due dates,
+                  and with no overall due date the bar runs to today and reads open-ended. A diamond means no
+                  stage entry is on file. {timeline.overdue} past due, {timeline.unknownDates} with a missing
+                  date.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
@@ -790,6 +799,12 @@ function CostSavingView({
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rotate-45 bg-slate-400 dark:bg-slate-500" /> due only
                 </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-px rounded bg-slate-900/80 dark:bg-slate-100" /> gate due
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 border-l-2 border-dashed border-sky-400/70 dark:border-sky-500/60" /> today
+                </span>
               </div>
             </div>
 
@@ -799,7 +814,10 @@ function CostSavingView({
               </p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-                <div className="min-w-[880px] text-xs">
+                <div
+                  className="text-xs"
+                  style={{ minWidth: Math.max(880, 268 + timeline.months.length * 58) }}
+                >
                   <div className="flex border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/60">
                     <div className="w-[268px] shrink-0 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Initiative · due date
@@ -821,11 +839,7 @@ function CostSavingView({
                         style={{ left: `${timeline.todayPct}%` }}
                         title={`Today ${timeline.today}`}
                         aria-hidden="true"
-                      >
-                        <span className="absolute left-1 top-2.5 whitespace-nowrap text-[10px] font-bold text-sky-600 dark:text-sky-400">
-                          today
-                        </span>
-                      </div>
+                      ></div>
                     </div>
                   </div>
                   <ul>
@@ -848,7 +862,7 @@ function CostSavingView({
                         >
                           <div className="w-[268px] shrink-0 px-3 py-2">
                             <div
-                              className="truncate font-semibold text-slate-800 dark:text-slate-200"
+                              className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-200"
                               title={row.item.title}
                             >
                               {row.item.title}
@@ -899,6 +913,15 @@ function CostSavingView({
                                 aria-label={`${row.item.id} due ${row.dueIso || 'unknown'}, no stage entry date on file`}
                               ></div>
                             )}
+                            {row.stageDue.map((gate) => (
+                              <div
+                                key={gate.stage}
+                                className="absolute top-1/2 h-5 w-px -translate-x-1/2 -translate-y-1/2 rounded bg-slate-900/80 dark:bg-slate-100"
+                                style={{ left: `${gate.pct}%` }}
+                                title={`${costStageShort(gate.stage)} gate due ${formatMonthDay(gate.iso)} (${gate.iso})`}
+                                aria-label={`${row.item.id} ${gate.stage} gate due ${gate.iso}`}
+                              />
+                            ))}
                             <div className="flex min-h-[28px] items-end justify-between px-1 pb-1 pt-4 text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
                               <span title={row.startIso || 'No stage entry date on file'}>
                                 {row.startIso ? formatMonthDay(row.startIso) : 'no start'}
@@ -922,12 +945,12 @@ function CostSavingView({
             )}
 
             <p className="text-[11px] max-w-[75ch] text-slate-500 dark:text-slate-400">
-              Bars run from the first stage entry this app recorded to the due date, so a stage move extends
-              the bar and is the only thing that keeps it honest. Editing a due date in a row saves with the
-              initiative. A diamond marks an initiative with no stage entry on file; a bar with no due date
-              runs to today and reads open-ended rather than ending on a guess. An initiative past its due
-              date is ringed while it is short of the last stage. The portfolio filters on the Projects tab
-              set what this timeline shows.
+              Bars run from the first stage entry this app recorded to the overall due date, so a stage move
+              extends the bar and is the only thing that keeps it honest. Editing a due date in a row saves with the
+              initiative, and gate dates are edited per stage in Edit Cost Initiative. A diamond marks an
+              initiative with no stage entry on file; a bar with no overall due date runs to today and reads
+              open-ended rather than ending on a gate. An initiative past its due date is ringed while it is short
+              of the last stage. The portfolio filters on the Projects tab set what this timeline shows.
             </p>
           </div>
         )}
@@ -950,7 +973,7 @@ function CostSavingModal({
   const isEditing = Boolean(initialItem);
   const [form, setForm] = useState(() =>
     initialItem
-      ? { ...initialItem }
+      ? { ...initialItem, stageDueDates: sanitizeCostStageDueDates(initialItem.stageDueDates) }
       : {
           title: '',
           model: defaultModel || 'X4151',
@@ -967,12 +990,23 @@ function CostSavingModal({
           stage: 'DFM',
           fyTarget: `FY${currentFiscalYear()}`,
           dueDate: '',
+          stageDueDates: {},
           owner: 'Touchakorn',
           notes: ''
         }
   );
 
   const preview = computeCostSavingMetrics(form);
+
+  const stageDueDates = form.stageDueDates || {};
+  const setStageDueDate = (stage, value) => {
+    setForm((prev) => {
+      const next = { ...(prev.stageDueDates || {}) };
+      if (value) next[stage] = value;
+      else delete next[stage];
+      return { ...prev, stageDueDates: next };
+    });
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -1129,6 +1163,32 @@ function CostSavingModal({
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
                 className="w-full px-2 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 tabular-nums"
               />
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-2">
+            <div>
+              <div className="font-semibold text-slate-700 dark:text-slate-300">Gate due dates</div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                One date per stage. Clearing a field removes that gate's date; the overall due date above
+                stays the initiative's commitment.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {COST_SAVING_STAGES.map((stage) => (
+                <label key={stage} className="block" title={stage}>
+                  <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    {costStageShort(stage)}
+                  </span>
+                  <input
+                    type="date"
+                    aria-label={`${stage} gate due date`}
+                    value={stageDueDates[stage] || ''}
+                    onChange={(e) => setStageDueDate(stage, e.target.value)}
+                    className="w-full mt-0.5 px-1.5 py-1 border border-slate-200 dark:border-slate-800 rounded-md bg-white dark:bg-slate-900 tabular-nums"
+                  />
+                </label>
+              ))}
             </div>
           </div>
 

@@ -25,6 +25,7 @@ const {
   costTimelineDayOffset,
   buildDemoCostProjects,
   costStageOf,
+  sanitizeCostStageDueDates,
   COST_SAVING_STAGES
 } = await loadDemoFixtures();
 
@@ -35,7 +36,8 @@ for (const [name, value] of Object.entries({
   costTimelinePct,
   costTimelineDayOffset,
   buildDemoCostProjects,
-  costStageOf
+  costStageOf,
+  sanitizeCostStageDueDates
 })) {
   assert.equal(typeof value, 'function', `${name} is missing from Part1_Data.html`);
 }
@@ -77,7 +79,18 @@ const items = [
   // Start only: the effort is open-ended.
   { id: 'CI-D', title: 'Delta', model: 'X4171', feasibility: 'Go', stage: 'DFM', dueDate: '', stageHistory: [{ stage: 'Proposal', at: '2026-11-20T00:00:00.000Z' }] },
   // Neither date.
-  { id: 'CI-E', title: 'Echo', model: 'X3784', feasibility: 'No-go', stage: 'Proposal', dueDate: '', stageHistory: [] }
+  { id: 'CI-E', title: 'Echo', model: 'X3784', feasibility: 'No-go', stage: 'Proposal', dueDate: '', stageHistory: [] },
+  // A gate date only: it is a milestone, never the initiative's real end.
+  {
+    id: 'CI-F',
+    title: 'Foxtrot',
+    model: 'X4171',
+    feasibility: 'Go',
+    stage: 'Proposal',
+    dueDate: '',
+    stageHistory: [{ stage: 'Proposal', at: '2026-11-25T00:00:00.000Z' }],
+    stageDueDates: { Proposal: '2026-10-01' }
+  }
 ];
 
 const timeline = buildCostTimelineRows(items, { today: TODAY });
@@ -145,14 +158,73 @@ check('an initiative with no dates has no bar and says so', () => {
   assert.equal(row.missing, 'no dates');
 });
 
+check('a gate date alone never ends the bar or makes it overdue', () => {
+  const row = rowOf('CI-F');
+  assert.equal(row.dueIso, '', 'a gate date became the overall due date');
+  assert.equal(row.openEnd, true, 'the bar did not read open-ended without an overall due date');
+  assert.equal(row.overdue, false, 'an old gate date made the initiative look overdue');
+  assert.equal(row.stageDue.length, 1, 'the gate tick was hidden');
+  assert.equal(row.stageDue[0].iso, '2026-10-01', 'the gate tick moved');
+  assert.equal(row.missing, 'no due date');
+  assert.equal(Math.round(row.leftPct + row.widthPct), 75, 'the open bar should stop at today');
+});
+
+check('gate dates sanitise legacy wording and drop unreadable values', () => {
+  assert.deepEqual(
+    sanitizeCostStageDueDates({
+      Proposal: '2026-01-15',
+      'RFP / Studying': '2026-02-01',
+      DFM: 'not a date',
+      'DFM & Quotation': '2026-03-05',
+      'Pending KZW / NMB Approval': '2026-04-01',
+      'OK2Tool / Sample Prep': '2026-05-01',
+      'PO Issued': '2026-06-01',
+      'Trial Run': '2026-07-01',
+      'Completed / Qualified': '2026-08-01',
+      'Invented Stage': '2026-09-01'
+    }),
+    {
+      Proposal: '2026-01-15',
+      RFP: '2026-02-01',
+      DFM: '2026-03-05',
+      'Cost & ROI': '2026-04-01',
+      OK2Tool: '2026-05-01',
+      'Making & Debug': '2026-06-01',
+      'Sample Build (FAT / SAT / MBO / Main Build)': '2026-07-01',
+      'Qualification (MI / System)': '2026-08-01'
+    },
+    'the gate-date sanitiser did not apply the legacy mapping'
+  );
+});
+
+check('a canonical stage key wins over legacy wording for the same gate', () => {
+  const clean = sanitizeCostStageDueDates({
+    DFM: '2026-01-01',
+    'DFM & Quotation': '2026-02-02',
+    'Qualification (MI / System)': '2026-03-03',
+    'Mass Production': '2026-04-04'
+  });
+  assert.equal(clean.DFM, '2026-01-01', 'the legacy DFM key overwrote the canonical one');
+  assert.equal(clean['Qualification (MI / System)'], '2026-03-03', 'Mass Production overwrote the canonical qualification date');
+  assert.deepEqual(sanitizeCostStageDueDates(null), {}, 'a null store produced dates');
+  assert.deepEqual(sanitizeCostStageDueDates({ Proposal: '' }), {}, 'a cleared field produced a date');
+});
+
+check('the legacy stage wording maps to the stage it became', () => {
+  assert.equal(costStageOf('RFP / Studying'), 'RFP');
+  assert.equal(costStageOf('DFM & Quotation'), 'DFM');
+  assert.equal(costStageOf('Pending KZW / NMB Approval'), 'Cost & ROI');
+  assert.equal(costStageOf('Mass Production'), 'Qualification (MI / System)');
+});
+
 check('rows are ordered overdue first, then by due date', () => {
   assert.deepEqual(
     timeline.rows.map((row) => row.id),
-    ['CI-B', 'CI-A', 'CI-C', 'CI-D', 'CI-E'],
+    ['CI-B', 'CI-A', 'CI-C', 'CI-D', 'CI-E', 'CI-F'],
     'the timeline order changed'
   );
   assert.equal(timeline.overdue, 1);
-  assert.equal(timeline.unknownDates, 3);
+  assert.equal(timeline.unknownDates, 4);
 });
 
 check('the month grid starts on a month boundary and stays inside the window', () => {

@@ -2727,10 +2727,15 @@ function syncMirrorSheets_(ss, payload) {
         c.annualMaterialSavingThb ?? 0, c.quotedCostThb ?? 0, c.owner || '',
         // DueDate closes the loop with the sheet sync: a date typed in the app
         // survives the download to the mirror and the read back from it.
-        c.dueDate || ''
+        c.dueDate || '',
+        // GateDueDates keeps the per-stage due dates readable in the sheet; the
+        // object itself stays keyed by stage name in the stored payload.
+        c.stageDueDates && typeof c.stageDueDates === 'object'
+          ? JSON.stringify(c.stageDueDates)
+          : ''
       ];
     });
-    writeTable('CostProjects', ['ID', 'Title', 'Category', 'Model', 'Feasibility', 'Stage', 'HCReduction', 'AnnualMatSavingTHB', 'QuotedCostTHB', 'Owner', 'DueDate'], rows);
+    writeTable('CostProjects', ['ID', 'Title', 'Category', 'Model', 'Feasibility', 'Stage', 'HCReduction', 'AnnualMatSavingTHB', 'QuotedCostTHB', 'Owner', 'DueDate', 'GateDueDates'], rows);
   }
 
   if (Array.isArray(payload.customerFeedback)) {

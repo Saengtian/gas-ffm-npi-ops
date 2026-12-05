@@ -24,10 +24,15 @@ assert.match(
 // state, not category.
 const part3 = read('Part3_ViewsA.html');
 // The three quantity groups (Shipment, Production, Gate) share one neutral
-// style; the Part Identification group above them carries its own border.
+// style; the Part Identification group above them carries its own border. Each
+// span is derived from the group's column list, not a literal to forget.
 const groupHeaders = part3
   .split(/\r?\n/)
-  .filter((line) => /<th colSpan=\{\d+\} className="py-1\.5 px-2\.5 text-center/.test(line));
+  .filter((line) =>
+    /<th colSpan=\{BUILD_MATRIX_(SHIPMENT|PRODUCTION|GATE)_COLUMNS\.length\} className="py-1\.5 px-2\.5 text-center/.test(
+      line
+    )
+  );
 
 assert.equal(groupHeaders.length, 3, 'expected three quantity group headers');
 for (const line of groupHeaders) {
@@ -35,6 +40,11 @@ for (const line of groupHeaders) {
   assert.match(line, /text-slate-700 dark:text-slate-200/);
   assert.match(line, /border-slate-200 dark:border-slate-700/);
   assert.doesNotMatch(line, /bg-(blue|amber|emerald)-50/);
+  assert.match(
+    line,
+    /colSpan=\{BUILD_MATRIX_(SHIPMENT|PRODUCTION|GATE)_COLUMNS\.length\}/,
+    'a quantity group colSpan drifted back to a literal'
+  );
 }
 
 // The Part Identification group spans the APN/Rev column plus every part key,

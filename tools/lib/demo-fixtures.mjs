@@ -28,6 +28,7 @@ const EXPORTS = [
   'costTimelineDayOffset',
   'buildCostTimelineRows',
   'costStageOf',
+  'sanitizeCostStageDueDates',
   'COST_SAVING_STAGES'
 ];
 
