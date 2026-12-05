@@ -4929,11 +4929,7 @@ function cpkColumnKey(record) {
 }
 
 function cpkColumnRecordCount(records, key) {
-  let count = 0;
-  (records || []).forEach((record) => {
-    if (cpkColumnKey(record) === key) count += 1;
-  });
-  return count;
+  return (records || []).filter((record) => cpkColumnKey(record) === key).length;
 }
 
 function normalCdf(z) {

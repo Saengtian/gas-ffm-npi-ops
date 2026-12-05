@@ -2688,10 +2688,10 @@ function App() {
   const handleDeleteCpkColumn = (column) => {
     if (!column) return;
     // The matrix shows one latest reading per spec, but the delete removes every
-    // reading in the column, so the count and the toast go through the same key.
-    const key = column.key || cpkColumnKey(column);
-    const readings = cpkColumnRecordCount(cpkRecords, key);
-    setCpkRecords((prev) => prev.filter((record) => cpkColumnKey(record) !== key));
+    // reading in the column, so the toast counts what the filter below removes.
+    // Every column comes from buildCpkColumnModel, which sets this key.
+    const readings = cpkColumnRecordCount(cpkRecords, column.key);
+    setCpkRecords((prev) => prev.filter((record) => cpkColumnKey(record) !== column.key));
     const context = [column.model, column.phase, column.config, column.side]
       .filter(Boolean)
       .join(' · ');
