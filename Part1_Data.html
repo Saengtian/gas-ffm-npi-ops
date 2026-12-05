@@ -4919,6 +4919,23 @@ function stripLegacyFabricatedCpkRows(records) {
   );
 }
 
+/**
+ * A Cpk matrix column is one model / phase / config / side. The matrix shows each
+ * spec's latest reading in a column, but the column holds every reading taken in
+ * that context, so counting and deleting both go through this same key.
+ */
+function cpkColumnKey(record) {
+  return [record.model, record.phase, record.config, record.side].join('\u0000');
+}
+
+function cpkColumnRecordCount(records, key) {
+  let count = 0;
+  (records || []).forEach((record) => {
+    if (cpkColumnKey(record) === key) count += 1;
+  });
+  return count;
+}
+
 function normalCdf(z) {
   const t = 1 / (1 + 0.2316419 * Math.abs(z));
   const d = 0.3989422804014327 * Math.exp((-z * z) / 2);

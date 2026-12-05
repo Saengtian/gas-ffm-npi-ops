@@ -4904,10 +4904,12 @@ function ProductionRecordsView({
 
 // Columns are model · config · side contexts, not averages: one latest reading
 // per spec stays visible for each context in the given record set.
+// A column holds every reading taken in its context even though the matrix shows
+// only each spec's latest, which is what the delete confirmation counts.
 function buildCpkColumnModel(records) {
   const columns = new Map();
   (records || []).forEach((r) => {
-    const key = [r.model, r.phase, r.config, r.side].join('\u0000');
+    const key = cpkColumnKey(r);
     if (!columns.has(key)) {
       columns.set(key, { key, model: r.model, phase: r.phase, config: r.config, side: r.side, bySpec: {} });
     }
@@ -6137,7 +6139,7 @@ function CpkMasterSpecsView({
 
       {pendingCpkColumn && (
         <DeleteCpkColumnModal
-          readings={Object.keys(pendingCpkColumn.bySpec || {}).length}
+          readings={cpkColumnRecordCount(cpkRecords, pendingCpkColumn.key)}
           onClose={() => setPendingCpkColumn(null)}
           onConfirm={() => {
             const column = pendingCpkColumn;

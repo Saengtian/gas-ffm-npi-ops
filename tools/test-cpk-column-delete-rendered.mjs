@@ -109,6 +109,7 @@ const RUN_PROBE = `(async () => {
   if (targetIndex < 0) return { error: 'no Cpk column with a reading was rendered' };
   const target = initial.columns[targetIndex];
   const before = initial.values(targetIndex);
+  const shownSpecs = before.filter((value) => value && value !== '\u2014').length;
 
   const opened = await openDelete(targetIndex);
   if (opened.error) return opened;
@@ -140,6 +141,10 @@ const RUN_PROBE = `(async () => {
 
   const afterConfirm = read();
   if (afterConfirm.error) return afterConfirm;
+  // The toast reports what the handler actually removed, so it has to agree with
+  // the number the confirmation promised before Delete was pressed.
+  const toastMatch = document.body.innerText.match(/Deleted Cpk column[^\\n]*?(\\d+) reading\\(s\\)/);
+  const toastCount = toastMatch ? Number(toastMatch[1]) : null;
 
   return {
     initial: {
@@ -148,7 +153,7 @@ const RUN_PROBE = `(async () => {
       groups: initial.groups,
       columns: initial.columns
     },
-    target: { aria: target.aria, values: before },
+    target: { aria: target.aria, values: before, shownSpecs },
     expectedTitle: tr('cpk.deleteColumnTitle'),
     modal,
     cancelClosed,
@@ -156,6 +161,7 @@ const RUN_PROBE = `(async () => {
     cancelHasTarget,
     confirmClosed: !dialogNow(),
     afterConfirmColumns: afterConfirm.columns,
+    toastCount,
     errors: window.__FFM.errors.slice(0, 3)
   };
 })()`;
@@ -255,6 +261,20 @@ try {
         assert.ok(
           !run.afterConfirmColumns.some((column) => column.aria === run.target.aria),
           'the deleted column still has a header'
+        );
+      });
+
+      test('the delete counts every reading in the column, not one per spec', () => {
+        assert.ok(run.target.shownSpecs > 0, 'the target column rendered no spec with a reading');
+        assert.ok(
+          run.modal.count > run.target.shownSpecs,
+          `the confirmation counted ${run.modal.count} reading(s) for ${run.target.shownSpecs} spec(s): ` +
+            'it counts one latest reading per spec instead of every record the delete removes'
+        );
+        assert.equal(
+          run.toastCount,
+          run.modal.count,
+          `the delete reported ${run.toastCount} removed reading(s) after the confirmation promised ${run.modal.count}`
         );
       });
 

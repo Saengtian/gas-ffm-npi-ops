@@ -2687,13 +2687,11 @@ function App() {
   // asks first. The Master Specs themselves are workspace-wide and stay.
   const handleDeleteCpkColumn = (column) => {
     if (!column) return;
-    const readings = Object.keys(column.bySpec || {}).length;
-    setCpkRecords((prev) =>
-      prev.filter(
-        (record) =>
-          [record.model, record.phase, record.config, record.side].join('\u0000') !== column.key
-      )
-    );
+    // The matrix shows one latest reading per spec, but the delete removes every
+    // reading in the column, so the count and the toast go through the same key.
+    const key = column.key || cpkColumnKey(column);
+    const readings = cpkColumnRecordCount(cpkRecords, key);
+    setCpkRecords((prev) => prev.filter((record) => cpkColumnKey(record) !== key));
     const context = [column.model, column.phase, column.config, column.side]
       .filter(Boolean)
       .join(' · ');
