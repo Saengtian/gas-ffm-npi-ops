@@ -237,15 +237,15 @@ const RUN_PROBE = `(async () => {
 
 const COPY_WORDING = {
   en: {
-    heading: 'Model × Stage / Config × Side',
+    heading: 'Model × Stage / Config*Side',
     hint: 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to compare its distribution, or a Cpk value for that single reading.'
   },
   th: {
-    heading: 'รุ่น × ขั้นตอน / คอนฟิก × ด้าน',
+    heading: 'รุ่น × ขั้นตอน / คอนฟิก*ด้าน',
     hint: 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อคอนฟิก · ด้าน ภายใต้รุ่น · ขั้นตอน คลิกที่ตัวแปรเพื่อเปรียบเทียบการแจกแจง หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น'
   },
   ja: {
-    heading: 'モデル × 工程 / 構成 × 側面',
+    heading: 'モデル × 工程 / 構成*側面',
     hint: '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程ごとの構成 · 側面を 1 列にしています。変数をクリックすると分布を比較でき、Cpk 値をクリックするとその 1 件の測定値を確認できます。'
   }
 };
