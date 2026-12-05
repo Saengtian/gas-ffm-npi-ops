@@ -81,11 +81,16 @@ const RUN_PROBE = `(async () => {
     const dialog = dialogNow();
     if (!dialog) return null;
     const count = dialog.innerText.match(/(\\d+) reading\\(s\\) in this column/);
+    const specPrefix = tr('cpk.deleteColumnSpecs', { specs: '\u00a7' }).split('\u00a7')[0];
+    const specLine = dialog.innerText
+      .split('\\n')
+      .find((line) => line.indexOf(specPrefix) === 0);
     return {
       title: dialog.querySelector('#dialog-delete-cpk-column-title')
         ? clean(dialog.querySelector('#dialog-delete-cpk-column-title'))
         : '',
       count: count ? Number(count[1]) : null,
+      specLine: specLine ? specLine.slice(specPrefix.length).trim() : null,
       body: dialog.innerText,
       hasDownload: [...dialog.querySelectorAll('button')].some(
         (button) => button.textContent.trim() === tr('cpk.deleteColumnDownload')
@@ -304,13 +309,28 @@ try {
         );
       });
 
-      test('the confirmation names the specs, the date span and a CSV download', () => {
-        const named = run.target.roster.filter((name) => name && run.modal.body.includes(name));
-        assert.ok(
-          named.length > 0,
-          `the confirmation names no spec it will remove: ${JSON.stringify(run.target.roster)}`
+      test('the confirmation names exactly the specs its column holds', () => {
+        const held = run.target.roster.filter(
+          (name, index) => name && run.target.values[index] && run.target.values[index] !== '\u2014'
         );
-        assert.match(run.modal.body, /\d{4}-\d{2}-\d{2}/, 'the confirmation shows no measured date');
+        assert.ok(held.length > 0, 'the target column rendered no spec with a reading');
+        assert.ok(run.modal.specLine !== null, 'the confirmation has no Master Specs line');
+        assert.deepEqual(
+          run.modal.specLine.split(', ').sort(),
+          held.slice().sort(),
+          `the confirmation names ${JSON.stringify(run.modal.specLine)} for a column holding ${JSON.stringify(held)}`
+        );
+      });
+
+      test('the confirmation shows the measured dates and a CSV download', () => {
+        const dates = run.modal.body.match(/\d{4}-\d{2}-\d{2}/g) || [];
+        assert.ok(dates.length > 0, 'the confirmation shows no measured date');
+        if (dates.length > 1) {
+          assert.ok(
+            dates[0] <= dates[1],
+            `the confirmation spans backwards: ${JSON.stringify(dates)}`
+          );
+        }
         assert.equal(run.modal.hasDownload, true, 'the confirmation has no CSV download for the readings');
       });
 

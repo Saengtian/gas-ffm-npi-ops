@@ -5065,10 +5065,11 @@ function DeleteCpkColumnModal({ readings, specs, onClose, onConfirm }) {
   // A permanent delete should never be just a number: the dialog names the specs
   // and the measured dates it takes, and hands over a CSV of exactly those
   // readings. The CSV is a keep-a-copy, not a restore path — nothing reads it back.
-  const list = Array.isArray(readings) ? readings : [];
+  const list = readings || [];
+  // Every name matters here: the caller builds this list from the readings the
+  // delete takes, so the dialog names exactly the specs it empties. The body
+  // already scrolls, so the list is not truncated.
   const specNames = (specs || []).map((spec) => spec.name || spec.code).filter(Boolean);
-  const maxNames = 6;
-  const extraSpecs = Math.max(0, specNames.length - maxNames);
   const dates = list
     .map((record) => String(record.date || ''))
     .filter(Boolean)
@@ -5106,12 +5107,7 @@ function DeleteCpkColumnModal({ readings, specs, onClose, onConfirm }) {
           </p>
           {specNames.length > 0 && (
             <p className="text-[11px] leading-relaxed text-slate-700 dark:text-slate-200">
-              {tr('cpk.deleteColumnSpecs', {
-                specs:
-                  extraSpecs > 0
-                    ? `${specNames.slice(0, maxNames).join(', ')} …+${extraSpecs}`
-                    : specNames.join(', ')
-              })}
+              {tr('cpk.deleteColumnSpecs', { specs: specNames.join(', ') })}
             </p>
           )}
           {from && (
