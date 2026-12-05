@@ -7,11 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@75` (as of 2026-12-05, saved version `74`, build `ee6272a`) |
+| Version | `@77` (as of 2026-12-05, saved version `76`, build `ff70471`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
-`@75` finishes the Cpk column delete: the delete announces itself through a status
+`@77` finishes the Cpk column delete: keeps the family section when every column is deleted, reconciles a delete against the server so a colleague's newer readings survive, and writes an append-only CpkColumnDeletions audit row (context, specs, count, dates). Under it, `@75` finishes the Cpk column delete: the delete announces itself through a status
 live region and hands focus to the next column header, its family scope is pinned
 by a fixture test, the section share line names the CTQs it cannot measure, and
 the delete's outcome and share-line fragments speak in English, Thai and Japanese.
