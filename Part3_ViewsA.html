@@ -1680,7 +1680,6 @@ function ProjectsMatrixView({
   onOpenGate,
   onAddMatrixRow,
   onEditMatrixRow,
-  onDeleteMatrixRow,
   onEditProject,
   onDeleteProject,
   canDeletePrograms = true
@@ -1830,13 +1829,13 @@ function ProjectsMatrixView({
                 </div>
               </div>
 
-              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+              <div className="max-h-[70vh] overflow-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                 {visibleRows.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                     No Config × Side lines match the current filter. Click <strong>Add Config / Side</strong> to create one.
                   </div>
                 ) : (
-                  <table className="table-freeze-first-two table-freeze-first-wide w-full text-left border-collapse text-[11px]">
+                  <table className="matrix-freeze w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
                         <th className="py-1.5 px-3 whitespace-nowrap">
@@ -1851,8 +1850,8 @@ function ProjectsMatrixView({
                         <th colSpan={2} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
                           {tr('matrix.productionRequirement')}
                         </th>
-                        <th colSpan={2} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
-                          Gate &amp; Actions
+                        <th colSpan={1} className="py-1.5 px-2.5 text-center border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
+                          {tr('ui.gate')}
                         </th>
                       </tr>
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1890,7 +1889,6 @@ function ProjectsMatrixView({
                           {tr('matrix.totalProduction')}
                         </th>
                         <th className="py-1.5 px-2.5 text-center whitespace-nowrap">{tr('ui.gate')}</th>
-                        <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="tabular-nums">
@@ -1930,9 +1928,15 @@ function ProjectsMatrixView({
                             }`}
                           >
                             <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-slate-100">
-                              <span className="config-cell-clamp" title={`${row.config} · ${rowSide}`}>
+                              <button
+                                type="button"
+                                onClick={() => onEditMatrixRow(p, row)}
+                                title={`Edit ${row.config} · ${rowSide}`}
+                                aria-label={`Edit ${p.model} ${row.config} ${rowSide}`}
+                                className="config-cell-clamp text-left hover:text-blue-700 dark:hover:text-blue-300 hover:underline underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              >
                                 {row.config} · {rowSide}
-                              </span>
+                              </button>
                             </td>
                             <td
                               className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-tight"
@@ -2035,36 +2039,20 @@ function ProjectsMatrixView({
                                 <StatusBadge status={gateStatus} />
                               </button>
                             </td>
-                            <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => onEditMatrixRow(p, row)}
-                                  title={`Edit ${row.config} (${rowSide})`}
-                                  aria-label={`Edit ${p.model} ${row.config} ${rowSide}`}
-                                  className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 transition-colors"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteMatrixRow(p, row)}
-                                  title={`Delete ${row.config} (${rowSide})`}
-                                  aria-label={`Delete ${p.model} ${row.config} ${rowSide}`}
-                                  className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
                           </tr>
                         );
                       })}
                     </tbody>
                     <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                       <tr>
-                        <td colSpan={3} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
-                          Grand Total ({visibleRows.length} Config × Side Lines)
+                        {/* The label stays in the frozen column; the parts span keeps
+                            the totals under their own headers. */}
+                        <td className="py-1.5 px-2.5 whitespace-nowrap">Grand Total</td>
+                        <td
+                          colSpan={11}
+                          className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                        >
+                          {visibleRows.length} Config × Side Lines
                         </td>
                         <td className="py-1.5 px-2 text-right">{totals.fbu.toLocaleString()}</td>
                         <td className="py-1.5 px-2 text-right">{totals.main.toLocaleString()}</td>
@@ -2073,7 +2061,7 @@ function ProjectsMatrixView({
                           {totals.shipmentReq.toLocaleString()}
                         </td>
                         <td
-                          className="py-1.5 px-2.5 text-right text-blue-900 dark:text-blue-100 border-r border-slate-200 dark:border-slate-800"
+                          className="py-1.5 px-2.5 text-right text-blue-900 dark:text-blue-100 bg-blue-50/20 dark:bg-blue-950/20"
                           title={
                             totals.linesWithActual === 0
                               ? 'No line has reported an actual shipment'
@@ -2093,21 +2081,20 @@ function ProjectsMatrixView({
                             '—'
                           )}
                         </td>
-                        <td className="py-1.5 px-2.5 text-right text-amber-900 dark:text-amber-100 border-r border-slate-200 dark:border-slate-800">
+                        <td className="py-1.5 px-2.5" />
+                        <td className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800" />
+                        <td className="py-1.5 px-2.5 text-right text-amber-900 dark:text-amber-100 bg-amber-50/20 dark:bg-amber-950/20">
                           {totals.productionReq.toLocaleString()}
                         </td>
-                        <td className="py-1.5 px-2.5 text-right text-emerald-800 dark:text-emerald-200">
+                        <td className="py-1.5 px-2.5 text-right text-emerald-800 dark:text-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/30">
                           {totals.totalProduction.toLocaleString()}
                         </td>
-                        <td className="py-1.5 px-2.5" />
-                        <td className="py-1.5 px-2.5" />
                         <td
                           className="py-1.5 px-2.5 text-center text-[11px] font-semibold text-slate-600 dark:text-slate-300"
                           title={`${gateApprovedLines} of ${visibleRows.length} lines approved at the current gate`}
                         >
                           {gateApprovedLines}/{visibleRows.length}
                         </td>
-                        <td className="py-1.5 px-3" />
                       </tr>
                     </tfoot>
                   </table>

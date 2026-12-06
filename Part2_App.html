@@ -669,7 +669,6 @@ function App() {
   const [editingProdRecord, setEditingProdRecord] = useState(null);
   const [deletingProdRecord, setDeletingProdRecord] = useState(null);
   const [matrixModalState, setMatrixModalState] = useState(null);
-  const [deletingMatrixRow, setDeletingMatrixRow] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
@@ -2239,34 +2238,6 @@ function App() {
         ? `Updated ${project.model} ${cleanConfig} (${cleanSide})`
         : `Added ${cleanConfig} (${cleanSide}) to ${project.model} build matrix`
     );
-  };
-
-  const handleDeleteBuildMatrixRow = (projectId, row) => {
-    const project = projectMap[projectId];
-    if (!project || !row) return;
-    const rowKey = `${row.config}-${row.side || 'RHS'}`;
-
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === projectId
-          ? {
-              ...p,
-              buildMatrix: p.buildMatrix.filter(
-                (r) => `${r.config}-${r.side || 'RHS'}` !== rowKey
-              )
-            }
-          : p
-      )
-    );
-
-    setGateRecords((prev) => {
-      const projLines = { ...(prev[projectId] || {}) };
-      delete projLines[rowKey];
-      return { ...prev, [projectId]: projLines };
-    });
-
-    setDeletingMatrixRow(null);
-    showToast(`Deleted ${row.config} (${row.side}) from ${project.model} build matrix`, 'warning');
   };
 
   const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
@@ -4710,9 +4681,6 @@ function App() {
                     onEditMatrixRow={(project, row) =>
                       setMatrixModalState({ project, row })
                     }
-                    onDeleteMatrixRow={(project, row) =>
-                      setDeletingMatrixRow({ project, row })
-                    }
                     onEditProject={setEditingProject}
                     onDeleteProject={setDeletingProject}
                     canDeletePrograms={projects.length > 1}
@@ -5095,21 +5063,6 @@ function App() {
               matrixModalState.project.id,
               matrixModalState.row || null,
               form
-            )
-          }
-        />
-      )}
-
-      {/* Delete Build Matrix Row Confirmation Modal */}
-      {deletingMatrixRow && (
-        <DeleteBuildMatrixRowModal
-          project={deletingMatrixRow.project}
-          row={deletingMatrixRow.row}
-          onClose={() => setDeletingMatrixRow(null)}
-          onConfirm={() =>
-            handleDeleteBuildMatrixRow(
-              deletingMatrixRow.project.id,
-              deletingMatrixRow.row
             )
           }
         />
