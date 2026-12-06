@@ -2240,6 +2240,37 @@ function App() {
     );
   };
 
+  const handleDeleteBuildMatrixRow = (projectId, row) => {
+    const project = projectMap[projectId];
+    if (!project || !row) return;
+    const rowKey = `${row.config}-${row.side || 'RHS'}`;
+
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              buildMatrix: p.buildMatrix.filter(
+                (r) => `${r.config}-${r.side || 'RHS'}` !== rowKey
+              )
+            }
+          : p
+      )
+    );
+
+    setGateRecords((prev) => {
+      const projLines = { ...(prev[projectId] || {}) };
+      delete projLines[rowKey];
+      return { ...prev, [projectId]: projLines };
+    });
+
+    setMatrixModalState(null);
+    showToast(
+      `Deleted ${row.config} (${row.side || 'RHS'}) from ${project.model} build matrix`,
+      'warning'
+    );
+  };
+
   const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
     const project = projectMap[projectId];
     if (!project) return;
@@ -5064,6 +5095,9 @@ function App() {
               matrixModalState.row || null,
               form
             )
+          }
+          onDelete={(row) =>
+            handleDeleteBuildMatrixRow(matrixModalState.project.id, row)
           }
         />
       )}
