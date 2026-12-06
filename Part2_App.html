@@ -3218,7 +3218,8 @@ function App() {
       },
       nmbStatus: form.nmbStatus || 'Open',
       customerStatus: form.customerStatus || 'Open',
-      remark: (form.remark || '').trim()
+      remark: (form.remark || '').trim(),
+      driveLink: (form.driveLink || '').trim()
     };
 
     if (existingId) {
@@ -3287,6 +3288,7 @@ function App() {
       const nmbStCol = findCol(['nmbstatus']);
       const custStCol = findCol(['customerstatus']);
       const remarkCol = findCol(['remark', 'notes']);
+      const driveCol = findCol(['drivelink', 'drive', 'driveurl', 'gdrive']);
       const stepCols = EIGHT_D_STEPS.map((step) => ({
         key: step.key,
         col: findCol(
@@ -3360,6 +3362,10 @@ function App() {
           if (nmbStCol) provided.nmbStatus = nmbStatus;
           if (custStCol) provided.customerStatus = normStatus(r[custStCol]);
           if (remarkCol) provided.remark = String(r[remarkCol] || '').trim();
+          if (driveCol) {
+            const driveLink = String(r[driveCol] || '').trim();
+            if (driveLink) provided.driveLink = driveLink;
+          }
 
           const fileSteps = {};
           stepCols.forEach(({ key, col }) => {
@@ -3396,7 +3402,8 @@ function App() {
               ),
               nmbStatus,
               customerStatus: provided.customerStatus || 'Open',
-              remark: provided.remark || ''
+              remark: provided.remark || '',
+              driveLink: provided.driveLink || ''
             }
           };
         });
@@ -3439,6 +3446,7 @@ function App() {
         nmbStatus: 'NMB status',
         customerStatus: 'customer status',
         remark: 'remark',
+        driveLink: 'Drive link',
         eightD: '8D steps'
       };
 

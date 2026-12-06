@@ -1686,6 +1686,18 @@ function CustomerFeedbackView({
                           {c.remark}
                         </div>
                       )}
+                      {isOpenableEvidenceUrl(c.driveLink) && (
+                        <a
+                          href={c.driveLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={tr('feedback.openDrive')}
+                          className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          {tr('feedback.driveLink')}
+                        </a>
+                      )}
                     </td>
                     <td className="py-2.5 px-2 text-right font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
                       {c.ngQty}
@@ -1818,7 +1830,8 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
           eightD: { d1d3: 'Open', d4: 'Open', d5: 'Open', d6: 'Open', d7: 'Open', d8: 'Open' },
           nmbStatus: 'Open',
           customerStatus: 'Open',
-          remark: ''
+          remark: '',
+          driveLink: ''
         }
   );
 
@@ -1998,6 +2011,20 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
               onChange={(e) => setForm({ ...form, issueItem: e.target.value })}
               placeholder="e.g., No spin, Buzzing noise, Pull tab lifting..."
               className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+              {tr('feedback.driveLink')}
+            </label>
+            <input aria-label={tr('feedback.driveLink')}
+              type="url"
+              pattern={HTTPS_PREFIX + '.*'}
+              value={form.driveLink || ''}
+              onChange={(e) => setForm({ ...form, driveLink: e.target.value })}
+              placeholder={HTTPS_PREFIX + 'drive.google.com/drive/folders/...'}
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
             />
           </div>
 

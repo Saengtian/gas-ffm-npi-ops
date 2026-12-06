@@ -1421,7 +1421,7 @@ const INITIAL_CUSTOMER_FEEDBACK = [
 
 function exportCustomerFeedbackCsv(items) {
   const header =
-    'No,Location,FeedbackDate,FACA,Severity,Model,Family,DateCode,Build,BuildConfig,IssueCategory,IssueItem,NGQty,RTVDate,Category,D1-D3,D4,D5,D6,D7,FinalD8,NMBStatus,CustomerStatus,Remark';
+    'No,Location,FeedbackDate,FACA,Severity,Model,Family,DateCode,Build,BuildConfig,IssueCategory,IssueItem,NGQty,RTVDate,Category,D1-D3,D4,D5,D6,D7,FinalD8,NMBStatus,CustomerStatus,Remark,DriveLink';
   const rows = items.map((c, idx) =>
     [
       c.no || idx + 1,
@@ -1447,7 +1447,8 @@ function exportCustomerFeedbackCsv(items) {
       csvText(c.eightD?.d8 || 'Open'),
       csvText(c.nmbStatus || 'Open'),
       csvText(c.customerStatus || 'Open'),
-      csvText(c.remark || '')
+      csvText(c.remark || ''),
+      csvText(c.driveLink || '')
     ].join(',')
   );
   triggerCsvDownload('FFM_Customer_feedback_Export.csv', [header, ...rows].join('\n'));
@@ -10623,6 +10624,8 @@ const LANGUAGE_MESSAGES = {
     'feedback.nmbStatusFor': 'NMB Status for {id}',
     'feedback.customerStatusFor': 'Customer Status for {id}',
     'feedback.toggle8d': 'Toggle {step} ({state})',
+    'feedback.driveLink': 'Google Drive link',
+    'feedback.openDrive': 'Open the Google Drive link',
     'kpi.clickPoint': 'Click a point to open the production rows behind it.',
     'kpi.closeRows': 'Close the rows behind this trend point',
     'kpi.headcountSaving': "Head-count saving carried by this category's initiatives",
@@ -11575,6 +11578,8 @@ const LANGUAGE_MESSAGES = {
     'feedback.nmbStatusFor': 'สถานะ NMB ของ {id}',
     'feedback.customerStatusFor': 'สถานะลูกค้าของ {id}',
     'feedback.toggle8d': 'สลับ {step} ({state})',
+    'feedback.driveLink': 'ลิงก์ Google Drive',
+    'feedback.openDrive': 'เปิดลิงก์ Google Drive',
     'kpi.clickPoint': 'คลิกจุดเพื่อเปิดแถวการผลิตที่อยู่เบื้องหลัง',
     'kpi.closeRows': 'ปิดแถวที่อยู่เบื้องหลังจุดแนวโน้มนี้',
     'kpi.headcountSaving': 'การประหยัดกำลังคนจากโครงการในหมวดหมู่นี้',
@@ -12527,6 +12532,8 @@ const LANGUAGE_MESSAGES = {
     'feedback.nmbStatusFor': '{id} のNMBステータス',
     'feedback.customerStatusFor': '{id} の顧客ステータス',
     'feedback.toggle8d': '{step} を切替（{state}）',
+    'feedback.driveLink': 'Google Driveリンク',
+    'feedback.openDrive': 'Google Driveリンクを開く',
     'kpi.clickPoint': 'ポイントをクリックすると、その背後の生産行が開きます。',
     'kpi.closeRows': 'このトレンドポイントの内訳行を閉じる',
     'kpi.headcountSaving': 'このカテゴリーの施策による人員削減効果',
