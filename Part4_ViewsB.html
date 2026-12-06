@@ -599,9 +599,9 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       x={6}
                       y={baseY - 12}
                       fontSize="9"
-                      fontWeight="700"
+                      fontWeight="400"
                       fill="currentColor"
-                      className={CPK_CHART_INK.strong}
+                      className={CPK_CHART_INK.body}
                     >
                       {row.model} {phaseLabel(row.phase)}
                     </text>
@@ -609,10 +609,14 @@ function CpkDistributionCompareModal({ spec, groups, onClose }) {
                       x={6}
                       y={baseY - 1}
                       fontSize="8.5"
+                      fontWeight="700"
                       fill="currentColor"
-                      className={CPK_CHART_INK.body}
+                      className={CPK_CHART_INK.strong}
                     >
-                      {row.config} · {row.side} · {row.noResult ? '—' : row.displayLabel}
+                      {row.config} · {row.side}
+                      <tspan fontWeight="400" fill="currentColor" className={CPK_CHART_INK.body}>
+                        {' · '}{row.noResult ? '—' : row.displayLabel}
+                      </tspan>
                     </text>
                   </g>
                 );

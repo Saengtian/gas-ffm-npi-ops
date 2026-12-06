@@ -76,12 +76,11 @@ class Cdp {
   }
 }
 
-/**
- * Starts a headless browser sized to `width` x `height` (the viewport the fit
- * rules are written for). Returns null when no browser is installed, so callers
- * can skip loudly instead of failing on a machine without Chrome.
- */
-export async function startBrowser({ width = 1280, height = 360 } = {}) {
+const BROWSER_ATTEMPTS = 3;
+const DEVTOOLS_PORT_WAIT_MS = 20000;
+
+/** One launch attempt. The caller retries transient DevTools startup failures. */
+async function launchBrowser({ width = 1280, height = 360 }) {
   const executable = findBrowser();
   if (!executable) return null;
 
@@ -108,85 +107,109 @@ export async function startBrowser({ width = 1280, height = 360 } = {}) {
   // A stuck browser must not keep the test process alive after a failed start.
   child.unref();
 
-  const portFile = join(profile, 'DevToolsActivePort');
-  let port = null;
-  let path = null;
-  const deadline = Date.now() + 20000;
-  while (Date.now() < deadline && !port) {
-    try {
-      if (existsSync(portFile)) {
-        const [rawPort, rawPath] = readFileSync(portFile, 'utf8').split('\n');
-        if (rawPort && rawPath) {
-          port = rawPort.trim();
-          path = rawPath.trim();
-        }
-      }
-    } catch (error) {
-      // Windows can lock the file while Chrome is still writing it; poll again.
-    }
-    if (!port) await sleep(100);
-  }
-  if (!port) {
-    child.kill();
-    throw new Error(`could not start ${executable}: no DevTools port was published`);
-  }
-
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = () => reject(new Error('DevTools WebSocket failed to open'));
-  });
-  const cdp = new Cdp(socket);
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-  await cdp.send('Page.enable', {}, sessionId);
-  await cdp.send('Runtime.enable', {}, sessionId);
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-
-  const close = () => {
-    try { socket.close(); } catch (e) { /* already gone */ }
+  let socket = null;
+  const cleanup = () => {
+    try { socket?.close(); } catch (e) { /* already gone */ }
     try { child.kill(); } catch (e) { /* already gone */ }
     try { rmSync(profile, { recursive: true, force: true }); } catch (e) { /* temp folder */ }
   };
 
-  return {
-    /**
-     * Emulates the OS colour-scheme preference (`prefers-color-scheme`). Pass
-     * 'dark' or 'light'; anything else (or no argument) clears the override.
-     * The app's bootstrap reads this media query when no saved theme exists.
-     */
-    async setColorScheme(scheme) {
-      const value = scheme === 'dark' || scheme === 'light' ? scheme : null;
-      await cdp.send(
-        'Emulation.setEmulatedMedia',
-        { media: '', features: value ? [{ name: 'prefers-color-scheme', value }] : [] },
-        sessionId
-      );
-    },
-    async setViewport(nextWidth, nextHeight) {
-      await cdp.send(
-        'Emulation.setDeviceMetricsOverride',
-        { width: nextWidth, height: nextHeight, deviceScaleFactor: 1, mobile: false },
-        sessionId
-      );
-    },
-    async navigate(url) {
-      const loaded = new Promise((resolve) => cdp.once('Page.loadEventFired', resolve, sessionId));
-      await cdp.send('Page.navigate', { url }, sessionId);
-      await loaded;
-    },
-    async evaluate(expression) {
-      const result = await cdp.send(
-        'Runtime.evaluate',
-        { expression, awaitPromise: true, returnByValue: true },
-        sessionId
-      );
-      if (result.exceptionDetails) {
-        const description = result.exceptionDetails.exception?.description || result.exceptionDetails.text;
-        throw new Error(description);
+  try {
+    const portFile = join(profile, 'DevToolsActivePort');
+    let port = null;
+    let path = null;
+    const deadline = Date.now() + DEVTOOLS_PORT_WAIT_MS;
+    while (Date.now() < deadline && !port) {
+      try {
+        if (existsSync(portFile)) {
+          const [rawPort, rawPath] = readFileSync(portFile, 'utf8').split('\n');
+          if (rawPort && rawPath) {
+            port = rawPort.trim();
+            path = rawPath.trim();
+          }
+        }
+      } catch (error) {
+        // Windows can lock the file while Chrome is still writing it; poll again.
       }
-      return result.result.value;
-    },
-    close
-  };
+      if (!port) await sleep(100);
+    }
+    if (!port) {
+      throw new Error(`could not start ${executable}: no DevTools port was published`);
+    }
+
+    socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = () => reject(new Error('DevTools WebSocket failed to open'));
+    });
+    const cdp = new Cdp(socket);
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    await cdp.send('Page.enable', {}, sessionId);
+    await cdp.send('Runtime.enable', {}, sessionId);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+
+    return {
+      /**
+       * Emulates the OS colour-scheme preference (`prefers-color-scheme`). Pass
+       * 'dark' or 'light'; anything else (or no argument) clears the override.
+       * The app's bootstrap reads this media query when no saved theme exists.
+       */
+      async setColorScheme(scheme) {
+        const value = scheme === 'dark' || scheme === 'light' ? scheme : null;
+        await cdp.send(
+          'Emulation.setEmulatedMedia',
+          { media: '', features: value ? [{ name: 'prefers-color-scheme', value }] : [] },
+          sessionId
+        );
+      },
+      async setViewport(nextWidth, nextHeight) {
+        await cdp.send(
+          'Emulation.setDeviceMetricsOverride',
+          { width: nextWidth, height: nextHeight, deviceScaleFactor: 1, mobile: false },
+          sessionId
+        );
+      },
+      async navigate(url) {
+        const loaded = new Promise((resolve) => cdp.once('Page.loadEventFired', resolve, sessionId));
+        await cdp.send('Page.navigate', { url }, sessionId);
+        await loaded;
+      },
+      async evaluate(expression) {
+        const result = await cdp.send(
+          'Runtime.evaluate',
+          { expression, awaitPromise: true, returnByValue: true },
+          sessionId
+        );
+        if (result.exceptionDetails) {
+          const description = result.exceptionDetails.exception?.description || result.exceptionDetails.text;
+          throw new Error(description);
+        }
+        return result.result.value;
+      },
+      close: cleanup
+    };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
+
+/**
+ * Starts a headless browser sized to `width` x `height` (the viewport the fit
+ * rules are written for). Returns null when no browser is installed, so callers
+ * can skip loudly instead of failing on a machine without Chrome. A transient
+ * DevTools port or WebSocket failure is retried on a fresh profile.
+ */
+export async function startBrowser(options = {}) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= BROWSER_ATTEMPTS; attempt += 1) {
+    try {
+      return await launchBrowser(options);
+    } catch (error) {
+      lastError = error;
+      if (attempt < BROWSER_ATTEMPTS) await sleep(250 * attempt);
+    }
+  }
+  throw new Error(`${lastError.message} (browser launch failed after ${BROWSER_ATTEMPTS} attempts)`);
 }

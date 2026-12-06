@@ -2,8 +2,8 @@
  * Builds the file Apps Script actually serves for the client:
  *
  *   Bundle.html — React 18 + every view, precompiled from the Part*.html sources
- *                 (no Babel, no cdnjs). Styles.html / SheetJs.html are built by
- *                 the upstream project's tooling and are left untouched here.
+ *                 (no Babel, no cdnjs). Styles.html is compiled separately by
+ *                 tools/build-css.mjs; SheetJs.html is vendored upstream code.
  *
  * Sources stay human-readable in Icons.html / Part*.html; only this script reads
  * them. Run:  node tools/build.mjs   (after `npm install` / `bun install`)

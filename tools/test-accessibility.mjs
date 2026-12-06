@@ -74,8 +74,8 @@ assert.doesNotMatch(trend, /tabIndex/);
 // focus-visible:ring-offset-1.
 const styles = read('Styles.html');
 assert.match(styles, /button:focus-visible/);
-assert.match(styles, /outline: 2px solid #2563eb !important/);
-assert.match(styles, /outline-offset: 1px !important/);
+assert.match(styles, /outline:\s*2px solid #2563eb\s*!important/);
+assert.match(styles, /outline-offset:\s*1px\s*!important/);
 
 // Icon-only and simulated-identity controls carry a name, not just a title.
 assert.match(app, /aria-label="Simulate user"/);

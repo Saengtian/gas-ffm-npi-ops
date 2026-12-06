@@ -1841,7 +1841,11 @@ function ProjectsMatrixView({
                         <th className="py-1.5 px-3 whitespace-nowrap">
                           Config · Side
                         </th>
-                        <th colSpan={11} className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800">
+                        {/* APN / Rev · 7E Code plus one column per part. */}
+                        <th
+                          colSpan={BUILD_MATRIX_PART_KEYS.length + 1}
+                          className="py-1.5 px-3 border-r border-slate-200 dark:border-slate-800"
+                        >
                           Part Identification &amp; {tr('matrix.detailsOfParts')}
                         </th>
                         <th colSpan={7} className="py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200">
@@ -5020,21 +5024,19 @@ function summarizeCpkCells(cells) {
 
 // Hidden Cpk columns belong to one workbook, not to this browser: two workspaces
 // share a machine and a localStorage, and a hole in one must not swallow a
-// column in the other. The key therefore carries the spreadsheet it was made in.
-const CPK_HIDDEN_COLUMNS_KEY = 'ffm-cpk-hidden-columns';
+// column in the other. The key therefore carries the spreadsheet it was made in;
+// a workspace without an id gets its own local scope instead of the old
+// pre-scope key, whose entries cannot be attributed to any workbook.
+const CPK_HIDDEN_COLUMNS_PREFIX = 'ffm-cpk-hidden-columns';
 
 function cpkHiddenColumnsStorageKey() {
   const config = (typeof window !== 'undefined' && window.__FFM_GAS_CONFIG__) || {};
   const workspace = String(config.spreadsheetId || '').trim();
-  return workspace ? `${CPK_HIDDEN_COLUMNS_KEY}:${workspace}` : CPK_HIDDEN_COLUMNS_KEY;
+  return `${CPK_HIDDEN_COLUMNS_PREFIX}:${workspace || 'local'}`;
 }
 
 function readHiddenCpkColumns() {
   try {
-    // The pre-scope key was shared by every workbook this browser opened, so the
-    // entries in it cannot be attributed to one of them. Dropping it is the only
-    // honest read; a hidden column is a view preference, not saved work.
-    localStorage.removeItem(CPK_HIDDEN_COLUMNS_KEY);
     const stored = JSON.parse(localStorage.getItem(cpkHiddenColumnsStorageKey()) || '[]');
     return new Set(Array.isArray(stored) ? stored.filter((key) => typeof key === 'string') : []);
   } catch (error) {

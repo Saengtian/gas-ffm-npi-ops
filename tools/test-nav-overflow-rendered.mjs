@@ -25,7 +25,7 @@
  *
  * Skipped, loudly, when no Chromium is installed.
  */
-// test-timeout: 180000  (four English widths plus the Thai and Japanese passes)
+// test-timeout: 240000  (four English widths plus the Thai and Japanese passes, with browser-retry headroom)
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
