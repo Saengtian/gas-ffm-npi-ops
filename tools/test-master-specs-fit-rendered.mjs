@@ -27,6 +27,7 @@ const PROBE = `(async () => {
   const FFM = window.__FFM;
   FFM.errors.length = 0;
 
+  window.__FFM_DEMO__ = { readingsPerSpec: 3, seed: 23 };
   FFM.mount('App', {});
   await sleep(500);
 
@@ -46,6 +47,14 @@ const PROBE = `(async () => {
   }
   entries[2].click();
   await sleep(700);
+
+  if ([...document.querySelectorAll('h2')].some((heading) => heading.textContent.trim() === 'Something went wrong')) {
+    return { error: 'the Cpk matrix failed to render with demo readings', console: FFM.errors.slice(0, 2) };
+  }
+  const cpkTable = document.querySelector('main table');
+  if (!cpkTable) return { error: 'the Cpk matrix table did not render', console: FFM.errors.slice(0, 2) };
+  const cpkRows = cpkTable.querySelectorAll('tbody tr').length;
+  const cpkColumns = cpkTable.querySelectorAll('thead th').length;
 
   const tab = [...document.querySelectorAll('button')].find((button) =>
     /Master Specifications/.test(button.textContent || '')
@@ -82,6 +91,8 @@ const PROBE = `(async () => {
     columns: table.querySelectorAll('thead th').length,
     tableWidth: table.clientWidth,
     scrollerWidth: scroller.clientWidth,
+    cpkRows,
+    cpkColumns,
     heading: (heading ? heading.textContent : '').trim(),
     console: FFM.errors.slice(0, 2)
   };
@@ -122,8 +133,16 @@ try {
       for (const { width, height } of WIDTHS) {
         await browser.setViewport(width, height);
         const measured = await browser.evaluate(PROBE);
-        if (measured?.error) throw new Error(`at ${width}px: ${measured.error}`);
+        if (measured?.error) {
+          const detail = measured.console?.length ? `: ${measured.console.join(' | ')}` : '';
+          throw new Error(`at ${width}px: ${measured.error}${detail}`);
+        }
         if (measured.console?.length) throw new Error(`at ${width}px console errors: ${measured.console.join(' | ')}`);
+
+        test(`Cpk matrix renders with demo readings at ${width}px`, () => {
+          assert.ok(measured.cpkRows > 0, 'the Cpk matrix rendered no data rows');
+          assert.ok(measured.cpkColumns > 0, 'the Cpk matrix rendered no columns');
+        });
 
         test(`Master Specifications renders six columns with rows at ${width}px`, () => {
           assert.equal(measured.columns, 6, `the table rendered ${measured.columns} columns`);
