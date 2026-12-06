@@ -336,7 +336,13 @@ function buildCostStageAges(items, now = Date.now()) {
     }
     if (days < COST_STAGE_STALL_DAYS) return;
     if (stage === terminalStage || item.feasibility === 'No-go') return;
-    stalled.push({ ...row, item, metrics: computeCostSavingMetrics(item) });
+    const stalledMetrics = computeCostSavingMetrics(item);
+    stalled.push({
+      ...row,
+      item,
+      metrics: stalledMetrics,
+      delayCostThb: stalledMetrics.monthlySavingThb * (days || 0) / 30
+    });
   });
 
   // Value-weighted: annual saving first, then faster payback (lower ROI), then

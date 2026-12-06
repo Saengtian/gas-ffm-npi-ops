@@ -54,6 +54,17 @@ function CostSavingView({
 
   const stageAges = useMemo(() => buildCostStageAges(filteredItems), [filteredItems]);
 
+  // Total cost of delay across stalled initiatives: monthly saving x stalled days /
+  // 30, on the same 30-day month basis as the per-row delay cost.
+  const totalDelayCostThb = useMemo(
+    () =>
+      stageAges.stalled.reduce(
+        (sum, row) => sum + (row.metrics.monthlySavingThb || 0) * (row.days || 0) / 30,
+        0
+      ),
+    [stageAges]
+  );
+
   const stageSummary = useMemo(() => {
     const counts = COST_SAVING_STAGES.map(() => 0);
     const buckets = COST_SAVING_STAGES.map(() => []);
@@ -330,6 +341,17 @@ function CostSavingView({
                 </p>
               </div>
 
+              <div className="rounded-xl border border-amber-300/70 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 p-3 min-w-[180px]">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                  Cost of Delay (stalled)
+                </div>
+                <div className="text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300 mt-1">
+                  {formatThbCompact(totalDelayCostThb)}
+                </div>
+                <div className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {formatThbExact(totalDelayCostThb)} · {stageAges.stalled.length} stalled
+                </div>
+              </div>
             </div>
 
             {timelineRows.length === 0 ? (
@@ -516,7 +538,7 @@ function CostSavingView({
                     Stalled — {COST_STAGE_STALL_DAYS}+ days in one stage
                   </h4>
                   <span className="text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
-                    {stageAges.stalled.length} of {timelineRows.length}
+                    {stageAges.stalled.length} of {timelineRows.length} · total delay cost {formatThbCompact(totalDelayCostThb)} ({formatThbExact(totalDelayCostThb)})
                   </span>
                 </div>
                 <ul className="mt-1.5 space-y-1">
