@@ -7,9 +7,12 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@66` (as of 2026-12-04, build `3418dc2`) |
+| Version | `@81` (as of 2026-12-06, build `b1097d1`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@81` fixes a Cpk matrix render crash when readings produce family sections by
+preserving each section's Model × Stage headings.
 
 `@66` scopes hidden Cpk columns to the workbook that made them (with a restore-all
 chip), reworks the build matrix to one column per part, and raises the Cpk focus dim
