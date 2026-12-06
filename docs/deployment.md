@@ -7,9 +7,16 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@81` (as of 2026-12-06, build `b1097d1`) |
+| Version | `@82` (as of 2026-12-06, build `6e9e4f1`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@82` removes the hand-written utility fallback from the page shells: the
+compiled `Styles.html` now ships every class the views name, so `Index.html` and
+`build_local_preview.py` no longer carry a mirrored copy of those rules (the
+utility-coverage test enforces it). It also turns Cpk column delete from a
+hidden view state into a permanent delete behind a confirmation modal that names
+how many readings will go; the Master Specs and their limits stay.
 
 `@81` fixes a Cpk matrix render crash when readings produce family sections by
 preserving each section's Model × Stage headings.
