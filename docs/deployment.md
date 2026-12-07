@@ -7,9 +7,15 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@82` (as of 2026-12-06, build `6e9e4f1`) |
+| Version | `@90` (as of 2026-12-08, build `27b3608`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@90` labels each Cpk matrix column with its config and side as one token
+(`MP11R`, not `MP11 × RHS`) and makes that header the delete control behind the
+existing confirmation dialog. It also adds the matching row delete: clicking a
+variable's label asks first, then removes every reading for that spec while the
+Master Specification and its limits stay.
 
 `@82` removes the hand-written utility fallback from the page shells: the
 compiled `Styles.html` now ships every class the views name, so `Index.html` and
@@ -44,6 +50,13 @@ Pinned in:
 Update this deployment in place (`clasp update-deployment --versionNumber N <id>`).
 Never `clasp deploy` a second web app: a new deployment means a new URL, and both
 of the pins above would go stale.
+
+As of 2026-12-08 the project also holds eight version-pinned deployments
+(`@83`–`@89`, plus a second `@82`). `tools/deploy.sh` stops at its preflight
+until those are pruned; they were left alone because their URLs may still be in
+use. Deploying straight to the pinned deployment (`clasp deploy
+--deploymentId … --versionNumber N`) skips that preflight and was how `@90`
+shipped.
 
 ## `@HEAD`
 
