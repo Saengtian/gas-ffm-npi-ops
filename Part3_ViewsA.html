@@ -4913,8 +4913,8 @@ function buildCpkColumnModel(records) {
       orderedRank(SIDE_ORDER, a.side) - orderedRank(SIDE_ORDER, b.side)
   );
   // Model and stage are one heading, and config and side one column label, so
-  // the matrix reads as Model × Stage over Config × Side instead of stacking
-  // four header rows for two pairs.
+  // the matrix reads as Model × Stage over ConfigSide instead of stacking four
+  // header rows for two pairs.
   const modelStages = [];
   sorted.forEach((col) => {
     const last = modelStages[modelStages.length - 1];
@@ -4922,6 +4922,17 @@ function buildCpkColumnModel(records) {
     else modelStages.push({ model: col.model, phase: col.phase, count: 1 });
   });
   return { columns: sorted, modelStages };
+}
+
+// One compact label per context column: the config followed by the side's
+// initial, e.g. MP11 + RHS -> MP11R, so the header stays narrow enough to read.
+// Some imported configs already end in the side letter (MP11R), so it is not
+// appended twice.
+function cpkConfigSideLabel(col) {
+  const config = col?.config || '';
+  const side = col?.side === 'RHS' ? 'R' : col?.side === 'LHS' ? 'L' : col?.side || '';
+  if (!side) return config;
+  return config.toUpperCase().endsWith(side.toUpperCase()) ? config : `${config}${side}`;
 }
 
 // One matrix cell is one identification result. The table, the rollups and the
@@ -5838,23 +5849,17 @@ function CpkMasterSpecsView({
                           <th
                             key={col.key}
                             scope="col"
-                            className="py-1.5 px-1.5 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px]"
-                            title={columnContext}
+                            className="p-0 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800 text-[11px]"
                           >
-                            <span className="inline-flex items-center gap-1">
-                              <span className="font-semibold normal-case text-slate-600 dark:text-slate-300">
-                                {[col.config, col.side].filter(Boolean).join(' × ')}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setPendingCpkColumn(col)}
-                                title={tr('cpk.deleteColumn')}
-                                aria-label={`${tr('cpk.deleteColumn')}: ${columnContext}`}
-                                className="rounded px-1 leading-none text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-600 dark:hover:text-rose-400 dark:hover:bg-rose-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                              >
-                                <span aria-hidden="true">×</span>
-                              </button>
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPendingCpkColumn(col)}
+                              title={`${tr('cpk.deleteColumn')} — ${columnContext}`}
+                              aria-label={`${tr('cpk.deleteColumn')}: ${columnContext}`}
+                              className="w-full py-1.5 px-1.5 font-semibold normal-case text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                            >
+                              {cpkConfigSideLabel(col)}
+                            </button>
                           </th>
                         );
                       })}

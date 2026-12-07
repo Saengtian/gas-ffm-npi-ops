@@ -1,6 +1,6 @@
 /**
  * Deleting a Cpk column is permanent, so only a real browser can prove the
- * contract the confirmation dialog makes: the header × asks first, Cancel
+ * contract the confirmation dialog makes: the column header asks first, Cancel
  * leaves the matrix untouched, Confirm removes that column's readings and
  * nothing else, and the Master Specs behind the matrix stay.
  *
@@ -76,8 +76,13 @@ const SNAPSHOT = `
     .map((cell) => cell.querySelector('button[aria-label]'))
     .filter(Boolean)
     .map((button) => button.getAttribute('aria-label'));
+  const headerLabels = [...matrix.querySelectorAll('thead tr:last-child th')].map((cell) => ({
+    text: cell.innerText.trim(),
+    context: cell.querySelector('button[aria-label]')?.getAttribute('aria-label') || ''
+  }));
   return {
     familyText,
+    headerLabels,
     green: ratio ? ratio[0] : null,
     total: ratio ? ratio[1] : null,
     specTab: specTab ? specTab.textContent.trim() : null,
@@ -230,8 +235,26 @@ try {
         assert.ok(initial.cells.length > 0, 'no counted reading was rendered');
       });
 
-      test('the header × asks before anything is deleted', () => {
-        assert.ok(cancelled.opened.open.modal, 'clicking the header × did not open the confirmation dialog');
+      test('each column header reads as ConfigSide and deletes when clicked', () => {
+        assert.ok(initial.headerLabels.length > 0, 'no column headers rendered');
+        for (const header of initial.headerLabels) {
+          const parts = header.context.split(': ').slice(1).join(': ').split(' · ');
+          const side = parts[parts.length - 1];
+          const config = parts[parts.length - 2] || '';
+          const sideLetter = side === 'RHS' ? 'R' : side === 'LHS' ? 'L' : side;
+          const expected = config.toUpperCase().endsWith(sideLetter.toUpperCase())
+            ? config
+            : `${config}${sideLetter}`;
+          assert.equal(
+            header.text,
+            expected,
+            `the header read "${header.text}" instead of "${expected}" (${header.context})`
+          );
+        }
+      });
+
+      test('the column header asks before anything is deleted', () => {
+        assert.ok(cancelled.opened.open.modal, 'clicking the column header did not open the confirmation dialog');
         assert.equal(
           cancelled.opened.open.modal.title,
           'Delete Cpk column',
