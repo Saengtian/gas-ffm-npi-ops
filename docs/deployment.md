@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@90` (as of 2026-12-08, build `27b3608`) |
+| Version | `@92` (as of 2026-12-08, build `5f5a4bb`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@92` adds **Build Matrix “Copy line”** (duplicate a line prefilled with all
+fields — twin-first side, else next ME## — Save copy appends a new row with gate
+records), **Projects & Matrix search + sort-by-side** (input filters programs and
+lines by model/family/customer/vendor/config/side/APN/code7E/parts, clear button,
+toggle Config×Side ↔ Side×Config, global freeze applies), and applies the
+column-freeze toggle to the Projects matrix table. All new text carries en/th/ja
+i18n keys.
 
 `@90` labels each Cpk matrix column with its config and side as one token
 (`MP11R`, not `MP11 × RHS`) and makes that header the delete control behind the
