@@ -1684,6 +1684,40 @@ function ProjectsMatrixView({
   onDeleteProject,
   canDeletePrograms = true
 }) {
+  // Search and sort are view state: they change what is drawn, never the data.
+  // Both live above the early return so the hook order stays fixed.
+  const [query, setQuery] = useState('');
+  const [sideFirst, setSideFirst] = useState(false);
+  const needle = query.trim().toLowerCase();
+  const matches = (value) => String(value || '').toLowerCase().indexOf(needle) >= 0;
+  const rowMatches = (row) => {
+    const parts = computeBuildMatrixRow(row).parts || {};
+    return [
+      row.config,
+      row.side,
+      row.apnRev,
+      row.code7E,
+      ...Object.values(parts)
+    ].some(matches);
+  };
+  const programMatches = (program) =>
+    [
+      program.model,
+      program.family,
+      program.customer,
+      program.pm,
+      program.leader,
+      program.owner,
+      program.spec,
+      program.lineSpec,
+      program.moRange,
+      program.status
+    ].some(matches);
+  const sideRank = (side) => {
+    const index = SIDE_ORDER.indexOf(side);
+    return index === -1 ? 99 : index;
+  };
+
   if (projects.length === 0) {
     return (
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -1692,18 +1726,81 @@ function ProjectsMatrixView({
     );
   }
 
+  // A search keeps a program when the program itself matches, and otherwise only
+  // the lines that match, so a vendor name finds the line that carries it
+  // without hiding the rest of that program's work.
+  const visiblePrograms = projects
+    .map((program) => {
+      const rows = [...(program.buildMatrix || [])].filter(
+        (row) => globalSide === 'ALL' || (row.side || 'RHS') === globalSide
+      );
+      const hit = !needle || programMatches(program);
+      return {
+        project: program,
+        hit,
+        rows: hit ? rows : rows.filter(rowMatches)
+      };
+    })
+    .filter((entry) => !needle || entry.hit || entry.rows.length > 0);
+
   return (
     <div className="space-y-4">
-      {projects.map((p) => {
-        const visibleRows = [...(p.buildMatrix || [])]
-          .filter((r) => globalSide === 'ALL' || (r.side || 'RHS') === globalSide)
-          .sort((a, b) => {
-            const cfgCmp = a.config.localeCompare(b.config, undefined, { numeric: true });
-            if (cfgCmp !== 0) return cfgCmp;
-            const sA = SIDE_ORDER.indexOf(a.side) === -1 ? 99 : SIDE_ORDER.indexOf(a.side);
-            const sB = SIDE_ORDER.indexOf(b.side) === -1 ? 99 : SIDE_ORDER.indexOf(b.side);
-            return sA - sB;
-          });
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search
+            className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={tr('matrix.searchPlaceholder')}
+            aria-label={tr('matrix.searchPlaceholder')}
+            className="w-full pl-8 pr-8 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              title={tr('matrix.searchClear')}
+              aria-label={tr('matrix.searchClear')}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setSideFirst((current) => !current)}
+          aria-pressed={sideFirst}
+          title={sideFirst ? tr('matrix.sortSideFirst') : tr('matrix.sortConfigFirst')}
+          className={`px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+            sideFirst
+              ? 'border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-200'
+              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+          }`}
+        >
+          <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{sideFirst ? tr('matrix.sortSideFirst') : tr('matrix.sortConfigFirst')}</span>
+        </button>
+      </div>
+
+      {visiblePrograms.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-500 dark:text-slate-400">
+          {tr('matrix.searchEmpty', { query: query.trim() })}
+        </div>
+      ) : visiblePrograms.map(({ project: p, rows }) => {
+        const visibleRows = rows.sort((a, b) => {
+          if (sideFirst) {
+            const sideCmp = sideRank(a.side) - sideRank(b.side);
+            if (sideCmp !== 0) return sideCmp;
+          }
+          const cfgCmp = a.config.localeCompare(b.config, undefined, { numeric: true });
+          if (cfgCmp !== 0) return cfgCmp;
+          return sideRank(a.side) - sideRank(b.side);
+        });
 
         const totals = visibleRows.reduce(
           (acc, row) => {
@@ -1835,7 +1932,7 @@ function ProjectsMatrixView({
                     No Config × Side lines match the current filter. Click <strong>Add Config / Side</strong> to create one.
                   </div>
                 ) : (
-                  <table className="matrix-freeze w-full text-left border-collapse text-[11px]">
+                  <table className="table-freeze-first w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
                         <th className="py-1.5 px-3 whitespace-nowrap">
