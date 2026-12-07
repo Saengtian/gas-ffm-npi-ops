@@ -2702,6 +2702,15 @@ function App() {
     showToast(`Deleted Cpk column ${context} — ${readings} reading(s)`, 'warning');
   };
 
+  // Deleting a Cpk row is the same complete delete as a column: every reading
+  // for that variable goes, while the Master Specification and its limits stay.
+  const handleDeleteCpkRow = (spec) => {
+    if (!spec) return;
+    const readings = cpkRecords.filter((record) => record.specId === spec.id).length;
+    setCpkRecords((prev) => prev.filter((record) => record.specId !== spec.id));
+    showToast(`Deleted Cpk row ${spec.code} — ${readings} reading(s)`, 'warning');
+  };
+
   const handleGenerateFfmMasterSpecs = () => {
     const existingCodes = new Set(masterSpecs.map((s) => s.code.toUpperCase()));
     const toAdd = FFM_STANDARD_MASTER_SPEC_LIBRARY.filter(
@@ -4854,6 +4863,7 @@ function App() {
                     onEditSpec={(spec) => setEditingMasterSpec(spec)}
                     onDeleteSpec={handleDeleteMasterSpec}
                     onDeleteCpkColumn={handleDeleteCpkColumn}
+                    onDeleteCpkRow={handleDeleteCpkRow}
                   />
                 );
               case 'costs':
