@@ -3622,6 +3622,48 @@ function App() {
     });
   };
 
+  // Add a Gate Exit Criterion: append a new unchecked criterion to every
+  // selected line's gate dossier. Skips gates already Approved.
+  const handleAddCriterion = (projectId, validKeys, gateId) => {
+    setGateRecords((prev) => {
+      const projLines = prev[projectId] || {};
+      // If any selected line's gate is Approved, refuse the change.
+      for (const k of Array.isArray(validKeys) ? validKeys : [validKeys]) {
+        const gate = projLines[k]?.[gateId];
+        if (!gate || gate.status === 'Approved') return prev;
+      }
+      const targetKeys = Array.isArray(validKeys) ? validKeys : [validKeys];
+      const primaryKey = targetKeys[0];
+      const primaryGate = projLines[primaryKey]?.[gateId];
+      if (!primaryGate) return prev;
+
+      // Get the new criterion index: after the last existing one.
+      const existingCount = (primaryGate.criteria || []).length;
+      const newId = `${projectId}-${primaryKey}-${gateId}-c${existingCount}`;
+      const newCriterion = {
+        id: newId,
+        label: 'New criterion',
+        category: 'Governance',
+        checked: false
+      };
+
+      const updatedProjLines = { ...projLines };
+      targetKeys.forEach((k) => {
+        const gate = updatedProjLines[k]?.[gateId];
+        if (!gate) return;
+        updatedProjLines[k] = {
+          ...updatedProjLines[k],
+          [gateId]: {
+            ...gate,
+            criteria: [...(gate.criteria || []), newCriterion]
+          }
+        };
+      });
+
+      return { ...prev, [projectId]: updatedProjLines };
+    });
+  };
+
   const handleSubmitApproverDecision = (
     projectId,
     lineKeysInput,
@@ -4823,6 +4865,7 @@ function App() {
                     tasks={tasks}
                     onOpenGate={navigateToGate}
                     onToggleCriterion={handleToggleCriterion}
+                    onAddCriterion={handleAddCriterion}
                     onOpenSignOffModal={(approverIdx, targetKeys) =>
                       setSignOffModal({
                         projectId: (
