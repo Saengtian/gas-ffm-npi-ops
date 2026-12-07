@@ -5129,10 +5129,10 @@ function App() {
           project={matrixModalState.project}
           initialRow={matrixModalState.row}
           onClose={() => setMatrixModalState(null)}
-          onSubmit={(form) =>
+          onSubmit={(form, options) =>
             handleSaveBuildMatrixRow(
               matrixModalState.project.id,
-              matrixModalState.row || null,
+              options?.asNew ? null : matrixModalState.row || null,
               form
             )
           }

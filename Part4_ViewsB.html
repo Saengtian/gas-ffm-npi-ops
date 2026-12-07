@@ -2556,9 +2556,43 @@ function nextBuildMatrixConfig(project) {
   return `ME${configNo}`;
 }
 
+/**
+ * Where a copy of a line goes. The twin of ME11 · RHS is the same config on the
+ * other side, so a copy aims there first, and only when that side is taken does
+ * it move to the next unused ME## config. The source row is left out of the
+ * used set, so a copy can never land on the line it came from.
+ */
+function nextBuildMatrixCopyKey(source, project, sides) {
+  const config = String(source?.config || '').toUpperCase().trim();
+  const side = source?.side || sides[0] || 'RHS';
+  const used = new Set(
+    (project?.buildMatrix || [])
+      .filter(
+        (row) =>
+          !(
+            String(row.config || '').toUpperCase() === config &&
+            (row.side || 'RHS') === side
+          )
+      )
+      .map((row) => `${String(row.config || '').toUpperCase()}-${row.side || 'RHS'}`)
+  );
+  const otherSide = sides.find((candidate) => candidate !== side);
+  if (config && otherSide && !used.has(`${config}-${otherSide}`)) {
+    return { config, side: otherSide };
+  }
+  const targetSide = otherSide || side;
+  let configNo = 11 + (project?.buildMatrix?.length || 0);
+  while (used.has(`ME${configNo}-${targetSide}`)) configNo += 1;
+  return { config: `ME${configNo}`, side: targetSide };
+}
+
 function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, onDelete }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialRow);
+  // Copy reopens this form as a new line: the values stay for review, and the
+  // save appends a row instead of editing the one it came from.
+  const [duplicating, setDuplicating] = useState(false);
+  const editingExisting = isEditing && !duplicating;
   // Deleting a line also drops its gate dossiers, so the button only arms on a
   // first click and the dialog asks once before it fires.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -2613,7 +2647,16 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, on
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.config.trim()) return;
-    onSubmit(form);
+    onSubmit(form, { asNew: duplicating });
+  };
+
+  // The copy keeps every part and requirement number and only moves the key, so
+  // the twin line starts from the values on screen rather than the defaults.
+  const handleCopy = () => {
+    const target = nextBuildMatrixCopyKey(form, project, availableSides);
+    setForm({ ...form, config: target.config, side: target.side });
+    setDuplicating(true);
+    setConfirmingDelete(false);
   };
 
   return (
@@ -2628,11 +2671,15 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, on
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
             <h3 id="dialog-build-matrix-row-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isEditing ? 'Edit Build Matrix Line' : 'Add Build Matrix Config × Side'} · {project?.model}{' '}
+              {editingExisting
+                ? 'Edit Build Matrix Line'
+                : duplicating
+                  ? tr('matrix.copyLineTitle')
+                  : 'Add Build Matrix Config × Side'} · {project?.model}{' '}
               {project?.phase}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              {tr('matrix.buildTotalFormula')}
+              {duplicating ? tr('matrix.copyLineHint') : tr('matrix.buildTotalFormula')}
             </p>
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
@@ -2843,7 +2890,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, on
         </div>
 
         <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          {isEditing && onDelete ? (
+          {editingExisting && onDelete ? (
             confirmingDelete ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
@@ -2864,16 +2911,28 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, on
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(true)}
-                aria-label={`${tr('view.deleteLine')} ${initialRow.config} ${initialRow.side || 'RHS'}`}
-                title={tr('view.deleteLine')}
-                className="px-3.5 py-2 rounded-lg font-semibold border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 inline-flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {tr('view.deleteLineBtn')}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  aria-label={`${tr('view.deleteLine')} ${initialRow.config} ${initialRow.side || 'RHS'}`}
+                  title={tr('view.deleteLine')}
+                  className="px-3.5 py-2 rounded-lg font-semibold border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {tr('view.deleteLineBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  aria-label={`${tr('matrix.copyLine')} ${initialRow.config} ${initialRow.side || 'RHS'}`}
+                  title={tr('matrix.copyLine')}
+                  className="px-3.5 py-2 rounded-lg font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {tr('matrix.copyLine')}
+                </button>
+              </>
             )
           ) : (
             <span />
@@ -2888,7 +2947,7 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, on
               type="submit"
               className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
             >
-              {isEditing ? 'Update Line' : 'Add Config / Side'}
+              {duplicating ? tr('matrix.saveCopy') : isEditing ? 'Update Line' : 'Add Config / Side'}
             </button>
           </div>
         </div>
