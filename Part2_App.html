@@ -669,7 +669,6 @@ function App() {
   const [editingProdRecord, setEditingProdRecord] = useState(null);
   const [deletingProdRecord, setDeletingProdRecord] = useState(null);
   const [matrixModalState, setMatrixModalState] = useState(null);
-  const [deletingMatrixRow, setDeletingMatrixRow] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
@@ -2265,8 +2264,11 @@ function App() {
       return { ...prev, [projectId]: projLines };
     });
 
-    setDeletingMatrixRow(null);
-    showToast(`Deleted ${row.config} (${row.side}) from ${project.model} build matrix`, 'warning');
+    setMatrixModalState(null);
+    showToast(
+      `Deleted ${row.config} (${row.side || 'RHS'}) from ${project.model} build matrix`,
+      'warning'
+    );
   };
 
   const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
@@ -3238,7 +3240,8 @@ function App() {
       },
       nmbStatus: form.nmbStatus || 'Open',
       customerStatus: form.customerStatus || 'Open',
-      remark: (form.remark || '').trim()
+      remark: (form.remark || '').trim(),
+      driveLink: (form.driveLink || '').trim()
     };
 
     if (existingId) {
@@ -3307,6 +3310,7 @@ function App() {
       const nmbStCol = findCol(['nmbstatus']);
       const custStCol = findCol(['customerstatus']);
       const remarkCol = findCol(['remark', 'notes']);
+      const driveCol = findCol(['drivelink', 'drive', 'driveurl', 'gdrive']);
       const stepCols = EIGHT_D_STEPS.map((step) => ({
         key: step.key,
         col: findCol(
@@ -3380,6 +3384,10 @@ function App() {
           if (nmbStCol) provided.nmbStatus = nmbStatus;
           if (custStCol) provided.customerStatus = normStatus(r[custStCol]);
           if (remarkCol) provided.remark = String(r[remarkCol] || '').trim();
+          if (driveCol) {
+            const driveLink = String(r[driveCol] || '').trim();
+            if (driveLink) provided.driveLink = driveLink;
+          }
 
           const fileSteps = {};
           stepCols.forEach(({ key, col }) => {
@@ -3416,7 +3424,8 @@ function App() {
               ),
               nmbStatus,
               customerStatus: provided.customerStatus || 'Open',
-              remark: provided.remark || ''
+              remark: provided.remark || '',
+              driveLink: provided.driveLink || ''
             }
           };
         });
@@ -3459,6 +3468,7 @@ function App() {
         nmbStatus: 'NMB status',
         customerStatus: 'customer status',
         remark: 'remark',
+        driveLink: 'Drive link',
         eightD: '8D steps'
       };
 
@@ -4732,9 +4742,6 @@ function App() {
                     onEditMatrixRow={(project, row) =>
                       setMatrixModalState({ project, row })
                     }
-                    onDeleteMatrixRow={(project, row) =>
-                      setDeletingMatrixRow({ project, row })
-                    }
                     onEditProject={setEditingProject}
                     onDeleteProject={setDeletingProject}
                     canDeletePrograms={projects.length > 1}
@@ -5119,20 +5126,8 @@ function App() {
               form
             )
           }
-        />
-      )}
-
-      {/* Delete Build Matrix Row Confirmation Modal */}
-      {deletingMatrixRow && (
-        <DeleteBuildMatrixRowModal
-          project={deletingMatrixRow.project}
-          row={deletingMatrixRow.row}
-          onClose={() => setDeletingMatrixRow(null)}
-          onConfirm={() =>
-            handleDeleteBuildMatrixRow(
-              deletingMatrixRow.project.id,
-              deletingMatrixRow.row
-            )
+          onDelete={(row) =>
+            handleDeleteBuildMatrixRow(matrixModalState.project.id, row)
           }
         />
       )}

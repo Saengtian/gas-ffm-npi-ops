@@ -88,7 +88,7 @@ check('Shipment, Production and Gate name their columns in table order', () => {
     'mihStatus'
   ]);
   assert.deepEqual(BUILD_MATRIX_PRODUCTION_COLUMNS, ['productionReq', 'totalProduction']);
-  assert.deepEqual(BUILD_MATRIX_GATE_COLUMNS, ['gate', 'actions']);
+  assert.deepEqual(BUILD_MATRIX_GATE_COLUMNS, ['gate']);
 });
 
 check('Production Requirement sums MBO + IQC + IPQC + ORT + Loss', () => {
@@ -213,7 +213,7 @@ check('MIH sits under Shipment Requirement and Production Requirement holds two 
   );
   assert.match(
     header,
-    /colSpan=\{BUILD_MATRIX_GATE_COLUMNS\.length\}[\s\S]*?Gate &amp; Actions/
+    /colSpan=\{BUILD_MATRIX_GATE_COLUMNS\.length\}[\s\S]*?\{tr\('ui\.gate'\)\}/
   );
   // The two MIH columns close the shipment group, before any production column.
   const shipment = header.slice(header.indexOf('Actual Ship'), header.indexOf("tr('matrix.productionReq')"));
@@ -222,7 +222,10 @@ check('MIH sits under Shipment Requirement and Production Requirement holds two 
 });
 
 check('each group spans exactly the columns under it', () => {
-  const groupRowEnd = views.indexOf('</tr>', views.indexOf('Gate &amp; Actions'));
+  const groupRowEnd = views.indexOf(
+    '</tr>',
+    views.indexOf('Shipment Requirement &amp; Actual')
+  );
   assert.ok(groupRowEnd >= 0, 'the group header row is missing from the table');
   const subHeaderEnd = views.indexOf('</tr>', groupRowEnd + '</tr>'.length);
   assert.ok(subHeaderEnd > groupRowEnd, 'the sub-header row is missing from the table');

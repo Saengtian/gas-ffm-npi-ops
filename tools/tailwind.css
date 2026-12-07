@@ -46,16 +46,42 @@
   background-color: inherit;
   box-shadow: 1px 0 0 var(--freeze-border);
 }
-.table-freeze-first-wide {
-  --freeze-first-width: 6rem;
+/* The matrix view freezes its Config · Side column and both header rows in one
+   scrollport. It carries its own copy of these rules so the freeze survives the
+   app's mount-time removal of table-freeze-first for the other tables. */
+.matrix-freeze {
+  --freeze-bg: #fff;
+  --freeze-head-bg: #f8fafc;
+  --freeze-border: #e2e8f0;
+  --matrix-first: 6rem;
 }
-.table-freeze-first-wide :is(thead th:first-child, tbody td:first-child):not([colspan]) {
-  width: var(--freeze-first-width);
-  min-width: var(--freeze-first-width);
+.dark .matrix-freeze {
+  --freeze-bg: #0f172a;
+  --freeze-head-bg: #1e293b;
+  --freeze-border: #334155;
 }
-.table-freeze-first-wide .config-cell-clamp {
+.matrix-freeze thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: var(--freeze-head-bg);
+}
+.matrix-freeze :is(thead th:first-child, tbody td:first-child, tfoot td:first-child) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--matrix-first);
+  min-width: var(--matrix-first);
+  background-color: var(--freeze-bg);
+  box-shadow: 1px 0 0 var(--freeze-border);
+}
+.matrix-freeze thead th:first-child {
+  z-index: 4;
+  background-color: var(--freeze-head-bg);
+}
+.matrix-freeze .config-cell-clamp {
   display: block;
-  max-width: calc(var(--freeze-first-width) - 1.25rem);
+  max-width: calc(var(--matrix-first) - 1.25rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -86,7 +112,12 @@
     box-shadow: none !important;
     background: transparent !important;
   }
-  .table-freeze-first-wide .config-cell-clamp {
+  .matrix-freeze :is(thead th:first-child, tbody td:first-child, tfoot td:first-child) {
+    position: static !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  .matrix-freeze .config-cell-clamp {
     max-width: none;
     overflow: visible;
     white-space: normal;

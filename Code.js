@@ -2743,10 +2743,13 @@ function syncMirrorSheets_(ss, payload) {
       return [
         f.id || '', f.facaNo || '', f.feedbackDate || '', f.location || '',
         f.model || '', f.phase || '', f.issueCategory || '', f.issueItem || '',
-        f.ngQty ?? 0, f.nmbStatus || '', f.customerStatus || '', f.owner || ''
+        f.ngQty ?? 0, f.nmbStatus || '', f.customerStatus || '', f.owner || '',
+        // Appended after the existing columns so a sheet formula that points at
+        // Owner keeps pointing at Owner; the link mirrors what the app shows.
+        f.driveLink || ''
       ];
     });
-    writeTable('CustomerFeedback', ['ID', 'FACA#', 'Date', 'Location', 'Model', 'Phase', 'Category', 'IssueItem', 'NGQty', 'NMBStatus', 'CustomerStatus', 'Owner'], rows);
+    writeTable('CustomerFeedback', ['ID', 'FACA#', 'Date', 'Location', 'Model', 'Phase', 'Category', 'IssueItem', 'NGQty', 'NMBStatus', 'CustomerStatus', 'Owner', 'DriveLink'], rows);
   }
 
   if (Array.isArray(payload.teamMembers)) {
