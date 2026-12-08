@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@93` (as of 2026-12-08, build `3956f15`) |
+| Version | `@94` (as of 2026-12-08, build `af149de`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@94` shows the quantities behind the Build Matrix **Ship Req.** column: the
+cell reads the total first, then `FBU … · Main … · REL …` beneath it, the header
+carries a small `FBU · Main · REL` hint, and the totals row sums all three
+alongside the total — in the same single cell, so the columns line up again. It
+also folds the **FATP MIH** date and the **MIH Status** badge into one column
+(date on the first line, badge beneath it) and drops the empty `MIH Status`
+total cell left behind by the earlier fold.
 
 `@93` adds **Gate Sign-Off row management**: Add Criterion opens a small named
 dialog (Cancel / Save criterion) and appends the criterion unchecked to every
