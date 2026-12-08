@@ -268,4 +268,15 @@ check('the dialog has ten part inputs and the new numeric labels', () => {
   assert.doesNotMatch(dialog, /'Vendor Split \/ DOE Notes'/);
 });
 
+check('Ship Req. shows the FBU / Main / REL split in the body and the totals', () => {
+  assert.match(
+    views,
+    /FBU \{c\.fbu\.toLocaleString\(\)\} · Main \{c\.main\.toLocaleString\(\)\} · REL \{c\.rel\.toLocaleString\(\)\}/
+  );
+  assert.match(
+    views,
+    /FBU \{totals\.fbu\.toLocaleString\(\)\} · Main \{totals\.main\.toLocaleString\(\)\} · REL \{totals\.rel\.toLocaleString\(\)\}/
+  );
+});
+
 console.log(`\n${checks} checks passed`);

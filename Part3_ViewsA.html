@@ -1972,6 +1972,9 @@ function ProjectsMatrixView({
                         ))}
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">
                           Ship Req.
+                          <span className="block text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">
+                            FBU · Main · REL
+                          </span>
                         </th>
                         <th className="py-1.5 px-2.5 text-right whitespace-nowrap bg-blue-50/40 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-bold">
                           Actual Ship
@@ -2072,7 +2075,10 @@ function ProjectsMatrixView({
                             ))}
 
                             <td className="py-1.5 px-2 text-right font-bold text-blue-800 dark:text-blue-200 bg-blue-50/20 dark:bg-blue-950/20">
-                              {c.shipmentReq.toLocaleString()}
+                              <div>{c.shipmentReq.toLocaleString()}</div>
+                              <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                FBU {c.fbu.toLocaleString()} · Main {c.main.toLocaleString()} · REL {c.rel.toLocaleString()}
+                              </div>
                             </td>
                             <td
                               className="py-1.5 px-2.5 text-right font-semibold text-blue-900 dark:text-blue-100 bg-blue-50/20 dark:bg-blue-950/20 border-r border-slate-200/80 dark:border-slate-800/80"
@@ -2150,11 +2156,11 @@ function ProjectsMatrixView({
                         >
                           {visibleRows.length} Config × Side Lines
                         </td>
-                        <td className="py-1.5 px-2 text-right">{totals.fbu.toLocaleString()}</td>
-                        <td className="py-1.5 px-2 text-right">{totals.main.toLocaleString()}</td>
-                        <td className="py-1.5 px-2 text-right">{totals.rel.toLocaleString()}</td>
                         <td className="py-1.5 px-2 text-right text-blue-900 dark:text-blue-100">
-                          {totals.shipmentReq.toLocaleString()}
+                          <div>{totals.shipmentReq.toLocaleString()}</div>
+                          <div className="text-[11px] font-normal text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            FBU {totals.fbu.toLocaleString()} · Main {totals.main.toLocaleString()} · REL {totals.rel.toLocaleString()}
+                          </div>
                         </td>
                         <td
                           className="py-1.5 px-2.5 text-right text-blue-900 dark:text-blue-100 bg-blue-50/20 dark:bg-blue-950/20"
