@@ -9575,8 +9575,9 @@ const BUILD_MATRIX_PART_KEYS = [
 const BUILD_MATRIX_SHIPMENT_COLUMNS = [
   'shipmentReq',
   'actualShip',
-  'fatpMih',
-  'mihStatus'
+  // The FATP MIH date and the MIH verdict share one column: the date on the
+  // first line, the badge beneath it.
+  'fatpMihStatus'
 ];
 const BUILD_MATRIX_PRODUCTION_COLUMNS = ['productionReq', 'totalProduction'];
 const BUILD_MATRIX_GATE_COLUMNS = ['gate'];

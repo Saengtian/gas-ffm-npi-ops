@@ -81,8 +81,7 @@ check('Shipment, Production and Gate name their columns in table order', () => {
   assert.deepEqual(BUILD_MATRIX_SHIPMENT_COLUMNS, [
     'shipmentReq',
     'actualShip',
-    'fatpMih',
-    'mihStatus'
+    'fatpMihStatus'
   ]);
   assert.deepEqual(BUILD_MATRIX_PRODUCTION_COLUMNS, ['productionReq', 'totalProduction']);
   assert.deepEqual(BUILD_MATRIX_GATE_COLUMNS, ['gate']);
@@ -215,7 +214,7 @@ check('MIH sits under Shipment Requirement and Production Requirement holds two 
   // The two MIH columns close the shipment group, before any production column.
   const shipment = header.slice(header.indexOf('Actual Ship'), header.indexOf("tr('matrix.productionReq')"));
   assert.match(shipment, /FATP MIH/);
-  assert.match(shipment, /MIH Status/);
+  assert.match(shipment, /Date · Status/);
 });
 
 check('each group spans exactly the columns under it', () => {
