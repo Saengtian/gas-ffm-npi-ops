@@ -7,9 +7,18 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@92` (as of 2026-12-08, build `5f5a4bb`) |
+| Version | `@93` (as of 2026-12-08, build `3956f15`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@93` adds **Gate Sign-Off row management**: Add Criterion opens a small named
+dialog (Cancel / Save criterion) and appends the criterion unchecked to every
+selected line; Delete Criterion removes that position from every selected line,
+keeping the arrays aligned for the positional tick logic; Add Row appends a
+sign-off role and Delete Row removes one. Both deletions are refused when the
+gate is Approved, and deleting a checked criterion or a signed approver asks
+first. It also folds the Build Matrix `FBU` / `Main` / `REL` columns into a
+single **Ship Req.** column. All new text carries en/th/ja i18n keys.
 
 `@92` adds **Build Matrix “Copy line”** (duplicate a line prefilled with all
 fields — twin-first side, else next ME## — Save copy appends a new row with gate
