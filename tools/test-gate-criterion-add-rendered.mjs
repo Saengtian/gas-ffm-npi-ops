@@ -18,6 +18,7 @@ const BOOT = `
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const boot = async () => {
     window.__FFM_DEMO__ = { runsPerVariant: 1, readingsPerSpec: 1, seed: 11 };
+    try { window.localStorage.clear(); } catch (error) {}
     const FFM = window.__FFM;
     FFM.errors.length = 0;
     FFM.mount('App', {});
@@ -143,6 +144,38 @@ const CONFIRM_PROBE = `(async () => {
   return { before, after: snap() };
 })()`;
 
+const DELETE_PROBE = `(async () => {
+  ${BOOT}
+  const bootError = await boot();
+  if (bootError) return { error: bootError };
+  const tr = window.__FFM.tr;
+  const snap = () => { ${SNAPSHOT} };
+  const before = snap();
+  const openError = await (async () => { ${OPEN_DIALOG} })();
+  if (openError) return { before, error: openError };
+  const dialog = document.querySelector(
+    '[role="dialog"][aria-labelledby="dialog-add-criteria-title"]'
+  );
+  if (!dialog) return { before, error: 'the Add Criterion dialog was not rendered' };
+  const save = [...dialog.querySelectorAll('button')].find(
+    (candidate) => candidate.innerText.trim() === tr('gate.addCriterionConfirm')
+  );
+  if (!save) return { before, error: 'the dialog has no Save criterion button' };
+  save.click();
+  await sleep(700);
+  const added = snap();
+  const delPrefix = tr('gate.deleteCriterion') + ':';
+  const del = [...document.querySelectorAll('button[aria-label]')].find((candidate) => {
+    const label = candidate.getAttribute('aria-label') || '';
+    return label.indexOf(delPrefix) === 0 && label.indexOf('New criterion') >= 0;
+  });
+  if (!del) return { before, added, error: 'the new criterion has no Delete Criterion button' };
+  if (del.disabled) return { before, added, error: 'the Delete Criterion button is disabled' };
+  del.click();
+  await sleep(600);
+  return { before, added, after: snap() };
+})()`;
+
 function test(name, fn) {
   try {
     fn();
@@ -189,6 +222,12 @@ try {
       if (confirmed?.error) throw new Error(confirmed.error);
       if (confirmed.after?.error) throw new Error(confirmed.after.error);
       if (confirmed.after?.errors?.length) throw new Error(`console errors: ${confirmed.after.errors.join(' | ')}`);
+
+      await browser.navigate(url);
+      const deleted = await browser.evaluate(DELETE_PROBE);
+      if (deleted?.error) throw new Error(deleted.error);
+      if (deleted.after?.error) throw new Error(deleted.after.error);
+      if (deleted.after?.errors?.length) throw new Error(`console errors: ${deleted.after.errors.join(' | ')}`);
 
       test('the Exit Criteria card renders one Add Criterion button per criterion', () => {
         assert.ok(initial.rows.length > 0, 'no Add Criterion button was rendered');
@@ -245,6 +284,24 @@ try {
         assert.ok(
           confirmed.after.rows.some((row) => row.indexOf('New criterion') >= 0),
           `the new criterion was not rendered: ${JSON.stringify(confirmed.after.rows)}`
+        );
+      });
+
+      test('Delete Criterion removes the added row from the list again', () => {
+        assert.equal(
+          deleted.added.rows.length,
+          deleted.before.rows.length + 1,
+          'the criterion was not added before deleting it'
+        );
+        assert.equal(
+          deleted.after.rows.length,
+          deleted.before.rows.length,
+          `${deleted.after.rows.length} criteria after deleting one of ${deleted.added.rows.length}`
+        );
+        assert.deepEqual(
+          deleted.after.rows,
+          deleted.before.rows,
+          'Delete Criterion changed the remaining rows'
         );
       });
     } finally {

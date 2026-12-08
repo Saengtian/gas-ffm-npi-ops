@@ -3877,9 +3877,10 @@ function App() {
     );
   };
 
-  // Delete a Gate Exit Criterion: remove the criterion by id from every selected line's
-  // gate dossier. Skips gates already Approved; blocks deletion if the criterion is
-  // checked on any selected line.
+  // Delete a Gate Exit Criterion: remove the criterion at the same position from
+  // every selected line's gate dossier. Seeded criteria carry a per-line id, so
+  // the position is what keeps the lines in step. Skips gates already Approved;
+  // blocks deletion if the criterion is checked on any selected line.
   const handleDeleteCriterion = (projectId, validKeys, gateId, criterionId) => {
     setGateRecords((prev) => {
       const projLines = prev[projectId] || {};
@@ -3904,7 +3905,7 @@ function App() {
         return prev;
       }
 
-      // Filter out the criterion by id from every selected line.
+      // Drop the criterion at critIdx from every selected line so the arrays stay aligned.
       const updatedProjLines = { ...projLines };
       targetKeys.forEach(k => {
         const gate = updatedProjLines[k]?.[gateId];
@@ -3913,7 +3914,7 @@ function App() {
           ...updatedProjLines[k],
           [gateId]: {
             ...gate,
-            criteria: (gate.criteria || []).filter(c => c.id !== criterionId)
+            criteria: (gate.criteria || []).filter((_, idx) => idx !== critIdx)
           }
         };
       });
