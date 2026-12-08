@@ -1,9 +1,10 @@
 /**
- * Test that Gate Sign-Off Exit Criteria can be added to a selected gate.
- * 
- * This test verifies that clicking 'Add Criterion' on a criterion row opens a
- * dialog to add a new criterion, and that clicking 'Save' adds the criterion
- * to all selected lines' gate dossiers while respecting locked gates.
+ * Test that a Gate Sign-Off exit criterion can be added through the
+ * Add Criterion dialog.
+ *
+ * The dialog is opened from the Exit Criteria card (one Add Criterion button
+ * per criterion row), offers Cancel and Save criterion, and Save appends the
+ * new criterion to every selected line's gate dossier.
  */
 import assert from 'node:assert/strict';
 import { buildHarness } from './lib/dialog-harness.mjs';
@@ -12,147 +13,135 @@ import { createServer } from 'node:http';
 
 const VIEWPORT = { width: 1440, height: 1000 };
 
-/**
- * Sets the demo workspace, mounts App and opens Gate Sign-Off.
- */
+/** Mount the demo workspace and open the Gate Sign-Off view. */
 const BOOT = `
-  window.__FFM_DEMO__ = { runsPerVariant: 1, readingsPerSpec: 1, seed: 11 };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const FFM = window.__FFM;
-  FFM.errors.length = 0;
-  FFM.mount('App', {});
-  await sleep(900);
-  const tr = FFM.tr;
-  const group = [...document.querySelectorAll('nav button[aria-expanded]')].find(
-    (button) => button.textContent.includes(tr('nav.gates')) || button.textContent.includes(tr('gates'))
-  );
-  if (!group) return { error: 'the Gate Sign-Off nav group was not rendered' };
-  group.click();
-  await sleep(250);
-  const item = [...document.querySelectorAll('nav button')].find(
-    (button) => button.textContent.trim() === tr('nav.gates') || button.textContent.includes('Gate Sign-Off')
-  );
-  if (!item) return { error: 'the Gate Sign-Off nav item was not rendered' };
-  item.click();
-  await sleep(800);
-  return { FFM: window.__FFM };
+  const boot = async () => {
+    window.__FFM_DEMO__ = { runsPerVariant: 1, readingsPerSpec: 1, seed: 11 };
+    const FFM = window.__FFM;
+    FFM.errors.length = 0;
+    FFM.mount('App', {});
+    await sleep(900);
+    const tr = FFM.tr;
+    const nav = document.querySelector('nav');
+    if (!nav) return 'the navigation rail was not rendered';
+    const group = [...nav.querySelectorAll('button[aria-expanded]')].find(
+      (button) => button.textContent.indexOf(tr('nav.decide')) >= 0
+    );
+    if (group && group.getAttribute('aria-expanded') === 'false') {
+      group.click();
+      await sleep(250);
+    }
+    const item = [...nav.querySelectorAll('button')].find(
+      (button) => button.textContent.indexOf(tr('nav.gates')) >= 0
+    );
+    if (!item) return 'the Gate Sign-Off nav item was not rendered';
+    item.click();
+    await sleep(900);
+    const prefix = tr('gate.addCriterion') + ':';
+    const addButtons = () =>
+      [...document.querySelectorAll('button[aria-label]')].filter(
+        (button) => (button.getAttribute('aria-label') || '').indexOf(prefix) === 0
+      );
+    const gateTabs = [...document.querySelectorAll('[class*="lg:grid-cols-9"] button')];
+    for (const tab of gateTabs) {
+      tab.click();
+      await sleep(350);
+      if (addButtons().some((button) => !button.disabled)) break;
+    }
+    return null;
+  };
 `;
 
+/** Read the rendered criterion rows and the add-criterion dialog, if any. */
 const SNAPSHOT = `
-  const flat = (element) => element.innerText.split(String.fromCharCode(10)).join(' | ');
-  const familyHeading = [...document.querySelectorAll('h3')].find(
-    (heading) => heading.innerText.toUpperCase().indexOf('FAMILY') >= 0
-  );
-  const familyText = flat(familyHeading.parentElement.parentElement);
-  const afterParen = familyText.split('(')[1];
-  const ratio = afterParen ? afterParen.split(')')[0].split('/').map(Number) : null;
-  const matrix = document.querySelector('table.table-freeze-first');
-  if (!matrix) return { error: 'the Cpk matrix was not rendered' };
-  const specTab = [...document.querySelectorAll('button')].find(
-    (button) => button.textContent.trim().indexOf(tr('nav.gates')) === 0
+  const tr = window.__FFM.tr;
+  const prefix = tr('gate.addCriterion') + ':';
+  const buttons = [...document.querySelectorAll('button[aria-label]')].filter(
+    (button) => (button.getAttribute('aria-label') || '').indexOf(prefix) === 0
   );
   const modal = document.querySelector(
     '[role="dialog"][aria-labelledby="dialog-add-criteria-title"]'
   );
-  const toastDismiss = document.querySelector('button[aria-label="Dismiss notification"]');
-  const rows = [...matrix.querySelectorAll('tbody tr')]
-    .map((row) => {
-      const labelButton = row.querySelector(
-        'td:first-child button[aria-label^="\' + tr(\'gate.addCriterion\') + \':"]'
-      );
-      if (!labelButton) return null;
-      const cells = [...row.querySelectorAll('td button')]
-        .filter((button) => button !== labelButton)
-        .map((button) => button.innerText.trim())
-        .filter((text) => text && !Number.isNaN(Number(text)));
-      return { label: labelButton.getAttribute('aria-label'), cells };
-    })
-    .filter(Boolean);
+  const input = modal ? modal.querySelector('input[type="text"]') : null;
   return {
-    rows,
-    green: ratio ? ratio[0] : null,
-    total: ratio ? ratio[1] : null,
-    specTab: specTab ? specTab.textContent.trim() : null,
-    cells: [...matrix.querySelectorAll('tbody td button')]
-      .map((button) => button.innerText.trim())
-      .filter((text) => text && !Number.isNaN(Number(text))),
+    rows: buttons.map((button) => button.getAttribute('aria-label')),
     modal: modal
       ? {
-          title: modal.querySelector('h3')?.innerText.trim() || null,
-          text: flat(modal),
-          count: Number((modal.innerText.match(/\\d+/) || ['0'])[0]),
-          buttons: [...modal.querySelectorAll('button')].map((button) => button.innerText.trim())
+          title: modal.querySelector('h3') ? modal.querySelector('h3').innerText.trim() : null,
+          buttons: [...modal.querySelectorAll('button')].map((button) => button.innerText.trim()),
+          count: Number((modal.innerText.match(/[0-9]+/) || ['0'])[0]),
+          value: input ? input.value : null
         }
-      : null,
-    toast: toastDismiss
-      ? toastDismiss.parentElement.innerText.split(String.fromCharCode(10)).join(' | ')
       : null,
     errors: window.__FFM.errors.slice(0, 3)
   };
 `;
 
-const FIRST_SNAPSHOT = `(async () => { ${BOOT} ${SNAPSHOT} })()`;
+const FIRST_SNAPSHOT = `(async () => {
+  ${BOOT}
+  const bootError = await boot();
+  if (bootError) return { error: bootError };
+  const snap = () => { ${SNAPSHOT} };
+  return snap();
+})()`;
 
-/**
- * Opens the confirmation dialog on the first criterion row that has at least one
- * counted reading (a plain number).
- */
-const OPEN_ROW = `
-  const before = (() => { ${SNAPSHOT} })();
-  if (before.error) return before;
-  const target = before.rows.find((row) => row.cells.length > 0)[0];
-  if (!target) return { error: 'no criterion row was rendered' };
-  const button = [...document.querySelectorAll('tbody td:first-child button[aria-label]')].find(
-    (candidate) => candidate.getAttribute('aria-label') === target.label
+const OPEN_DIALOG = `
+  const prefix = window.__FFM.tr('gate.addCriterion') + ':';
+  const button = [...document.querySelectorAll('button[aria-label]')].find(
+    (candidate) => (candidate.getAttribute('aria-label') || '').indexOf(prefix) === 0
   );
-  if (!button) return { error: 'the chosen row has no Add Criterion button' };
+  if (!button) return 'no Add Criterion button was rendered';
+  if (button.disabled) return 'the Add Criterion button is disabled';
   button.click();
-  await sleep(500);
-  return {
-    before,
-    open: (() => { ${SNAPSHOT} })(),
-    label: target.label,
-    value: target.cells[0],
-    rowCells: target.cells.length
-  };
+  await sleep(400);
+  return null;
 `;
 
-/**
- * Cancel must leave the matrix exactly as it was, with no toast.
- */
 const CANCEL_PROBE = `(async () => {
   ${BOOT}
-  const opened = await (async () => { ${OPEN_ROW} })();
-  if (opened.error) return opened;
+  const bootError = await boot();
+  if (bootError) return { error: bootError };
+  const tr = window.__FFM.tr;
+  const snap = () => { ${SNAPSHOT} };
+  const before = snap();
+  const openError = await (async () => { ${OPEN_DIALOG} })();
+  if (openError) return { before, error: openError };
+  const opened = snap();
   const dialog = document.querySelector(
     '[role="dialog"][aria-labelledby="dialog-add-criteria-title"]'
   );
-  if (!dialog) return { error: 'the confirmation dialog was not rendered' };
+  if (!dialog) return { before, opened, error: 'the Add Criterion dialog was not rendered' };
   const cancel = [...dialog.querySelectorAll('button')].find(
-    (button) => button.innerText.trim() === tr('ui.cancel')
+    (candidate) => candidate.innerText.trim() === tr('ui.cancel')
   );
-  if (!cancel) return { error: 'the confirmation dialog has no Cancel button' };
+  if (!cancel) return { before, opened, error: 'the dialog has no Cancel button' };
   cancel.click();
   await sleep(400);
-  return { opened, after: (() => { ${SNAPSHOT} })() };
-`;
+  return { before, opened, after: snap() };
+})()`;
 
 const CONFIRM_PROBE = `(async () => {
   ${BOOT}
-  const opened = await (async () => { ${OPEN_ROW} })();
-  if (opened.error) return opened;
+  const bootError = await boot();
+  if (bootError) return { error: bootError };
+  const tr = window.__FFM.tr;
+  const snap = () => { ${SNAPSHOT} };
+  const before = snap();
+  const openError = await (async () => { ${OPEN_DIALOG} })();
+  if (openError) return { before, error: openError };
   const dialog = document.querySelector(
     '[role="dialog"][aria-labelledby="dialog-add-criteria-title"]'
   );
-  if (!dialog) return { error: 'the confirmation dialog was not rendered' };
+  if (!dialog) return { before, error: 'the Add Criterion dialog was not rendered' };
   const confirm = [...dialog.querySelectorAll('button')].find(
-    (button) => button.innerText.trim() === tr('gate.addCriterionConfirm')
+    (candidate) => candidate.innerText.trim() === tr('gate.addCriterionConfirm')
   );
-  if (!confirm) return { error: 'the confirmation dialog has no Add Criterion button' };
+  if (!confirm) return { before, error: 'the dialog has no Save criterion button' };
   confirm.click();
-  await sleep(600);
-  return { opened, after: (() => { ${SNAPSHOT} })() };
-})`;
+  await sleep(700);
+  return { before, after: snap() };
+})()`;
 
 function test(name, fn) {
   try {
@@ -195,90 +184,68 @@ try {
       if (cancelled.after?.error) throw new Error(cancelled.after.error);
       if (cancelled.after?.errors?.length) throw new Error(`console errors: ${cancelled.after.errors.join(' | ')}`);
 
-      test('the matrix starts with one Add Criterion button per criterion row', () => {
-        assert.ok(initial.rows.length > 1, `only ${initial.rows.length} criterion rows rendered`);
+      await browser.navigate(url);
+      const confirmed = await browser.evaluate(CONFIRM_PROBE);
+      if (confirmed?.error) throw new Error(confirmed.error);
+      if (confirmed.after?.error) throw new Error(confirmed.after.error);
+      if (confirmed.after?.errors?.length) throw new Error(`console errors: ${confirmed.after.errors.join(' | ')}`);
+
+      test('the Exit Criteria card renders one Add Criterion button per criterion', () => {
+        assert.ok(initial.rows.length > 0, 'no Add Criterion button was rendered');
         assert.equal(
-          new Set(initial.rows.map((row) => row.label)).size,
+          new Set(initial.rows).size,
           initial.rows.length,
-          'two rows share a Add Criterion button'
+          'two rows share an Add Criterion button'
         );
-        assert.ok(initial.modal, null, 'the confirmation dialog rendered before any delete');
-        assert.ok(initial.toast, null, 'a toast rendered before any add');
-        assert.ok(initial.total > 0, 'the family rollup has no counted cells to compare against');
-        assert.ok(initial.specTab, 'the Gate Sign-Off tab was not rendered');
-        assert.ok(initial.cells.length > 0, 'no counted criterion was rendered');
+        assert.equal(initial.modal, null, 'the Add Criterion dialog rendered before any click');
       });
 
-      test('the row label asks before anything is added', () => {
-        assert.ok(cancelled.opened.open.modal, 'clicking the row label did not open the confirmation dialog');
+      test('clicking Add Criterion opens the dialog with Cancel and Save criterion', () => {
+        assert.ok(cancelled.opened.modal, 'clicking Add Criterion did not open the dialog');
         assert.equal(
-          cancelled.opened.open.modal.title,
+          cancelled.opened.modal.title,
           'Add Criterion',
-          `the dialog title read "${cancelled.opened.open.modal.title}"`
+          `the dialog title read "${cancelled.opened.modal.title}"`
         );
         assert.ok(
-          cancelled.opened.open.modal.count > 0,
-          `the dialog reported ${cancelled.opened.open.modal.count} readings`
+          cancelled.opened.modal.count > 0,
+          `the dialog reported ${cancelled.opened.modal.count} selected lines`
         );
         assert.ok(
-          cancelled.opened.open.modal.buttons.includes('Save criterion'),
-          `the dialog buttons were ${JSON.stringify(cancelled.opened.open.modal.buttons)}`
+          cancelled.opened.modal.buttons.includes('Save criterion'),
+          `the dialog buttons were ${JSON.stringify(cancelled.opened.modal.buttons)}`
         );
         assert.ok(
-          cancelled.opened.open.modal.buttons.includes('Cancel'),
-          `the dialog buttons were ${JSON.stringify(cancelled.opened.open.modal.buttons)}`
+          cancelled.opened.modal.buttons.includes('Cancel'),
+          `the dialog buttons were ${JSON.stringify(cancelled.opened.modal.buttons)}`
         );
         assert.deepEqual(
-          cancelled.opened.open.rows,
-          cancelled.opened.before.rows,
-          'opening the dialog changed the rows'
-        );
-        assert.deepEqual(
-          cancelled.opened.open.cells,
-          cancelled.opened.before.cells,
-          'opening the dialog changed the readings'
+          cancelled.opened.rows,
+          cancelled.before.rows,
+          'opening the dialog changed the criteria'
         );
       });
 
-      test('Cancel leaves the matrix exactly as it was', () => {
+      test('Cancel closes the dialog and leaves the criteria unchanged', () => {
         assert.equal(cancelled.after.modal, null, 'Cancel left the dialog open');
-        assert.deepEqual(cancelled.after.rows, cancelled.opened.before.rows, 'Cancel removed a row');
-        assert.deepEqual(cancelled.after.cells, cancelled.opened.before.cells, 'Cancel changed the readings');
-        assert.equal(cancelled.after.total, cancelled.opened.before.total, 'Cancel changed the family rollup');
-        assert.ok(
-          cancelled.after.cells.includes(cancelled.opened.value),
-          `Cancel lost the reading (${cancelled.opened.value}) it should have kept`
+        assert.deepEqual(
+          cancelled.after.rows,
+          cancelled.before.rows,
+          'Cancel added or removed a criterion'
         );
-        assert.equal(cancelled.after.toast, null, `Cancel still showed a toast: ${cancelled.after.toast}`);
       });
 
-      test('Confirm adds a new criterion to all selected lines', () => {
-        const { before } = confirmed.opened;
-        const { after } = confirmed;
+      test('Save criterion appends the new criterion and closes the dialog', () => {
+        assert.equal(confirmed.after.modal, null, 'Save criterion left the dialog open');
         assert.equal(
-          after.rows.length,
-          before.rows.length + 1,
-          `${after.rows.length} rows after adding one criterion of ${before.rows.length}`
+          confirmed.after.rows.length,
+          confirmed.before.rows.length + 1,
+          `${confirmed.after.rows.length} criteria after adding one of ${confirmed.before.rows.length}`
         );
-        // Verify new criterion row exists
-        const newRow = after.rows.find((row) => row.label === 'Add Criterion: New criterion');
-        assert.ok(newRow, 'new criterion row was not added');
-        // Verify the new criterion is unchecked on all rows
-        const allUnchecked = after.rows.every((row) => {
-          const criteria = row.criteria || [];
-          const newCriterionId = `${row.projectId}-${row.key}-${row.gateId}-c${row.criteria.length - 1}`;
-          return !criteria.find((c) => c.id === newCriterionId)?.checked;
-        });
-        assert.ok(allUnchecked, 'new criterion is unchecked on all rows');
-        // Verify the new criterion exists in all rows' criteria arrays
-        const newCriterionId = `${before.rows[0].projectId}-${before.rows[0].key}-${before.rows[0].gateId}-c${before.rows[0].criteria.length}`;
-        after.rows.forEach((row) => {
-          const criteria = row.criteria || [];
-          assert.ok(
-            criteria.some((c) => c.id === newCriterionId),
-            `new criterion (${newCriterionId}) exists in row ${row.label}`
-          );
-        });
+        assert.ok(
+          confirmed.after.rows.some((row) => row.indexOf('New criterion') >= 0),
+          `the new criterion was not rendered: ${JSON.stringify(confirmed.after.rows)}`
+        );
       });
     } finally {
       server.close();

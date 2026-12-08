@@ -3624,7 +3624,7 @@ function App() {
 
   // Add a Gate Exit Criterion: append a new unchecked criterion to every
   // selected line's gate dossier. Skips gates already Approved.
-  const handleAddCriterion = (projectId, validKeys, gateId) => {
+  const handleAddCriterion = (projectId, validKeys, gateId, label) => {
     setGateRecords((prev) => {
       const projLines = prev[projectId] || {};
       // If any selected line's gate is Approved, refuse the change.
@@ -3642,7 +3642,7 @@ function App() {
       const newId = `${projectId}-${primaryKey}-${gateId}-c${existingCount}`;
       const newCriterion = {
         id: newId,
-        label: 'New criterion',
+        label: (typeof label === 'string' && label.trim()) || 'New criterion',
         category: 'Governance',
         checked: false
       };
