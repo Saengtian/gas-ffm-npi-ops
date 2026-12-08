@@ -3664,6 +3664,94 @@ function App() {
     });
   };
 
+  // Add a Gate Approver: append a new approver row to every selected line's
+  // gate dossier. Skips gates already Approved.
+  const handleAddApprover = (projectId, gateId, lineKeysInput, approverName, approverRole, approverEmail, decision = 'Pending', remark = '') => {
+    setGateRecords((prev) => {
+      const projLines = prev[projectId] || {};
+      // If any selected line's gate is Approved, refuse the change.
+      for (const k of Array.isArray(lineKeysInput) ? lineKeysInput : [lineKeysInput]) {
+        const gate = projLines[k]?.[gateId];
+        if (!gate || gate.status === 'Approved') return prev;
+      }
+      const targetKeys = Array.isArray(lineKeysInput) ? lineKeysInput : [lineKeysInput];
+      const primaryKey = targetKeys[0];
+      const primaryGate = projLines[primaryKey]?.[gateId];
+      if (!primaryGate) return prev;
+
+      const existingCount = (primaryGate.approvers || []).length;
+      const newApprover = {
+        id: `${projectId}-${primaryKey}-${gateId}-a${existingCount}`,
+        name: approverName || 'New Signer',
+        role: approverRole || 'New Role',
+        email: approverEmail || '',
+        decision,
+        remark: remark || '',
+        signedAt: null,
+        signedBy: null
+      };
+
+      const updatedProjLines = { ...projLines };
+      targetKeys.forEach((k) => {
+        const gate = updatedProjLines[k]?.[gateId];
+        if (!gate) return;
+        updatedProjLines[k] = {
+          ...updatedProjLines[k],
+          [gateId]: {
+            ...gate,
+            approvers: [...(gate.approvers || []), newApprover]
+          }
+        };
+      });
+
+      return { ...prev, [projectId]: updatedProjLines };
+    });
+  };
+
+  // Delete a Gate Approver: remove the approver by role from every selected
+  // line's gate dossier. Skips gates already Approved.
+  const handleDeleteApprover = (projectId, gateId, lineKeysInput, approverRole) => {
+    setGateRecords((prev) => {
+      const projLines = prev[projectId] || {};
+      // If any selected line's gate is Approved, refuse the change.
+      for (const k of Array.isArray(lineKeysInput) ? lineKeysInput : [lineKeysInput]) {
+        const gate = projLines[k]?.[gateId];
+        if (!gate || gate.status === 'Approved') return prev;
+      }
+      const targetKeys = Array.isArray(lineKeysInput) ? lineKeysInput : [lineKeysInput];
+      const primaryKey = targetKeys[0];
+      const primaryGate = projLines[primaryKey]?.[gateId];
+      if (!primaryGate) return prev;
+
+      const approverIdx = (primaryGate.approvers || []).findIndex(a => a.role === approverRole);
+      if (approverIdx < 0) return prev;
+
+      // Block if the approver has already signed (decision !== 'Pending') on any selected line.
+      const anySigned = targetKeys.some(
+        k => projLines[k]?.[gateId]?.approvers?.[approverIdx]?.decision !== 'Pending'
+      );
+      if (anySigned) {
+        showToast('Cannot delete an approver who has already signed on any selected line', 'warning');
+        return prev;
+      }
+
+      const updatedProjLines = { ...projLines };
+      targetKeys.forEach(k => {
+        const gate = updatedProjLines[k]?.[gateId];
+        if (!gate) return;
+        updatedProjLines[k] = {
+          ...updatedProjLines[k],
+          [gateId]: {
+            ...gate,
+            approvers: (gate.approvers || []).filter(a => a.role !== approverRole)
+          }
+        };
+      });
+
+      return { ...prev, [projectId]: updatedProjLines };
+    });
+  };
+
   const handleSubmitApproverDecision = (
     projectId,
     lineKeysInput,
@@ -3787,6 +3875,51 @@ function App() {
         : `Evidence saved to ${targetKeys[0]}`,
       'success'
     );
+  };
+
+  // Delete a Gate Exit Criterion: remove the criterion by id from every selected line's
+  // gate dossier. Skips gates already Approved; blocks deletion if the criterion is
+  // checked on any selected line.
+  const handleDeleteCriterion = (projectId, validKeys, gateId, criterionId) => {
+    setGateRecords((prev) => {
+      const projLines = prev[projectId] || {};
+      // If any selected line's gate is Approved, refuse the change.
+      for (const k of Array.isArray(validKeys) ? validKeys : [validKeys]) {
+        const gate = projLines[k]?.[gateId];
+        if (!gate || gate.status === 'Approved') return prev;
+      }
+      const targetKeys = Array.isArray(validKeys) ? validKeys : [validKeys];
+      const primaryKey = targetKeys[0];
+      const primaryGate = projLines[primaryKey]?.[gateId];
+      if (!primaryGate) return prev;
+
+      // Get the index of the criterion to delete in the primary line's criteria array.
+      const critIdx = (primaryGate.criteria || []).findIndex(c => c.id === criterionId);
+      if (critIdx < 0) return prev;
+
+      // Block if the criterion is already checked on any selected line.
+      const anyChecked = targetKeys.some(k => projLines[k]?.[gateId]?.criteria?.[critIdx]?.checked);
+      if (anyChecked) {
+        showToast('Cannot delete a criterion that is already checked on any selected line', 'warning');
+        return prev;
+      }
+
+      // Filter out the criterion by id from every selected line.
+      const updatedProjLines = { ...projLines };
+      targetKeys.forEach(k => {
+        const gate = updatedProjLines[k]?.[gateId];
+        if (!gate) return;
+        updatedProjLines[k] = {
+          ...updatedProjLines[k],
+          [gateId]: {
+            ...gate,
+            criteria: (gate.criteria || []).filter(c => c.id !== criterionId)
+          }
+        };
+      });
+
+      return { ...prev, [projectId]: updatedProjLines };
+    });
   };
 
   const handleFinalizeGate = (projectId, lineKeysInput, gateId) => {
@@ -4866,6 +4999,9 @@ function App() {
                     onOpenGate={navigateToGate}
                     onToggleCriterion={handleToggleCriterion}
                     onAddCriterion={handleAddCriterion}
+                    onDeleteCriterion={handleDeleteCriterion}
+                    onAddApprover={handleAddApprover}
+                    onDeleteApprover={handleDeleteApprover}
                     onOpenSignOffModal={(approverIdx, targetKeys) =>
                       setSignOffModal({
                         projectId: (

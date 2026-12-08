@@ -79,9 +79,6 @@ check('the ten parts are fixed and in display order', () => {
 
 check('Shipment, Production and Gate name their columns in table order', () => {
   assert.deepEqual(BUILD_MATRIX_SHIPMENT_COLUMNS, [
-    'fbu',
-    'main',
-    'rel',
     'shipmentReq',
     'actualShip',
     'fatpMih',
@@ -233,13 +230,13 @@ check('each group spans exactly the columns under it', () => {
   const countHeaders = (slice) => (slice.match(/<th\b/g) || []).length;
   const productionStart = cells.lastIndexOf('<th', cells.indexOf("{tr('matrix.productionReq')}"));
   const gateStart = cells.lastIndexOf('<th', cells.indexOf("{tr('ui.gate')}"));
-  const fbuStart = cells.lastIndexOf('<th', cells.indexOf('FBU'));
+  const shipReqStart = cells.lastIndexOf('<th', cells.indexOf('Ship Req.'));
   assert.ok(
-    fbuStart > 0 && productionStart > fbuStart && gateStart > productionStart,
+    shipReqStart > 0 && productionStart > shipReqStart && gateStart > productionStart,
     'the group sub-headers moved'
   );
   assert.equal(
-    countHeaders(cells.slice(fbuStart, productionStart)),
+    countHeaders(cells.slice(shipReqStart, productionStart)),
     BUILD_MATRIX_SHIPMENT_COLUMNS.length,
     'the shipment heading and its columns disagree'
   );

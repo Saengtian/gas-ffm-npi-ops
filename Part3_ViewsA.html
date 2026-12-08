@@ -1970,9 +1970,6 @@ function ProjectsMatrixView({
                             {tr(`matrix.part.${key}`)}
                           </th>
                         ))}
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">FBU</th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Main</th>
-                        <th className="py-1.5 px-2 text-right whitespace-nowrap">REL</th>
                         <th className="py-1.5 px-2 text-right whitespace-nowrap">
                           Ship Req.
                         </th>
@@ -2073,9 +2070,7 @@ function ProjectsMatrixView({
                                 )}
                               </td>
                             ))}
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.fbu.toLocaleString()}</td>
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.main.toLocaleString()}</td>
-                            <td className="py-1.5 px-2 text-right text-slate-700 dark:text-slate-300">{c.rel.toLocaleString()}</td>
+
                             <td className="py-1.5 px-2 text-right font-bold text-blue-800 dark:text-blue-200 bg-blue-50/20 dark:bg-blue-950/20">
                               {c.shipmentReq.toLocaleString()}
                             </td>
@@ -3584,6 +3579,10 @@ function GateSignOffView({
   scheduleOverrides = {},
   tasks,
   onToggleCriterion,
+  onAddCriterion,
+  onDeleteCriterion,
+  onAddApprover,
+  onDeleteApprover,
   onOpenSignOffModal,
   onFinalizeGate,
   onAddEvidence,
@@ -4104,6 +4103,26 @@ function GateSignOffView({
                         )}
                       </div>
                     </div>
+                    <div className="flex items-start gap-2 mt-0.5">
+                      <button
+                        type="button"
+                        aria-label={`${tr('gate.addCriterion')}: ${c.label}`}
+                        onClick={() => onAddCriterion(selectedProject.id, validKeys, selectedGateId, c.id)}
+                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
+                        disabled={scopeLocked}
+                      >
+                        Add Criterion
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${tr('gate.deleteCriterion')}: ${c.label}`}
+                        onClick={() => onDeleteCriterion(selectedProject.id, validKeys, selectedGateId, c.id)}
+                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
+                        disabled={scopeLocked}
+                      >
+                        Delete Criterion
+                      </button>
+                    </div>
                   </label>
                 );
               })}
@@ -4154,6 +4173,14 @@ function GateSignOffView({
                   {t('gate.signoffNote')}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => onAddApprover(selectedProject.id, selectedGateId, validKeys, 'New Role', 'New Signer', '', 'Pending', '')}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
+                disabled={scopeLocked}
+              >
+                {t('gate.signoff.row.add')}
+              </button>
               {readyKeys.length > 0 ? (
                 <button
                   type="button"
@@ -4289,6 +4316,15 @@ function GateSignOffView({
                           className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
                         >
                           {t('gate.signOff')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={scopeLocked}
+                          onClick={() => onDeleteApprover(selectedProject.id, selectedGateId, validKeys, app.role)}
+                          className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
+                          title={t('gate.signoff.row.delete')}
+                        >
+                          {t('gate.signoff.row.delete')}
                         </button>
                       </td>
                     </tr>
