@@ -7,9 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@94` (as of 2026-12-08, build `af149de`) |
+| Version | `@95` (as of 2026-12-08, build `232555a`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@95` rebuilds the Build Matrix rows for **X4151**, **X4152** and **X4026**
+from the NPI Fan Build Matrix Analysis: all 24 lines take their APN & revision,
+7E code, vendor assignments (pillow, cover, insert, impeller, FPC, screw/bushing,
+tape/foam, seal stock) and FBU / Main target volumes straight from the document,
+X4152 ME12–ME16 FATP MIH moves from 2026-12-15 to 2026-12-29 / 2027-01-15, and
+the thick-foam rows are replaced with the standard `875-14134` POR foam. The
+document's yield table, FY/UPH/efficiency figures and process notes are
+deliberately not applied — they belong to production records, not the seed
+matrix.
 
 `@94` shows the quantities behind the Build Matrix **Ship Req.** column: the
 cell reads the total first, then `FBU … · Main … · REL …` beneath it, the header
