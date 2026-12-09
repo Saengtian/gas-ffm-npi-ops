@@ -7,25 +7,38 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@99` (as of 2026-12-09, build `30db4aa`) |
+| Version | `@100` (as of 2026-12-10, build `90154e1`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@100` corrects the `@99` record against the workbook and tidies two values it
+touched. The matrix itself is unchanged: X4152 lines carry no pull tab and no
+head foam, and ME11 / ME13 / ME15 carry no bushing, so the part set varies per
+line rather than being uniform; only X4026 ME11 and ME12 start at **120 FBU**
+(ME13 / ME14 are Main-only). Supplier names now have one spelling each —
+`Anjie-CN` (was `Anjie CN` on the six X4152 Ka Shui / KHC lines) and `Hamanaka`
+(was `HMN` on six X4152 lines) — so the matrix search finds them once. X4151's
+PM, leader and owner go back to the pre-`@99` values (`Horikawa / Saengtian`,
+`Touchakorn`, `Patcharapong, Phalita`): the workbook's X4151 sheet names
+Mr. Artur (MTCE) and Mr. Touchakorn (program leader) and never names Stefan, and
+the owner change was not asked for. The `2026-12-18` ETD stays, because that
+sheet's shipment column does say `2026-12-18`.
 
 `@99` rebuilds all 24 Build Matrix lines from the authoritative POM planning
 workbook (`POM_NMB_NPI Build plan and Status update_20261204`): `X4151 EVT_BM &
 REQ Rev03` (3 Dec), `X4152 EVT_BM & REQ` (4 Dec) and `X4026 EVT_BM & REQ Rev03`
-(20 Nov), cross-checked against the `NPI` status sheet. Every line now carries
-the workbook's APN & revision, 7E code, part set (pillow, cover + insert, impeller
-+ hub tape, FPC, screw, foam + head foam, seal tape, pull tab, bushing) and its
-planned volumes, so each line's Total equals the workbook's planned pcs (X4151
-`8627.2`, X4152 `9758.4`, X4026 `2814.4`). Shipment counts include the
-EE/EM/SC quantity in REL; SAT/MBO, IQC/IPQC, QA test and DOE map to the
-production bucket. X4026 EVT starts at **120 FBU** + 324 Main per config (not 87),
-X4152 keeps its `12-15` MIH for ME11–ME13 and `2027-01-15` for ME14–ME16, and
-X4151's ETD is `2026-12-18`. This supersedes the earlier document-derived edits:
-the POM workbook keeps the ED-bake pillow notes, the Boyd thicker foam
-(X4151 ME14, X4026 ME14) and the ME11 Lotes / ME12–ME13 Memtech / ME14 Anjie part
-split.
+(20 Nov), cross-checked against the `NPI` status sheet. Every line takes the
+workbook's APN & revision, 7E code, part set (pillow, cover + insert, impeller
++ hub tape, FPC, screw, foam, seal tape, and the pull tab and bushing where the
+sheet lists them) and its planned volumes, so each line's Total equals the
+workbook's planned pcs (X4151 `8627.2`, X4152 `9758.4`, X4026 `2814.4`).
+Shipment counts include the EE/EM/SC quantity in REL; SAT/MBO, IQC/IPQC, QA test
+and DOE map to the production bucket, and the 20 % / 5 % loss column becomes
+`estYieldLoss`, the balancing quantity that lifts each line to its planned total.
+X4152 keeps its `12-15` MIH for ME11–ME13 and `2027-01-15` for ME14–ME16. This
+supersedes the earlier document-derived edits: the POM workbook keeps the
+ED-bake pillow notes, the Boyd thicker foam (X4151 ME14, X4026 ME14) and the
+ME11 Lotes / ME12–ME13 Memtech / ME14 Anjie part split.
 
 `@98` reverts the Config-pair merge: every line keeps its own row and the
 Config · Side cell reads `ME11 · RHS` again. Everything else (`@96`) stays.
