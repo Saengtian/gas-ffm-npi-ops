@@ -7,22 +7,35 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@100` (as of 2026-12-10, build `90154e1`) |
+| Version | `@101` (as of 2026-12-10, build `18b4cda`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
-`@100` corrects the `@99` record against the workbook and tidies two values it
-touched. The matrix itself is unchanged: X4152 lines carry no pull tab and no
-head foam, and ME11 / ME13 / ME15 carry no bushing, so the part set varies per
-line rather than being uniform; only X4026 ME11 and ME12 start at **120 FBU**
-(ME13 / ME14 are Main-only). Supplier names now have one spelling each —
-`Anjie-CN` (was `Anjie CN` on the six X4152 Ka Shui / KHC lines) and `Hamanaka`
-(was `HMN` on six X4152 lines) — so the matrix search finds them once. X4151's
-PM, leader and owner go back to the pre-`@99` values (`Horikawa / Saengtian`,
-`Touchakorn`, `Patcharapong, Phalita`): the workbook's X4151 sheet names
-Mr. Artur (MTCE) and Mr. Touchakorn (program leader) and never names Stefan, and
-the owner change was not asked for. The `2026-12-18` ETD stays, because that
-sheet's shipment column does say `2026-12-18`.
+`@101` stops the roster notice from crying wolf at page load. The roster is
+seeded client-side before the sheet is read, and that seed carries no email
+addresses, so the "N of N entries have no email" warning spoke on the first
+render — naming the whole team as unable to save or sign even though the loaded
+roster held their addresses — and then stayed on screen for its 20 seconds. The
+notice now waits until the sheet load has finished; hydration replaces the
+roster, which re-runs the check, so a roster that really is missing addresses
+still says so. A guard test pins the ordering in
+`tools/test-identity-authorization.mjs`.
+
+`@100` corrects the `@99` record against the workbook and tidies supplier and
+owner values it touched. Only the vendor sentences and three header fields
+changed; no quantity, APN, 7E code or date moved. Supplier names are now spelled
+the same way wherever they appear — `Anjie-CN` (was `Anjie CN` on the six X4152
+Ka Shui / KHC lines) and `Hamanaka` (was `HMN` on six X4152 lines) — so the
+matrix search finds them once. The X4152 lines carry no pull tab and no head
+foam, and its ME11 / ME13 / ME15 lines carry no bushing; the X4151 and X4026
+ME11 / ME13 lines do carry the recycled bushing, so the part set varies per line
+rather than being uniform. X4026 ME11 and ME12 start at **120 FBU**; ME13 and
+ME14 build 324 Main plus 94 REL and their production bucket. X4151's PM, leader
+and owner go back to the pre-`@99` values (`Horikawa / Saengtian`, `Touchakorn`,
+`Patcharapong, Phalita`): the workbook's X4151 sheet names Mr. Artur (MTCE) and
+Mr. Touchakorn (program leader) and never names Stefan, and the owner change was
+not asked for. The `2026-12-18` ETD stays, because that sheet's shipment column
+does say `2026-12-18`.
 
 `@99` rebuilds all 24 Build Matrix lines from the authoritative POM planning
 workbook (`POM_NMB_NPI Build plan and Status update_20261204`): `X4151 EVT_BM &
@@ -33,8 +46,9 @@ workbook's APN & revision, 7E code, part set (pillow, cover + insert, impeller
 sheet lists them) and its planned volumes, so each line's Total equals the
 workbook's planned pcs (X4151 `8627.2`, X4152 `9758.4`, X4026 `2814.4`).
 Shipment counts include the EE/EM/SC quantity in REL; SAT/MBO, IQC/IPQC, QA test
-and DOE map to the production bucket, and the 20 % / 5 % loss column becomes
-`estYieldLoss`, the balancing quantity that lifts each line to its planned total.
+and DOE map to the production bucket, and the workbook's 20 % loss allowance
+becomes `estYieldLoss`, the balancing quantity that lifts each line to its
+planned total.
 X4152 keeps its `12-15` MIH for ME11–ME13 and `2027-01-15` for ME14–ME16. This
 supersedes the earlier document-derived edits: the POM workbook keeps the
 ED-bake pillow notes, the Boyd thicker foam (X4151 ME14, X4026 ME14) and the
