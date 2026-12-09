@@ -7,9 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@101` (as of 2026-12-10, build `18b4cda`) |
+| Version | `@102` (as of 2026-12-10, build `5dadf7d`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@102` makes duplicate build-matrix lines deletable. Deleting a row removed
+every row with its Config × Side and the line's whole gate record with them;
+the Sheet refused that save for erasing a colleague's signature (Ronilo's G2
+approval on X4151 ME11-LHS, and five more), so the duplicates could neither be
+removed nor saved around. Delete now removes exactly one row instance, and the
+gate dossiers — signatures included — go only with the last row of a line. A
+save that would land on a Config × Side another row already carries is refused
+in the form instead of minting a new duplicate. Guarded by
+`tools/test-build-matrix-duplicate-lines.mjs`.
 
 `@101` stops the roster notice from crying wolf at page load. The roster is
 seeded client-side before the sheet is read, and that seed carries no email
