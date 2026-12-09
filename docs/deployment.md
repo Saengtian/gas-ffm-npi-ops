@@ -7,9 +7,25 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@98` (as of 2026-12-09, build `3af4bd2`) |
+| Version | `@99` (as of 2026-12-09, build `30db4aa`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@99` rebuilds all 24 Build Matrix lines from the authoritative POM planning
+workbook (`POM_NMB_NPI Build plan and Status update_20261204`): `X4151 EVT_BM &
+REQ Rev03` (3 Dec), `X4152 EVT_BM & REQ` (4 Dec) and `X4026 EVT_BM & REQ Rev03`
+(20 Nov), cross-checked against the `NPI` status sheet. Every line now carries
+the workbook's APN & revision, 7E code, part set (pillow, cover + insert, impeller
++ hub tape, FPC, screw, foam + head foam, seal tape, pull tab, bushing) and its
+planned volumes, so each line's Total equals the workbook's planned pcs (X4151
+`8627.2`, X4152 `9758.4`, X4026 `2814.4`). Shipment counts include the
+EE/EM/SC quantity in REL; SAT/MBO, IQC/IPQC, QA test and DOE map to the
+production bucket. X4026 EVT starts at **120 FBU** + 324 Main per config (not 87),
+X4152 keeps its `12-15` MIH for ME11–ME13 and `2027-01-15` for ME14–ME16, and
+X4151's ETD is `2026-12-18`. This supersedes the earlier document-derived edits:
+the POM workbook keeps the ED-bake pillow notes, the Boyd thicker foam
+(X4151 ME14, X4026 ME14) and the ME11 Lotes / ME12–ME13 Memtech / ME14 Anjie part
+split.
 
 `@98` reverts the Config-pair merge: every line keeps its own row and the
 Config · Side cell reads `ME11 · RHS` again. Everything else (`@96`) stays.
