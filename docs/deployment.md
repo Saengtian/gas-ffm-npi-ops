@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@95` (as of 2026-12-08, build `232555a`) |
+| Version | `@96` (as of 2026-12-09, build `3af4bd2`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@96` removes the always-empty **FDB** part column from the Build Matrix (nine
+parts remain, and the row dialog now asks for nine fields), and orders the rows
+**Left before Right, then Config** by default: every LHS line first, then every
+RHS line, each block sorted by Config. The sort toggle still switches to
+Config × Side. The Ship Req. breakdown also wraps between its `FBU` / `Main` /
+`REL` segments so the column keeps its compact width, and the roster
+"no email" reminder now arrives as a single toast instead of a permanent banner.
 
 `@95` rebuilds the Build Matrix rows for **X4151**, **X4152** and **X4026**
 from the NPI Fan Build Matrix Analysis: all 24 lines take their APN & revision,
