@@ -80,11 +80,10 @@ assert.match(styles, /outline-offset:\s*1px\s*!important/);
 // Icon-only and simulated-identity controls carry a name, not just a title.
 assert.match(app, /aria-label="Simulate user"/);
 assert.match(app, /aria-label="Reload latest data from Google Sheet"/);
-// A matrix line is edited from its Config · Side cell: the Config prints once
-// per pair and the side buttons name the line they edit. The row's icon-only
+// A matrix line is edited from its Config · Side cell; the row's icon-only
 // edit and delete buttons were removed, so no row control carries the old
 // "Delete <model> <config> <side>" name.
-assert.match(part3, /aria-label=\{`Edit \$\{p\.model\} \$\{lineRow\.config\} \$\{lineSide\}`\}/);
+assert.match(part3, /aria-label=\{`Edit \$\{p\.model\} \$\{row\.config\} \$\{rowSide\}`\}/);
 assert.doesNotMatch(part3, /aria-label=\{`Delete \$\{p\.model\} \$\{row\.config\} \$\{rowSide\}`\}/);
 assert.match(
   part3,

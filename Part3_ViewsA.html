@@ -1691,7 +1691,7 @@ function ProjectsMatrixView({
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
   const [query, setQuery] = useState('');
-  const [sideFirst, setSideFirst] = useState(false);
+  const [sideFirst, setSideFirst] = useState(true);
   const needle = query.trim().toLowerCase();
   const matches = (value) => String(value || '').toLowerCase().indexOf(needle) >= 0;
   const rowMatches = (row) => {
@@ -1935,17 +1935,7 @@ function ProjectsMatrixView({
                   <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                     No Config × Side lines match the current filter. Click <strong>Add Config / Side</strong> to create one.
                   </div>
-                ) : (() => {
-                  // Adjacent lines that share a Config are one visual group: the Config
-                  // prints once in the first line's cell and that cell spans the pair,
-                  // with the side buttons listed beneath it.
-                  const configSpans = visibleRows.map((row, idx) => {
-                    if (idx > 0 && visibleRows[idx - 1].config === row.config) return 0;
-                    let span = 1;
-                    while (idx + span < visibleRows.length && visibleRows[idx + span].config === row.config) span += 1;
-                    return span;
-                  });
-                  return (
+                ) : (
                   <table className="table-freeze-first w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
@@ -2044,31 +2034,17 @@ function ProjectsMatrixView({
                                 : 'border-t border-slate-100 dark:border-slate-800'
                             }`}
                           >
-                            {configSpans[idx] > 0 && (
-                              <td
-                                rowSpan={configSpans[idx] > 1 ? configSpans[idx] : undefined}
-                                className="py-1.5 px-2.5 align-middle text-slate-900 dark:text-slate-100"
+                            <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-slate-100">
+                              <button
+                                type="button"
+                                onClick={() => onEditMatrixRow(p, row)}
+                                title={`Edit ${row.config} · ${rowSide}`}
+                                aria-label={`Edit ${p.model} ${row.config} ${rowSide}`}
+                                className="config-cell-clamp text-left hover:text-blue-700 dark:hover:text-blue-300 hover:underline underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                               >
-                                <div className="font-bold">{row.config}</div>
-                                <div className="mt-0.5 flex flex-col items-start gap-0.5">
-                                  {visibleRows.slice(idx, idx + configSpans[idx]).map((lineRow) => {
-                                    const lineSide = lineRow.side || 'RHS';
-                                    return (
-                                      <button
-                                        key={lineSide}
-                                        type="button"
-                                        onClick={() => onEditMatrixRow(p, lineRow)}
-                                        title={`Edit ${lineRow.config} · ${lineSide}`}
-                                        aria-label={`Edit ${p.model} ${lineRow.config} ${lineSide}`}
-                                        className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 text-left hover:text-blue-700 dark:hover:text-blue-300 hover:underline underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                      >
-                                        {lineSide}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </td>
-                            )}
+                                {row.config} · {rowSide}
+                              </button>
+                            </td>
                             <td
                               className="py-1.5 px-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-tight"
                               title={`${row.apnRev || '—'} · ${row.code7E || '—'}`}
@@ -2233,8 +2209,7 @@ function ProjectsMatrixView({
                       </tr>
                     </tfoot>
                   </table>
-                  );
-                })()}
+                )}
               </div>
             </div>
           </section>
