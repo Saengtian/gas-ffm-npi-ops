@@ -159,6 +159,15 @@ test('rosterBanner has (members, canEdit) signature in Part1_Data.html', () => {
   assert.match(settingsSrc, /function rosterBanner\(members, canEdit\)/);
 });
 
+test('the no-email notice waits for the sheet load before it speaks', () => {
+  // The seed roster has no addresses, so an unguarded first render announced the
+  // whole team as unreachable even when the loaded roster carried their emails.
+  assert.match(
+    appSrc,
+    /if \(isGasEnv && !hasLoadedCloudRef\.current\) return;\s*\n\s*const banner = rosterBanner\(/
+  );
+});
+
 test('No teamMemberId in Part2_App.html', () => {
   assert.ok(!appSrc.includes('teamMemberId'), 'a save still carries a client-chosen actor');
 });

@@ -759,8 +759,16 @@ function App() {
   // A roster entry with no address cannot save a program or sign a gate. Announce
   // the set once when it appears or changes, as a notice, instead of pinning a
   // banner above every view for as long as an address is missing.
+  //
+  // The roster is seeded before the sheet loads, and that seed carries no email
+  // addresses: announcing on the first render would name the whole team as
+  // unreachable even though the loaded roster has their addresses. In the Sheet
+  // build the notice waits for the load; hydration replaces teamMembers, which
+  // re-runs this effect, so a roster that really is missing addresses still says
+  // so.
   const rosterNoticeRef = useRef('');
   useEffect(() => {
+    if (isGasEnv && !hasLoadedCloudRef.current) return;
     const banner = rosterBanner(teamMembers, canEditWorkspace);
     const signature = banner.missing.map((member) => member.id || member.name).join('|');
     if (!signature || signature === rosterNoticeRef.current) return;
