@@ -2894,7 +2894,13 @@ function BuildMatrixRowModal({ project, initialRow = null, onClose, onSubmit, on
             confirmingDelete ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                  Delete {initialRow.config} · {initialRow.side || 'RHS'} and its gate records?
+                  {(project?.buildMatrix || []).filter(
+                    (r) =>
+                      `${String(r.config || '').toUpperCase().trim()}-${r.side || 'RHS'}` ===
+                      `${String(initialRow.config || '').toUpperCase().trim()}-${initialRow.side || 'RHS'}`
+                  ).length > 1
+                    ? `Delete one duplicate ${initialRow.config} · ${initialRow.side || 'RHS'} line? The remaining line keeps its gate records.`
+                    : `Delete ${initialRow.config} · ${initialRow.side || 'RHS'} and its gate records?`}
                 </span>
                 <button
                   type="button"

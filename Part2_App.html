@@ -2195,22 +2195,44 @@ function App() {
       total: calc.totalProduction
     };
 
-    const oldKey = originalRow ? `${originalRow.config}-${originalRow.side || 'RHS'}` : null;
-    const newKey = `${cleanConfig}-${cleanSide}`;
+    const oldKey = originalRow ? buildMatrixLineKey(originalRow) : null;
+    const newKey = buildMatrixLineKey({ config: cleanConfig, side: cleanSide });
     const isEditing = Boolean(originalRow);
+
+    // The row being edited is one instance at one index, even when a duplicate
+    // carries the same Config × Side: replacing by key used to rewrite every
+    // twin at once. A save that lands on another row's key is refused here
+    // rather than minting a fresh duplicate — that is how the duplicates in
+    // the live matrix were born.
+    let editIndex = -1;
+    if (isEditing) {
+      editIndex = (project.buildMatrix || []).indexOf(originalRow);
+      if (editIndex === -1 && oldKey) {
+        editIndex = (project.buildMatrix || []).findIndex(
+          (r) => buildMatrixLineKey(r) === oldKey
+        );
+      }
+    }
+    if (hasDuplicateBuildMatrixRow(project.buildMatrix, newKey, editIndex)) {
+      showToast(
+        `${project.model} already has a ${cleanConfig} · ${cleanSide} line. Delete that duplicate first, or pick a different Config × Side.`,
+        'warning'
+      );
+      return;
+    }
 
     setProjects((prev) =>
       prev.map((p) => {
         if (p.id !== projectId) return p;
-        const exists = p.buildMatrix.some(
-          (r) => `${r.config}-${r.side || 'RHS'}` === oldKey
-        );
+        const rows = p.buildMatrix || [];
+        let targetIndex = originalRow ? rows.indexOf(originalRow) : -1;
+        if (targetIndex === -1 && isEditing && oldKey) {
+          targetIndex = rows.findIndex((r) => buildMatrixLineKey(r) === oldKey);
+        }
         const updatedMatrix =
-          isEditing && exists
-            ? p.buildMatrix.map((r) =>
-                `${r.config}-${r.side || 'RHS'}` === oldKey ? nextRow : r
-              )
-            : [...p.buildMatrix, nextRow];
+          isEditing && targetIndex !== -1
+            ? rows.map((r, i) => (i === targetIndex ? nextRow : r))
+            : [...rows, nextRow];
         return { ...p, buildMatrix: updatedMatrix };
       })
     );
@@ -2223,7 +2245,12 @@ function App() {
         NPI_GATES.findIndex((g) => g.id === project.currentGateId)
       );
 
-      if (isEditing && oldKey && oldKey !== newKey && projLines[oldKey]) {
+      // A moved dossier follows the edited row only when no twin keeps the old
+      // key; otherwise the remaining duplicate would lose its gate records.
+      const remainingOldKeyCount = (project.buildMatrix || []).filter(
+        (r, i) => i !== editIndex && buildMatrixLineKey(r) === oldKey
+      ).length;
+      if (isEditing && oldKey && oldKey !== newKey && projLines[oldKey] && remainingOldKeyCount === 0) {
         projLines[newKey] = projLines[oldKey];
         delete projLines[oldKey];
       } else if (!projLines[newKey]) {
@@ -2268,30 +2295,35 @@ function App() {
   const handleDeleteBuildMatrixRow = (projectId, row) => {
     const project = projectMap[projectId];
     if (!project || !row) return;
-    const rowKey = `${row.config}-${row.side || 'RHS'}`;
+    const rowKey = buildMatrixLineKey(row);
 
+    // Remove exactly one row. Filtering by Config × Side deleted every twin
+    // at once — and the line's whole gate record with them, which the Sheet
+    // rightly refused: erasing a colleague's signature is not a matrix edit.
+    // While a duplicate remains, the dossiers (and the signatures on them)
+    // stay put and the save goes through.
+    const snapshot = removeOneBuildMatrixRow(project.buildMatrix || [], row);
     setProjects((prev) =>
       prev.map((p) =>
         p.id === projectId
-          ? {
-              ...p,
-              buildMatrix: p.buildMatrix.filter(
-                (r) => `${r.config}-${r.side || 'RHS'}` !== rowKey
-              )
-            }
+          ? { ...p, buildMatrix: removeOneBuildMatrixRow(p.buildMatrix || [], row).rows }
           : p
       )
     );
 
-    setGateRecords((prev) => {
-      const projLines = { ...(prev[projectId] || {}) };
-      delete projLines[rowKey];
-      return { ...prev, [projectId]: projLines };
-    });
+    if (snapshot.remainingLineCount === 0) {
+      setGateRecords((prev) => {
+        const projLines = { ...(prev[projectId] || {}) };
+        delete projLines[rowKey];
+        return { ...prev, [projectId]: projLines };
+      });
+    }
 
     setMatrixModalState(null);
     showToast(
-      `Deleted ${row.config} (${row.side || 'RHS'}) from ${project.model} build matrix`,
+      snapshot.remainingLineCount > 0
+        ? `Deleted one duplicate ${row.config} (${row.side || 'RHS'}) from ${project.model} build matrix — the remaining line keeps its gate records`
+        : `Deleted ${row.config} (${row.side || 'RHS'}) from ${project.model} build matrix`,
       'warning'
     );
   };

@@ -9551,6 +9551,54 @@ function pruneProjectFromWorkspace(projectId, tasks, gateRecords, scheduleOverri
 }
 
 /**
+ * A build-matrix line's identity: its Config × Side. Two rows may carry the
+ * same identity when a copy or add repeated a line; they are still two rows,
+ * and only one of them is ever removed or edited at a time.
+ */
+function buildMatrixLineKey(row) {
+  if (!row || typeof row !== 'object') return '';
+  return `${String(row.config || '').toUpperCase().trim()}-${row.side || 'RHS'}`;
+}
+
+/**
+ * Removes exactly one build-matrix row: the target instance when it is still
+ * in the list, otherwise the first row with its Config × Side. The remaining
+ * count for that identity tells the caller whether the line's gate dossiers
+ * survive (a twin row still carries them) or go with the last row.
+ */
+function removeOneBuildMatrixRow(rows, targetRow) {
+  const list = Array.isArray(rows) ? rows : [];
+  const lineKey = buildMatrixLineKey(targetRow);
+  let index = list.indexOf(targetRow);
+  if (index === -1 && lineKey) {
+    index = list.findIndex((row) => buildMatrixLineKey(row) === lineKey);
+  }
+  if (index === -1) {
+    return { rows: [...list], removed: null, lineKey, remainingLineCount: 0 };
+  }
+  const remaining = list.filter((_, i) => i !== index);
+  return {
+    rows: remaining,
+    removed: list[index],
+    lineKey,
+    remainingLineCount: remaining.filter((row) => buildMatrixLineKey(row) === lineKey).length
+  };
+}
+
+/**
+ * Whether some row other than `ignoreIndex` already carries `lineKey`, so a
+ * save that would land on it is a duplicate rather than an edit. Editing a
+ * row without changing its key passes its own index and stays allowed.
+ */
+function hasDuplicateBuildMatrixRow(rows, lineKey, ignoreIndex = -1) {
+  const key = String(lineKey || '').toUpperCase().trim();
+  if (!key) return false;
+  return (Array.isArray(rows) ? rows : []).some(
+    (row, index) => index !== ignoreIndex && buildMatrixLineKey(row) === key
+  );
+}
+
+/**
  * The parts a build-matrix line tracks, in display order. Each part is free text:
  * the supplier, the material, or both.
  */
