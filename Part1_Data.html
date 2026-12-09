@@ -9559,7 +9559,6 @@ const BUILD_MATRIX_PART_KEYS = [
   'cover',
   'impeller',
   'fpc',
-  'fdb',
   'screw',
   'foams',
   'tape',
@@ -9590,14 +9589,13 @@ const BUILD_MATRIX_PART_PATTERNS = [
   ['cover', /\bcover\b/i],
   ['impeller', /\bimpeller\b/i],
   ['fpc', /\bfpc\b/i],
-  ['fdb', /\bfdb\b/i],
   ['screw', /\bscrew\b/i],
   ['foams', /\bfoams?\b/i],
   ['tape', /\btape\b/i],
   ['pullTab', /\bpull\s*tab\b/i]
 ];
 
-/** Splits the old one-line vendor sentence into the ten parts; unmatched text stays in Other. */
+/** Splits the old one-line vendor sentence into the nine parts; unmatched text stays in Other. */
 function parseBuildMatrixParts(vendors) {
   const parts = {};
   BUILD_MATRIX_PART_KEYS.forEach((key) => (parts[key] = ''));
@@ -10955,7 +10953,6 @@ const LANGUAGE_MESSAGES = {
     'matrix.part.cover': 'Cover',
     'matrix.part.impeller': 'Impeller',
     'matrix.part.fpc': 'FPC',
-    'matrix.part.fdb': 'FDB',
     'matrix.part.screw': 'Screw',
     'matrix.part.accessory': 'Accessory',
     'matrix.part.foams': 'Foams',
@@ -11944,7 +11941,6 @@ const LANGUAGE_MESSAGES = {
     'matrix.part.cover': 'Cover',
     'matrix.part.impeller': 'Impeller',
     'matrix.part.fpc': 'FPC',
-    'matrix.part.fdb': 'FDB',
     'matrix.part.screw': 'สกรู',
     'matrix.part.accessory': 'Accessory',
     'matrix.part.foams': 'โฟม',
@@ -12933,7 +12929,6 @@ const LANGUAGE_MESSAGES = {
     'matrix.part.cover': 'カバー',
     'matrix.part.impeller': 'インペラ',
     'matrix.part.fpc': 'FPC',
-    'matrix.part.fdb': 'FDB',
     'matrix.part.screw': 'ネジ',
     'matrix.part.accessory': 'Accessory',
     'matrix.part.foams': 'フォーム',

@@ -124,7 +124,7 @@ const MATRIX_PROBE = `(async () => {
   window.__submitted = null;
   window.__closed = false;
 
-  const parts = ['pillow', 'cover', 'impeller', 'fpc', 'fdb', 'screw', 'foams', 'tape', 'pullTab', 'other'];
+  const parts = ['pillow', 'cover', 'impeller', 'fpc', 'screw', 'foams', 'tape', 'pullTab', 'other'];
   const labels = parts.map((key) => FFM.tr('matrix.part.' + key));
 
   FFM.mount('BuildMatrixRowModal', {
@@ -143,7 +143,7 @@ const MATRIX_PROBE = `(async () => {
     missingFields: labels.filter((label, index) => !fields[index])
   };
 
-  // The ten fields sit in a 5-column grid; on a narrow panel its min-content width
+  // The nine fields sit in a 5-column grid; on a narrow panel its min-content width
   // used to push the last columns out of the dialog with nothing to scroll.
   const heading = [...panel.querySelectorAll('div')].find(
     (element) => element.children.length === 0 && element.textContent.trim() === FFM.tr('matrix.detailsOfParts')
@@ -282,8 +282,8 @@ try {
       if (matrix?.error) throw new Error(matrix.error);
       if (matrix?.console?.length) throw new Error(`console errors: ${matrix.console.join(' | ')}`);
 
-      test('the parts dialog renders all ten part fields inside the panel', () => {
-        assert.equal(matrix.fieldsFound, 10, `only ${matrix.fieldsFound} of 10 part fields rendered (missing: ${matrix.missingFields.join(', ')})`);
+      test('the parts dialog renders all nine part fields inside the panel', () => {
+        assert.equal(matrix.fieldsFound, 9, `only ${matrix.fieldsFound} of 9 part fields rendered (missing: ${matrix.missingFields.join(', ')})`);
         assert.ok(matrix.fieldVisible, 'the Pillow field was clipped out of the dialog');
         assert.ok(
           matrix.partsGridOverflow !== null && matrix.partsGridOverflow <= 0,

@@ -2,7 +2,7 @@
  * The build matrix names its non-shipment quantities "Production Requirement":
  * MBO + IQC + IPQC + ORT + Est. Loss. OQC became IPQC and DOE became ORT, so an
  * archived row must still total the same as before. The single vendor sentence is
- * now ten parts; a legacy row derives them without rewriting what was saved.
+ * now nine parts; a legacy row derives them without rewriting what was saved.
  */
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -65,7 +65,6 @@ const PART_KEYS = [
   'cover',
   'impeller',
   'fpc',
-  'fdb',
   'screw',
   'foams',
   'tape',
@@ -73,7 +72,7 @@ const PART_KEYS = [
   'other'
 ];
 
-check('the ten parts are fixed and in display order', () => {
+check('the nine parts are fixed and in display order', () => {
   assert.deepEqual(BUILD_MATRIX_PART_KEYS, PART_KEYS);
 });
 
@@ -131,7 +130,7 @@ check('negative and blank quantities clamp to zero', () => {
   assert.equal(c.productionReq, 0);
 });
 
-check('a legacy vendor sentence splits into the ten parts', () => {
+check('a legacy vendor sentence splits into the nine parts', () => {
   const parts = parseBuildMatrixParts(
     'Anjie Pillow (DOE1-3) · KHC Cover · Memtech Impeller · Avary FPC · RC Bushing'
   );
@@ -257,7 +256,7 @@ check('Details of Parts is one column per part, not one wide cell', () => {
   assert.match(views, /tr\(`matrix\.part\.\$\{key\}`\)/);
 });
 
-check('the dialog has ten part inputs and the new numeric labels', () => {
+check('the dialog has nine part inputs and the new numeric labels', () => {
   assert.match(dialog, /BUILD_MATRIX_PART_KEYS\.map/);
   assert.match(dialog, /form\.parts\[key\]/);
   assert.match(dialog, /matrix\.ipqc/);
