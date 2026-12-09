@@ -268,14 +268,15 @@ check('the dialog has ten part inputs and the new numeric labels', () => {
 });
 
 check('Ship Req. shows the FBU / Main / REL split in the body and the totals', () => {
-  assert.match(
-    views,
-    /FBU \{c\.fbu\.toLocaleString\(\)\} · Main \{c\.main\.toLocaleString\(\)\} · REL \{c\.rel\.toLocaleString\(\)\}/
-  );
-  assert.match(
-    views,
-    /FBU \{totals\.fbu\.toLocaleString\(\)\} · Main \{totals\.main\.toLocaleString\(\)\} · REL \{totals\.rel\.toLocaleString\(\)\}/
-  );
+  for (const scope of ['c', 'totals']) {
+    assert.match(views, new RegExp(`FBU \\{${scope}\\.fbu\\.toLocaleString\\(\\)\\}`), `${scope} FBU missing`);
+    assert.match(views, new RegExp(`Main \\{${scope}\\.main\\.toLocaleString\\(\\)\\}`), `${scope} Main missing`);
+    assert.match(views, new RegExp(`REL \\{${scope}\\.rel\\.toLocaleString\\(\\)\\}`), `${scope} REL missing`);
+  }
+  // Each breakdown wraps between segments — a flex-wrap line whose segments stay
+  // whole — so the column stays compact instead of growing to the full sentence.
+  assert.equal((views.match(/flex flex-wrap justify-end gap-x-1\.5/g) || []).length, 2);
+  assert.equal((views.match(/className="whitespace-nowrap">(?:FBU|Main|REL)/g) || []).length, 6);
 });
 
 console.log(`\n${checks} checks passed`);

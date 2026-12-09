@@ -2078,8 +2078,10 @@ function ProjectsMatrixView({
 
                             <td className="py-1.5 px-2 text-right font-bold text-blue-800 dark:text-blue-200 bg-blue-50/20 dark:bg-blue-950/20">
                               <div>{c.shipmentReq.toLocaleString()}</div>
-                              <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                                FBU {c.fbu.toLocaleString()} · Main {c.main.toLocaleString()} · REL {c.rel.toLocaleString()}
+                              <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 flex flex-wrap justify-end gap-x-1.5">
+                                <span className="whitespace-nowrap">FBU {c.fbu.toLocaleString()}</span>
+                                <span className="whitespace-nowrap">Main {c.main.toLocaleString()}</span>
+                                <span className="whitespace-nowrap">REL {c.rel.toLocaleString()}</span>
                               </div>
                             </td>
                             <td
@@ -2160,8 +2162,10 @@ function ProjectsMatrixView({
                         </td>
                         <td className="py-1.5 px-2 text-right text-blue-900 dark:text-blue-100">
                           <div>{totals.shipmentReq.toLocaleString()}</div>
-                          <div className="text-[11px] font-normal text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                            FBU {totals.fbu.toLocaleString()} · Main {totals.main.toLocaleString()} · REL {totals.rel.toLocaleString()}
+                          <div className="text-[11px] font-normal text-slate-600 dark:text-slate-300 flex flex-wrap justify-end gap-x-1.5">
+                            <span className="whitespace-nowrap">FBU {totals.fbu.toLocaleString()}</span>
+                            <span className="whitespace-nowrap">Main {totals.main.toLocaleString()}</span>
+                            <span className="whitespace-nowrap">REL {totals.rel.toLocaleString()}</span>
                           </div>
                         </td>
                         <td
