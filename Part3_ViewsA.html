@@ -1672,6 +1672,10 @@ function SignOffLedgerView({ gateRecords, projects }) {
 // VIEW 2: NPI PROJECTS & MULTI-VENDOR SPLIT BUILD MATRIX (CRUD)
 // ============================================================================
 
+// The matrix reads left to right: every LHS line first, then every RHS line,
+// each block ordered by Config.
+const BUILD_MATRIX_SIDE_ORDER = ['LHS', 'RHS', 'Single'];
+
 function ProjectsMatrixView({
   projects,
   gateRecords,
@@ -1687,7 +1691,7 @@ function ProjectsMatrixView({
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
   const [query, setQuery] = useState('');
-  const [sideFirst, setSideFirst] = useState(false);
+  const [sideFirst, setSideFirst] = useState(true);
   const needle = query.trim().toLowerCase();
   const matches = (value) => String(value || '').toLowerCase().indexOf(needle) >= 0;
   const rowMatches = (row) => {
@@ -1714,7 +1718,7 @@ function ProjectsMatrixView({
       program.status
     ].some(matches);
   const sideRank = (side) => {
-    const index = SIDE_ORDER.indexOf(side);
+    const index = BUILD_MATRIX_SIDE_ORDER.indexOf(side);
     return index === -1 ? 99 : index;
   };
 

@@ -278,4 +278,10 @@ check('Ship Req. shows the FBU / Main / REL split in the body and the totals', (
   assert.equal((views.match(/className="whitespace-nowrap">(?:FBU|Main|REL)/g) || []).length, 6);
 });
 
+check('the matrix sorts Left before Right, then Config, by default', () => {
+  assert.match(views, /const BUILD_MATRIX_SIDE_ORDER = \['LHS', 'RHS'/);
+  assert.match(views, /const \[sideFirst, setSideFirst\] = useState\(true\)/);
+  assert.match(views, /const sideRank = \(side\) => \{\s+const index = BUILD_MATRIX_SIDE_ORDER\.indexOf\(side\)/);
+});
+
 console.log(`\n${checks} checks passed`);
