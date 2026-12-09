@@ -7,9 +7,14 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@96` (as of 2026-12-09, build `3af4bd2`) |
+| Version | `@97` (as of 2026-12-09, build `56656b7`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@97` merges each **Config** pair in the Build Matrix: the pair's LHS and RHS
+lines stay on their own rows (their APNs, parts, volumes and gates are different),
+but the Config now prints once in a cell that spans both rows, with the `LHS`
+and `RHS` side labels stacked beneath it as the edit buttons for each line.
 
 `@96` removes the always-empty **FDB** part column from the Build Matrix (nine
 parts remain, and the row dialog now asks for nine fields), and orders the rows
