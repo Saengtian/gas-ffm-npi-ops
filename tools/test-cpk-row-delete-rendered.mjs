@@ -44,6 +44,14 @@ const BOOT = `
   if (!item) return { error: 'the Cpk nav item was not rendered' };
   item.click();
   await sleep(800);
+  // A load-time notice (such as the roster entries missing an address) is not
+  // part of what this probe measures: dismiss it so the toast assertions below
+  // observe only what the probe's own clicks produce.
+  const bootNotice = document.querySelector('button[aria-label="Dismiss notification"]');
+  if (bootNotice) {
+    bootNotice.click();
+    await sleep(100);
+  }
 `;
 
 /**
