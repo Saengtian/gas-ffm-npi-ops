@@ -7,9 +7,22 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@106` (as of 2026-12-10, build `b7f14a8`) |
+| Version | `@107` (as of 2026-12-11, build `1ec081a`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@107` blocks deleting the last row of a signed line in the form, instead of
+refusing the save at sync. The `@102` duplicate fix kept a line's gate dossiers
+while a twin remained, but removing the final row still dropped them — so the
+Sheet refused the save for erasing a colleague's signature (Horikawa's G1
+approval on X4151 ME12-RHS and 12 more) and the row came back on reload. The
+client now mirrors the server rule (`decidedSignaturesByOthers` in
+`Part1_Data.html`): when another signer has decided on the line, the delete is
+refused up front, naming who must reset their own decision to Pending first;
+the row modal shows the same warning at confirm time, and deleting a whole
+program with decided signatures anywhere on it is blocked the same way. Only
+the signed-in user's own decisions never block. Guarded by
+`tools/test-build-matrix-duplicate-lines.mjs`.
 
 `@106` restructures the head of the Timeline schedule. Preparation is now a
 45-day task bar that ends at BBR, instead of the old six-day `Prep / BBR / BRR`
