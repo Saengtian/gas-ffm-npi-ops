@@ -7,9 +7,18 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@107` (as of 2026-12-11, build `1ec081a`) |
+| Version | `@108` (as of 2026-12-11, build `0b65977`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@108` adds a one-click **Realign schedules** button to the Timeline toolbar.
+Lines without a saved schedule already follow the standard spacing (Preparation
+45 days ending at BBR, BBR one week before BRR, BRR one week before MBO, PBR one
+week after Shipment), but a line whose schedule was edited and saved kept the old
+spacing. The button re-spaces every stored override onto the standard rule —
+anchored on its existing MBO start and Shipment dates — rewrites only the lines
+that actually deviate, and reports how many moved; the normal autosave persists
+the result. Guarded by `tools/test-preparation-milestones.mjs`.
 
 `@107` blocks deleting the last row of a signed line in the form, instead of
 refusing the save at sync. The `@102` duplicate fix kept a line's gate dossiers
