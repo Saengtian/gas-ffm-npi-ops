@@ -36,11 +36,12 @@ new Function(
     '\nObject.assign(module.exports, {' +
     'buildMatrixLineKey: typeof buildMatrixLineKey !== "undefined" ? buildMatrixLineKey : undefined,' +
     'removeOneBuildMatrixRow: typeof removeOneBuildMatrixRow !== "undefined" ? removeOneBuildMatrixRow : undefined,' +
-    'hasDuplicateBuildMatrixRow: typeof hasDuplicateBuildMatrixRow !== "undefined" ? hasDuplicateBuildMatrixRow : undefined' +
+    'hasDuplicateBuildMatrixRow: typeof hasDuplicateBuildMatrixRow !== "undefined" ? hasDuplicateBuildMatrixRow : undefined,' +
+    'decidedSignaturesByOthers: typeof decidedSignaturesByOthers !== "undefined" ? decidedSignaturesByOthers : undefined' +
     '});'
 )(moduleObj, moduleObj.exports);
 
-const { buildMatrixLineKey, removeOneBuildMatrixRow, hasDuplicateBuildMatrixRow } =
+const { buildMatrixLineKey, removeOneBuildMatrixRow, hasDuplicateBuildMatrixRow, decidedSignaturesByOthers } =
   moduleObj.exports;
 
 let checks = 0;
@@ -105,6 +106,52 @@ check('an edited twin still collides with the twin that stays', () => {
   assert.equal(hasDuplicateBuildMatrixRow(rows, 'ME11-LHS', 0), true);
 });
 
+// --- Signatures that block deleting the last row of a line -------------------
+
+const lineWith = (approvers) => ({ g1: { gateId: 'g1', approvers } });
+
+check("a colleague's decided signature blocks, naming gate and decision", () => {
+  const blockers = decidedSignaturesByOthers(
+    lineWith([{ role: 'Engineering Manager', name: 'Horikawa', decision: 'Approved' }]),
+    'Saengtian',
+    'saengtian.n@minebea.co.th'
+  );
+  assert.equal(blockers.length, 1);
+  assert.equal(blockers[0].approver, 'Horikawa');
+  assert.equal(blockers[0].decision, 'Approved');
+  assert.equal(blockers[0].gateId, 'g1');
+});
+
+check('my own decided signature never blocks (name or email, any case)', () => {
+  assert.equal(
+    decidedSignaturesByOthers(lineWith([{ name: 'Saengtian', decision: 'Approved' }]), 'Saengtian', 'saengtian.n@minebea.co.th').length,
+    0
+  );
+  assert.equal(
+    decidedSignaturesByOthers(lineWith([{ name: ' saengtian ', decision: 'Conditional' }]), 'Saengtian', 'x@minebea.co.th').length,
+    0
+  );
+  assert.equal(
+    decidedSignaturesByOthers(lineWith([{ name: 'saengtian.n@minebea.co.th', decision: 'Rejected' }]), 'Saengtian', 'saengtian.n@minebea.co.th').length,
+    0
+  );
+});
+
+check('Pending never blocks; an unnamed decision does', () => {
+  assert.equal(
+    decidedSignaturesByOthers(lineWith([{ name: 'Horikawa', decision: 'Pending' }]), 'Saengtian', '').length,
+    0
+  );
+  const unnamed = decidedSignaturesByOthers(lineWith([{ name: '', decision: 'Approved' }]), 'Saengtian', '');
+  assert.equal(unnamed.length, 1);
+  assert.equal(unnamed[0].approver, '');
+});
+
+check('no dossiers, no blockers', () => {
+  assert.deepEqual(decidedSignaturesByOthers(null, 'Saengtian', ''), []);
+  assert.deepEqual(decidedSignaturesByOthers(undefined, 'Saengtian', ''), []);
+});
+
 // --- Handler wiring (static) -------------------------------------------------
 const appSrc = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
 const modalSrc = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
@@ -130,6 +177,29 @@ check('save refuses a key another row carries and edits one instance only', () =
 
 check('the delete confirmation says a duplicate keeps its gate records', () => {
   assert.match(modalSrc, /remaining line keeps its gate records/);
+});
+
+check('deleting the last signed row is blocked before any state changes', () => {
+  const handler = appSrc.slice(
+    appSrc.indexOf('const handleDeleteBuildMatrixRow'),
+    appSrc.indexOf('const handleSaveScheduleOverride')
+  );
+  assert.match(handler, /decidedSignaturesByOthers\(/);
+  assert.ok(
+    handler.indexOf('decidedSignaturesByOthers(') < handler.indexOf('setProjects('),
+    'guard runs before setProjects'
+  );
+  assert.match(handler, /reset their own decision to Pending first/);
+});
+
+check('deleting a signed program is blocked the same way', () => {
+  assert.match(appSrc, /projectBlockers\.length > 0/);
+});
+
+check('the row modal warns when signatures block the delete', () => {
+  assert.match(appSrc, /signatureBlockers=\{/);
+  assert.match(modalSrc, /signatureBlockers\.length > 0/);
+  assert.match(modalSrc, /reset their own decision to Pending first/);
 });
 
 console.log(`\n${checks} checks passed.`);

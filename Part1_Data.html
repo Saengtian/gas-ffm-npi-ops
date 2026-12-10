@@ -9623,6 +9623,41 @@ function hasDuplicateBuildMatrixRow(rows, lineKey, ignoreIndex = -1) {
 }
 
 /**
+ * The decided signatures on one line that are NOT the signed-in user's own.
+ * Deleting the line would erase them, which the Sheet refuses — a signature
+ * can only name the person who made it. Mirrors the server rule in
+ * `foreignSignOffEdits_` (Code.js): decided means Approved, Conditional or
+ * Rejected, and a signature is the user's own when its name matches their
+ * roster name or email, case and padding aside; an unnamed decision counts
+ * as foreign. Pending slots never block.
+ */
+function decidedSignaturesByOthers(lineDossiers, ownName, ownEmail) {
+  const ownKeys = new Set(
+    [ownName, ownEmail]
+      .map((value) => String(value || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const blockers = [];
+  Object.keys(lineDossiers || {}).forEach((gateId) => {
+    const approvers = (lineDossiers[gateId] && lineDossiers[gateId].approvers) || [];
+    approvers.forEach((approver) => {
+      if (!approver) return;
+      const decision = String(approver.decision || '');
+      if (decision !== 'Approved' && decision !== 'Conditional' && decision !== 'Rejected') return;
+      const signer = String(approver.name || '').trim();
+      if (signer && ownKeys.has(signer.toLowerCase())) return;
+      blockers.push({
+        gateId,
+        approver: signer,
+        role: String(approver.role || ''),
+        decision
+      });
+    });
+  });
+  return blockers;
+}
+
+/**
  * The parts a build-matrix line tracks, in display order. Each part is free text:
  * the supplier, the material, or both.
  */

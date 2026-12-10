@@ -2122,11 +2122,45 @@ function App() {
     showToast(`Updated ${updated.model} ${phaseLabel(updated.phase)} program settings`);
   };
 
+  // The signed-in user's roster name (matched by their email), so the delete
+  // guards below can tell their own decisions from a colleague's.
+  const signedInRosterName = () => {
+    const email = String(cloudSync.userEmail || '').trim().toLowerCase();
+    if (!email) return '';
+    const member = teamMembers.find(
+      (m) => String(m.email || '').trim().toLowerCase() === email
+    );
+    return member ? String(member.name || '') : '';
+  };
+
   const handleDeleteProject = (project) => {
     if (!project) return;
     if (projects.length <= 1) {
       setDeletingProject(null);
       showToast('Keep at least one NPI program — create another before deleting this one.', 'warning');
+      return;
+    }
+
+    // Deleting the program erases every gate dossier with it. If a colleague's
+    // decided signature is on any of them, the Sheet would refuse the save and
+    // the deletion would silently undo itself — block here instead, naming who
+    // must reset their own decision to Pending first.
+    const projectBlockers = [];
+    Object.keys(gateRecords[project.id] || {}).forEach((lineKey) => {
+      decidedSignaturesByOthers(
+        gateRecords[project.id][lineKey],
+        signedInRosterName(),
+        cloudSync.userEmail
+      ).forEach((blocker) => projectBlockers.push({ ...blocker, lineKey }));
+    });
+    if (projectBlockers.length > 0) {
+      const first = projectBlockers[0];
+      const gate = NPI_GATES.find((g) => g.id === first.gateId);
+      setDeletingProject(null);
+      showToast(
+        `Cannot delete ${project.model}: it would erase ${first.decision} by ${first.approver || 'an unnamed approver'} at ${gate ? `${gate.code} ${gate.short}` : first.gateId} on ${first.lineKey} (${projectBlockers.length} signature${projectBlockers.length === 1 ? '' : 's'}). Each signer must reset their own decision to Pending first.`,
+        'error'
+      );
       return;
     }
 
@@ -2303,6 +2337,28 @@ function App() {
     // While a duplicate remains, the dossiers (and the signatures on them)
     // stay put and the save goes through.
     const snapshot = removeOneBuildMatrixRow(project.buildMatrix || [], row);
+
+    // Deleting the last row of a line deletes its gate dossiers too. If a
+    // colleague's decided signature is on them, the Sheet would refuse the
+    // save and this row would come back on reload — block here instead,
+    // naming who must reset their own decision to Pending first.
+    if (snapshot.remainingLineCount === 0) {
+      const blockers = decidedSignaturesByOthers(
+        (gateRecords[projectId] || {})[rowKey],
+        signedInRosterName(),
+        cloudSync.userEmail
+      );
+      if (blockers.length > 0) {
+        const first = blockers[0];
+        const gate = NPI_GATES.find((g) => g.id === first.gateId);
+        showToast(
+          `Cannot delete the last ${row.config} (${row.side || 'RHS'}) row of ${project.model}: it would erase ${first.decision} by ${first.approver || 'an unnamed approver'} at ${gate ? `${gate.code} ${gate.short}` : first.gateId} (${blockers.length} signature${blockers.length === 1 ? '' : 's'}). Each signer must reset their own decision to Pending first.`,
+          'error'
+        );
+        return;
+      }
+    }
+
     setProjects((prev) =>
       prev.map((p) =>
         p.id === projectId
@@ -5332,6 +5388,17 @@ function App() {
         <BuildMatrixRowModal
           project={matrixModalState.project}
           initialRow={matrixModalState.row}
+          signatureBlockers={
+            matrixModalState.row
+              ? decidedSignaturesByOthers(
+                  (gateRecords[matrixModalState.project.id] || {})[
+                    buildMatrixLineKey(matrixModalState.row)
+                  ],
+                  signedInRosterName(),
+                  cloudSync.userEmail
+                )
+              : []
+          }
           onClose={() => setMatrixModalState(null)}
           onSubmit={(form, options) =>
             handleSaveBuildMatrixRow(
