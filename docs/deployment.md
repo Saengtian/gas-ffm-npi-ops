@@ -7,9 +7,13 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@104` (as of 2026-12-10, build `c72dbee`) |
+| Version | `@105` (as of 2026-12-10, build `7a05b89`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@105` removes the days-to-MIH countdown chip (`T-33`, or `Late Nd` once the MIH
+date has passed) from under each Timeline row's MIH date. The MIH date label
+itself stays; only the chip and its colour computation are gone.
 
 `@104` combines Shipment ETD and FATP MIH into one transit task on the Timeline:
 the two diamonds are now joined by a gradient bar spanning the transit window
