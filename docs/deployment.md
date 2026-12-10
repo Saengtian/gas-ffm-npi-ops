@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@103` (as of 2026-12-10, build `3febc69`) |
+| Version | `@104` (as of 2026-12-10, build `c72dbee`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@104` combines Shipment ETD and FATP MIH into one transit task on the Timeline:
+the two diamonds are now joined by a gradient bar spanning the transit window
+(clicking it still opens the Shipment gate), and the legend gains a
+`Shipment → MIH` entry. The default PBR date also changes — from MIH + 4 days to
+one week after Shipment (`ETD + 7`) — so PBR always lands a week after the
+shipment leaves. Lines with a stored schedule override keep their
+existing PBR date until the line is edited and re-saved.
 
 `@103` removes the quantity/vendor sublabel under each build row label in the
 Timeline (the "775.6 pcs · Anjie-CN Pillow …" line). It only repeated the vendor
