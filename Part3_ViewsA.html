@@ -3021,15 +3021,6 @@ function BuildTimelineGanttView({
                     const etdPx = getOffsetPx(row.schedule.etd);
                     const mihPx = getOffsetPx(row.schedule.mih);
                     const pbrPx = getOffsetPx(row.schedule.pbr);
-                    const daysToMih = diffDaysIso(todayIso(), row.schedule.mih);
-                    const mihChipClass =
-                      daysToMih < 0
-                        ? 'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700'
-                        : daysToMih <= 7
-                        ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                        : daysToMih <= 14
-                        ? 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800';
 
                     return (
                       <div
@@ -3081,12 +3072,6 @@ function BuildTimelineGanttView({
                             <div className="flex flex-col items-end gap-0.5">
                               <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                                 {formatShortDate(row.schedule.mih)}
-                              </span>
-                              <span
-                                title={`${daysToMih} day${Math.abs(daysToMih) === 1 ? '' : 's'} ${daysToMih < 0 ? 'past' : 'to'} FATP MIH`}
-                                className={`px-1 py-0.5 rounded border text-[11px] font-bold tabular-nums ${mihChipClass}`}
-                              >
-                                {daysToMih < 0 ? `Late ${Math.abs(daysToMih)}d` : `T-${daysToMih}`}
                               </span>
                             </div>
                             <button
