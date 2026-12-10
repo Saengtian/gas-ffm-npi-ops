@@ -3982,7 +3982,9 @@ function getDefaultScheduleForRow(project, row) {
   const mboStart = addDaysIso(mboEnd, -2);
   const brrEnd = addDaysIso(mboStart, -1);
   const prepStart = addDaysIso(brrEnd, -5);
-  const pbr = addDaysIso(mih, 4);
+  // PBR closes one week after shipment, not a fixed offset from MIH: the
+  // shipment-to-MIH transit length varies per line, the PBR week does not.
+  const pbr = addDaysIso(etd, 7);
 
   return {
     prepStart,

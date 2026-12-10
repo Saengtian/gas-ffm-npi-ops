@@ -2803,6 +2803,10 @@ function BuildTimelineGanttView({
               <span>Line Conversion (LHS ↔ RHS)</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
+              <span className="w-6 h-2.5 rounded-[3px] bg-gradient-to-r from-cyan-500 to-emerald-600 border border-cyan-700/60 dark:border-emerald-700 inline-block" />
+              <span>Shipment → MIH</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
               <span className="w-2.5 h-2.5 rotate-45 bg-cyan-500 border border-cyan-700 inline-block" />
               <span>ETD</span>
             </span>
@@ -3238,6 +3242,24 @@ function BuildTimelineGanttView({
                             );
                           })}
 
+                          {/* Shipment ETD → FATP MIH: one combined transit task joining the two
+                              milestone diamonds, in the same lane as the build stages */}
+                          {row.schedule.etd && row.schedule.mih && diffDaysIso(row.schedule.etd, row.schedule.mih) >= 0 && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenGate(project.id, 'ship', row.primaryLineKey)}
+                              title={`${project.model} ${row.sideBadge} ${row.label} · Shipment to FATP MIH: ${formatShortDate(
+                                row.schedule.etd
+                              )} – ${formatShortDate(row.schedule.mih)} · ${diffDaysIso(row.schedule.etd, row.schedule.mih)}d transit · PBR ${formatShortDate(
+                                row.schedule.pbr
+                              )}`}
+                              style={{ left: `${etdPx}px`, width: `${mihPx - etdPx + dayWidthPx}px` }}
+                              className="absolute top-2.5 h-7 rounded-md border border-cyan-700/60 dark:border-emerald-700 bg-gradient-to-r from-cyan-500 to-emerald-600 px-1.5 text-[11px] font-bold tracking-tight text-white flex items-center justify-center whitespace-nowrap overflow-hidden shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all z-[1]"
+                            >
+                              {mihPx - etdPx + dayWidthPx >= 72 ? 'ETD → MIH' : '→'}
+                            </button>
+                          )}
+
                           {/* ETD Milestone Marker */}
                           <button
                             type="button"
@@ -3260,7 +3282,9 @@ function BuildTimelineGanttView({
                           <button
                             type="button"
                             onClick={() => onOpenGate(project.id, 'pbr', row.primaryLineKey)}
-                            title={`${project.model} ${row.sideBadge} ${row.label} · PBR Target: ${formatShortDate(row.schedule.pbr)}`}
+                            title={`${project.model} ${row.sideBadge} ${row.label} · PBR Target: ${formatShortDate(row.schedule.pbr)}${
+                              diffDaysIso(row.schedule.etd, row.schedule.pbr) === 7 ? ' — 1 week after Shipment' : ''
+                            }`}
                             style={{ left: `${pbrPx + dayWidthPx / 2 - 5}px` }}
                             className="absolute top-[19px] w-2.5 h-2.5 rounded-full bg-slate-800 dark:bg-slate-600 border border-white dark:border-slate-800 shadow-xs hover:scale-125 transition-transform z-10"
                           />
