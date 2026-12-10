@@ -2389,9 +2389,10 @@ function BuildTimelineGanttView({
           const rowKeys = cfgRows.map((r) => `${r.config}-${r.side || 'RHS'}`);
           const primaryKey = rowKeys[0];
           const primaryRow = cfgRows[0];
-          const schedule =
+          const schedule = withDerivedBbr(
             scheduleOverrides[`${project.id}::${primaryKey}`] ||
-            getDefaultScheduleForRow(project, primaryRow);
+              getDefaultScheduleForRow(project, primaryRow)
+          );
           const hasHold = rowKeys.some((k) =>
             Object.values(projGateLines[k] || {}).some((g) => g.status === 'Blocked')
           );
@@ -2803,6 +2804,14 @@ function BuildTimelineGanttView({
               <span>Line Conversion (LHS ↔ RHS)</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
+              <span className="w-2.5 h-2.5 rotate-45 bg-sky-500 border border-sky-700 inline-block" />
+              <span>BBR</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
+              <span className="w-2.5 h-2.5 rotate-45 bg-sky-500 border border-sky-700 inline-block" />
+              <span>BRR</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
               <span className="w-6 h-2.5 rounded-[3px] bg-gradient-to-r from-cyan-500 to-emerald-600 border border-cyan-700/60 dark:border-emerald-700 inline-block" />
               <span>Shipment → MIH</span>
             </span>
@@ -3021,6 +3030,8 @@ function BuildTimelineGanttView({
                     const etdPx = getOffsetPx(row.schedule.etd);
                     const mihPx = getOffsetPx(row.schedule.mih);
                     const pbrPx = getOffsetPx(row.schedule.pbr);
+                    const bbrPx = getOffsetPx(row.schedule.bbr);
+                    const brrPx = getOffsetPx(row.schedule.brrEnd);
 
                     return (
                       <div
@@ -3226,6 +3237,31 @@ function BuildTimelineGanttView({
                               </button>
                             );
                           })}
+
+                          {/* BBR and BRR milestones: diamonds after the Preparation task,
+                              BBR one week before BRR, BRR one week before MBO */}
+                          {row.schedule.bbr && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenGate(project.id, 'bbr', row.primaryLineKey)}
+                              title={`${project.model} ${row.sideBadge} ${row.label} · BBR: ${formatShortDate(
+                                row.schedule.bbr
+                              )}${diffDaysIso(row.schedule.bbr, row.schedule.brrEnd) === 7 ? ' — 1 week before BRR' : ''}`}
+                              style={{ left: `${bbrPx + dayWidthPx / 2 - 6}px` }}
+                              className="absolute top-4 w-3 h-3 rotate-45 bg-sky-500 border border-sky-800 hover:scale-125 transition-transform z-10"
+                            />
+                          )}
+                          {row.schedule.brrEnd && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenGate(project.id, 'brr', row.primaryLineKey)}
+                              title={`${project.model} ${row.sideBadge} ${row.label} · BRR: ${formatShortDate(
+                                row.schedule.brrEnd
+                              )}${diffDaysIso(row.schedule.brrEnd, row.schedule.mboStart) === 7 ? ' — 1 week before MBO' : ''}`}
+                              style={{ left: `${brrPx + dayWidthPx / 2 - 6}px` }}
+                              className="absolute top-4 w-3 h-3 rotate-45 bg-sky-500 border border-sky-800 hover:scale-125 transition-transform z-10"
+                            />
+                          )}
 
                           {/* Shipment ETD → FATP MIH: one combined transit task joining the two
                               milestone diamonds, in the same lane as the build stages */}

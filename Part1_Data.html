@@ -1677,7 +1677,7 @@ function unmatchedProducts(products, projects) {
 // dragged schedule moves its signatures with it.
 const GATE_SIGN_OFF_DUE_KEYS = {
   prep: 'prepStart',
-  bbr: 'prepStart',
+  bbr: 'bbr',
   brr: 'brrEnd',
   mbo: 'mboEnd',
   main: 'mainEnd',
@@ -1689,7 +1689,11 @@ const GATE_SIGN_OFF_DUE_KEYS = {
 
 function gateSignOffDueIso(gateId, schedule) {
   const key = GATE_SIGN_OFF_DUE_KEYS[gateId];
-  return (key && schedule?.[key]) || null;
+  if (key && schedule?.[key]) return schedule[key];
+  // Schedule overrides saved before BBR became a date of its own carry no bbr;
+  // the milestone still sits one week before BRR on those lines.
+  if (gateId === 'bbr' && schedule?.brrEnd) return addDaysIso(schedule.brrEnd, -7);
+  return null;
 }
 
 /**
@@ -3725,13 +3729,13 @@ function productionRecordImportPlan(headers, rows, options) {
 const GANTT_STAGES = [
   {
     id: 'prep',
-    label: 'Prep / BBR / BRR',
+    label: 'Preparation',
     shortLabel: 'Prep',
     glyph: '▸',
     edgeClass: 'bg-sky-600 dark:bg-sky-400',
     startKey: 'prepStart',
-    endKey: 'brrEnd',
-    gateId: 'brr'
+    endKey: 'bbr',
+    gateId: 'prep'
   },
   {
     id: 'mbo',
@@ -3980,14 +3984,19 @@ function getDefaultScheduleForRow(project, row) {
   const mainStart = addDaysIso(mainEnd, -5);
   const mboEnd = addDaysIso(mainStart, -1);
   const mboStart = addDaysIso(mboEnd, -2);
-  const brrEnd = addDaysIso(mboStart, -1);
-  const prepStart = addDaysIso(brrEnd, -5);
+  // BBR and BRR are milestones after the preparation task, not part of it: BRR
+  // closes one week before MBO opens, BBR sits one week before BRR, and the
+  // 45-day preparation task runs up to BBR.
+  const brrEnd = addDaysIso(mboStart, -7);
+  const bbr = addDaysIso(brrEnd, -7);
+  const prepStart = addDaysIso(bbr, -45);
   // PBR closes one week after shipment, not a fixed offset from MIH: the
   // shipment-to-MIH transit length varies per line, the PBR week does not.
   const pbr = addDaysIso(etd, 7);
 
   return {
     prepStart,
+    bbr,
     brrEnd,
     mboStart,
     mboEnd,
@@ -4001,9 +4010,20 @@ function getDefaultScheduleForRow(project, row) {
   };
 }
 
-// The eleven dates the Gantt draws, in the order the timeline reads them.
+/**
+ * The BBR date on a schedule that predates BBR as a field of its own: the
+ * milestone sits one week before BRR, so an older override gains it from its
+ * brrEnd instead of losing the Preparation bar's end.
+ */
+function withDerivedBbr(schedule) {
+  if (!schedule || schedule.bbr || !schedule.brrEnd) return schedule;
+  return { ...schedule, bbr: addDaysIso(schedule.brrEnd, -7) };
+}
+
+// The twelve dates the Gantt draws, in the order the timeline reads them.
 const SCHEDULE_TIMELINE_FIELDS = [
   'prepStart',
+  'bbr',
   'brrEnd',
   'mboStart',
   'mboEnd',
@@ -4140,17 +4160,19 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
       });
     }
 
-    const schedule = entry.manual
-      ? entry.baseSchedule
-      : entry.readiness.hasHold && sequenceMode === 'readiness'
-      ? {
-          ...entry.baseSchedule,
-          mboStart: addDaysIso(entry.baseSchedule.mboStart, 4),
-          mboEnd: addDaysIso(entry.baseSchedule.mboEnd, 4),
-          mainStart: addDaysIso(entry.baseSchedule.mainStart, 4),
-          mainEnd: addDaysIso(entry.baseSchedule.mainEnd, 4)
-        }
-      : entry.baseSchedule;
+    const schedule = withDerivedBbr(
+      entry.manual
+        ? entry.baseSchedule
+        : entry.readiness.hasHold && sequenceMode === 'readiness'
+        ? {
+            ...entry.baseSchedule,
+            mboStart: addDaysIso(entry.baseSchedule.mboStart, 4),
+            mboEnd: addDaysIso(entry.baseSchedule.mboEnd, 4),
+            mainStart: addDaysIso(entry.baseSchedule.mainStart, 4),
+            mainEnd: addDaysIso(entry.baseSchedule.mainEnd, 4)
+          }
+        : entry.baseSchedule
+    );
 
     items.push({
       type: 'build',

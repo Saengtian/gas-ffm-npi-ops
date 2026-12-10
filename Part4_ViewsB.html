@@ -3696,7 +3696,7 @@ function DeleteProductionRecordModal({ record, onClose, onConfirm }) {
 
 function EditScheduleModal({ target, onClose, onSubmit }) {
   useModalA11y(onClose);
-  const [form, setForm] = useState({ ...target.schedule });
+  const [form, setForm] = useState(() => withDerivedBbr({ ...target.schedule }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -3728,14 +3728,24 @@ function EditScheduleModal({ target, onClose, onSubmit }) {
         </div>
 
         <div className="p-5 space-y-3.5 overflow-y-auto">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Prep / BBR Start</label>
-              <input aria-label="Prep / BBR Start"
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Preparation Start</label>
+              <input aria-label="Preparation Start"
                 type="date"
                 required
                 value={form.prepStart}
                 onChange={(e) => setForm({ ...form, prepStart: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">BBR</label>
+              <input aria-label="BBR"
+                type="date"
+                required
+                value={form.bbr || ''}
+                onChange={(e) => setForm({ ...form, bbr: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               />
             </div>
