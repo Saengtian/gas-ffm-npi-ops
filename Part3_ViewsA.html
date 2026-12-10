@@ -2230,7 +2230,8 @@ function BuildTimelineGanttView({
   scheduleOverrides,
   onOpenGate,
   onEditSchedule,
-  onReschedule
+  onReschedule,
+  onRealignSchedules
 }) {
   const [groupMode, setGroupMode] = useState('side'); // 'side' | 'config'
   const [sequenceMode, setSequenceMode] = useState('lhs-first'); // 'lhs-first' | 'rhs-first' | 'readiness'
@@ -2767,6 +2768,17 @@ function BuildTimelineGanttView({
                   {tr('timeline.zoomDays')}
                 </button>
               </div>
+
+              {onRealignSchedules ? (
+                <button
+                  type="button"
+                  onClick={onRealignSchedules}
+                  title="Apply the standard spacing to every saved line schedule: Preparation 45 days ending at BBR, BBR 1 week before BRR, BRR 1 week before MBO, PBR 1 week after Shipment"
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  Realign schedules
+                </button>
+              ) : null}
             </div>
           </div>
 

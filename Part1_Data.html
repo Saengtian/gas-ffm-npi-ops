@@ -4020,6 +4020,28 @@ function withDerivedBbr(schedule) {
   return { ...schedule, bbr: addDaysIso(schedule.brrEnd, -7) };
 }
 
+/**
+ * A saved schedule re-spaced to the standard stage spacing: Preparation runs
+ * 45 days ending at BBR, BBR sits one week before BRR, BRR one week before
+ * MBO opens, and PBR one week after Shipment. MBO start and Shipment stay the
+ * anchors — the dates the rest of the plan hangs off — so only the prep-side
+ * milestones and PBR move. Lines without a saved override already follow this
+ * spacing through `getDefaultScheduleForRow`; realigning brings saved
+ * overrides (pre-BBR ones included) onto the same rule in one pass.
+ */
+function realignScheduleToStandard(schedule) {
+  if (!schedule) return schedule;
+  const realigned = { ...schedule };
+  const brrEnd = schedule.mboStart ? addDaysIso(schedule.mboStart, -7) : schedule.brrEnd;
+  if (brrEnd) {
+    realigned.brrEnd = brrEnd;
+    realigned.bbr = addDaysIso(brrEnd, -7);
+    realigned.prepStart = addDaysIso(realigned.bbr, -45);
+  }
+  if (schedule.etd) realigned.pbr = addDaysIso(schedule.etd, 7);
+  return realigned;
+}
+
 // The twelve dates the Gantt draws, in the order the timeline reads them.
 const SCHEDULE_TIMELINE_FIELDS = [
   'prepStart',

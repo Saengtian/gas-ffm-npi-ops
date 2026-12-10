@@ -7,6 +7,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dataSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8').replace(/\r\n/g, '\n');
 const viewsSrc = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
 const viewsBSrc = readFileSync(ROOT + '/Part4_ViewsB.html', 'utf8').replace(/\r\n/g, '\n');
+const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
 
 /** Slice one top-level `function NAME(...) { ... }` out of a source part. */
 function extractFunction(src, name) {
@@ -24,11 +25,12 @@ const api = new Function(
     extractFunction(dataSrc, 'diffDaysIso'),
     extractFunction(dataSrc, 'getDefaultScheduleForRow'),
     extractFunction(dataSrc, 'withDerivedBbr'),
-    'return { addDaysIso, diffDaysIso, getDefaultScheduleForRow, withDerivedBbr };'
+    extractFunction(dataSrc, 'realignScheduleToStandard'),
+    'return { addDaysIso, diffDaysIso, getDefaultScheduleForRow, withDerivedBbr, realignScheduleToStandard };'
   ].join('\n')
 )();
 
-const { diffDaysIso, getDefaultScheduleForRow, withDerivedBbr } = api;
+const { diffDaysIso, getDefaultScheduleForRow, withDerivedBbr, realignScheduleToStandard } = api;
 
 const project = { mihDate: '2027-01-12' };
 const row = { fatpMih: '2027-01-12' };
@@ -90,6 +92,50 @@ check('the timeline draws BBR and BRR milestone markers opening their gates', ()
 check('the schedule editor offers a BBR date', () => {
   assert.match(viewsBSrc, /aria-label="BBR"/);
   assert.match(viewsBSrc, /withDerivedBbr\(\{ \.\.\.target\.schedule \}\)/);
+});
+
+check('realigning a legacy override restores the standard spacing', () => {
+  const legacy = {
+    prepStart: '2026-12-14', brrEnd: '2026-12-19', mboStart: '2026-12-20',
+    mboEnd: '2026-12-26', mainStart: '2026-12-27', mainEnd: '2027-01-05',
+    oqcStart: '2027-01-06', oqcEnd: '2027-01-07', etd: '2026-12-24', mih: '2026-12-28', pbr: '2027-01-01'
+  };
+  const standard = realignScheduleToStandard(withDerivedBbr(legacy));
+  assert.equal(standard.brrEnd, '2026-12-13');
+  assert.equal(standard.bbr, '2026-12-06');
+  assert.equal(standard.prepStart, '2026-10-22');
+  assert.equal(standard.pbr, '2026-12-31');
+  assert.equal(diffDaysIso(standard.prepStart, standard.bbr), 45);
+  assert.equal(diffDaysIso(standard.bbr, standard.brrEnd), 7);
+  assert.equal(diffDaysIso(standard.brrEnd, standard.mboStart), 7);
+  assert.equal(diffDaysIso(standard.etd, standard.pbr), 7);
+  // Anchors and untouched stages stay exactly as saved.
+  assert.equal(standard.mboStart, '2026-12-20');
+  assert.equal(standard.etd, '2026-12-24');
+  assert.equal(standard.mih, '2026-12-28');
+  assert.equal(standard.mainStart, '2026-12-27');
+});
+
+check('an already-standard schedule realigns to itself', () => {
+  const standard = realignScheduleToStandard(schedule);
+  ['prepStart', 'bbr', 'brrEnd', 'pbr'].forEach((field) => {
+    assert.equal(standard[field], schedule[field]);
+  });
+});
+
+check('without an MBO start, BRR keeps its date and BBR derives from it', () => {
+  const noMbo = realignScheduleToStandard({ brrEnd: '2026-12-20', etd: '2026-12-24' });
+  assert.equal(noMbo.brrEnd, '2026-12-20');
+  assert.equal(noMbo.bbr, '2026-12-13');
+  assert.equal(noMbo.pbr, '2026-12-31');
+  assert.equal(realignScheduleToStandard(null), null);
+});
+
+check('the timeline offers a one-click realign of saved schedules', () => {
+  assert.match(viewsSrc, /Realign schedules/);
+  assert.match(viewsSrc, /onRealignSchedules/);
+  assert.match(appSrc, /onRealignSchedules=\{handleRealignSchedules\}/);
+  assert.match(appSrc, /const handleRealignSchedules = \(\) =>/);
 });
 
 console.log(`\n${passed} checks passed.`);
