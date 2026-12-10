@@ -7,9 +7,18 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@105` (as of 2026-12-10, build `7a05b89`) |
+| Version | `@106` (as of 2026-12-10, build `b7f14a8`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@106` restructures the head of the Timeline schedule. Preparation is now a
+45-day task bar that ends at BBR, instead of the old six-day `Prep / BBR / BRR`
+segment. BBR and BRR are milestones of their own — sky diamonds in the legend,
+each opening its gate — with BBR one week before BRR and BRR one week before
+MBO opens. Default schedules carry the new `bbr` date; lines saved with the old
+eleven-field override keep their dates and gain BBR derived as `BRR − 7`, and
+the schedule editor now offers a BBR date field. Guarded by
+`tools/test-preparation-milestones.mjs`.
 
 `@105` removes the days-to-MIH countdown chip (`T-33`, or `Late Nd` once the MIH
 date has passed) from under each Timeline row's MIH date. The MIH date label
