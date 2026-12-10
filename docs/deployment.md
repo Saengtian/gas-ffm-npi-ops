@@ -7,9 +7,14 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@102` (as of 2026-12-10, build `5dadf7d`) |
+| Version | `@103` (as of 2026-12-10, build `3febc69`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@103` removes the quantity/vendor sublabel under each build row label in the
+Timeline (the "775.6 pcs · Anjie-CN Pillow …" line). It only repeated the vendor
+sentence from the matrix; the row keeps its config label, side badge and MIH
+chip.
 
 `@102` makes duplicate build-matrix lines deletable. Deleting a row removed
 every row with its Config × Side and the line's whole gate record with them;
