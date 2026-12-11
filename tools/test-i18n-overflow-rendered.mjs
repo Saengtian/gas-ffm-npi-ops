@@ -35,7 +35,7 @@ const SCOPE_WIDTHS = [390, 768, 1024, 1280];
 
 // The rail's four groups, with each group's entries in render order.
 const GROUPS = [
-  ['overview', 'projects', 'timeline', 'production'],
+  ['overview', 'projects', 'production'],
   ['actions', 'tasks', 'gates', 'feedback'],
   ['setup', 'ledger', 'cpk', 'costs'],
   ['quality', 'forecast', 'team', 'reports', 'settings']
@@ -115,20 +115,34 @@ const WALK_PROBE = `(async () => {
         await sleep(400);
       }
 
-      const tables = [];
-      document.querySelectorAll('main table').forEach((table, index) => {
-        const scroller = table.closest('[class*="overflow-x-auto"]') || table.parentElement;
-        const first = table.querySelector('thead th');
-        tables.push({
-          index,
-          columns: table.querySelectorAll('thead th').length,
-          overflow: scroller.scrollWidth - scroller.clientWidth,
-          width: scroller.clientWidth,
-          label: (first ? first.textContent : '').trim().slice(0, 40),
-          specs: (table.textContent || '').includes(FFM.tr('cpk.limits'))
+      const measureTables = () => {
+        const tables = [];
+        document.querySelectorAll('main table').forEach((table, index) => {
+          const scroller = table.closest('[class*="overflow-x-auto"]') || table.parentElement;
+          const first = table.querySelector('thead th');
+          tables.push({
+            index,
+            columns: table.querySelectorAll('thead th').length,
+            overflow: scroller.scrollWidth - scroller.clientWidth,
+            width: scroller.clientWidth,
+            label: (first ? first.textContent : '').trim().slice(0, 40),
+            specs: (table.textContent || '').includes(FFM.tr('cpk.limits'))
+          });
         });
-      });
-      views.push({ id, tables });
+        return tables;
+      };
+      views.push({ id, tables: measureTables() });
+
+      // The Gantt is a tab inside Projects & Matrix now, behind its own label.
+      if (id === 'projects') {
+        const tab = [...document.querySelectorAll('button')].find((button) =>
+          (button.textContent || '').trim() === FFM.tr('nav.timeline')
+        );
+        if (!tab) return { error: 'the timeline tab (' + FFM.tr('nav.timeline') + ') was not rendered' };
+        tab.click();
+        await sleep(400);
+        views.push({ id: 'timeline', tables: measureTables() });
+      }
     }
   }
 

@@ -42,7 +42,7 @@ const WIDTHS = [
 // The rail's four groups, with each group's entries in the order the rail
 // renders them (navItems order, filtered per group). `setup` is the dialog.
 const GROUPS = [
-  { label: 'Run', views: ['overview', 'projects', 'timeline', 'production'] },
+  { label: 'Run', views: ['overview', 'projects', 'production'] },
   { label: 'Decide', views: ['actions', 'tasks', 'gates', 'feedback'] },
   { label: 'Record', views: ['setup', 'ledger', 'cpk', 'costs'] },
   { label: 'Review', views: ['quality', 'forecast', 'team', 'reports', 'settings'] }
@@ -79,7 +79,7 @@ const PANEL_STATE_COUNT =
 
 // Views whose alternate panels are re-measured in each language: the ones the
 // request names (Kanban, specs, deep dive, Projects) plus the timeline renderings.
-const LANGUAGE_TARGETS = ['overview', 'timeline', 'tasks', 'production', 'cpk', 'costs'];
+const LANGUAGE_TARGETS = ['overview', 'projects', 'tasks', 'production', 'cpk', 'costs'];
 
 // The script ranges prove the app actually switched language; a mount that
 // silently stayed English would otherwise pass every layout assertion.
@@ -227,7 +227,15 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
       results.push({ id, heading, ...measure(), console: FFM.errors.slice(0, 2) });
 
       // Open every alternate panel this view renders, not just the default one.
-      if (id === 'timeline') {
+      // The Gantt lives behind the Timeline tab of Projects & Matrix now, so
+      // those panels are measured after switching to that tab.
+      if (id === 'projects') {
+        const tab = [...main.querySelectorAll('button')].find((candidate) =>
+          (candidate.textContent || '').trim() === tr('nav.timeline')
+        );
+        if (!tab) return { error: 'the timeline tab (' + tr('nav.timeline') + ') was not rendered' };
+        tab.click();
+        await sleep(400);
         for (const key of timeline) {
           const label = tr(key);
           const control = [...main.querySelectorAll('button')].find((candidate) =>
@@ -237,7 +245,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
           control.click();
           await sleep(350);
           panelResults.push({
-            view: id,
+            view: 'timeline',
             label,
             translated: translatedIn(main),
             control: true,
@@ -461,7 +469,7 @@ try {
 
         test(`every navigation entry rendered at ${width}px`, () => {
           assert.ok(walked.innerWidth >= width - 20, `the emulated viewport stayed at ${walked.innerWidth}px`);
-          assert.equal(walked.results.length, PAGE_VIEWS.length + 1, 'the rail did not yield 17 entries');
+          assert.equal(walked.results.length, PAGE_VIEWS.length + 1, `the rail did not yield ${PAGE_VIEWS.length + 1} entries`);
           assert.equal(pages.length, PAGE_VIEWS.length, 'a page entry did not produce a page');
           for (const result of pages) {
             assert.ok(result.heading.length > 0, `${result.id} rendered without a page heading`);

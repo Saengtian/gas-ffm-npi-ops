@@ -1686,12 +1686,32 @@ function ProjectsMatrixView({
   onEditMatrixRow,
   onEditProject,
   onDeleteProject,
-  canDeletePrograms = true
+  canDeletePrograms = true,
+  activeTab,
+  onTabChange,
+  onEditSchedule,
+  onReschedule,
+  onRealignSchedules,
+  stageSubtasks,
+  onOpenSubtasks
 }) {
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
   const [query, setQuery] = useState('');
   const [sideFirst, setSideFirst] = useState(true);
+  // Build Matrix / Build Timeline tabs. Controlled by the app when it passes
+  // activeTab (so deep links such as the forecast Timeline button can land on
+  // the Gantt); otherwise the view keeps its own tab state.
+  const [ownProjectsTab, setOwnProjectsTab] = useState('matrix');
+  const projectsTab = activeTab
+    ? activeTab === 'timeline'
+      ? 'timeline'
+      : 'matrix'
+    : ownProjectsTab;
+  const selectProjectsTab = (next) => {
+    if (onTabChange) onTabChange(next);
+    else setOwnProjectsTab(next);
+  };
   const needle = query.trim().toLowerCase();
   const matches = (value) => String(value || '').toLowerCase().indexOf(needle) >= 0;
   const rowMatches = (row) => {
@@ -1722,10 +1742,65 @@ function ProjectsMatrixView({
     return index === -1 ? 99 : index;
   };
 
+  const tabButtonClass = (selected) =>
+    'px-3 py-1.5 rounded-md text-xs font-semibold ' +
+    (selected
+      ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white');
+  const tabBar = (
+    <div
+      className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1"
+      role="tablist"
+      aria-label={tr('nav.projects')}
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-pressed={projectsTab === 'matrix'}
+        className={tabButtonClass(projectsTab === 'matrix')}
+        onClick={() => selectProjectsTab('matrix')}
+      >
+        {tr('nav.buildMatrix')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-pressed={projectsTab === 'timeline'}
+        className={tabButtonClass(projectsTab === 'timeline')}
+        onClick={() => selectProjectsTab('timeline')}
+      >
+        {tr('nav.timeline')}
+      </button>
+    </div>
+  );
+
+  if (projectsTab === 'timeline') {
+    return (
+      <div className="space-y-4">
+        {tabBar}
+        <BuildTimelineGanttView
+          projects={projects}
+          gateRecords={gateRecords}
+          globalSide={globalSide}
+          scheduleOverrides={scheduleOverrides}
+          onOpenGate={onOpenGate}
+          onEditSchedule={onEditSchedule}
+          onReschedule={onReschedule}
+          onRealignSchedules={onRealignSchedules}
+          stageSubtasks={stageSubtasks}
+          onOpenSubtasks={onOpenSubtasks}
+        />
+      </div>
+    );
+  }
+
   if (projects.length === 0) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-500 dark:text-slate-400">
-        No programs match the current scope. Reset filters above to view all programs.
+      <div className="space-y-4">
+        {tabBar}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-500 dark:text-slate-400">
+          No programs match the current scope. Reset filters above to view all programs.
+        </div>
       </div>
     );
   }
@@ -1749,6 +1824,7 @@ function ProjectsMatrixView({
 
   return (
     <div className="space-y-4">
+      {tabBar}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
           <Search

@@ -694,6 +694,17 @@ function App() {
   // The stage checklist panel, when open: { projectId, stageId }.
   const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
+  // Projects & Matrix tab ('matrix' | 'timeline'); the Gantt lives there now,
+  // so a view switch to 'timeline' opens Projects on its Timeline tab.
+  const [projectsTab, setProjectsTab] = useState('matrix');
+  const switchView = (view) => {
+    if (view === 'timeline') {
+      setProjectsTab('timeline');
+      setActiveView('projects');
+    } else {
+      setActiveView(view);
+    }
+  };
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
   // A matrix cell being entered or edited by hand: { record } to edit one,
   // { defaults } to create one. Null when the dialog is closed.
@@ -4304,7 +4315,6 @@ function App() {
     },
     { id: 'projects', label: t('nav.projects'), icon: FolderKanban },
     { id: 'setup', label: t('nav.setup'), icon: SlidersHorizontal },
-    { id: 'timeline', label: t('nav.timeline'), icon: Calendar },
     {
       id: 'tasks',
       label: t('nav.tasks'),
@@ -4349,7 +4359,7 @@ function App() {
 
   // Four task-based groups replace 17 flat siblings. One group is open at a time.
   const navGroups = [
-    { id: 'run', label: t('nav.run'), ids: ['overview', 'projects', 'timeline', 'production'] },
+    { id: 'run', label: t('nav.run'), ids: ['overview', 'projects', 'production'] },
     { id: 'decide', label: t('nav.decide'), ids: ['actions', 'gates', 'tasks', 'feedback'] },
     { id: 'record', label: t('nav.record'), ids: ['setup', 'ledger', 'cpk', 'costs'] },
     { id: 'review', label: t('nav.review'), ids: ['quality', 'forecast', 'team', 'reports', 'settings'] }
@@ -4364,7 +4374,6 @@ function App() {
     actions: t('nav.actions'),
     projects: t('nav.projects'),
     setup: t('nav.setup'),
-    timeline: t('nav.timeline'),
     tasks: t('nav.tasks'),
     gates: t('nav.gates'),
     ledger: t('nav.ledger'),
@@ -5065,7 +5074,7 @@ function App() {
                     periodTo={globalPeriodTo}
                     onOpenGate={navigateToGate}
                     onSelectTask={(id) => setActiveTaskDrawerId(id)}
-                    onSwitchView={setActiveView}
+                    onSwitchView={switchView}
                     masterSpecs={scopedMasterSpecs}
                     cpkRecords={scopedCpkRecords}
                     revision={cloudSync.revision}
@@ -5093,7 +5102,7 @@ function App() {
                     revision={cloudSync.revision}
                     lastSavedAt={cloudSync.lastSavedAt}
                     onOpenAction={openMyAction}
-                    onSwitchView={setActiveView}
+                    onSwitchView={switchView}
                   />
                 );
               case 'projects':
@@ -5113,16 +5122,8 @@ function App() {
                     onEditProject={setEditingProject}
                     onDeleteProject={setDeletingProject}
                     canDeletePrograms={projects.length > 1}
-                  />
-                );
-              case 'timeline':
-                return (
-                  <BuildTimelineGanttView
-                    projects={scopedProjects}
-                    gateRecords={scopedGateRecords}
-                    globalSide={globalSide}
-                    scheduleOverrides={scheduleOverrides}
-                    onOpenGate={navigateToGate}
+                    activeTab={projectsTab}
+                    onTabChange={setProjectsTab}
                     onEditSchedule={(target) => setEditingScheduleTarget(target)}
                     onReschedule={({ project, rowKeys, schedule }) =>
                       handleSaveScheduleOverride(project.id, rowKeys, schedule)
@@ -5285,7 +5286,7 @@ function App() {
                     }
                     revision={cloudSync.revision}
                     lastSavedAt={cloudSync.lastSavedAt}
-                    onSwitchView={setActiveView}
+                    onSwitchView={switchView}
                   />
                 );
               case 'quality':
@@ -5303,7 +5304,7 @@ function App() {
                     }
                     revision={cloudSync.revision}
                     lastSavedAt={cloudSync.lastSavedAt}
-                    onSwitchView={setActiveView}
+                    onSwitchView={switchView}
                   />
                 );
               case 'team':
