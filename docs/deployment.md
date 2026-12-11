@@ -7,9 +7,16 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@115` (as of 2026-12-12, build `d809042`) |
+| Version | `@116` (as of 2026-12-12, build `23c863c`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@116` turns **Program Setup & Products** from a modal dialog into a full page
+in the Record group: the Initialize NPI Program form and the product registry
+now sit side by side as page sections (Cancel or a successful create returns to
+Build Plan & Status), and products render as responsive cards — model, family,
+NPI/MP badge, PL/PE owners and reference count — instead of a table. The product
+edit and delete dialogs are unchanged.
 
 `@115` replaces the Build Timeline's per-config line rows with a Model × phase
 main-task plan: the six Preparation release tasks (Build matrix, production
