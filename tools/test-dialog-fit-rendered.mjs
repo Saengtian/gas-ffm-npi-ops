@@ -28,7 +28,6 @@ const FILLER_HEIGHT = 900;
 
 /** Props the blanket values get wrong, per dialog. */
 const OVERRIDES = {
-  ProgramSetupModal: { open: true, formKey: 0 },
   ApproverSignOffModal: { selectedLineKeys: [], allLineVariants: [] },
   StateHistoryPanel: { revisions: [], data: null, selectedMeta: null },
   ImportMergePreviewModal: { kind: 'masterSpecs', samples: [], removedSamples: [], rejected: [] },
@@ -75,8 +74,8 @@ const OVERRIDES = {
     reports: [],
     workload: { openTasks: [], signOffs: [] }
   },
-  // The product registry holds two dialogs opened from its own list, so it needs
-  // a row to click rather than a prop.
+  // The product registry holds two dialogs opened from its own cards, so it needs
+  // a card to click rather than a prop.
   ProductMasterView: {
     products: [
       { id: 'p1', model: 'X4151', familyGroup: 'MB14"', name: 'X4151', side: 'RHS', active: true, notes: '', usage: [] }

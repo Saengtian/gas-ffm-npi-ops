@@ -9,7 +9,8 @@
  *
  *  - the scope bar at phone, tablet and desktop widths;
  *  - the six-column Master Specifications table at desktop widths;
- *  - the Program Setup dialog at phone and desktop widths.
+ *  - the Program Setup & Products page (product cards included) at phone and
+ *    desktop widths.
  *
  * Each surface must fit (no horizontal overflow) and stay legible: sampled text
  * against its effective background must reach a 4.5:1 contrast ratio (WCAG AA
@@ -25,7 +26,7 @@ import { startBrowser } from './lib/headless.mjs';
 
 const SCOPE_WIDTHS = [390, 768, 1024, 1280];
 const TABLE_WIDTHS = [1024, 1280];
-const DIALOG_WIDTHS = [390, 1024];
+const SETUP_WIDTHS = [390, 1024];
 
 const HELPERS = String.raw`
   const parseColor = (value) => {
@@ -165,7 +166,7 @@ ${HELPERS}
   };
 })()`;
 
-const DIALOG_PROBE = `(async () => {
+const SETUP_PROBE = `(async () => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const FFM = window.__FFM;
   FFM.errors.length = 0;
@@ -184,23 +185,22 @@ ${HELPERS}
   entries[0].click();
   await sleep(600);
 
-  const modal = document.querySelector('[aria-modal="true"]');
-  if (!modal) return { error: 'Program Setup did not open a dialog', console: FFM.errors.slice(0, 2) };
-
-  const rect = modal.getBoundingClientRect();
+  const main = document.querySelector('main');
+  if (!main) return { error: 'the Program Setup page rendered no main area', console: FFM.errors.slice(0, 2) };
+  const heading = ((document.querySelector('header h1') || {}).textContent || '').trim();
+  if (!/Program Setup/.test(heading)) {
+    return { error: 'clicking Program Setup & Products did not open its page (heading: ' + heading + ')', console: FFM.errors.slice(0, 2) };
+  }
   const samples = legible([
-    modal.querySelector('h2'),
-    ...modal.querySelectorAll('h3, label, button')
+    document.querySelector('header h1'),
+    ...main.querySelectorAll('h3, label, button')
   ].slice(0, 12));
-  if (samples.length === 0) return { error: 'the dialog rendered no legible text' };
+  if (samples.length === 0) return { error: 'the page rendered no legible text' };
 
   return {
     ...shellState(),
-    left: Math.round(rect.left),
-    right: Math.round(rect.right),
-    width: Math.round(rect.width),
-    innerWidth: window.innerWidth,
-    modalOverflow: modal.scrollWidth - modal.clientWidth,
+    heading,
+    mainOverflow: main.scrollWidth - main.clientWidth,
     docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     samples,
     console: FFM.errors.slice(0, 2)
@@ -296,22 +296,18 @@ try {
         });
       }
 
-      for (const width of DIALOG_WIDTHS) {
+      for (const width of SETUP_WIDTHS) {
         await browser.setViewport(width, 900);
-        const dialog = await browser.evaluate(DIALOG_PROBE);
-        if (dialog?.error) throw new Error(`at ${width}px: ${dialog.error}`);
-        if (dialog.console?.length) throw new Error(`at ${width}px console errors: ${dialog.console.join(' | ')}`);
+        const setup = await browser.evaluate(SETUP_PROBE);
+        if (setup?.error) throw new Error(`at ${width}px: ${setup.error}`);
+        if (setup.console?.length) throw new Error(`at ${width}px console errors: ${setup.console.join(' | ')}`);
 
-        test(`the dark Program Setup dialog fits and stays legible at ${width}px`, () => {
-          assertDark(dialog, `dialog ${width}px`);
-          assert.ok(dialog.left >= -1, `the dialog starts ${dialog.left}px off-screen`);
-          assert.ok(
-            dialog.right <= dialog.innerWidth + 1,
-            `the dialog ends ${dialog.right - dialog.innerWidth}px past the viewport`
-          );
-          assert.ok(dialog.modalOverflow <= 1, `the dialog content overflows by ${dialog.modalOverflow}px`);
-          assert.ok(dialog.docOverflow <= 0, `the page overflows horizontally by ${dialog.docOverflow}px`);
-          assertLegible(dialog, `dialog ${width}px`);
+        test(`the dark Program Setup & Products page fits and stays legible at ${width}px`, () => {
+          assertDark(setup, `setup page ${width}px`);
+          assert.match(setup.heading, /Program Setup/, 'the page heading is not Program Setup & Products');
+          assert.ok(setup.mainOverflow <= 1, `the page content overflows by ${setup.mainOverflow}px`);
+          assert.ok(setup.docOverflow <= 0, `the page overflows horizontally by ${setup.docOverflow}px`);
+          assertLegible(setup, `setup page ${width}px`);
         });
       }
     } finally {

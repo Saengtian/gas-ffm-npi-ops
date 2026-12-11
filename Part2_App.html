@@ -660,7 +660,6 @@ function App() {
   const [globalPeriodTo, setGlobalPeriodTo] = useState('');
 
   const [activeTaskDrawerId, setActiveTaskDrawerId] = useState(null);
-  const [setupOpen, setSetupOpen] = useState(false);
   const [programFormKey, setProgramFormKey] = useState(0);
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
@@ -2167,7 +2166,8 @@ function App() {
     setSelectedLineKey(firstLine);
     setSelectedLineKeys([firstLine]);
     setProgramFormKey((key) => key + 1);
-    setSetupOpen(false);
+    setProjectsTab('matrix');
+    setActiveView('projects');
     showToast(`Initialized NPI program ${newProj.model} ${phaseLabel(newProj.phase)}`);
   };
 
@@ -4620,12 +4620,6 @@ function App() {
                       type="button"
                       onClick={() => {
                         setNavGroupOverride(null);
-                        // Setup and the product registry are one dialog, not a page.
-                        if (item.id === 'setup') {
-                          setSetupOpen(true);
-                          setMobileMenuOpen(false);
-                          return;
-                        }
                         setActiveView(item.id);
                         setMobileMenuOpen(false);
                       }}
@@ -5412,6 +5406,20 @@ function App() {
                     onOpenStateHistory={openStateHistory}
                   />
                 );
+              case 'setup':
+                return (
+                  <ProgramSetupPage
+                    onClose={() => switchView('projects')}
+                    onCreateProgram={handleCreateProject}
+                    formKey={programFormKey}
+                    products={products}
+                    usageByModel={productUsageByModel}
+                    teamMembers={teamMembers}
+                    canEdit={canEditWorkspace}
+                    onSaveProduct={handleSaveProduct}
+                    onDeleteProduct={handleDeleteProduct}
+                  />
+                );
               default:
                 return null;
             }
@@ -5440,7 +5448,7 @@ function App() {
             </button>
             <button
               type="button"
-              onClick={() => setSetupOpen(true)}
+              onClick={() => switchView('setup')}
               style={{ minHeight: 44 }}
               className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 text-xs font-semibold text-white"
             >
@@ -5874,20 +5882,6 @@ function App() {
           onConfirm={confirmRestoreBackup}
         />
       )}
-
-      {/* Functional Gate Sign-Off Modal */}
-      <ProgramSetupModal
-        open={setupOpen}
-        onClose={() => setSetupOpen(false)}
-        onCreateProgram={handleCreateProject}
-        formKey={programFormKey}
-        products={products}
-        usageByModel={productUsageByModel}
-        teamMembers={teamMembers}
-        canEdit={canEditWorkspace}
-        onSaveProduct={handleSaveProduct}
-        onDeleteProduct={handleDeleteProduct}
-      />
 
       {signOffModal && (() => {
         const modalProj = projectMap[signOffModal.projectId];

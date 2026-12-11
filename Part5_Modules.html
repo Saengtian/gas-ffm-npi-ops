@@ -6138,37 +6138,21 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
             No products match this search.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">{tr('ui.model')}</th>
-                  <th className="px-4 py-2.5 font-semibold">{tr('ui.family')}</th>
-                  <th className="px-4 py-2.5 font-semibold">PL</th>
-                  <th className="px-4 py-2.5 font-semibold">PE</th>
-                  <th className="px-4 py-2.5 font-semibold">{tr('ui.portfolio')}</th>
-                  <th className="px-4 py-2.5 font-semibold">References</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">{tr('ui.actions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filtered.map((product) => (
-                  <tr key={product.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                    <td className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">
+          <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 2xl:grid-cols-3">
+            {filtered.map((product) => (
+              <article
+                key={product.id}
+                className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800/70"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
                       {product.model}
-                    </td>
-                    <td className="px-4 py-3">
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {product.familyGroup}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                      {productOwnerName(members, product.pl) || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                      {productOwnerName(members, product.pe) || '—'}
-                    </td>
-                    <td className="px-4 py-3">
                       <span
                         className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${
                           isActiveNpiModel(product.model)
@@ -6178,36 +6162,51 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                       >
                         {isActiveNpiModel(product.model) ? 'NPI' : 'MP'}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(product)}
+                      disabled={!canEdit}
+                      title={`Edit ${product.model}`}
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(product)}
+                      disabled={!canEdit}
+                      title={`Delete ${product.model}`}
+                      className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                  <div className="min-w-0">
+                    <dt className="font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">PL</dt>
+                    <dd className="mt-0.5 truncate text-slate-700 dark:text-slate-300">
+                      {productOwnerName(members, product.pl) || '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">PE</dt>
+                    <dd className="mt-0.5 truncate text-slate-700 dark:text-slate-300">
+                      {productOwnerName(members, product.pe) || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">References</dt>
+                    <dd className="mt-0.5 tabular-nums text-slate-600 dark:text-slate-300">
                       {usageByModel[product.model] || 0}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(product)}
-                          disabled={!canEdit}
-                          title={`Edit ${product.model}`}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleting(product)}
-                          disabled={!canEdit}
-                          title={`Delete ${product.model}`}
-                          className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-rose-950 dark:hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
           </div>
         )}
       </section>
@@ -6364,12 +6363,12 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
 }
 
 /**
- * One dialog for the two things a new model needs in the same breath: the
- * program it becomes and the registry row that decides who owns it. They used to
- * be tabs on a page, so a reader had to leave one to check the other.
+ * Program Setup & Products as a page: the two things a new model needs in the
+ * same breath — the program it becomes and the registry row that decides who
+ * owns it — side by side, like every other view in the app. Products render as
+ * cards inside ProductMasterView.
  */
-function ProgramSetupModal({
-  open = false,
+function ProgramSetupPage({
   onClose,
   onCreateProgram,
   formKey = 0,
@@ -6380,59 +6379,35 @@ function ProgramSetupModal({
   onSaveProduct,
   onDeleteProduct
 }) {
-  useModalA11y(onClose);
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-[1px]">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-program-setup-modal-title"
-        className="w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <div>
-            <h2 id="dialog-program-setup-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.programSetup')}</h2>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              Initialize a PEN-81-0002 program and keep the model-to-family registry it reads — who
-              owns each model included — in the same place.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={tr('ui.close')}
-            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <div className="space-y-6">
+      <p className="max-w-3xl text-xs text-slate-500 dark:text-slate-400">
+        Initialize a PEN-81-0002 program and keep the model-to-family registry it reads — who
+        owns each model included — in the same place.
+      </p>
 
-        <div className="grid grid-cols-1 gap-5 p-5 xl:grid-cols-2 overflow-y-auto">
-          <section className="min-w-0">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.initProgramBtn')}</h3>
-            <NewProjectForm
-              key={formKey}
-              onSubmit={onCreateProgram}
-              onClose={onClose}
-              cancelLabel="Close"
-            />
-          </section>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+        <section className="min-w-0">
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.initProgramBtn')}</h3>
+          <NewProjectForm
+            key={formKey}
+            onSubmit={onCreateProgram}
+            onClose={onClose}
+          />
+        </section>
 
-          <section className="min-w-0">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.products')}</h3>
-            <ProductMasterView
-              products={products}
-              usageByModel={usageByModel}
-              members={teamMembers}
-              canEdit={canEdit}
-              onSave={onSaveProduct}
-              onDelete={onDeleteProduct}
-              embedded
-            />
-          </section>
-        </div>
+        <section className="min-w-0">
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.products')}</h3>
+          <ProductMasterView
+            products={products}
+            usageByModel={usageByModel}
+            members={teamMembers}
+            canEdit={canEdit}
+            onSave={onSaveProduct}
+            onDelete={onDeleteProduct}
+            embedded
+          />
+        </section>
       </div>
     </div>
   );

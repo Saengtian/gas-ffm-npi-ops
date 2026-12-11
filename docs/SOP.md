@@ -50,7 +50,7 @@ program or product. The spreadsheet must be shared with them as **Editor**.
 
 ## 4. Program setup
 
-1. Open **Program Setup & Products** (opens as a modal).
+1. Open **Program Setup & Products** (a page; products are cards there).
 2. In **Products**, add the product and its PL/PE first (`Add Product`).
 3. In **Initialize Program**, fill `Model Code *`, `Build Phase`, `Product
    Family`, `Fan Side`, `MO (SPP Range)`, `Customer / FATP`, `Program Leader`,

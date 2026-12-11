@@ -79,7 +79,7 @@ The header's help button opens **Get to a gate decision** — a four-step summar
 
 ## Views
 
-The sidebar has 17 entries. `Program Setup & Products` opens as a modal.
+The sidebar has 17 entries, all of them pages — `Program Setup & Products` included (its products render as cards).
 
 | View | What it is for |
 |---|---|

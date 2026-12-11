@@ -28,7 +28,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 ## 3. หน้าตาและตัวควบคุมทั่วไป
 
 ### แถบด้านซ้าย (Sidebar)
-มี 17 รายการ คลิกเพื่อเปลี่ยนหน้าได้เลย ยกเว้น `Program Setup & Products` ที่เปิดเป็นหน้าต่าง modal บางเมนูมีตัวเลขแสดงจำนวนงาน เช่น `My Actions`, `Tasks & AIL`, `Gate Sign-Off`, `Projects & Cost Saving`, `Customer Feedback`, `Data Quality`, `MIH Risk & Capacity`
+มี 17 รายการ คลิกเพื่อเปลี่ยนหน้าได้เลย รวมถึง `Program Setup & Products` (แสดงผลิตภัณฑ์เป็นการ์ด) บางเมนูมีตัวเลขแสดงจำนวนงาน เช่น `My Actions`, `Tasks & AIL`, `Gate Sign-Off`, `Projects & Cost Saving`, `Customer Feedback`, `Data Quality`, `MIH Risk & Capacity`
 
 ### แถบด้านบน (Header)
 - `New Task`, `New Program` — สร้างรายการใหม่

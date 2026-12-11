@@ -19,9 +19,8 @@
  * narrow widths are where that can still overflow. At 1024 and 1280 the English
  * pass already gives every panel more room than the translation can use.
  *
- * `Program Setup & Products` is a nav entry that opens a dialog rather than a
- * page. It is opened here too (and closed again) so a missing dialog fails
- * loudly, but its fit is the dialog-fit test's job, not this one's.
+ * `Program Setup & Products` is an ordinary page now, like every other nav
+ * entry, and this walk measures it along with the rest.
  *
  * Skipped, loudly, when no Chromium is installed.
  */
@@ -40,7 +39,7 @@ const WIDTHS = [
 ];
 
 // The rail's four groups, with each group's entries in the order the rail
-// renders them (navItems order, filtered per group). `setup` is the dialog.
+// renders them (navItems order, filtered per group).
 const GROUPS = [
   { label: 'Run', views: ['overview', 'projects', 'production'] },
   { label: 'Decide', views: ['actions', 'tasks', 'feedback'] },
@@ -48,7 +47,7 @@ const GROUPS = [
   { label: 'Review', views: ['quality', 'forecast', 'team', 'reports', 'settings'] }
 ];
 
-const PAGE_VIEWS = GROUPS.flatMap((group) => group.views).filter((id) => id !== 'setup');
+const PAGE_VIEWS = GROUPS.flatMap((group) => group.views);
 
 // Sub-tabs / alternate panels that replace a view's main panel. The labels are
 // translated, so these are message keys resolved through the app's tr(); a tab
@@ -185,7 +184,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
       if (targets && !targets.includes(id)) continue;
-      // The setup dialog can close a group on the way out; re-open and re-read
+      // Navigation can collapse the group on the way out; re-open and re-read
       // the entries immediately before every click rather than once per group.
       let currentHeader = groupHeaders()[g];
       if (currentHeader.getAttribute('aria-expanded') !== 'true') {
@@ -204,19 +203,6 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
       }
       button.click();
       await sleep(350);
-
-      if (id === 'setup') {
-        const modal = document.querySelector('[aria-modal="true"]');
-        results.push({ id, heading: '', modal: Boolean(modal), skipped: true, console: FFM.errors.slice(0, 2) });
-        const close = modal && [...modal.querySelectorAll('button')].find((b) =>
-          /close/i.test(b.getAttribute('aria-label') || '') || /^(close|cancel)$/i.test((b.textContent || '').trim())
-        );
-        if (close) {
-          close.click();
-          await sleep(400);
-        }
-        continue;
-      }
 
       // The page title lives in the sticky header, outside <main>.
       const headingEl = document.querySelector('header h1') || main.querySelector('h1');
@@ -466,7 +452,7 @@ try {
 
         test(`every navigation entry rendered at ${width}px`, () => {
           assert.ok(walked.innerWidth >= width - 20, `the emulated viewport stayed at ${walked.innerWidth}px`);
-          assert.equal(walked.results.length, PAGE_VIEWS.length + 1, `the rail did not yield ${PAGE_VIEWS.length + 1} entries`);
+          assert.equal(walked.results.length, PAGE_VIEWS.length, `the rail did not yield ${PAGE_VIEWS.length} entries`);
           assert.equal(pages.length, PAGE_VIEWS.length, 'a page entry did not produce a page');
           for (const result of pages) {
             assert.ok(result.heading.length > 0, `${result.id} rendered without a page heading`);
@@ -481,10 +467,11 @@ try {
           );
         });
 
-        test(`Program Setup opens as a dialog at ${width}px`, () => {
+        test(`Program Setup & Products opens as a page at ${width}px`, () => {
           const setup = byId.get('setup');
           assert.ok(setup, 'the setup entry was not visited');
-          assert.equal(setup.modal, true, 'clicking Program Setup & Products did not open a dialog');
+          assert.ok(!setup.skipped, 'Program Setup & Products did not render as a page');
+          assert.ok(setup.heading.length > 0, 'Program Setup & Products rendered without a page heading');
         });
 
         test(`no view overflows horizontally at ${width}px`, () => {
