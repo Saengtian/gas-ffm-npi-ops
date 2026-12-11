@@ -107,13 +107,29 @@ check('rows slim to h-9 and bars flatten to h-4', () => {
   assert.ok(!ganttSrc.includes('top-2.5 h-7'), 'an old h-7 bar survived');
 });
 
-check('the outline pane widens to 400px with ID · Task · Duration · Start · Finish · %', () => {
-  assert.ok(viewsSrc.includes('TIMELINE_OUTLINE_GRID'), 'the outline grid is not defined');
-  assert.ok(ganttSrc.includes('w-[400px]'), 'the outline pane is not 400px');
-  assert.ok(!ganttSrc.includes('w-[310px]'), 'a 310px pane survived');
+check('only ID and Task freeze; Duration · Start · Finish · % · edit scroll', () => {
+  assert.ok(viewsSrc.includes('TIMELINE_FROZEN_GRID'), 'the frozen grid is not defined');
+  assert.ok(viewsSrc.includes('TIMELINE_META_GRID'), 'the meta grid is not defined');
+  assert.ok(ganttSrc.includes('w-[280px]'), 'the frozen pane is not 280px');
+  assert.ok(!ganttSrc.includes('w-[400px]'), 'the old 400px outline pane survived');
   for (const key of ['id', 'task', 'duration', 'start', 'finish', 'pct']) {
     assert.ok(ganttSrc.includes(`timeline.outline.${key}`), `the ${key} column label is not rendered`);
   }
+});
+
+check('rows can be inserted below or as subtasks, collapsed, and dragged', () => {
+  assert.ok(ganttSrc.includes('data-task-row-id'), 'rows carry no drag identity');
+  assert.ok(ganttSrc.includes("tr('timeline.tasks.addBelow')"), 'no add-below action');
+  assert.ok(ganttSrc.includes("tr('timeline.tasks.addSubtask')"), 'no add-subtask action');
+  assert.ok(ganttSrc.includes("tr('timeline.tasks.move')"), 'no drag-reorder handle');
+  assert.ok(ganttSrc.includes('collapsedTaskRows'), 'no collapse triangle state');
+  assert.ok(ganttSrc.includes('onReorderParallelTask('), 'dragging does not persist order');
+});
+
+check('legend milestones are small dots; canvas diamonds are unchanged', () => {
+  assert.ok(ganttSrc.includes('w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-200'), 'legend dot missing');
+  assert.ok(!ganttSrc.includes('w-2.5 h-2.5 rotate-45 bg-slate-900'), 'a legend diamond survived');
+  assert.ok(ganttSrc.includes('w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200'), 'canvas milestone diamonds changed');
 });
 
 check('bars carry an MS-style % fill and a printed percentage', () => {
@@ -181,7 +197,12 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
     'timeline.overall',
     'timeline.tasks.addParallel',
     'timeline.tasks.titlePlaceholder',
-    'timeline.tasks.remove'
+    'timeline.tasks.remove',
+    'timeline.tasks.addBelow',
+    'timeline.tasks.addSubtask',
+    'timeline.tasks.move',
+    'timeline.tasks.collapse',
+    'timeline.tasks.expand'
   ];
   for (const key of keys) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');

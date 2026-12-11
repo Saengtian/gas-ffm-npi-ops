@@ -1696,6 +1696,7 @@ function ProjectsMatrixView({
   parallelTasks,
   onAddParallelTask,
   onRemoveParallelTask,
+  onReorderParallelTask,
   onOpenSubtasks,
   gateView = null,
   gateBadge = 0
@@ -1865,6 +1866,7 @@ function ProjectsMatrixView({
           parallelTasks={parallelTasks}
           onAddParallelTask={onAddParallelTask}
           onRemoveParallelTask={onRemoveParallelTask}
+          onReorderParallelTask={onReorderParallelTask}
           onOpenSubtasks={onOpenSubtasks}
         />
       </div>
@@ -2376,11 +2378,13 @@ function ProjectsMatrixView({
 // VIEW 2B: NPI BUILD TIMELINE (INTERACTIVE GANTT MODULE)
 // ============================================================================
 
-// The Build Timeline's left outline reads like a Microsoft Project task sheet:
-// ID · Task · Duration · Start · Finish · % · edit. The grid template lives in
-// one place so the header and every data row stay aligned.
-const TIMELINE_OUTLINE_GRID =
-  'grid grid-cols-[24px_minmax(0,1fr)_48px_44px_44px_28px_20px] items-center gap-1';
+// The Build Timeline's left outline reads like a Microsoft Project task sheet.
+// Only the grip + ID + Task cells freeze (@117); Duration · Start · Finish · %
+// · edit scroll with the canvas, so the sticky pane is just the frozen grid
+// and the meta grid beside it. Each grid template lives in one place so the
+// header and every data row stay aligned.
+const TIMELINE_FROZEN_GRID = 'grid grid-cols-[16px_24px_minmax(0,1fr)] items-center gap-1';
+const TIMELINE_META_GRID = 'grid grid-cols-[40px_40px_40px_28px_20px] items-center gap-1';
 
 function BuildTimelineGanttView({
   projects,
@@ -2395,6 +2399,7 @@ function BuildTimelineGanttView({
   parallelTasks,
   onAddParallelTask,
   onRemoveParallelTask,
+  onReorderParallelTask,
   onOpenSubtasks
 }) {
   const [zoomLevel, setZoomLevel] = useState('week'); // 'month' | 'week' | 'day'
@@ -2402,6 +2407,10 @@ function BuildTimelineGanttView({
   const [newTaskDrafts, setNewTaskDrafts] = useState({});
   const [collapsedProjects, setCollapsedProjects] = useState({}); // projectId -> true
   const boardScrollRef = useRef(null);
+  const [collapsedTaskRows, setCollapsedTaskRows] = useState({}); // rowId -> true (view state)
+  const [insertDraft, setInsertDraft] = useState(null); // {projectId, afterId, parentId, afterRowId, title, startIso, endIso}
+  const [dragOverRowId, setDragOverRowId] = useState(null);
+  const dragInfoRef = useRef(null); // {projectId, customId, rowId, beforeId}
 
   // Build the Model x phase task plan from the readiness-sequenced line items.
   const timelineGroups = useMemo(() => {
@@ -2752,11 +2761,11 @@ function BuildTimelineGanttView({
             ))}
             <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
-              <span className="w-2.5 h-2.5 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 inline-block" />
+              <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-200 inline-block" />
               <span>BBR</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
-              <span className="w-2.5 h-2.5 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 inline-block" />
+              <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-200 inline-block" />
               <span>BRR</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
@@ -2764,15 +2773,15 @@ function BuildTimelineGanttView({
               <span>Shipment → MIH</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
-              <span className="w-2.5 h-2.5 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 inline-block" />
+              <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-200 inline-block" />
               <span>ETD</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
-              <span className="w-2.5 h-2.5 rotate-45 bg-slate-900 dark:bg-slate-100 border-2 border-white dark:border-slate-900 inline-block" />
+              <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-100 border-2 border-white dark:border-slate-900 inline-block" />
               <span>FATP MIH</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
-              <span className="w-2 h-2 rotate-45 bg-slate-900 dark:bg-slate-200 inline-block" />
+              <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-200 inline-block" />
               <span>PBR</span>
             </span>
           </div>
@@ -2781,15 +2790,22 @@ function BuildTimelineGanttView({
 
                 {/* Split Sticky Left Column + Horizontally Scrollable Gantt Grid */}
         <div className="overflow-x-auto" ref={boardScrollRef}>
-          <div style={{ minWidth: `${400 + chartWidthPx}px` }}>
+          <div style={{ minWidth: `${488 + chartWidthPx}px` }}>
             {/* Calendar Header */}
             <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
-              <div className="w-[400px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800 sticky left-0 z-20">
+              <div className="w-[280px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800 sticky left-0 z-20">
                 <div
-                  className={`${TIMELINE_OUTLINE_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
+                  className={`${TIMELINE_FROZEN_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
                 >
+                  <span />
                   <span>{tr('timeline.outline.id')}</span>
                   <span>{tr('timeline.outline.task')}</span>
+                </div>
+              </div>
+              <div className="w-[208px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800">
+                <div
+                  className={`${TIMELINE_META_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
+                >
                   <span className="whitespace-nowrap text-right">{tr('timeline.outline.duration')}</span>
                   <span className="whitespace-nowrap text-right">{tr('timeline.outline.start')}</span>
                   <span className="whitespace-nowrap text-right">{tr('timeline.outline.finish')}</span>
@@ -2874,6 +2890,20 @@ function BuildTimelineGanttView({
                   .slice(-1)[0];
                 const groupSpanDays =
                   groupStartIso && groupEndIso ? Math.max(1, diffDaysIso(groupStartIso, groupEndIso) + 1) : 0;
+                // Rows hidden under a collapsed parent (view state only).
+                const projRows = taskPlanByProject[project.id] || [];
+                const visibleEntries = [];
+                let hiddenDepth = null;
+                projRows.forEach((r, rIdx) => {
+                  const d = r.depth || 0;
+                  if (hiddenDepth !== null) {
+                    if (d > hiddenDepth) return;
+                    hiddenDepth = null;
+                  }
+                  const next = projRows[rIdx + 1];
+                  visibleEntries.push({ row: r, hasChildren: Boolean(next && (next.depth || 0) > d) });
+                  if (collapsedTaskRows[r.id]) hiddenDepth = d;
+                });
 
                 return (
                 <div key={project.id}>
@@ -2883,7 +2913,7 @@ function BuildTimelineGanttView({
                       gIdx > 0 ? 'border-t-2 border-slate-300 dark:border-slate-700' : ''
                     }`}
                   >
-                    <div className="w-[400px] shrink-0 px-2 py-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 flex items-center justify-between gap-2">
+                    <div className="w-[280px] shrink-0 px-2 py-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 flex items-center justify-between gap-2">
                       <div className="min-w-0 flex items-center gap-1.5">
                         <button
                           type="button"
@@ -2904,6 +2934,7 @@ function BuildTimelineGanttView({
                       </div>
                       <StatusBadge status={project.status} />
                     </div>
+                    <div className="w-[208px] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-800/95" />
                     <div
                       className="relative flex-1 px-3 pt-2 pb-3 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2"
                       style={{ width: `${chartWidthPx}px` }}
@@ -2937,7 +2968,7 @@ function BuildTimelineGanttView({
 
                   {/* Model × phase main-task rows */}
                   {!isCollapsed &&
-                    (taskPlanByProject[project.id] || []).map((taskRow, taskIdx) => {
+                    visibleEntries.map(({ row: taskRow, hasChildren }, taskIdx) => {
                       const rowGateLines = gateRecords[project.id] || {};
                       const isMilestone = taskRow.kind === 'milestone';
                       const rowStartIso = isMilestone ? taskRow.milestoneIso : taskRow.startIso;
@@ -2987,19 +3018,116 @@ function BuildTimelineGanttView({
                       );
 
                       return (
+                        <>
                         <div
                           key={taskRow.id}
-                          className={`flex border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/90 dark:hover:bg-slate-800/90 transition-colors ${
+                          data-task-row-id={taskRow.id}
+                          className={`group flex border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/90 dark:hover:bg-slate-800/90 transition-colors ${
                             taskRow.hasHold ? 'bg-rose-50/25 dark:bg-rose-950/25' : ''
-                          } ${taskRow.kind === 'summary' ? 'bg-slate-50/70 dark:bg-slate-800/50' : ''}`}
+                          } ${taskRow.kind === 'summary' ? 'bg-slate-50/70 dark:bg-slate-800/50' : ''}${
+                            dragOverRowId === taskRow.id ? ' bg-indigo-100/70 dark:bg-indigo-900/40' : ''
+                          }`}
                         >
-                          <div className="w-[400px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-white dark:bg-slate-900 flex items-center">
-                            <div className={`${TIMELINE_OUTLINE_GRID} w-full text-[11px] text-slate-600 dark:text-slate-300`}>
+                          <div className="w-[280px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-white dark:bg-slate-900 flex items-center">
+                            <div className={`${TIMELINE_FROZEN_GRID} w-full text-[11px] text-slate-600 dark:text-slate-300`}>
+                              {taskRow.kind === 'custom' && onReorderParallelTask ? (
+                                <button
+                                  type="button"
+                                  title={tr('timeline.tasks.move')}
+                                  aria-label={tr('timeline.tasks.move')}
+                                  className="p-0.5 rounded text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none shrink-0"
+                                  onPointerDown={(e) => {
+                                    if (e.button !== undefined && e.button !== 0) return;
+                                    e.preventDefault();
+                                    dragInfoRef.current = {
+                                      projectId: project.id,
+                                      customId: taskRow.customId,
+                                      rowId: taskRow.id,
+                                      beforeId: null
+                                    };
+                                    try {
+                                      e.currentTarget.setPointerCapture(e.pointerId);
+                                    } catch (err) { /* ignore */ }
+                                  }}
+                                  onPointerMove={(e) => {
+                                    const info = dragInfoRef.current;
+                                    if (!info || info.projectId !== project.id) return;
+                                    const els = [...document.querySelectorAll('[data-task-row-id]')];
+                                    let beforeId = null;
+                                    for (const el of els) {
+                                      const rect = el.getBoundingClientRect();
+                                      if (e.clientY < rect.top + rect.height / 2) {
+                                        beforeId = el.dataset.taskRowId;
+                                        break;
+                                      }
+                                    }
+                                    info.beforeId = beforeId;
+                                    setDragOverRowId(
+                                      beforeId || (els.length ? els[els.length - 1].dataset.taskRowId : null)
+                                    );
+                                  }}
+                                  onPointerUp={() => {
+                                    const info = dragInfoRef.current;
+                                    dragInfoRef.current = null;
+                                    setDragOverRowId(null);
+                                    if (!info || !info.customId) return;
+                                    const ids = [...document.querySelectorAll('[data-task-row-id]')].map(
+                                      (el) => el.dataset.taskRowId
+                                    );
+                                    const filtered = ids.filter((id) => id !== info.rowId);
+                                    const desiredPos =
+                                      info.beforeId === info.rowId
+                                        ? ids.indexOf(info.rowId)
+                                        : info.beforeId
+                                        ? filtered.indexOf(info.beforeId)
+                                        : filtered.length;
+                                    if (desiredPos < 0 || desiredPos === ids.indexOf(info.rowId)) return;
+                                    const anchor = desiredPos === 0 ? '' : filtered[desiredPos - 1];
+                                    onReorderParallelTask(info.projectId, info.customId, anchor);
+                                  }}
+                                  onPointerCancel={() => {
+                                    dragInfoRef.current = null;
+                                    setDragOverRowId(null);
+                                  }}
+                                >
+                                  <GripVertical className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <span />
+                              )}
                               <span className="tabular-nums font-semibold text-slate-500 dark:text-slate-400">{taskIdx + 1}</span>
                               <div
                                 className="min-w-0 flex items-center gap-1"
                                 style={{ paddingLeft: `${(taskRow.depth || 0) * 14}px` }}
                               >
+                                {hasChildren ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCollapsedTaskRows((prev) => ({ ...prev, [taskRow.id]: !prev[taskRow.id] }))
+                                    }
+                                    aria-expanded={!collapsedTaskRows[taskRow.id]}
+                                    title={
+                                      collapsedTaskRows[taskRow.id]
+                                        ? tr('timeline.tasks.expand')
+                                        : tr('timeline.tasks.collapse')
+                                    }
+                                    aria-label={
+                                      collapsedTaskRows[taskRow.id]
+                                        ? tr('timeline.tasks.expand')
+                                        : tr('timeline.tasks.collapse')
+                                    }
+                                    className="p-0.5 rounded text-slate-500 dark:text-slate-400 shrink-0 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors"
+                                  >
+                                    {collapsedTaskRows[taskRow.id] ? (
+                                      <ChevronRight className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <ChevronDown className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                ) : (
+                                  <span className="w-3.5 shrink-0" />
+                                )}
                                 <span className="font-bold text-slate-900 dark:text-slate-100 truncate">{taskRow.label}</span>
                                 {taskRow.subtaskStage &&
                                   stageHasSubtaskList(stageSubtasks, project.id, taskRow.subtaskStage) && (
@@ -3025,7 +3153,56 @@ function BuildTimelineGanttView({
                                     HOLD
                                   </span>
                                 ) : null}
+                                {onAddParallelTask && (
+                                  <span className="inline-flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button
+                                      type="button"
+                                      title={tr('timeline.tasks.addBelow')}
+                                      aria-label={tr('timeline.tasks.addBelow')}
+                                      onClick={() =>
+                                        setInsertDraft({
+                                          projectId: project.id,
+                                          afterId: taskRow.id,
+                                          parentId: null,
+                                          afterRowId: taskRow.id,
+                                          title: '',
+                                          startIso: rowStartIso || '',
+                                          endIso: rowEndIso || ''
+                                        })
+                                      }
+                                      className="p-0.5 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors shrink-0"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title={tr('timeline.tasks.addSubtask')}
+                                      aria-label={tr('timeline.tasks.addSubtask')}
+                                      onClick={() => {
+                                        if (collapsedTaskRows[taskRow.id]) {
+                                          setCollapsedTaskRows((prev) => ({ ...prev, [taskRow.id]: false }));
+                                        }
+                                        setInsertDraft({
+                                          projectId: project.id,
+                                          afterId: undefined,
+                                          parentId: taskRow.id,
+                                          afterRowId: taskRow.id,
+                                          title: '',
+                                          startIso: rowStartIso || '',
+                                          endIso: rowEndIso || ''
+                                        });
+                                      }}
+                                      className="p-0.5 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors shrink-0"
+                                    >
+                                      <CornerDownRight className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                )}
                               </div>
+                            </div>
+                          </div>
+                          <div className="w-[208px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 flex items-center bg-transparent">
+                            <div className={`${TIMELINE_META_GRID} w-full text-[11px] text-slate-600 dark:text-slate-300`}>
                               <span className="tabular-nums text-right text-slate-600 dark:text-slate-400">
                                 {durationDays === null ? '—' : `${durationDays}d`}
                               </span>
@@ -3157,13 +3334,84 @@ function BuildTimelineGanttView({
                             ) : null}
                           </div>
                         </div>
+                        {insertDraft &&
+                          insertDraft.projectId === project.id &&
+                          insertDraft.afterRowId === taskRow.id && (
+                            <div className="flex border-b border-dashed border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40">
+                              <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-indigo-50/95 dark:bg-indigo-950/95 flex items-center">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={insertDraft.title}
+                                  onChange={(e) =>
+                                    setInsertDraft((prev) => (prev ? { ...prev, title: e.target.value } : prev))
+                                  }
+                                  placeholder={tr('timeline.tasks.titlePlaceholder')}
+                                  aria-label={tr('timeline.tasks.titlePlaceholder')}
+                                  className="min-w-0 flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 text-[11px] text-slate-800 dark:text-slate-200"
+                                />
+                              </div>
+                              <div className="shrink-0 px-2 py-1.5 flex items-center gap-1.5">
+                                <input
+                                  type="date"
+                                  value={insertDraft.startIso}
+                                  onChange={(e) =>
+                                    setInsertDraft((prev) => (prev ? { ...prev, startIso: e.target.value } : prev))
+                                  }
+                                  aria-label={tr('timeline.outline.start')}
+                                  className="w-[118px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1 text-[11px] text-slate-800 dark:text-slate-200"
+                                />
+                                <input
+                                  type="date"
+                                  value={insertDraft.endIso}
+                                  onChange={(e) =>
+                                    setInsertDraft((prev) => (prev ? { ...prev, endIso: e.target.value } : prev))
+                                  }
+                                  aria-label={tr('timeline.outline.finish')}
+                                  className="w-[118px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1 text-[11px] text-slate-800 dark:text-slate-200"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onAddParallelTask(project.id, {
+                                      title: insertDraft.title,
+                                      startIso: insertDraft.startIso,
+                                      endIso: insertDraft.endIso,
+                                      ...(insertDraft.parentId ? { parentId: insertDraft.parentId } : {}),
+                                      ...(insertDraft.afterId !== undefined ? { afterId: insertDraft.afterId } : {})
+                                    });
+                                    setInsertDraft(null);
+                                  }}
+                                  className="shrink-0 rounded-md bg-slate-900 dark:bg-slate-700 px-2 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors"
+                                >
+                                  {tr('timeline.tasks.addParallel')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setInsertDraft(null)}
+                                  className="shrink-0 rounded-md border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                >
+                                  {tr('common.cancel')}
+                                </button>
+                              </div>
+                              <div className="relative flex-1" style={{ width: `${chartWidthPx}px` }}>
+                                {showTodayLine && (
+                                  <div
+                                    style={{ left: `${todayOffsetPx}px`, width: `${dayWidthPx}px` }}
+                                    className="absolute top-0 bottom-0 bg-rose-500/10 border-l border-rose-500/60 dark:border-rose-400/60 pointer-events-none"
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </>
                       );
                     })}
 
                   {/* Add a parallel task row for this Model × phase */}
                   {!isCollapsed && onAddParallelTask && (
                     <div className="flex border-b border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
-                      <div className="w-[400px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 flex items-center gap-1.5">
+                      <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 flex items-center gap-1.5">
                         <input
                           type="text"
                           value={newTaskDrafts[project.id]?.title || ''}
@@ -3177,6 +3425,8 @@ function BuildTimelineGanttView({
                           aria-label={tr('timeline.tasks.titlePlaceholder')}
                           className="min-w-0 flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 text-[11px] text-slate-800 dark:text-slate-200"
                         />
+                      </div>
+                      <div className="shrink-0 px-2 py-1.5 flex items-center gap-1.5 border-r border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-800/95">
                         <input
                           type="date"
                           value={newTaskDrafts[project.id]?.startIso || groupStartIso || ''}
