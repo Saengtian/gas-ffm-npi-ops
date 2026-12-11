@@ -7,9 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@111` (as of 2026-12-11, build `d77c5e8`) |
+| Version | `@112` (as of 2026-12-12, build `d54e181`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@112` moves Gate Sign-Off out of the nav rail into Build Plan &amp; Status
+(formerly Projects &amp; Matrix) as its fourth tab, carrying the pending
+sign-off badge. Gate cells in the Build Matrix, Timeline bars and milestone
+diamonds, My Actions, and the MIH forecast's Gates button all land on that tab
+with the dossier selected. The nav entry and its `case 'gates'` branch are gone;
+`switchView('gates')` routes to the tab. Guarded by
+`tools/test-gate-signoff-tab.mjs`; the rendered nav/i18n walks follow the tab.
+The same release renames Projects &amp; Matrix to **Build Plan &amp; Status**
+across the nav, README, user guide, SOP and slides.
 
 `@111` restyles Build Timeline like Microsoft Project and gives the Portfolio
 Dependency Matrix its own Projects &amp; Matrix tab. The Timeline now uses thin
