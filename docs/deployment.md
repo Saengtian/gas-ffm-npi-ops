@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@109` (as of 2026-12-11, build `5966f0a`) |
+| Version | `@110` (as of 2026-12-11, build `fbd6dee`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@110` moves Build Timeline (Gantt) into Projects &amp; Matrix as a dedicated tab:
+the module leaves the nav rail and renders beside the Build Matrix tab, with
+every prop intact (gate navigation, schedule editing, reschedule, Realign
+schedules, stage-subtask chips). Anything still asking for the old `timeline`
+view — the MIH forecast's Timeline button — is routed to Projects &amp; Matrix
+with the Timeline tab selected. Guarded by `tools/test-timeline-tab.mjs`; the
+rendered nav/i18n walk tests follow the tab inside Projects &amp; Matrix.
 
 `@109` adds stage subtasks to the Build Timeline. Each program has a tickable
 checklist per main task — Preparation opens seeded with the five release items
