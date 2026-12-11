@@ -4596,6 +4596,128 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   return rows;
 }
 
+/**
+ * Hover snapshot support. A snapshot target is the nearest <section> or the
+ * nearest element carrying the app's card recipe (rounded + border + solid
+ * background); the Part2 overlay walks up to one of these. The card test is a
+ * pure string check so it can be unit-tested without a DOM.
+ */
+function snapshotIsCardClass(className) {
+  const tokens = String(className || '')
+    .split(/\s+/)
+    .filter(Boolean);
+  const hasRounded = tokens.some((t) => /^rounded(-(sm|md|lg|xl|2xl|3xl))?$/.test(t));
+  const hasBorder = tokens.some((t) => t === 'border' || t.startsWith('border-'));
+  const hasBg = tokens.some((t) =>
+    /^(dark:)?bg-(white|slate-\d+|indigo-\d+|amber-\d+|emerald-\d+|rose-\d+|sky-\d+|violet-\d+)(\/\d+)?$/.test(t)
+  );
+  return hasRounded && hasBorder && hasBg;
+}
+
+function snapshotFileName(title, stamp) {
+  const slug = String(title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  const base = slug || 'snapshot';
+  return stamp ? `${base}-${stamp}.png` : `${base}.png`;
+}
+
+function snapshotStamp(date) {
+  const d = date instanceof Date ? date : new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+const SNAPSHOT_STYLE_PROPS = [
+  'display',
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'width',
+  'height',
+  'min-width',
+  'min-height',
+  'max-width',
+  'max-height',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'border-top-width',
+  'border-right-width',
+  'border-bottom-width',
+  'border-left-width',
+  'border-top-style',
+  'border-right-style',
+  'border-bottom-style',
+  'border-left-style',
+  'border-top-color',
+  'border-right-color',
+  'border-bottom-color',
+  'border-left-color',
+  'border-radius',
+  'background-color',
+  'background-image',
+  'background-position',
+  'background-size',
+  'background-repeat',
+  'color',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'letter-spacing',
+  'text-align',
+  'text-transform',
+  'text-decoration-line',
+  'white-space',
+  'vertical-align',
+  'overflow-wrap',
+  'flex-direction',
+  'flex-wrap',
+  'flex-grow',
+  'flex-shrink',
+  'flex-basis',
+  'align-items',
+  'align-content',
+  'align-self',
+  'justify-content',
+  'justify-items',
+  'justify-self',
+  'order',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-column-start',
+  'grid-column-end',
+  'grid-row-start',
+  'grid-row-end',
+  'grid-auto-flow',
+  'gap',
+  'row-gap',
+  'column-gap',
+  'overflow-x',
+  'overflow-y',
+  'opacity',
+  'transform',
+  'transform-origin',
+  'box-shadow',
+  'box-sizing',
+  'object-fit',
+  'visibility',
+  'list-style-type',
+  'aspect-ratio'
+];
+
 // ============================================================================
 // INITIAL NPI PROJECTS & MULTI-VENDOR SPLIT BUILD MATRICES
 // ============================================================================
@@ -11462,6 +11584,7 @@ const LANGUAGE_MESSAGES = {
     'ui.back': 'Back',
     'ui.next': 'Next',
     'ui.exportCsv': 'Export CSV',
+    'ui.snapshot': 'Snapshot PNG',
     'ui.importCsvExcel': 'Import CSV / Excel',
     'ui.uploadExcelCsv': 'Upload Excel / CSV',
     'ui.importExcelCsv': 'Import Excel / CSV',
@@ -12478,6 +12601,7 @@ const LANGUAGE_MESSAGES = {
     'ui.back': 'ย้อนกลับ',
     'ui.next': 'ถัดไป',
     'ui.exportCsv': 'ส่งออก CSV',
+    'ui.snapshot': 'ภาพสแน็ปช็อต PNG',
     'ui.importCsvExcel': 'นำเข้า CSV / Excel',
     'ui.uploadExcelCsv': 'อัปโหลด Excel / CSV',
     'ui.importExcelCsv': 'นำเข้า Excel / CSV',
@@ -13494,6 +13618,7 @@ const LANGUAGE_MESSAGES = {
     'ui.back': '戻る',
     'ui.next': '次へ',
     'ui.exportCsv': 'CSVエクスポート',
+    'ui.snapshot': 'スナップショット PNG',
     'ui.importCsvExcel': 'CSV / Excel読込',
     'ui.uploadExcelCsv': 'Excel / CSVアップロード',
     'ui.importExcelCsv': 'Excel / CSV読込',
