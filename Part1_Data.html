@@ -4282,9 +4282,10 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
  * schedules above still decide the dates; this folds one program's build items
  * into the team's task list: the preparation releases inside the preparation
  * window, then BBR and BRR milestones, the 1st and 2nd builds (config halves
- * in sequence order) with their production stations, OK2S, the ETD → MIH
- * shipment and PBR. Percentages are fractions of the preparation window
- * (prepStart..BBR) so the release tasks overlap the way the work does.
+ * in sequence order) — each with one row per line spanning Rotor assembly to
+ * Data summary, its own OK2S milestone and its ETD to MIH shipment — then PBR.
+ * Percentages are fractions of the preparation window (prepStart..BBR) so the
+ * release tasks overlap the way the work does.
  */
 const MODEL_PHASE_PREP_TASKS = [
   { id: 'release-build-matrix', label: 'Release Build matrix', startPct: 0, endPct: 20, subtaskStage: 'prep', subtaskIndex: 0 },
@@ -4294,27 +4295,6 @@ const MODEL_PHASE_PREP_TASKS = [
   { id: 'materials-order-delivery', label: 'Materials order and delivery for each parts', startPct: 40, endPct: 100, subtaskStage: 'prep', subtaskIndex: 4 },
   { id: 'equipment-prep-line-setup', label: 'Equipment preparation and line setup plan', startPct: 50, endPct: 100, subtaskStage: 'equipment', subtaskIndex: null }
 ];
-
-const MODEL_PHASE_BUILD_STATIONS = [
-  'Rotor assembly',
-  'Laser marking',
-  'Pillow stator assembly',
-  'Fan assembly',
-  'Fan test accessory assembly',
-  '200% inspection',
-  'OQC',
-  'Data summary'
-];
-
-/** One of `count` contiguous inclusive slices of a window (index 0-based). */
-function modelPhaseSliceWindow(startIso, endIso, count, index) {
-  const totalDays = Math.max(1, diffDaysIso(startIso, endIso) + 1);
-  const startOff = Math.floor((index * totalDays) / count);
-  let endOff = Math.floor(((index + 1) * totalDays) / count) - 1;
-  if (endOff < startOff) endOff = startOff;
-  if (index === count - 1) endOff = totalDays - 1;
-  return { startIso: addDaysIso(startIso, startOff), endIso: addDaysIso(startIso, endOff) };
-}
 
 /** The startPct..endPct slice of a window, inclusive at both ends. */
 function modelPhaseWindowSlice(startIso, endIso, startPct, endPct) {
@@ -4386,22 +4366,19 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       } else if (parent) {
         const parentIdx = rows.findIndex((row) => row.id === parent.id);
         insertAt = parentIdx + 1;
-        // Walk past the parent's subtree. A depth-0 custom dragged between the
-        // build's stations must not cut the walk short: peek past consecutive
-        // same-level customs and keep going while a station/child follows.
+        // Walk past the parent's subtree. A depth-0 custom dragged between a
+        // build's child rows must not cut the walk short: peek past consecutive
+        // same-level customs and keep going while a child row follows.
         while (insertAt < rows.length) {
           const nextRow = rows[insertAt];
-          if ((nextRow.depth || 0) > (parent.depth || 0) || nextRow.kind === 'station') {
+          if ((nextRow.depth || 0) > (parent.depth || 0)) {
             insertAt += 1;
             continue;
           }
           if (nextRow.kind === 'custom') {
             let peek = insertAt;
             while (peek < rows.length && rows[peek].kind === 'custom') peek += 1;
-            if (
-              peek < rows.length &&
-              ((rows[peek].depth || 0) > (parent.depth || 0) || rows[peek].kind === 'station')
-            ) {
+            if (peek < rows.length && (rows[peek].depth || 0) > (parent.depth || 0)) {
               insertAt = peek;
               continue;
             }
@@ -4424,10 +4401,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   const prepStart = modelPhaseAgg(builds, (i) => i.schedule.prepStart);
   const bbr = modelPhaseAgg(builds, (i) => i.schedule.bbr);
   const brrEnd = modelPhaseAgg(builds, (i) => i.schedule.brrEnd);
-  const minEtd = modelPhaseAgg(builds, (i) => i.schedule.etd);
-  const maxMih = modelPhaseAggMax(builds, (i) => i.schedule.mih);
   const maxPbr = modelPhaseAggMax(builds, (i) => i.schedule.pbr);
-  const maxOqcEnd = modelPhaseAggMax(builds, (i) => i.schedule.oqcEnd);
 
   MODEL_PHASE_PREP_TASKS.forEach((task) => {
     const slice = modelPhaseWindowSlice(prepStart, bbr, task.startPct, task.endPct);
@@ -4483,61 +4457,37 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     const rowKeys = buildItemsInSet.flatMap((item) => item.rowKeys || []);
     const primaryLineKey = buildItemsInSet[0].primaryLineKey;
     const hasHold = buildItemsInSet.some((item) => item.hasHold);
-    const mainStart = modelPhaseAgg(buildItemsInSet, (i) => i.schedule.mainStart);
-    const mainEnd = modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.mainEnd);
-    const oqcStart = modelPhaseAgg(buildItemsInSet, (i) => i.schedule.oqcStart);
     const oqcEnd = modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.oqcEnd);
-    const buildEtd = modelPhaseAgg(buildItemsInSet, (i) => i.schedule.etd);
-    const dataStart = addDaysIso(oqcEnd, 1);
-    const dataEndCandidates = [dataStart, buildEtd ? addDaysIso(buildEtd, -1) : null].filter(Boolean).sort();
-    const dataEnd = dataStart && dataEndCandidates.length ? dataEndCandidates[dataEndCandidates.length - 1] : dataStart;
 
-    const stationRows = MODEL_PHASE_BUILD_STATIONS.map((label, idx) => {
-      if (idx === 6) {
-        return {
-          id: `${project.id}_b${buildNo}_station_oqc`,
-          kind: 'station',
-          label,
-          depth: 1,
-          buildNo,
-          startIso: oqcStart,
-          endIso: oqcEnd,
-          gateId: 'oqc',
-          primaryLineKey,
-          rowKeys,
-          hasHold
-        };
-      }
-      if (idx === 7) {
-        return {
-          id: `${project.id}_b${buildNo}_station_data_summary`,
-          kind: 'station',
-          label,
-          depth: 1,
-          buildNo,
-          startIso: dataStart,
-          endIso: dataEnd,
-          gateId: null,
-          primaryLineKey,
-          rowKeys,
-          hasHold
-        };
-      }
-      const slice = modelPhaseSliceWindow(mainStart, mainEnd, 6, idx);
-      return {
-        id: `${project.id}_b${buildNo}_station_${idx}`,
-        kind: 'station',
-        label,
-        depth: 1,
-        buildNo,
-        startIso: slice.startIso,
-        endIso: slice.endIso,
-        gateId: null,
-        primaryLineKey,
-        rowKeys,
-        hasHold
-      };
+    // One row per line: its bar runs from Rotor assembly (the line's main
+    // build start) to its Data summary finish. Lines read side-major — RHS
+    // lines first, then LHS, config sequence order within each side.
+    const lineItems = [...buildItemsInSet].sort((a, b) => {
+      const sideRank = (item) => (item.sideBadge === 'LHS' ? 1 : 0);
+      if (sideRank(a) !== sideRank(b)) return sideRank(a) - sideRank(b);
+      return configSet.indexOf(a.label) - configSet.indexOf(b.label);
     });
+    const lineDataEndOf = (item) => {
+      const dataStart = addDaysIso(item.schedule.oqcEnd, 1);
+      const candidates = [dataStart, item.schedule.etd ? addDaysIso(item.schedule.etd, -1) : null]
+        .filter(Boolean)
+        .sort();
+      return candidates.length ? candidates[candidates.length - 1] : dataStart;
+    };
+    const lineRows = lineItems.map((item) => ({
+      id: `${project.id}_b${buildNo}_${item.label}_${item.sideBadge || 'RHS'}`,
+      kind: 'line',
+      label: item.primaryLineKey,
+      depth: 1,
+      buildNo,
+      startIso: item.schedule.mainStart,
+      endIso: lineDataEndOf(item),
+      gateId: 'main',
+      primaryLineKey: item.primaryLineKey,
+      rowKeys: item.rowKeys || [item.primaryLineKey],
+      hasHold: Boolean(item.hasHold)
+    }));
+    const buildDataEnd = lineRows.map((row) => row.endIso).filter(Boolean).sort().pop() || null;
 
     rows.push({
       id: `${project.id}-build-${buildNo}`,
@@ -4547,39 +4497,46 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       buildNo,
       configChips: configSet,
       startIso: modelPhaseAgg(buildItemsInSet, (i) => i.schedule.mboStart),
-      endIso: dataEnd,
+      endIso: buildDataEnd,
       gateId: 'mbo',
       primaryLineKey,
       rowKeys,
       buildItems: buildItemsInSet,
       hasHold
     });
-    stationRows.forEach((row) => rows.push(row));
+    lineRows.forEach((row) => rows.push(row));
+
+    // Each build signs off on its own: OK2S right after its last OQC finish,
+    // then its ETD to MIH shipment window.
+    rows.push({
+      id: `${project.id}_b${buildNo}_ok2s`,
+      kind: 'milestone',
+      label: 'OK2S',
+      depth: 1,
+      buildNo,
+      configChips: configSet,
+      milestoneIso: oqcEnd ? addDaysIso(oqcEnd, 1) : null,
+      gateId: 'ship',
+      primaryLineKey,
+      rowKeys,
+      hasHold
+    });
+    rows.push({
+      id: `${project.id}_b${buildNo}_shipment`,
+      kind: 'shipment',
+      label: 'Shipment ETD - MIH',
+      depth: 1,
+      buildNo,
+      configChips: configSet,
+      startIso: modelPhaseAgg(buildItemsInSet, (i) => i.schedule.etd),
+      endIso: modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.mih),
+      gateId: 'ship',
+      primaryLineKey: buildItemsInSet[buildItemsInSet.length - 1].primaryLineKey,
+      rowKeys,
+      hasHold: false
+    });
   });
 
-  rows.push({
-    id: `${project.id}-ok2s`,
-    kind: 'milestone',
-    label: 'OK2S',
-    depth: 0,
-    milestoneIso: maxOqcEnd ? addDaysIso(maxOqcEnd, 1) : null,
-    gateId: 'ship',
-    primaryLineKey: firstPrimary,
-    rowKeys: allRowKeys,
-    hasHold: false
-  });
-  rows.push({
-    id: `${project.id}-shipment`,
-    kind: 'shipment',
-    label: 'Shipment ETD → FATP MIH',
-    depth: 0,
-    startIso: minEtd,
-    endIso: maxMih,
-    gateId: 'ship',
-    primaryLineKey: builds[builds.length - 1].primaryLineKey,
-    rowKeys: allRowKeys,
-    hasHold: false
-  });
   rows.push({
     id: `${project.id}-pbr`,
     kind: 'milestone',

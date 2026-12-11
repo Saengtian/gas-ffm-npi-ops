@@ -27,11 +27,11 @@ const api = new Function(
     extractFunction(dataSrc, 'diffDaysIso'),
     extractFunction(dataSrc, 'getDefaultScheduleForRow'),
     dataSrc.slice(constStart, constEnd),
-    'return { MODEL_PHASE_PREP_TASKS, MODEL_PHASE_BUILD_STATIONS, modelPhaseSliceWindow, modelPhaseWindowSlice, buildModelPhaseTaskPlan, getDefaultScheduleForRow, addDaysIso };'
+    'return { MODEL_PHASE_PREP_TASKS, modelPhaseWindowSlice, buildModelPhaseTaskPlan, getDefaultScheduleForRow, addDaysIso };'
   ].join('\n')
 )();
 
-const { buildModelPhaseTaskPlan, getDefaultScheduleForRow } = api;
+const { buildModelPhaseTaskPlan, getDefaultScheduleForRow, addDaysIso } = api;
 
 function makeItem(config, side, mih) {
   return {
@@ -64,7 +64,7 @@ const plan = buildModelPhaseTaskPlan(project, items, custom);
 const labels = plan.map((r) => r.label);
 
 check('row order follows the requested main-task list', () => {
-  assert.deepEqual(labels.slice(0, 8), [
+  assert.deepEqual(labels, [
     'Release Build matrix',
     'Release production requirement and build schedule',
     'Release DFM/DWG/BOM',
@@ -72,15 +72,21 @@ check('row order follows the requested main-task list', () => {
     'Materials order and delivery for each parts',
     'Equipment preparation and line setup plan',
     'BBR',
-    'BRR'
+    'BRR',
+    '1st Build',
+    'ME11-RHS',
+    'ME11-LHS',
+    'OK2S',
+    'Shipment ETD - MIH',
+    '2nd Build',
+    'ME13-RHS',
+    'ME13-LHS',
+    'OK2S',
+    'Shipment ETD - MIH',
+    'PBR',
+    'Extra parallel check'
   ]);
-  assert.equal(labels[8], '1st Build');
-  assert.deepEqual(labels.slice(9, 17), api.MODEL_PHASE_BUILD_STATIONS);
-  assert.equal(labels[17], '2nd Build');
-  assert.deepEqual(labels.slice(18, 26), api.MODEL_PHASE_BUILD_STATIONS);
-  assert.deepEqual(labels.slice(26, 29), ['OK2S', 'Shipment ETD → FATP MIH', 'PBR']);
-  assert.equal(labels[29], 'Extra parallel check');
-  assert.equal(plan.length, 30);
+  assert.equal(plan.length, 20);
 });
 
 check('configs split across the two builds with chips on the parents', () => {
@@ -100,28 +106,72 @@ check('milestones order BBR before BRR before the first MBO', () => {
   assert.equal(brr.kind, 'milestone');
 });
 
-check('each build carries the eight station children, OQC on its gate window', () => {
-  const stations1 = plan.filter((r) => r.kind === 'station' && r.buildNo === 1);
-  assert.equal(stations1.length, 8);
-  const oqc = stations1[6];
-  assert.equal(oqc.label, 'OQC');
-  assert.equal(oqc.gateId, 'oqc');
-  const firstItems = items.filter((i) => i.label === 'ME11');
-  const aggStart = firstItems.map((i) => i.schedule.oqcStart).sort()[0];
-  const aggEnd = firstItems.map((i) => i.schedule.oqcEnd).sort().slice(-1)[0];
-  assert.equal(oqc.startIso, aggStart);
-  assert.equal(oqc.endIso, aggEnd);
-  const rotor = stations1[0];
-  assert.equal(rotor.startIso, firstItems.map((i) => i.schedule.mainStart).sort()[0]);
+check('each build carries one row per line from main build to its data summary', () => {
+  const lines1 = plan.filter((r) => r.kind === 'line' && r.buildNo === 1);
+  assert.equal(lines1.length, 2);
+  assert.deepEqual(lines1.map((r) => r.label), ['ME11-RHS', 'ME11-LHS']);
+  lines1.forEach((row) => {
+    const item = items.find((i) => i.primaryLineKey === row.label);
+    assert.equal(row.startIso, item.schedule.mainStart, `${row.label} start`);
+    const expectedEnd = [addDaysIso(item.schedule.oqcEnd, 1), addDaysIso(item.schedule.etd, -1)].sort().pop();
+    assert.equal(row.endIso, expectedEnd, `${row.label} end`);
+    assert.equal(row.gateId, 'main');
+    assert.deepEqual(row.rowKeys, item.rowKeys);
+  });
+  const lines2 = plan.filter((r) => r.kind === 'line' && r.buildNo === 2);
+  assert.deepEqual(lines2.map((r) => r.label), ['ME13-RHS', 'ME13-LHS']);
 });
 
-check('OK2S sits after the last OQC end and before the last ETD', () => {
-  const ok2s = plan.find((r) => r.label === 'OK2S');
-  const lastOqcEnd = items.map((i) => i.schedule.oqcEnd).sort().slice(-1)[0];
-  const lastEtd = items.map((i) => i.schedule.etd).sort().slice(-1)[0];
-  assert.ok(ok2s.milestoneIso > lastOqcEnd, `${ok2s.milestoneIso} !> ${lastOqcEnd}`);
-  assert.ok(ok2s.milestoneIso < lastEtd, `${ok2s.milestoneIso} !< ${lastEtd}`);
-  assert.equal(ok2s.gateId, 'ship');
+check('lines read side-major: RHS lines first, config order within each side', () => {
+  const fourConfig = [
+    makeItem('ME11', 'RHS', '2026-12-24'),
+    makeItem('ME11', 'LHS', '2026-12-24'),
+    makeItem('ME12', 'RHS', '2026-12-24'),
+    makeItem('ME12', 'LHS', '2026-12-24'),
+    makeItem('ME13', 'RHS', '2027-01-25'),
+    makeItem('ME13', 'LHS', '2027-01-25'),
+    makeItem('ME14', 'RHS', '2027-01-25'),
+    makeItem('ME14', 'LHS', '2027-01-25')
+  ];
+  const p = buildModelPhaseTaskPlan(project, fourConfig, []);
+  assert.deepEqual(
+    p.filter((r) => r.kind === 'line' && r.buildNo === 1).map((r) => r.label),
+    ['ME11-RHS', 'ME12-RHS', 'ME11-LHS', 'ME12-LHS']
+  );
+  assert.deepEqual(
+    p.filter((r) => r.kind === 'line' && r.buildNo === 2).map((r) => r.label),
+    ['ME13-RHS', 'ME14-RHS', 'ME13-LHS', 'ME14-LHS']
+  );
+  const first = p.find((r) => r.label === '1st Build');
+  assert.deepEqual(first.configChips, ['ME11', 'ME12']);
+});
+
+check('each build has its own OK2S after its last OQC finish', () => {
+  const ok2sRows = plan.filter((r) => r.label === 'OK2S');
+  assert.equal(ok2sRows.length, 2);
+  const first = ok2sRows.find((r) => r.buildNo === 1);
+  assert.equal(first.kind, 'milestone');
+  assert.equal(first.gateId, 'ship');
+  assert.deepEqual(first.configChips, ['ME11']);
+  const build1Items = items.filter((i) => i.label === 'ME11');
+  const maxOqcEnd = build1Items.map((i) => i.schedule.oqcEnd).sort().pop();
+  const maxEtd = build1Items.map((i) => i.schedule.etd).sort().pop();
+  assert.equal(first.milestoneIso, addDaysIso(maxOqcEnd, 1));
+  assert.ok(first.milestoneIso < maxEtd, `${first.milestoneIso} !< ${maxEtd}`);
+});
+
+check('each build has its own ETD - MIH shipment window', () => {
+  const shipments = plan.filter((r) => r.kind === 'shipment');
+  assert.equal(shipments.length, 2);
+  const first = shipments.find((r) => r.buildNo === 1);
+  assert.equal(first.label, 'Shipment ETD - MIH');
+  assert.equal(first.gateId, 'ship');
+  assert.deepEqual(first.configChips, ['ME11']);
+  const build1Items = items.filter((i) => i.label === 'ME11');
+  assert.equal(first.startIso, build1Items.map((i) => i.schedule.etd).sort()[0]);
+  assert.equal(first.endIso, build1Items.map((i) => i.schedule.mih).sort().pop());
+  const second = shipments.find((r) => r.buildNo === 2);
+  assert.deepEqual(second.configChips, ['ME13']);
 });
 
 check('custom parallel task is appended with its own dates', () => {
@@ -133,14 +183,14 @@ check('custom parallel task is appended with its own dates', () => {
 });
 
 check('a subtask lands after its parent\'s last child at depth+1', () => {
-  const sub = [{ id: 's1', title: 'Station checklist', startIso: '2026-12-10', endIso: '2026-12-12', parentId: 'PRJ-XTEST-build-1' }];
+  const sub = [{ id: 's1', title: 'Build checklist', startIso: '2026-12-10', endIso: '2026-12-12', parentId: 'PRJ-XTEST-build-1' }];
   const p = buildModelPhaseTaskPlan(project, items, sub);
   const row = p.find((r) => r.customId === 's1');
   assert.ok(row, 'subtask row missing');
   assert.equal(row.depth, 1);
   assert.equal(row.parentId, 'PRJ-XTEST-build-1');
-  const stations = p.filter((r) => r.kind === 'station' && r.buildNo === 1);
-  assert.equal(p.indexOf(row), p.indexOf(stations[stations.length - 1]) + 1);
+  const shipmentIdx = p.findIndex((r) => r.kind === 'shipment' && r.buildNo === 1);
+  assert.equal(p.indexOf(row), shipmentIdx + 1);
 });
 
 check('afterId inserts a custom row between two standard rows', () => {
@@ -163,27 +213,36 @@ check('changing a custom row\'s afterId moves it', () => {
   assert.equal(p2[i2 + 1]?.label, undefined, 'row after PBR should be last');
 });
 
-check('a subtask still lands after the last station when a custom row interleaves the stations', () => {
+check('a subtask still lands after the build\'s last child when a custom row interleaves the lines', () => {
   const customs = [
-    { id: 'x1', title: 'Interleaved row', startIso: '2026-12-05', endIso: '2026-12-06', afterId: 'PRJ-XTEST_b1_station_0' },
+    { id: 'x1', title: 'Interleaved row', startIso: '2026-12-05', endIso: '2026-12-06', afterId: 'PRJ-XTEST_b1_ME11_RHS' },
     { id: 's2', title: 'Build checklist', startIso: '2026-12-10', endIso: '2026-12-12', parentId: 'PRJ-XTEST-build-1' }
   ];
   const p = buildModelPhaseTaskPlan(project, items, customs);
-  const stations = p.filter((r) => r.kind === 'station' && r.buildNo === 1);
-  const lastStationIdx = p.indexOf(stations[stations.length - 1]);
+  const lines = p.filter((r) => r.kind === 'line' && r.buildNo === 1);
+  const shipmentIdx = p.findIndex((r) => r.kind === 'shipment' && r.buildNo === 1);
   const subIdx = p.findIndex((r) => r.customId === 's2');
   assert.ok(subIdx !== -1, 'subtask row missing');
-  assert.equal(subIdx, lastStationIdx + 1, 'subtask must follow the Data summary station');
+  assert.equal(subIdx, shipmentIdx + 1, 'subtask must follow the build\'s shipment row');
   const interIdx = p.findIndex((r) => r.customId === 'x1');
-  assert.ok(interIdx > p.indexOf(stations[0]) && interIdx < lastStationIdx, 'custom row should sit between stations');
+  assert.ok(interIdx > p.indexOf(lines[0]) && interIdx < p.indexOf(lines[lines.length - 1]), 'custom row should sit between the line rows');
 });
 
-check('a single-config model shows only the 1st build', () => {
-  const single = buildModelPhaseTaskPlan(project, [makeItem('ME11', 'RHS', '2026-12-24')], []);
+check('a single-config model shows only the 1st build with its lines', () => {
+  const single = buildModelPhaseTaskPlan(
+    project,
+    [makeItem('ME11', 'RHS', '2026-12-24'), makeItem('ME11', 'LHS', '2026-12-24')],
+    []
+  );
   const labels1 = single.map((r) => r.label);
   assert.ok(labels1.includes('1st Build'));
   assert.ok(!labels1.includes('2nd Build'));
-  assert.equal(single.filter((r) => r.kind === 'station').length, 8);
+  assert.deepEqual(
+    single.filter((r) => r.kind === 'line').map((r) => r.label),
+    ['ME11-RHS', 'ME11-LHS']
+  );
+  assert.equal(single.filter((r) => r.label === 'OK2S').length, 1);
+  assert.equal(single.filter((r) => r.kind === 'shipment').length, 1);
 });
 
 console.log(`\ntest-model-phase-task-plan: ${passed} checks passed`);
