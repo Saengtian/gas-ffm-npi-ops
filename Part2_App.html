@@ -694,8 +694,9 @@ function App() {
   // The stage checklist panel, when open: { projectId, stageId }.
   const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
-  // Projects & Matrix tab ('matrix' | 'timeline'); the Gantt lives there now,
-  // so a view switch to 'timeline' opens Projects on its Timeline tab.
+  // Projects & Matrix tab ('matrix' | 'timeline' | 'dependency'); the Gantt and
+  // the Portfolio Dependency Matrix live there now, so a view switch to
+  // 'timeline' opens Projects on its Timeline tab.
   const [projectsTab, setProjectsTab] = useState('matrix');
   const switchView = (view) => {
     if (view === 'timeline') {

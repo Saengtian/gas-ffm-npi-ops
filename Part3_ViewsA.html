@@ -1699,13 +1699,14 @@ function ProjectsMatrixView({
   // Both live above the early return so the hook order stays fixed.
   const [query, setQuery] = useState('');
   const [sideFirst, setSideFirst] = useState(true);
-  // Build Matrix / Build Timeline tabs. Controlled by the app when it passes
-  // activeTab (so deep links such as the forecast Timeline button can land on
-  // the Gantt); otherwise the view keeps its own tab state.
+  // Build Matrix / Build Timeline / Portfolio Dependency Matrix tabs. Controlled
+  // by the app when it passes activeTab (so deep links such as the forecast
+  // Timeline button can land on the Gantt); otherwise the view keeps its own
+  // tab state.
   const [ownProjectsTab, setOwnProjectsTab] = useState('matrix');
   const projectsTab = activeTab
-    ? activeTab === 'timeline'
-      ? 'timeline'
+    ? activeTab === 'timeline' || activeTab === 'dependency'
+      ? activeTab
       : 'matrix'
     : ownProjectsTab;
   const selectProjectsTab = (next) => {
@@ -1771,8 +1772,32 @@ function ProjectsMatrixView({
       >
         {tr('nav.timeline')}
       </button>
+      <button
+        type="button"
+        role="tab"
+        aria-pressed={projectsTab === 'dependency'}
+        className={tabButtonClass(projectsTab === 'dependency')}
+        onClick={() => selectProjectsTab('dependency')}
+      >
+        {tr('gate.matrixTitle')}
+      </button>
     </div>
   );
+
+  if (projectsTab === 'dependency') {
+    return (
+      <div className="space-y-4">
+        {tabBar}
+        <GateWorkstreamMatrix
+          projects={projects}
+          gateRecords={gateRecords}
+          globalSide={globalSide}
+          scheduleOverrides={scheduleOverrides}
+          onOpenGate={onOpenGate}
+        />
+      </div>
+    );
+  }
 
   if (projectsTab === 'timeline') {
     return (
@@ -3935,7 +3960,6 @@ function GateSignOffView({
     [selectedProject, globalSide]
   );
   const [showBlockers, setShowBlockers] = useState(false);
-  const [showMatrix, setShowMatrix] = useState(false);
   const [addCriterionOpen, setAddCriterionOpen] = useState(false);
   const [addCriterionLabel, setAddCriterionLabel] = useState('New criterion');
 
@@ -4859,35 +4883,6 @@ function GateSignOffView({
         </div>
       </div>
 
-      {/* Step 3 · Portfolio view, after the gate in hand */}
-      <div className="space-y-2">
-        <button
-          type="button"
-          onClick={() => setShowMatrix((open) => !open)}
-          aria-expanded={showMatrix}
-          style={{ minHeight: 44 }}
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
-        >
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              {t('gate.matrixTitle')}
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              {t('gate.matrixNote', { programs: projects.length, gates: NPI_GATES.length })}
-            </p>
-          </div>
-          <ChevronDown className={`w-4 h-4 shrink-0 text-slate-500 transition-transform ${showMatrix ? 'rotate-180' : ''}`} />
-        </button>
-        {showMatrix && (
-          <GateWorkstreamMatrix
-            projects={projects}
-            gateRecords={gateRecords}
-            globalSide={globalSide}
-            scheduleOverrides={scheduleOverrides}
-            onOpenGate={onOpenGate}
-          />
-        )}
-      </div>
       {addCriterionOpen && (
         <AddGateCriterionModal
           lineCount={validKeys.length}
