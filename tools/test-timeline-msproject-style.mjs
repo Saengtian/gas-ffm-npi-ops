@@ -147,6 +147,24 @@ check('the footer explains the shaded column and the % fill', () => {
   assert.ok(ganttSrc.includes('timeline.footer.help'), 'the help footer is not translated');
 });
 
+check('conversion rows hide by default behind a toolbar toggle', () => {
+  assert.ok(ganttSrc.includes('const [showConversions, setShowConversions] = useState(false);'), 'conversions are not hidden by default');
+  assert.ok(ganttSrc.includes('if (!showConversions) return null;'), 'conversion rows are not gated by the toggle');
+  assert.ok(ganttSrc.includes('aria-pressed={showConversions}'), 'the conversions toggle has no pressed state');
+  assert.ok(ganttSrc.includes("tr('timeline.conversions')"), 'the conversions toggle is not translated');
+});
+
+check('zoom offers a Month scale beside Weeks and Days', () => {
+  assert.ok(ganttSrc.includes("setZoomLevel('month')"), 'no month zoom control');
+  assert.ok(ganttSrc.includes("tr('timeline.zoomMonths')"), 'the month zoom is not translated');
+});
+
+check('the program header carries an overall summary bar', () => {
+  assert.ok(ganttSrc.includes('groupSpanDays'), 'the overall bar does not span the program');
+  assert.ok(ganttSrc.includes("tr('timeline.overall')"), 'the overall bar has no translated label');
+  assert.ok(ganttSrc.includes('bg-slate-500/80'), 'the overall bar has no summary styling');
+});
+
 check('every new timeline key exists in English, Thai and Japanese', () => {
   const keys = [
     'timeline.outline.id',
@@ -156,7 +174,10 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
     'timeline.outline.finish',
     'timeline.outline.pct',
     'timeline.footer.today',
-    'timeline.footer.help'
+    'timeline.footer.help',
+    'timeline.conversions',
+    'timeline.zoomMonths',
+    'timeline.overall'
   ];
   for (const key of keys) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');

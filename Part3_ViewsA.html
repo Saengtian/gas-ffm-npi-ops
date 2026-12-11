@@ -2389,8 +2389,11 @@ function BuildTimelineGanttView({
   onOpenSubtasks
 }) {
   const [groupMode, setGroupMode] = useState('side'); // 'side' | 'config'
-  const [sequenceMode, setSequenceMode] = useState('lhs-first'); // 'lhs-first' | 'rhs-first' | 'readiness'
-  const [zoomLevel, setZoomLevel] = useState('week'); // 'week' | 'day'
+  const [sequenceMode, setSequenceMode] = useState('readiness'); // 'lhs-first' | 'rhs-first' | 'readiness'
+  const [zoomLevel, setZoomLevel] = useState('week'); // 'month' | 'week' | 'day'
+  // Conversion rows are hidden by default — they break up the build runs and
+  // were the main noise in the board. The toolbar toggle brings them back.
+  const [showConversions, setShowConversions] = useState(false);
   const [collapsedProjects, setCollapsedProjects] = useState({}); // projectId -> true
   const boardScrollRef = useRef(null);
 
@@ -2636,7 +2639,7 @@ function BuildTimelineGanttView({
     return { minIso, maxIso, totalDays };
   }, [allBuildRows, timelineGroups]);
 
-  const dayWidthPx = zoomLevel === 'day' ? 28 : 14;
+  const dayWidthPx = zoomLevel === 'month' ? 5 : zoomLevel === 'day' ? 28 : 14;
   const chartWidthPx = timelineBounds.totalDays * dayWidthPx;
 
   const getOffsetPx = (iso) => diffDaysIso(timelineBounds.minIso, iso) * dayWidthPx;
@@ -2725,132 +2728,73 @@ function BuildTimelineGanttView({
 
   return (
     <div className="space-y-5">
-      {/* Timeline KPI Summary List */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Active Sequence Rule</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {formatShortDate(timelineBounds.minIso)} – {formatShortDate(timelineBounds.maxIso)} ·{' '}
-              {summaryStats.totalRows} runs
-            </div>
-          </div>
-          <div className="text-base font-bold text-slate-900 dark:text-slate-100 text-right">
+      {/* Timeline KPI Summary Strip (compact) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Active Sequence Rule</div>
+          <div className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
             {tr(sequenceLabelMap[sequenceMode])}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            {formatShortDate(timelineBounds.minIso)} – {formatShortDate(timelineBounds.maxIso)} ·{' '}
+            {summaryStats.totalRows} runs
           </div>
         </div>
 
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Next FATP MIH Target</div>
-            {summaryStats.nextMih && (
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Next FATP MIH Target</div>
+          {summaryStats.nextMih ? (
+            <>
+              <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                {formatShortDate(summaryStats.nextMih.mih)}{' '}
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  (T-{summaryStats.nextMih.daysLeft}d)
+                </span>
+              </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {summaryStats.nextMih.model} · {summaryStats.nextMih.config}
               </div>
-            )}
-          </div>
-          {summaryStats.nextMih ? (
-            <div className="text-base font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0 text-right">
-              {formatShortDate(summaryStats.nextMih.mih)}{' '}
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                (T-{summaryStats.nextMih.daysLeft}d)
-              </span>
-            </div>
+            </>
           ) : (
-            <div className="text-base font-bold text-slate-500 dark:text-slate-400 shrink-0">—</div>
+            <div className="text-sm font-bold text-slate-500 dark:text-slate-400">—</div>
           )}
         </div>
 
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Line Conversions (LHS ↔ RHS)</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Minimized by batching configs per side
-            </div>
-          </div>
-          <div className="text-base font-bold text-amber-700 dark:text-amber-300 tabular-nums shrink-0 text-right">
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Line Conversions (LHS ↔ RHS)</div>
+          <div className="text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums leading-none">
             {totalConversions}{' '}
-            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
               ({totalConversions * 2}d changeover)
             </span>
           </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            Minimized by batching configs per side
+          </div>
         </div>
 
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Gate Holds on Schedule</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {summaryStats.heldCount > 0
-                ? 'Ka Shui OMM / IQC containment holds'
-                : 'All scheduled lines clear'}
-            </div>
-          </div>
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Gate Holds on Schedule</div>
           <div
-            className={`text-base font-bold tabular-nums shrink-0 ${
+            className={`text-lg font-bold tabular-nums leading-none ${
               summaryStats.heldCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {summaryStats.heldCount}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {summaryStats.heldCount > 0
+              ? 'Ka Shui OMM / IQC containment holds'
+              : 'All scheduled lines clear'}
           </div>
         </div>
       </div>
 
       {/* Interactive Gantt Board */}
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-        {/* Toolbar: Sequence Priority + View Mode + Zoom */}
+        {/* Toolbar: View Mode + Zoom */}
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Sequence Priority Control */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Line Sequence Priority:
-              </span>
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGroupMode('side');
-                    setSequenceMode('lhs-first');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    groupMode === 'side' && sequenceMode === 'lhs-first'
-                      ? 'bg-sky-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {tr('timeline.sequenceLhs')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGroupMode('side');
-                    setSequenceMode('rhs-first');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    groupMode === 'side' && sequenceMode === 'rhs-first'
-                      ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {tr('timeline.sequenceRhs')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGroupMode('side');
-                    setSequenceMode('readiness');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    groupMode === 'side' && sequenceMode === 'readiness'
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {tr('timeline.sequenceReadiness')}
-                </button>
-              </div>
-            </div>
-
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
@@ -2914,6 +2858,15 @@ function BuildTimelineGanttView({
               <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800">
                 <button
                   type="button"
+                  onClick={() => setZoomLevel('month')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    zoomLevel === 'month' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {tr('timeline.zoomMonths')}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setZoomLevel('week')}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
                     zoomLevel === 'week' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
@@ -2931,6 +2884,19 @@ function BuildTimelineGanttView({
                   {tr('timeline.zoomDays')}
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowConversions((on) => !on)}
+                aria-pressed={showConversions}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                  showConversions
+                    ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {tr('timeline.conversions')}
+              </button>
 
               {onRealignSchedules ? (
                 <button
@@ -3076,6 +3042,8 @@ function BuildTimelineGanttView({
                           {w.label}
                         </div>
                       ))
+                    : zoomLevel === 'month'
+                    ? null
                     : calendarTicks.days.map((d) => (
                         <div
                           key={d.iso}
@@ -3105,6 +3073,17 @@ function BuildTimelineGanttView({
                   .map((it) => it.schedule.mih)
                   .filter(Boolean)
                   .sort()[0];
+                const groupStartIso = groupBuildRows
+                  .map((it) => it.schedule.prepStart)
+                  .filter(Boolean)
+                  .sort()[0];
+                const groupEndIso = groupBuildRows
+                  .map((it) => it.schedule.mih)
+                  .filter(Boolean)
+                  .sort()
+                  .slice(-1)[0];
+                const groupSpanDays =
+                  groupStartIso && groupEndIso ? Math.max(1, diffDaysIso(groupStartIso, groupEndIso) + 1) : 0;
 
                 return (
                 <div key={project.id}>
@@ -3136,7 +3115,7 @@ function BuildTimelineGanttView({
                       <StatusBadge status={project.status} />
                     </div>
                     <div
-                      className="relative flex-1 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2"
+                      className="relative flex-1 px-3 pt-2 pb-3 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2"
                       style={{ width: `${chartWidthPx}px` }}
                     >
                       <span className="truncate">
@@ -3144,6 +3123,19 @@ function BuildTimelineGanttView({
                           ? `${groupBuildRows.length} runs · next MIH ${groupNextMih ? formatShortDate(groupNextMih) : '—'}${groupHolds > 0 ? ` · ${groupHolds} hold` : ''}`
                           : `${project.moRange} · ${project.lineSpec}`}
                       </span>
+                      {groupStartIso && groupEndIso && (
+                        <div
+                          className="absolute bottom-0.5 h-1 rounded-sm bg-slate-500/80 dark:bg-slate-400/80 pointer-events-none"
+                          style={{
+                            left: `${getOffsetPx(groupStartIso)}px`,
+                            width: `${Math.max(dayWidthPx, groupSpanDays * dayWidthPx)}px`
+                          }}
+                          title={`${tr('timeline.overall')}: ${formatShortDate(groupStartIso)} – ${formatShortDate(groupEndIso)} · ${groupSpanDays}d`}
+                        >
+                          <span className="absolute -left-0.5 -top-0.5 h-2 w-1 rounded-sm bg-slate-700 dark:bg-slate-300" />
+                          <span className="absolute -right-0.5 -top-0.5 h-2 w-1 rounded-sm bg-slate-700 dark:bg-slate-300" />
+                        </div>
+                      )}
                       {showTodayLine && (
                         <div
                           style={{ left: `${todayOffsetPx}px`, width: `${dayWidthPx}px` }}
@@ -3156,6 +3148,7 @@ function BuildTimelineGanttView({
                   {/* Sequenced Build & Line Conversion Rows */}
                   {!isCollapsed && items.map((item) => {
                     if (item.type === 'conversion') {
+                      if (!showConversions) return null;
                       const leftPx = getOffsetPx(item.startIso);
                       const spanDays = Math.max(1, diffDaysIso(item.startIso, item.endIso) + 1);
                       const widthPx = Math.max(24, spanDays * dayWidthPx);
@@ -3343,7 +3336,15 @@ function BuildTimelineGanttView({
                           )}
 
                           {/* Vertical Gridlines */}
-                          {zoomLevel === 'week'
+                          {zoomLevel === 'month'
+                            ? calendarTicks.months.map((m) => (
+                                <div
+                                  key={m.key}
+                                  style={{ left: `${m.startIdx * dayWidthPx}px` }}
+                                  className="absolute top-0 bottom-0 border-l border-slate-200 dark:border-slate-700 pointer-events-none"
+                                />
+                              ))
+                            : zoomLevel === 'week'
                             ? calendarTicks.weeks.map((w) => (
                                 <div
                                   key={w.iso}
@@ -4183,92 +4184,84 @@ function GateSignOffView({
 
   return (
     <div className="space-y-5">
-      {/* Portfolio + program KPI list */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('gate.activeScope')}</span>
-              <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 whitespace-nowrap">
-                {t('gate.inScope')}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {t('gate.scopeNote')}
-            </div>
+      {/* Portfolio + program KPI strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-col justify-between gap-1.5 min-h-[96px]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('gate.activeScope')}</div>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 whitespace-nowrap">
+              {t('gate.inScope')}
+            </span>
           </div>
-          <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+          <div className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums leading-none">
             {t('gate.scopePrograms', { programs: projects.length, lines: portfolioLineCount })}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {t('gate.scopeNote')}
           </div>
         </div>
 
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('gate.gatePass')}</span>
-              <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
-                {programLabel}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {programBlockedGates > 0 ? (
-                <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                  {programBlockedGates === 1
-                    ? t('gate.onHoldOne')
-                    : t('gate.onHold', { n: programBlockedGates })}
-                </span>
-              ) : (
-                t('gate.noBlocked')
-              )}
-            </div>
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-col justify-between gap-1.5 min-h-[96px]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('gate.gatePass')}</div>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
+              {programLabel}
+            </span>
           </div>
-          <div className="text-base font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
+          <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300 tabular-nums leading-none">
             {programApprovedGates}
             <span className="text-sm font-normal text-slate-500 dark:text-slate-400">/{programTotalGates}</span>
           </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {programBlockedGates > 0 ? (
+              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                {programBlockedGates === 1
+                  ? t('gate.onHoldOne')
+                  : t('gate.onHold', { n: programBlockedGates })}
+              </span>
+            ) : (
+              t('gate.noBlocked')
+            )}
+          </div>
         </div>
 
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('gate.pending')}</span>
-              <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
-                {programLabel}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {programPendingGateCount === 1
-                ? t('gate.awaitingOne')
-                : t('gate.awaiting', { n: programPendingGateCount })}
-            </div>
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-col justify-between gap-1.5 min-h-[96px]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('gate.pending')}</div>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
+              {programLabel}
+            </span>
           </div>
-          <div className="text-base font-bold text-amber-700 dark:text-amber-300 tabular-nums shrink-0">
+          <div className="text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums leading-none">
             {programPendingSignOffs}
           </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {programPendingGateCount === 1
+              ? t('gate.awaitingOne')
+              : t('gate.awaiting', { n: programPendingGateCount })}
+          </div>
         </div>
 
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('gate.kpiTasks')}</span>
-              <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
-                {programLabel}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {programBlockedTasks > 0 ? (
-                <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                  {programBlockedTasks === 1
-                    ? t('gate.blockedItemOne')
-                    : t('gate.blockedItems', { n: programBlockedTasks })}
-                </span>
-              ) : (
-                t('gate.allProgressing')
-              )}
-            </div>
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-col justify-between gap-1.5 min-h-[96px]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('gate.kpiTasks')}</div>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 whitespace-nowrap">
+              {programLabel}
+            </span>
           </div>
-          <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+          <div className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums leading-none">
             {programOpenTasks}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            {programBlockedTasks > 0 ? (
+              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                {programBlockedTasks === 1
+                  ? t('gate.blockedItemOne')
+                  : t('gate.blockedItems', { n: programBlockedTasks })}
+              </span>
+            ) : (
+              t('gate.allProgressing')
+            )}
           </div>
         </div>
       </div>
