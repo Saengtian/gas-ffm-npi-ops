@@ -7,9 +7,20 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@110` (as of 2026-12-11, build `fbd6dee`) |
+| Version | `@111` (as of 2026-12-11, build `d77c5e8`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@111` restyles Build Timeline like Microsoft Project and gives the Portfolio
+Dependency Matrix its own Projects &amp; Matrix tab. The Timeline now uses thin
+flat bars with a `% complete` fill from each stage gate's decided approvers,
+black milestone diamonds, dependency arrows (Preparation → MBO → Main → OQC →
+ETD), a shaded today column, and a 400px outline pane with ID · Task · Duration
+· Start · Finish · %. The dependency matrix leaves the collapsed Step 3 section
+in Gate Sign-Off and becomes the third Projects &amp; Matrix tab, keeping the
+same scope filter and gate-cell navigation. Guarded by
+`tools/test-timeline-msproject-style.mjs` and
+`tools/test-dependency-matrix-tab.mjs`.
 
 `@110` moves Build Timeline (Gantt) into Projects &amp; Matrix as a dedicated tab:
 the module leaves the nav rail and renders beside the Build Matrix tab, with
