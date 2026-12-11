@@ -1693,19 +1693,21 @@ function ProjectsMatrixView({
   onReschedule,
   onRealignSchedules,
   stageSubtasks,
-  onOpenSubtasks
+  onOpenSubtasks,
+  gateView = null,
+  gateBadge = 0
 }) {
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
   const [query, setQuery] = useState('');
   const [sideFirst, setSideFirst] = useState(true);
-  // Build Matrix / Build Timeline / Portfolio Dependency Matrix tabs. Controlled
-  // by the app when it passes activeTab (so deep links such as the forecast
-  // Timeline button can land on the Gantt); otherwise the view keeps its own
-  // tab state.
+  // Build Matrix / Build Timeline / Portfolio Dependency Matrix / Gate Sign-Off
+  // tabs. Controlled by the app when it passes activeTab (so deep links such as
+  // a gate cell can land on the dossier); otherwise the view keeps its own tab
+  // state.
   const [ownProjectsTab, setOwnProjectsTab] = useState('matrix');
   const projectsTab = activeTab
-    ? activeTab === 'timeline' || activeTab === 'dependency'
+    ? activeTab === 'timeline' || activeTab === 'dependency' || activeTab === 'gate'
       ? activeTab
       : 'matrix'
     : ownProjectsTab;
@@ -1781,8 +1783,31 @@ function ProjectsMatrixView({
       >
         {tr('gate.matrixTitle')}
       </button>
+      <button
+        type="button"
+        role="tab"
+        aria-pressed={projectsTab === 'gate'}
+        className={tabButtonClass(projectsTab === 'gate')}
+        onClick={() => selectProjectsTab('gate')}
+      >
+        {tr('nav.gates')}
+        {gateBadge > 0 && (
+          <span className="ml-1.5 rounded px-1 py-0.5 text-[11px] font-bold tabular-nums bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+            {gateBadge}
+          </span>
+        )}
+      </button>
     </div>
   );
+
+  if (projectsTab === 'gate') {
+    return (
+      <div className="space-y-4">
+        {tabBar}
+        {gateView}
+      </div>
+    );
+  }
 
   if (projectsTab === 'dependency') {
     return (

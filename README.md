@@ -85,7 +85,7 @@ The sidebar has 17 entries. `Program Setup & Products` opens as a modal.
 |---|---|
 | **Program Overview** | KPI tiles (FPY, Final Yield, Line Efficiency, Customer Claims, Annual Cost Saving, Shipment to MIH), build progress, recent production, active gate tasks. |
 | **My Actions** | Every owed signature, blocked gate, late task, stale case and data gap, ranked by urgency. Check it first each day. |
-| **Projects & Matrix** | Program cards and the Multi-Vendor Split Build Matrix (Config × Side). |
+| **Build Plan & Status** | Program cards and the Multi-Vendor Split Build Matrix (Config × Side). |
 | **Program Setup & Products** | Initialize a program and maintain the Product Master. |
 | **Build Timeline** | Milestone Gantt; drag bars to reschedule, click a bar to open the gate dossier. |
 | **Tasks & AIL** | Task list/Kanban and the Action Item List. |
@@ -106,7 +106,7 @@ The sidebar has 17 entries. `Program Setup & Products` opens as a modal.
 **Every morning (all roles):** open **My Actions**, pick your owner, clear
 *Owed signature*, *Blocked gate* and *Overdue task* first.
 
-**NPI engineer:** Program Setup & Products → Projects & Matrix (add Config/Side) →
+**NPI engineer:** Program Setup & Products → Build Plan & Status (add Config/Side) →
 Tasks & AIL → Build Timeline → Gate Sign-Off (attach Drive evidence, collect
 signatures) → check Sign-off Ledger.
 

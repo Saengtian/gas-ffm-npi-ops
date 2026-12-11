@@ -56,11 +56,11 @@ program or product. The spreadsheet must be shared with them as **Editor**.
    Family`, `Fan Side`, `MO (SPP Range)`, `Customer / FATP`, `Program Leader`,
    `Lead Engineer`.
 4. Press **Initialize Program**, then **Close**.
-5. Open **Projects & Matrix** and add the needed **Config / Side** rows.
+5. Open **Build Plan & Status** and add the needed **Config / Side** rows.
 
 ## 5. Build matrix and timeline
 
-1. **Projects & Matrix** — edit or add Config/Side rows, APN/Rev, 7E code,
+1. **Build Plan & Status** — edit or add Config/Side rows, APN/Rev, 7E code,
    vendor split/DOE, shipment and FATP MIH quantities.
 2. **Build Timeline** — drag a bar to move a step, or drag its edge to resize
    (Esc cancels; conflicting ranges are refused).

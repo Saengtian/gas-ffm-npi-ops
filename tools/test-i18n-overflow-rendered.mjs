@@ -36,7 +36,7 @@ const SCOPE_WIDTHS = [390, 768, 1024, 1280];
 // The rail's four groups, with each group's entries in render order.
 const GROUPS = [
   ['overview', 'projects', 'production'],
-  ['actions', 'tasks', 'gates', 'feedback'],
+  ['actions', 'tasks', 'feedback'],
   ['setup', 'ledger', 'cpk', 'costs'],
   ['quality', 'forecast', 'team', 'reports', 'settings']
 ];
@@ -142,6 +142,16 @@ const WALK_PROBE = `(async () => {
         tab.click();
         await sleep(400);
         views.push({ id: 'timeline', tables: measureTables() });
+
+        // Gate Sign-Off is a tab in Projects & Matrix too. Its label may carry
+        // the pending sign-off count, so match the prefix rather than equality.
+        const gateTab = [...document.querySelectorAll('button[role="tab"]')].find((button) =>
+          (button.textContent || '').trim().startsWith(FFM.tr('nav.gates'))
+        );
+        if (!gateTab) return { error: 'the Gate Sign-Off tab (' + FFM.tr('nav.gates') + ') was not rendered' };
+        gateTab.click();
+        await sleep(400);
+        views.push({ id: 'gates', tables: measureTables() });
       }
     }
   }

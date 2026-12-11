@@ -26,18 +26,17 @@ const BOOT = `
     const tr = FFM.tr;
     const nav = document.querySelector('nav');
     if (!nav) return 'the navigation rail was not rendered';
-    const group = [...nav.querySelectorAll('button[aria-expanded]')].find(
-      (button) => button.textContent.indexOf(tr('nav.decide')) >= 0
+    const projectsItem = [...nav.querySelectorAll('button')].find(
+      (button) => button.textContent.indexOf(tr('nav.projects')) >= 0
     );
-    if (group && group.getAttribute('aria-expanded') === 'false') {
-      group.click();
-      await sleep(250);
-    }
-    const item = [...nav.querySelectorAll('button')].find(
-      (button) => button.textContent.indexOf(tr('nav.gates')) >= 0
+    if (!projectsItem) return 'the Build Plan & Status nav item was not rendered';
+    projectsItem.click();
+    await sleep(900);
+    const gateTab = [...document.querySelectorAll('[role="tab"]')].find(
+      (tab) => tab.textContent.indexOf(tr('nav.gates')) >= 0
     );
-    if (!item) return 'the Gate Sign-Off nav item was not rendered';
-    item.click();
+    if (!gateTab) return 'the Gate Sign-Off tab was not rendered';
+    gateTab.click();
     await sleep(900);
     const prefix = tr('gate.addCriterion') + ':';
     const addButtons = () =>

@@ -694,13 +694,13 @@ function App() {
   // The stage checklist panel, when open: { projectId, stageId }.
   const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
-  // Projects & Matrix tab ('matrix' | 'timeline' | 'dependency'); the Gantt and
-  // the Portfolio Dependency Matrix live there now, so a view switch to
-  // 'timeline' opens Projects on its Timeline tab.
+  // Build Plan & Status tab ('matrix' | 'timeline' | 'dependency' | 'gate');
+  // the Gantt, the Portfolio Dependency Matrix and the Gate Sign-Off dossier
+  // live there now, so a view switch to 'timeline' or 'gates' opens it.
   const [projectsTab, setProjectsTab] = useState('matrix');
   const switchView = (view) => {
-    if (view === 'timeline') {
-      setProjectsTab('timeline');
+    if (view === 'timeline' || view === 'gates') {
+      setProjectsTab(view === 'gates' ? 'gate' : 'timeline');
       setActiveView('projects');
     } else {
       setActiveView(view);
@@ -4271,7 +4271,8 @@ function App() {
     setSelectedLineKey(defaultLine);
     setSelectedLineKeys([defaultLine]);
     setSelectedGateId(gateId);
-    setActiveView('gates');
+    setProjectsTab('gate');
+    setActiveView('projects');
     setMobileMenuOpen(false);
   };
 
@@ -4323,7 +4324,6 @@ function App() {
       badge: globalStats.openTasks,
       help: 'AIL = Action Item List — open corrective actions with an owner and due date'
     },
-    { id: 'gates', label: t('nav.gates'), icon: ShieldCheck, badge: globalStats.pendingSignOffs },
     { id: 'ledger', label: t('nav.ledger'), icon: FileSpreadsheet },
     {
       id: 'cpk',
@@ -4361,7 +4361,7 @@ function App() {
   // Four task-based groups replace 17 flat siblings. One group is open at a time.
   const navGroups = [
     { id: 'run', label: t('nav.run'), ids: ['overview', 'projects', 'production'] },
-    { id: 'decide', label: t('nav.decide'), ids: ['actions', 'gates', 'tasks', 'feedback'] },
+    { id: 'decide', label: t('nav.decide'), ids: ['actions', 'tasks', 'feedback'] },
     { id: 'record', label: t('nav.record'), ids: ['setup', 'ledger', 'cpk', 'costs'] },
     { id: 'review', label: t('nav.review'), ids: ['quality', 'forecast', 'team', 'reports', 'settings'] }
   ];
@@ -4376,7 +4376,6 @@ function App() {
     projects: t('nav.projects'),
     setup: t('nav.setup'),
     tasks: t('nav.tasks'),
-    gates: t('nav.gates'),
     ledger: t('nav.ledger'),
     cpk: t('nav.cpk'),
     costs: t('nav.costs'),
@@ -4435,6 +4434,68 @@ function App() {
       fullWidthOnMobile: true
     }
   ];
+
+  // Gate Sign-Off is a Build Plan & Status tab now, so the dossier workspace is
+  // built here once and handed to the tab. The empty-scope guard stays with it.
+  const gateDossierView =
+    scopedProjects.length === 0 ? (
+      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+        No programs match the current scope. Reset filters above to view the gate dossier.
+      </div>
+    ) : (
+      <GateSignOffView
+        projects={scopedProjects}
+        selectedProject={
+          scopedProjects.find((p) => p.id === selectedProject.id) ||
+          scopedProjects[0]
+        }
+        onSelectProject={(id) => {
+          setSelectedProjectId(id);
+          const p = projects.find((x) => x.id === id);
+          if (p) {
+            const variants = getLineVariantsForProject(p).filter(
+              (v) => globalSide === 'ALL' || v.side === globalSide
+            );
+            const firstLine = variants[0]?.key || getLineVariantsForProject(p)[0]?.key || 'ME11-RHS';
+            setSelectedGateId(p.currentGateId);
+            setSelectedLineKey(firstLine);
+            setSelectedLineKeys([firstLine]);
+          }
+        }}
+        globalSide={globalSide}
+        selectedLineKey={selectedLineKey}
+        selectedLineKeys={selectedLineKeys}
+        onUpdateSelectedLines={(keys, primaryKey) => {
+          setSelectedLineKeys(keys);
+          if (primaryKey) setSelectedLineKey(primaryKey);
+        }}
+        selectedGateId={selectedGateId}
+        onSelectGate={setSelectedGateId}
+        gateRecords={scopedGateRecords}
+        scheduleOverrides={scheduleOverrides}
+        tasks={tasks}
+        onOpenGate={navigateToGate}
+        onToggleCriterion={handleToggleCriterion}
+        onAddCriterion={handleAddCriterion}
+        onDeleteCriterion={handleDeleteCriterion}
+        onAddApprover={handleAddApprover}
+        onDeleteApprover={handleDeleteApprover}
+        onOpenSignOffModal={(approverIdx, targetKeys) =>
+          setSignOffModal({
+            projectId: (
+              scopedProjects.find((p) => p.id === selectedProject.id) ||
+              scopedProjects[0]
+            ).id,
+            lineKeys: targetKeys,
+            gateId: selectedGateId,
+            approverIndex: approverIdx
+          })
+        }
+        onFinalizeGate={handleFinalizeGate}
+        onAddEvidence={handleAddGateEvidence}
+        onSelectTask={(id) => setActiveTaskDrawerId(id)}
+      />
+    );
 
   return (
     <ErrorBoundary>
@@ -5132,6 +5193,8 @@ function App() {
                     onRealignSchedules={handleRealignSchedules}
                     stageSubtasks={stageSubtasks}
                     onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
+                    gateView={gateDossierView}
+                    gateBadge={globalStats.pendingSignOffs}
                   />
                 );
               case 'tasks':
@@ -5145,68 +5208,6 @@ function App() {
                 );
               case 'ledger':
                 return <SignOffLedgerView gateRecords={scopedGateRecords} projects={scopedProjects} />;
-              case 'gates':
-                if (scopedProjects.length === 0) {
-                  return (
-                    <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                      No programs match the current scope. Reset filters above to view the gate dossier.
-                    </div>
-                  );
-                }
-                return (
-                  <GateSignOffView
-                    projects={scopedProjects}
-                    selectedProject={
-                      scopedProjects.find((p) => p.id === selectedProject.id) ||
-                      scopedProjects[0]
-                    }
-                    onSelectProject={(id) => {
-                      setSelectedProjectId(id);
-                      const p = projects.find((x) => x.id === id);
-                      if (p) {
-                        const variants = getLineVariantsForProject(p).filter(
-                          (v) => globalSide === 'ALL' || v.side === globalSide
-                        );
-                        const firstLine = variants[0]?.key || getLineVariantsForProject(p)[0]?.key || 'ME11-RHS';
-                        setSelectedGateId(p.currentGateId);
-                        setSelectedLineKey(firstLine);
-                        setSelectedLineKeys([firstLine]);
-                      }
-                    }}
-                    globalSide={globalSide}
-                    selectedLineKey={selectedLineKey}
-                    selectedLineKeys={selectedLineKeys}
-                    onUpdateSelectedLines={(keys, primaryKey) => {
-                      setSelectedLineKeys(keys);
-                      if (primaryKey) setSelectedLineKey(primaryKey);
-                    }}
-                    selectedGateId={selectedGateId}
-                    onSelectGate={setSelectedGateId}
-                    gateRecords={scopedGateRecords}
-                    scheduleOverrides={scheduleOverrides}
-                    tasks={tasks}
-                    onOpenGate={navigateToGate}
-                    onToggleCriterion={handleToggleCriterion}
-                    onAddCriterion={handleAddCriterion}
-                    onDeleteCriterion={handleDeleteCriterion}
-                    onAddApprover={handleAddApprover}
-                    onDeleteApprover={handleDeleteApprover}
-                    onOpenSignOffModal={(approverIdx, targetKeys) =>
-                      setSignOffModal({
-                        projectId: (
-                          scopedProjects.find((p) => p.id === selectedProject.id) ||
-                          scopedProjects[0]
-                        ).id,
-                        lineKeys: targetKeys,
-                        gateId: selectedGateId,
-                        approverIndex: approverIdx
-                      })
-                    }
-                    onFinalizeGate={handleFinalizeGate}
-                    onAddEvidence={handleAddGateEvidence}
-                    onSelectTask={(id) => setActiveTaskDrawerId(id)}
-                  />
-                );
               case 'cpk':
                 return (
                   <CpkMasterSpecsView

@@ -67,7 +67,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 
 **วิธีใช้:** เลือก Owner → เลือกประเภท → อ่านความเร่งด่วน/อายุงาน → คลิก action link เพื่อไปยังต้นทาง ควรเช็กหน้านี้ก่อนเริ่มงานทุกวัน
 
-### 5.3 Projects & Matrix
+### 5.3 Build Plan & Status
 ชื่อหน้า: *Projects & Multi-Vendor Split Build Matrix*  
 การ์ดโปรแกรมแสดง model, phase, status, family, ช่วง MO, spec, manager, leader, PE, customer, ETD ด้านล่างเป็นตาราง `Multi-Vendor Split Build Matrix` แบบ Config × Side พร้อม APN/Rev, 7E Code, Vendor Split/DOE, ยอด shipment, additional, FATP MIH และ `Grand Total`
 
@@ -220,7 +220,7 @@ KPI หลักพร้อมเป้าหมาย: `First Pass Yield (FPY)
 
 **ทุกเช้า (ทุกบทบาท):** เปิด `My Actions` → เลือก Owner ของตัวเอง → จัดการ `Owed signature`, `Blocked gate`, `Overdue task` ก่อน
 
-**NPI engineer:** `Program Setup & Products` → `Projects & Matrix` (เพิ่ม Config/Side) → `Tasks & AIL` → `Build Timeline` → `Gate Sign-Off` (แนบหลักฐานใน Drive + ให้แต่ละบทบาทเซ็น) → ตรวจ `Sign-off Ledger`
+**NPI engineer:** `Program Setup & Products` → `Build Plan & Status` (เพิ่ม Config/Side) → `Tasks & AIL` → `Build Timeline` → `Gate Sign-Off` (แนบหลักฐานใน Drive + ให้แต่ละบทบาทเซ็น) → ตรวจ `Sign-off Ledger`
 
 **Approver:** `My Actions` → `Owed signature` → `Gate Sign-Off` → ติ๊ก exit criteria → เซ็นด้วย decision ของตัวเอง → ตรวจ `Sign-off Ledger`
 

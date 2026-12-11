@@ -43,7 +43,7 @@ const WIDTHS = [
 // renders them (navItems order, filtered per group). `setup` is the dialog.
 const GROUPS = [
   { label: 'Run', views: ['overview', 'projects', 'production'] },
-  { label: 'Decide', views: ['actions', 'tasks', 'gates', 'feedback'] },
+  { label: 'Decide', views: ['actions', 'tasks', 'feedback'] },
   { label: 'Record', views: ['setup', 'ledger', 'cpk', 'costs'] },
   { label: 'Review', views: ['quality', 'forecast', 'team', 'reports', 'settings'] }
 ];
