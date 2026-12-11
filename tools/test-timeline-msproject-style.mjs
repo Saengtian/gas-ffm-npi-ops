@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dataSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8').replace(/\r\n/g, '\n');
+const viewsSrc = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
+
+/** Slice one top-level `function NAME(...) { ... }` out of a source part. */
+function extractFunction(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  assert.ok(start !== -1, `${name} not found in source`);
+  const end = src.indexOf('\n}\n', start);
+  assert.ok(end !== -1, `${name} has no closing brace`);
+  return src.slice(start, end + 2);
+}
+
+const api = new Function(
+  [
+    extractFunction(dataSrc, 'isDecidedApproverDecision'),
+    extractFunction(dataSrc, 'stageGateProgressPct'),
+    extractFunction(dataSrc, 'gateDossiersProgressPct'),
+    extractFunction(dataSrc, 'ganttLineProgressPct'),
+    'return { isDecidedApproverDecision, stageGateProgressPct, gateDossiersProgressPct, ganttLineProgressPct };'
+  ].join('\n')
+)();
+
+const { isDecidedApproverDecision, stageGateProgressPct, gateDossiersProgressPct, ganttLineProgressPct } = api;
+
+const ganttStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
+const ganttEnd = viewsSrc.indexOf('// VIEW 3:', ganttStart);
+assert.ok(ganttStart !== -1 && ganttEnd > ganttStart, 'BuildTimelineGanttView slice not found');
+const ganttSrc = viewsSrc.slice(ganttStart, ganttEnd);
+
+let passed = 0;
+function check(label, fn) {
+  fn();
+  passed += 1;
+  console.log(`  ok ${passed}. ${label}`);
+}
+
+check('only Approved, Conditional and Rejected count as decided', () => {
+  assert.equal(isDecidedApproverDecision('Approved'), true);
+  assert.equal(isDecidedApproverDecision('Conditional'), true);
+  assert.equal(isDecidedApproverDecision('Rejected'), true);
+  assert.equal(isDecidedApproverDecision('Pending'), false);
+  assert.equal(isDecidedApproverDecision(''), false);
+  assert.equal(isDecidedApproverDecision(null), false);
+});
+
+check('a stage gate reads decided approvers over all approver slots', () => {
+  const dossier = {
+    approvers: [
+      { decision: 'Approved' },
+      { decision: 'Pending' },
+      { decision: 'Conditional' },
+      { decision: 'Rejected' }
+    ]
+  };
+  assert.equal(stageGateProgressPct(dossier), 75);
+});
+
+check('a gate with no approvers or no dossier reads 0%', () => {
+  assert.equal(stageGateProgressPct({ approvers: [] }), 0);
+  assert.equal(stageGateProgressPct({}), 0);
+  assert.equal(stageGateProgressPct(null), 0);
+});
+
+check('progress rounds to a whole percent', () => {
+  assert.equal(stageGateProgressPct({ approvers: [{ decision: 'Approved' }, { decision: 'Pending' }, { decision: 'Pending' }] }), 33);
+  assert.equal(stageGateProgressPct({ approvers: [{ decision: 'Approved' }, { decision: 'Approved' }, { decision: 'Pending' }] }), 67);
+});
+
+check('the row total aggregates every gate dossier on the line', () => {
+  const dossiers = {
+    prep: { approvers: [{ decision: 'Approved' }, { decision: 'Pending' }] },
+    mbo: { approvers: [{ decision: 'Approved' }, { decision: 'Pending' }] },
+    main: { approvers: [{ decision: 'Conditional' }] },
+    oqc: { approvers: [{ decision: 'Pending' }, { decision: 'Pending' }] }
+  };
+  // 3 decided of 7 slots = 42.857 → 43
+  assert.equal(gateDossiersProgressPct(dossiers), 43);
+  assert.equal(gateDossiersProgressPct({}), 0);
+  assert.equal(gateDossiersProgressPct(null), 0);
+});
+
+check('a Compact Config row takes its weakest line, not an average', () => {
+  const gateLines = {
+    'ME11-RHS': {
+      prep: { approvers: [{ decision: 'Approved' }, { decision: 'Approved' }] }
+    },
+    'ME11-LHS': {
+      prep: { approvers: [{ decision: 'Pending' }, { decision: 'Pending' }] }
+    }
+  };
+  assert.equal(ganttLineProgressPct(gateLines, ['ME11-RHS', 'ME11-LHS']), 0);
+  assert.equal(ganttLineProgressPct(gateLines, ['ME11-RHS']), 100);
+  assert.equal(ganttLineProgressPct(gateLines, []), 0);
+  assert.equal(ganttLineProgressPct(gateLines, null), 0);
+});
+
+check('rows slim to h-9 and bars flatten to h-4', () => {
+  assert.ok(ganttSrc.includes('relative h-9 flex-1'), 'the row canvas is not h-9');
+  assert.ok(!ganttSrc.includes('relative h-12 flex-1'), 'an h-12 row canvas survived');
+  assert.ok(ganttSrc.includes('top-2.5 h-4'), 'the flat bar geometry is missing');
+  assert.ok(!ganttSrc.includes('top-2.5 h-7'), 'an old h-7 bar survived');
+});
+
+check('the outline pane widens to 400px with ID · Task · Duration · Start · Finish · %', () => {
+  assert.ok(viewsSrc.includes('TIMELINE_OUTLINE_GRID'), 'the outline grid is not defined');
+  assert.ok(ganttSrc.includes('w-[400px]'), 'the outline pane is not 400px');
+  assert.ok(!ganttSrc.includes('w-[310px]'), 'a 310px pane survived');
+  for (const key of ['id', 'task', 'duration', 'start', 'finish', 'pct']) {
+    assert.ok(ganttSrc.includes(`timeline.outline.${key}`), `the ${key} column label is not rendered`);
+  }
+});
+
+check('bars carry an MS-style % fill and a printed percentage', () => {
+  assert.ok(ganttSrc.includes('stageGateProgressPct('), 'the stage fill does not read the helper');
+  assert.ok(ganttSrc.includes('width: `${progressPct}%`'), 'the % complete fill width is missing');
+  assert.ok(ganttSrc.includes('{progressPct}%'), 'the printed % text is missing');
+  assert.ok(ganttSrc.includes('ganttLineProgressPct('), 'the outline % does not read the row helper');
+});
+
+check('dependency arrows join the stage chain', () => {
+  assert.ok(ganttSrc.includes('dependencySegments'), 'no dependency segments are computed');
+  assert.ok(ganttSrc.includes('<polygon'), 'no arrowhead polygon');
+  assert.ok(ganttSrc.includes("stroke-slate-500 dark:stroke-slate-400"), 'the arrow stroke is missing');
+});
+
+check('today is a shaded one-day column, not a dashed line', () => {
+  assert.ok(ganttSrc.includes('bg-rose-500/10'), 'the shaded today column is missing');
+  assert.ok(ganttSrc.includes('border-rose-500/60'), 'the today column has no solid edge');
+  assert.ok(!ganttSrc.includes('border-dashed border-rose-500'), 'the dashed today line survived');
+});
+
+check('milestones become black diamonds and the transit bar flattens', () => {
+  assert.ok(ganttSrc.includes('bg-slate-900 dark:bg-slate-200'), 'a black diamond class is missing');
+  assert.ok(ganttSrc.includes('bg-slate-900 dark:bg-slate-100'), 'the MIH black diamond is missing');
+  assert.ok(!ganttSrc.includes('bg-gradient-to-r from-cyan-500 to-emerald-600'), 'the gradient transit bar survived');
+  assert.ok(ganttSrc.includes('shipGate.tone.barClass'), 'the transit bar does not take the ship gate tone');
+});
+
+check('the footer explains the shaded column and the % fill', () => {
+  assert.ok(ganttSrc.includes('timeline.footer.today'), 'the today footer is not translated');
+  assert.ok(ganttSrc.includes('timeline.footer.help'), 'the help footer is not translated');
+});
+
+check('every new timeline key exists in English, Thai and Japanese', () => {
+  const keys = [
+    'timeline.outline.id',
+    'timeline.outline.task',
+    'timeline.outline.duration',
+    'timeline.outline.start',
+    'timeline.outline.finish',
+    'timeline.outline.pct',
+    'timeline.footer.today',
+    'timeline.footer.help'
+  ];
+  for (const key of keys) {
+    const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
+    assert.equal((dataSrc.match(re) || []).length, 3, `${key} should appear once per language`);
+  }
+});
+
+console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

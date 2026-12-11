@@ -9737,6 +9737,57 @@ function decidedSignaturesByOthers(lineDossiers, ownName, ownEmail) {
   return blockers;
 }
 
+/** A signature slot that has been acted on, as opposed to still Pending. */
+function isDecidedApproverDecision(decision) {
+  const value = String(decision || '');
+  return value === 'Approved' || value === 'Conditional' || value === 'Rejected';
+}
+
+/**
+ * How far one stage gate has been signed off, as a whole percent: decided
+ * approver slots ÷ all approver slots. Pending slots count in the denominator,
+ * so a gate with no approvers (or no dossier) reads 0%. Mirrors the "decided"
+ * rule in decidedSignaturesByOthers; this is the fill drawn inside a Gantt bar.
+ */
+function stageGateProgressPct(dossier) {
+  const approvers = (dossier && Array.isArray(dossier.approvers) && dossier.approvers) || [];
+  if (approvers.length === 0) return 0;
+  const decided = approvers.filter((approver) => approver && isDecidedApproverDecision(approver.decision)).length;
+  return Math.round((decided / approvers.length) * 100);
+}
+
+/**
+ * The same count across every gate dossier a build-matrix line holds, so a
+ * row's outline can print one overall % beside its duration and dates.
+ */
+function gateDossiersProgressPct(lineDossiers) {
+  let decided = 0;
+  let total = 0;
+  Object.keys(lineDossiers || {}).forEach((gateId) => {
+    const approvers = (lineDossiers[gateId] && lineDossiers[gateId].approvers) || [];
+    approvers.forEach((approver) => {
+      if (!approver) return;
+      total += 1;
+      if (isDecidedApproverDecision(approver.decision)) decided += 1;
+    });
+  });
+  return total > 0 ? Math.round((decided / total) * 100) : 0;
+}
+
+/**
+ * The overall sign-off % for a Gantt row. A Compact Config row spans both
+ * sides, so it takes its weakest line — the same line whose gate tone paints
+ * the bars — rather than a more optimistic average.
+ */
+function ganttLineProgressPct(projGateLines, rowKeys) {
+  const keys = Array.isArray(rowKeys) ? rowKeys.filter(Boolean) : [];
+  if (keys.length === 0) return 0;
+  return keys.reduce((lowest, key) => {
+    const pct = gateDossiersProgressPct(projGateLines && projGateLines[key]);
+    return lowest === null ? pct : Math.min(lowest, pct);
+  }, null);
+}
+
 /**
  * The parts a build-matrix line tracks, in display order. Each part is free text:
  * the supplier, the material, or both.
@@ -10663,6 +10714,14 @@ const LANGUAGE_MESSAGES = {
     'timeline.subtasks.remove': 'Remove subtask',
     'timeline.subtasks.equipmentToggle': 'Equipment preparation applies to this program',
     'timeline.subtasks.equipment': 'Equipment preparation',
+    'timeline.outline.id': 'ID',
+    'timeline.outline.task': 'Task',
+    'timeline.outline.duration': 'Duration',
+    'timeline.outline.start': 'Start',
+    'timeline.outline.finish': 'Finish',
+    'timeline.outline.pct': '%',
+    'timeline.footer.today': 'The shaded rose column marks Today ({date}).',
+    'timeline.footer.help': 'Bar colour follows each line\'s gate sign-off (Compact Config shows its weakest line); the fill and the % beside it show that gate\'s sign-off progress. Drag a bar to move it, drag an edge to resize it (Esc cancels); click a bar or milestone diamond to open its Gate Sign-Off dossier.',
     'tasks.itemsNotDone': 'items not yet Done',
     'tasks.openNoCategory': 'Open items without a category — click to filter',
     'tasks.openItemTitle': '{count} open {category} · click to filter',
@@ -11660,6 +11719,14 @@ const LANGUAGE_MESSAGES = {
     'timeline.subtasks.remove': 'ลบงานย่อย',
     'timeline.subtasks.equipmentToggle': 'โปรแกรมนี้มีงานเตรียมอุปกรณ์',
     'timeline.subtasks.equipment': 'การเตรียมอุปกรณ์',
+    'timeline.outline.id': 'ID',
+    'timeline.outline.task': 'งาน',
+    'timeline.outline.duration': 'ระยะเวลา',
+    'timeline.outline.start': 'เริ่ม',
+    'timeline.outline.finish': 'สิ้นสุด',
+    'timeline.outline.pct': '%',
+    'timeline.footer.today': 'แถบสีชมพูที่แรเงาคือวันนี้ ({date})',
+    'timeline.footer.help': 'สีแท่งคือสถานะการลงนามของเกตแต่ละไลน์ (Compact Config ใช้ไลน์ที่แย่ที่สุด) ส่วนการเติมสีและ % ข้างแท่งคือความคืบหน้าการลงนาม ลากแท่งเพื่อเลื่อน ลากขอบเพื่อปรับขนาด (Esc ยกเลิก) คลิกแท่งหรือเพชรหมุดหมายเพื่อเปิดแฟ้ม Gate Sign-Off',
     'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
     'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
     'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
@@ -12657,6 +12724,14 @@ const LANGUAGE_MESSAGES = {
     'timeline.subtasks.remove': 'サブタスクを削除',
     'timeline.subtasks.equipmentToggle': 'このプログラムには設備準備があります',
     'timeline.subtasks.equipment': '設備準備',
+    'timeline.outline.id': 'ID',
+    'timeline.outline.task': 'タスク',
+    'timeline.outline.duration': '期間',
+    'timeline.outline.start': '開始',
+    'timeline.outline.finish': '終了',
+    'timeline.outline.pct': '%',
+    'timeline.footer.today': '網掛けのローズ色の列は今日（{date}）です。',
+    'timeline.footer.help': 'バーの色は各ラインのゲート署名状況（コンパクト構成は最も弱いライン）を示し、塗りと横の % はそのゲートの署名進捗です。バーをドラッグで移動、端をドラッグで期間変更（Esc で取消）、バーまたはマイルストーンのひし形をクリックで Gate Sign-Off を開きます。',
     'tasks.itemsNotDone': '未完了の項目',
     'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
     'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',
