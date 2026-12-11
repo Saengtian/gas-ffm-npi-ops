@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@119` (as of 2026-12-12, build `d769a89`) |
+| Version | `@120` (as of 2026-12-12, build `fad1182`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@120` makes the KPI deep dive's Pareto defect rows clickable: on the FPY, FY
+and Claims tabs, clicking a failure mode (or claim issue) opens a **FACA**
+modal for that defect across all products — per-product NG quantities in the
+current scope, the FACA cases already logged for the defect, and a
+**Log FACA** action per product that opens the Customer Feedback form
+prefilled with the defect, model and quantity. The folded "Others" row stays
+non-clickable. Guarded by `tools/test-faca-defect-modal.mjs`.
 
 `@119` restructures the Build Timeline's build blocks per line: under each
 **1st Build** / **2nd Build** parent (config chips kept), every line gets its
