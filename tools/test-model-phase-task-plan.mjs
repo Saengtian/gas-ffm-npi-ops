@@ -132,6 +132,52 @@ check('custom parallel task is appended with its own dates', () => {
   assert.equal(row.endIso, '2026-12-01');
 });
 
+check('a subtask lands after its parent\'s last child at depth+1', () => {
+  const sub = [{ id: 's1', title: 'Station checklist', startIso: '2026-12-10', endIso: '2026-12-12', parentId: 'PRJ-XTEST-build-1' }];
+  const p = buildModelPhaseTaskPlan(project, items, sub);
+  const row = p.find((r) => r.customId === 's1');
+  assert.ok(row, 'subtask row missing');
+  assert.equal(row.depth, 1);
+  assert.equal(row.parentId, 'PRJ-XTEST-build-1');
+  const stations = p.filter((r) => r.kind === 'station' && r.buildNo === 1);
+  assert.equal(p.indexOf(row), p.indexOf(stations[stations.length - 1]) + 1);
+});
+
+check('afterId inserts a custom row between two standard rows', () => {
+  const mid = [{ id: 'm1', title: 'Between BBR and BRR', startIso: '2026-11-01', endIso: '2026-11-03', afterId: 'PRJ-XTEST-bbr' }];
+  const p = buildModelPhaseTaskPlan(project, items, mid);
+  const labels2 = p.map((r) => r.label);
+  const bbrIdx = labels2.indexOf('BBR');
+  assert.equal(labels2[bbrIdx + 1], 'Between BBR and BRR');
+  assert.equal(labels2[bbrIdx + 2], 'BRR');
+});
+
+check('changing a custom row\'s afterId moves it', () => {
+  const base = { id: 'mv', title: 'Movable', startIso: '2026-11-01', endIso: '2026-11-02' };
+  const p1 = buildModelPhaseTaskPlan(project, items, [{ ...base, afterId: 'PRJ-XTEST-bbr' }]);
+  const p2 = buildModelPhaseTaskPlan(project, items, [{ ...base, afterId: 'PRJ-XTEST-pbr' }]);
+  const i1 = p1.findIndex((r) => r.customId === 'mv');
+  const i2 = p2.findIndex((r) => r.customId === 'mv');
+  assert.ok(i1 !== -1 && i2 !== -1, 'movable row missing');
+  assert.ok(i2 > i1, 'row did not move later');
+  assert.equal(p2[i2 + 1]?.label, undefined, 'row after PBR should be last');
+});
+
+check('a subtask still lands after the last station when a custom row interleaves the stations', () => {
+  const customs = [
+    { id: 'x1', title: 'Interleaved row', startIso: '2026-12-05', endIso: '2026-12-06', afterId: 'PRJ-XTEST_b1_station_0' },
+    { id: 's2', title: 'Build checklist', startIso: '2026-12-10', endIso: '2026-12-12', parentId: 'PRJ-XTEST-build-1' }
+  ];
+  const p = buildModelPhaseTaskPlan(project, items, customs);
+  const stations = p.filter((r) => r.kind === 'station' && r.buildNo === 1);
+  const lastStationIdx = p.indexOf(stations[stations.length - 1]);
+  const subIdx = p.findIndex((r) => r.customId === 's2');
+  assert.ok(subIdx !== -1, 'subtask row missing');
+  assert.equal(subIdx, lastStationIdx + 1, 'subtask must follow the Data summary station');
+  const interIdx = p.findIndex((r) => r.customId === 'x1');
+  assert.ok(interIdx > p.indexOf(stations[0]) && interIdx < lastStationIdx, 'custom row should sit between stations');
+});
+
 check('a single-config model shows only the 1st build', () => {
   const single = buildModelPhaseTaskPlan(project, [makeItem('ME11', 'RHS', '2026-12-24')], []);
   const labels1 = single.map((r) => r.label);

@@ -2527,7 +2527,20 @@ function App() {
     const endIso = task?.endIso;
     if (!title || !startIso || !endIso || diffDaysIso(startIso, endIso) < 0) return;
     const item = { id: `custom-${Date.now()}`, title, startIso, endIso };
+    // Outline placement (@117): parentId nests the row as a subtask, afterId
+    // anchors it after that row ('' = top). Absent = appended, as before.
+    if (typeof task.parentId === 'string' && task.parentId) item.parentId = task.parentId;
+    if (typeof task.afterId === 'string') item.afterId = task.afterId;
     setParallelTasks((prev) => ({ ...prev, [projectId]: [...(prev[projectId] || []), item] }));
+  };
+
+  const handleReorderParallelTask = (projectId, taskId, afterId) => {
+    setParallelTasks((prev) => ({
+      ...prev,
+      [projectId]: (prev[projectId] || []).map((item) =>
+        item.id === taskId ? { ...item, afterId: typeof afterId === 'string' ? afterId : '' } : item
+      )
+    }));
   };
 
   const handleRemoveParallelTask = (projectId, taskId) => {
@@ -5231,6 +5244,7 @@ function App() {
                     parallelTasks={parallelTasks}
                     onAddParallelTask={handleAddParallelTask}
                     onRemoveParallelTask={handleRemoveParallelTask}
+                    onReorderParallelTask={handleReorderParallelTask}
                     onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}

@@ -4339,8 +4339,11 @@ function modelPhaseAggMax(items, pick) {
 /**
  * Ordered task rows for one program's timeline group. `buildItems` are the
  * sequenced build items for the program; `customTasks` are the user's added
- * parallel rows ({id,title,startIso,endIso}). Dates aggregate per build, so a
- * drawn task spans its lines' earliest start to latest finish.
+ * parallel rows ({id,title,startIso,endIso,parentId?,afterId?}). A custom row
+ * with a parentId nests under that row (depth + 1); afterId anchors it right
+ * after that row id ('' = top of the plan); with neither it appends at the end
+ * (@115 behaviour). Dates aggregate per build, so a drawn task spans its
+ * lines' earliest start to latest finish.
  */
 function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   const builds = (buildItems || []).filter((item) => item.type === 'build' && item.schedule);
@@ -4348,28 +4351,73 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   const allRowKeys = builds.flatMap((item) => item.rowKeys || []);
   const rows = [];
 
-  const pushCustom = () => {
-    (customTasks || [])
-      .filter((task) => task && task.title && task.startIso && task.endIso)
-      .forEach((task) => {
-        rows.push({
-          id: `${project.id}-custom-${task.id}`,
-          kind: 'custom',
-          label: task.title,
-          depth: 0,
-          startIso: task.startIso,
-          endIso: task.endIso,
-          gateId: null,
-          primaryLineKey: firstPrimary,
-          rowKeys: [],
-          customId: task.id,
-          hasHold: false
-        });
-      });
+  // Merge the user's custom rows into the derived plan at their anchors.
+  // Stored order is kept for rows sharing an anchor, so a drag that changes
+  // afterId is the only way a row moves; a subtask with no afterId lands after
+  // its parent's last existing descendant.
+  const insertCustoms = () => {
+    const valid = (customTasks || []).filter((task) => task && task.title && task.startIso && task.endIso);
+    const rowById = new Map(rows.map((row) => [row.id, row]));
+    const anchorOffset = new Map();
+    valid.forEach((task) => {
+      const parent = task.parentId ? rowById.get(task.parentId) || null : null;
+      const customRow = {
+        id: `${project.id}-custom-${task.id}`,
+        kind: 'custom',
+        label: task.title,
+        depth: parent ? (parent.depth || 0) + 1 : 0,
+        parentId: parent ? parent.id : null,
+        startIso: task.startIso,
+        endIso: task.endIso,
+        gateId: null,
+        primaryLineKey: firstPrimary,
+        rowKeys: [],
+        customId: task.id,
+        hasHold: false
+      };
+      let insertAt;
+      if (task.afterId === '') {
+        insertAt = 0;
+      } else if (task.afterId && rowById.has(task.afterId)) {
+        const anchorIdx = rows.findIndex((row) => row.id === task.afterId);
+        const off = anchorOffset.get(task.afterId) || 0;
+        anchorOffset.set(task.afterId, off + 1);
+        insertAt = anchorIdx + 1 + off;
+      } else if (parent) {
+        const parentIdx = rows.findIndex((row) => row.id === parent.id);
+        insertAt = parentIdx + 1;
+        // Walk past the parent's subtree. A depth-0 custom dragged between the
+        // build's stations must not cut the walk short: peek past consecutive
+        // same-level customs and keep going while a station/child follows.
+        while (insertAt < rows.length) {
+          const nextRow = rows[insertAt];
+          if ((nextRow.depth || 0) > (parent.depth || 0) || nextRow.kind === 'station') {
+            insertAt += 1;
+            continue;
+          }
+          if (nextRow.kind === 'custom') {
+            let peek = insertAt;
+            while (peek < rows.length && rows[peek].kind === 'custom') peek += 1;
+            if (
+              peek < rows.length &&
+              ((rows[peek].depth || 0) > (parent.depth || 0) || rows[peek].kind === 'station')
+            ) {
+              insertAt = peek;
+              continue;
+            }
+          }
+          break;
+        }
+      } else {
+        insertAt = rows.length;
+      }
+      rows.splice(insertAt, 0, customRow);
+      rowById.set(customRow.id, customRow);
+    });
   };
 
   if (!builds.length) {
-    pushCustom();
+    insertCustoms();
     return rows;
   }
 
@@ -4544,7 +4592,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     hasHold: false
   });
 
-  pushCustom();
+  insertCustoms();
   return rows;
 }
 
@@ -10983,6 +11031,11 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addParallel': 'Add parallel task',
     'timeline.tasks.titlePlaceholder': 'Parallel task name…',
     'timeline.tasks.remove': 'Remove parallel task',
+    'timeline.tasks.addBelow': 'Add task below',
+    'timeline.tasks.addSubtask': 'Add subtask',
+    'timeline.tasks.move': 'Drag to reorder',
+    'timeline.tasks.collapse': 'Collapse',
+    'timeline.tasks.expand': 'Expand',
     'timeline.subtasks': 'Subtasks',
     'timeline.subtasks.done': '{done} of {total} done',
     'timeline.subtasks.addPlaceholder': 'Add a subtask…',
@@ -10998,7 +11051,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.finish': 'Finish',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'The shaded rose column marks Today ({date}).',
-    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to open its Gate Sign-Off dossier; use the pencil on a build to edit its line dates.',
+    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to open its Gate Sign-Off dossier; use the pencil on a build to edit its line dates. Drag a custom row by its grip to reorder it; hover a row to add a task below or a subtask.',
     'tasks.itemsNotDone': 'items not yet Done',
     'tasks.openNoCategory': 'Open items without a category — click to filter',
     'tasks.openItemTitle': '{count} open {category} · click to filter',
@@ -11994,6 +12047,11 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addParallel': 'เพิ่มงานขนาน',
     'timeline.tasks.titlePlaceholder': 'ชื่องานขนาน…',
     'timeline.tasks.remove': 'ลบงานขนาน',
+    'timeline.tasks.addBelow': 'เพิ่มงานด้านล่าง',
+    'timeline.tasks.addSubtask': 'เพิ่มงานย่อย',
+    'timeline.tasks.move': 'ลากเพื่อจัดลำดับใหม่',
+    'timeline.tasks.collapse': 'ย่อ',
+    'timeline.tasks.expand': 'ขยาย',
     'timeline.subtasks': 'งานย่อย',
     'timeline.subtasks.done': 'เสร็จ {done} จาก {total} รายการ',
     'timeline.subtasks.addPlaceholder': 'เพิ่มงานย่อย…',
@@ -12009,7 +12067,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.finish': 'สิ้นสุด',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'แถบสีชมพูที่แรเงาคือวันนี้ ({date})',
-    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อเปิดแฟ้ม Gate Sign-Off ใช้ไอคอนดินสอที่ build เพื่อแก้วันที่ของไลน์',
+    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อเปิดแฟ้ม Gate Sign-Off ใช้ไอคอนดินสอที่ build เพื่อแก้วันที่ของไลน์ ลากแถวที่เพิ่มเองด้วยที่จับเพื่อจัดลำดับใหม่ วางเมาส์เหนือแถวเพื่อเพิ่มงานด้านล่างหรืองานย่อย',
     'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
     'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
     'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
@@ -13005,6 +13063,11 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addParallel': '並行タスクを追加',
     'timeline.tasks.titlePlaceholder': '並行タスク名…',
     'timeline.tasks.remove': '並行タスクを削除',
+    'timeline.tasks.addBelow': '下にタスクを追加',
+    'timeline.tasks.addSubtask': 'サブタスクを追加',
+    'timeline.tasks.move': 'ドラッグで並べ替え',
+    'timeline.tasks.collapse': '折りたたむ',
+    'timeline.tasks.expand': '展開',
     'timeline.subtasks': 'サブタスク',
     'timeline.subtasks.done': '{total} 件中 {done} 件完了',
     'timeline.subtasks.addPlaceholder': 'サブタスクを追加…',
@@ -13020,7 +13083,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.finish': '終了',
     'timeline.outline.pct': '%',
     'timeline.footer.today': '網掛けのローズ色の列は今日（{date}）です。',
-    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックで Gate Sign-Off を開き、ビルドの鉛筆アイコンでライン日付を編集します。',
+    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックで Gate Sign-Off を開き、ビルドの鉛筆アイコンでライン日付を編集します。カスタム行はグリップをドラッグして並べ替え、行にホバーして下にタスクやサブタスクを追加できます。',
     'tasks.itemsNotDone': '未完了の項目',
     'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
     'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',
