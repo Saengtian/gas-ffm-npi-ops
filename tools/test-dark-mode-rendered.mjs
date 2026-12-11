@@ -131,8 +131,8 @@ ${HELPERS}
     await sleep(300);
   }
   const entries = [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header);
-  if (entries.length !== 4) return { error: 'the Record group rendered ' + entries.length + ' entries' };
-  entries[2].click();
+  if (entries.length !== 3) return { error: 'the Record group rendered ' + entries.length + ' entries' };
+  entries[1].click();
   await sleep(600);
 
   const tab = [...document.querySelectorAll('button')].find((button) =>

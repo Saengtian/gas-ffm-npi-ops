@@ -37,7 +37,7 @@ const SCOPE_WIDTHS = [390, 768, 1024, 1280];
 const GROUPS = [
   ['overview', 'projects', 'production'],
   ['actions', 'tasks', 'feedback'],
-  ['setup', 'ledger', 'cpk', 'costs'],
+  ['setup', 'cpk', 'costs'],
   ['quality', 'forecast', 'team', 'reports', 'settings']
 ];
 
@@ -152,6 +152,15 @@ const WALK_PROBE = `(async () => {
         gateTab.click();
         await sleep(400);
         views.push({ id: 'gates', tables: measureTables() });
+
+        // The Sign-off Ledger is a tab in Projects & Matrix too.
+        const ledgerTab = [...document.querySelectorAll('button[role="tab"]')].find(
+          (button) => (button.textContent || '').trim() === FFM.tr('nav.ledger')
+        );
+        if (!ledgerTab) return { error: 'the Sign-off Ledger tab (' + FFM.tr('nav.ledger') + ') was not rendered' };
+        ledgerTab.click();
+        await sleep(400);
+        views.push({ id: 'ledger', tables: measureTables() });
       }
     }
   }

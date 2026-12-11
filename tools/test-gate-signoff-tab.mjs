@@ -77,7 +77,7 @@ check('the Gate Sign-Off workspace keeps its full dossier wiring', () => {
 
 check('every gate entry point lands on the tab instead of a nav view', () => {
   assert.ok(switchSrc.includes("view === 'gates'"), "switchView('gates') is not rerouted");
-  assert.ok(switchSrc.includes("'gate' : 'timeline'"), 'switchView does not select the gate tab');
+  assert.ok(switchSrc.includes("view === 'gates' ? 'gate'"), 'switchView does not select the gate tab');
   assert.ok(navSrc.includes("setProjectsTab('gate')"), 'navigateToGate does not select the gate tab');
   assert.ok(navSrc.includes("setActiveView('projects')"), 'navigateToGate does not open Build Plan & Status');
 });

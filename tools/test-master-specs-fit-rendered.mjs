@@ -34,7 +34,7 @@ const PROBE = `(async () => {
   const nav = document.querySelector('nav');
   if (!nav) return { error: 'the app shell did not render a nav', console: FFM.errors.slice(0, 2) };
 
-  // Record group, third entry: Program Setup, Ledger, Cpk, Costs.
+  // Record group, second entry in the rail: Program Setup, Cpk, Costs.
   const header = [...nav.querySelectorAll('button[aria-expanded]')][2];
   if (!header) return { error: 'the Record group header was not rendered', console: FFM.errors.slice(0, 2) };
   if (header.getAttribute('aria-expanded') !== 'true') {
@@ -42,10 +42,10 @@ const PROBE = `(async () => {
     await sleep(300);
   }
   const entries = [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header);
-  if (entries.length !== 4) {
+  if (entries.length !== 3) {
     return { error: 'the Record group rendered ' + entries.length + ' entries', console: FFM.errors.slice(0, 2) };
   }
-  entries[2].click();
+  entries[1].click();
   await sleep(700);
 
   if ([...document.querySelectorAll('h2')].some((heading) => heading.textContent.trim() === 'Something went wrong')) {

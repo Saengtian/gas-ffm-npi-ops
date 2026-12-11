@@ -44,7 +44,7 @@ const WIDTHS = [
 const GROUPS = [
   { label: 'Run', views: ['overview', 'projects', 'production'] },
   { label: 'Decide', views: ['actions', 'tasks', 'feedback'] },
-  { label: 'Record', views: ['setup', 'ledger', 'cpk', 'costs'] },
+  { label: 'Record', views: ['setup', 'cpk', 'costs'] },
   { label: 'Review', views: ['quality', 'forecast', 'team', 'reports', 'settings'] }
 ];
 

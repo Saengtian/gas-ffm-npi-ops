@@ -694,13 +694,14 @@ function App() {
   // The stage checklist panel, when open: { projectId, stageId }.
   const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
-  // Build Plan & Status tab ('matrix' | 'timeline' | 'dependency' | 'gate');
-  // the Gantt, the Portfolio Dependency Matrix and the Gate Sign-Off dossier
-  // live there now, so a view switch to 'timeline' or 'gates' opens it.
+  // Build Plan & Status tab ('matrix' | 'timeline' | 'dependency' | 'gate' |
+  // 'ledger'); the Gantt, the Portfolio Dependency Matrix, the Gate Sign-Off
+  // dossier and the Sign-off Ledger live there now, so a view switch to
+  // 'timeline', 'gates' or 'ledger' opens it.
   const [projectsTab, setProjectsTab] = useState('matrix');
   const switchView = (view) => {
-    if (view === 'timeline' || view === 'gates') {
-      setProjectsTab(view === 'gates' ? 'gate' : 'timeline');
+    if (view === 'timeline' || view === 'gates' || view === 'ledger') {
+      setProjectsTab(view === 'gates' ? 'gate' : view === 'ledger' ? 'ledger' : 'timeline');
       setActiveView('projects');
     } else {
       setActiveView(view);
@@ -4324,7 +4325,6 @@ function App() {
       badge: globalStats.openTasks,
       help: 'AIL = Action Item List — open corrective actions with an owner and due date'
     },
-    { id: 'ledger', label: t('nav.ledger'), icon: FileSpreadsheet },
     {
       id: 'cpk',
       label: t('nav.cpk'),
@@ -4362,7 +4362,7 @@ function App() {
   const navGroups = [
     { id: 'run', label: t('nav.run'), ids: ['overview', 'projects', 'production'] },
     { id: 'decide', label: t('nav.decide'), ids: ['actions', 'tasks', 'feedback'] },
-    { id: 'record', label: t('nav.record'), ids: ['setup', 'ledger', 'cpk', 'costs'] },
+    { id: 'record', label: t('nav.record'), ids: ['setup', 'cpk', 'costs'] },
     { id: 'review', label: t('nav.review'), ids: ['quality', 'forecast', 'team', 'reports', 'settings'] }
   ];
   const groupOf = (id) => navGroups.find((g) => g.ids.includes(id))?.id || 'run';
@@ -4376,7 +4376,6 @@ function App() {
     projects: t('nav.projects'),
     setup: t('nav.setup'),
     tasks: t('nav.tasks'),
-    ledger: t('nav.ledger'),
     cpk: t('nav.cpk'),
     costs: t('nav.costs'),
     feedback: t('nav.feedback'),
@@ -5206,8 +5205,6 @@ function App() {
                     onOpenNewTask={() => setNewTaskModalOpen(true)}
                   />
                 );
-              case 'ledger':
-                return <SignOffLedgerView gateRecords={scopedGateRecords} projects={scopedProjects} />;
               case 'cpk':
                 return (
                   <CpkMasterSpecsView
