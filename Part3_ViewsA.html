@@ -2986,7 +2986,7 @@ function BuildTimelineGanttView({
                           const sub = stageSubtaskProgress(subList);
                           progressPct = sub.total ? Math.round((sub.done / sub.total) * 100) : 0;
                         }
-                      } else if (taskRow.kind === 'summary') {
+                      } else if (taskRow.kind === 'summary' || taskRow.kind === 'line') {
                         progressPct = ganttLineProgressPct(rowGateLines, taskRow.rowKeys);
                       } else if (taskRow.gateId) {
                         const driver = ganttStageGateDriver(rowGateLines, taskRow.rowKeys, taskRow.gateId);
