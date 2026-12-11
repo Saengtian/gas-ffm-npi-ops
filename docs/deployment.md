@@ -7,9 +7,23 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@108` (as of 2026-12-11, build `0b65977`) |
+| Version | `@109` (as of 2026-12-11, build `5966f0a`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@109` adds stage subtasks to the Build Timeline. Each program has a tickable
+checklist per main task — Preparation opens seeded with the five release items
+(Build matrix by Customer, production requirement and schedule by PL (Factory),
+DFM/DWG/BOM by PM (MTCE), Sample Request sheet by PL, materials order and
+delivery by PCMC), each showing its owner; Preparation also carries an optional
+Equipment preparation section (design concept and review through SAT / OK2Use)
+behind a per-program toggle, off until switched on. The bar shows a `✓ done/total`
+chip; clicking it opens the checklist panel for that program and stage, where
+items can be ticked, added ("Add more"), or removed. Ticks are kept once per
+program, not per line, and persist in the Sheet store (`stageSubtasks`); MBO,
+Main and OQC start empty and fill via Add more. Design:
+`docs/superpowers/specs/2026-12-11-timeline-subtasks-design.md`. Guarded by
+`tools/test-stage-subtasks.mjs`.
 
 `@108` adds a one-click **Realign schedules** button to the Timeline toolbar.
 Lines without a saved schedule already follow the standard spacing (Preparation
