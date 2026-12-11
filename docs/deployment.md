@@ -7,9 +7,16 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@117` (as of 2026-12-12, build `103c1e9`) |
+| Version | `@118` (as of 2026-12-12, build `4d5530a`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@118` adds a transparent **Snapshot PNG** button at the top-right of every
+section and card while the mouse hovers it (in dialogs too). Clicking captures
+that section as a PNG named after its heading and downloads it; the app
+serializes the section's computed styles into an SVG image, so exports match
+the screen in light and dark mode. Guarded by
+`tools/test-section-snapshot.mjs`.
 
 `@117` makes the Build Timeline task plan editable like an outline: hovering a
 row offers **Add task below** and **Add subtask** (a true child inserted after
