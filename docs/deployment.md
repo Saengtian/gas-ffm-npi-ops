@@ -7,9 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@118` (as of 2026-12-12, build `4d5530a`) |
+| Version | `@119` (as of 2026-12-12, build `d769a89`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@119` restructures the Build Timeline's build blocks per line: under each
+**1st Build** / **2nd Build** parent (config chips kept), every line gets its
+own row — `ME11-RHS`, `ME12-RHS`, `ME11-LHS`, … — spanning that line's main
+build start to its data-summary finish, ordered side-major (RHS lines first,
+config sequence within a side). Each build signs off on its own: its **OK2S**
+milestone follows its last OQC finish and its **Shipment ETD - MIH** window
+spans its lines' ETD to MIH. The aggregated program-level OK2S/shipment rows
+and the per-station rows are gone. Guarded by
+`tools/test-model-phase-task-plan.mjs`.
 
 `@118` adds a transparent **Snapshot PNG** button at the top-right of every
 section and card while the mouse hovers it (in dialogs too). Clicking captures
