@@ -64,10 +64,9 @@ const PANELS = {
 
 // Timeline controls, in click order. Unlike the tab groups these live in
 // separate controls; each label is unique in the view. The default rendering
-// (Build Readiness ordering, Side grouping, weekly zoom) is already measured by
+// (Build Readiness ordering, Model x phase task plan, weekly zoom) is already measured by
 // the page pass, so only the alternatives are clicked.
 const TIMELINE_CONTROLS = [
-  'timeline.groupConfig',
   'timeline.zoomMonths',
   'timeline.zoomDays'
 ];

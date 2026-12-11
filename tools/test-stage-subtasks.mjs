@@ -130,10 +130,9 @@ check('the app hydrates, saves and edits the subtask map', () => {
   assert.match(appSrc, /<StageSubtasksPanel/);
 });
 
-check('the Gantt chip opens the panel instead of starting a bar drag', () => {
+check('the Gantt chip opens the panel from a preparation task row', () => {
   assert.match(viewsSrc, /stageHasSubtaskList\(/);
-  assert.match(viewsSrc, /onPointerDown=\{\(event\) => event\.stopPropagation\(\)\}/);
-  assert.match(viewsSrc, /onOpenSubtasks\(project\.id, st\.id\)/);
+  assert.match(viewsSrc, /onOpenSubtasks\(project\.id, taskRow\.subtaskStage\)/);
 });
 
 check('the panel and its sections are defined', () => {

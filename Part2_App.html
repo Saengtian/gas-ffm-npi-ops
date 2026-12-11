@@ -691,6 +691,25 @@ function App() {
       } catch (e) { /* ignore */ }
     }
   }, [stageSubtasks]);
+  // User-added parallel task rows on the Model × phase timeline plan, per
+  // program: { [projectId]: [{ id, title, startIso, endIso }] }. Mirrored to
+  // localStorage in preview like stageSubtasks; persisted live as a slice.
+  const [parallelTasks, setParallelTasks] = useState(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        const stored = localStorage.getItem('parallelTasks');
+        if (stored) return JSON.parse(stored);
+      } catch (e) { /* ignore */ }
+    }
+    return {};
+  });
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        localStorage.setItem('parallelTasks', JSON.stringify(parallelTasks));
+      } catch (e) { /* ignore */ }
+    }
+  }, [parallelTasks]);
   // The stage checklist panel, when open: { projectId, stageId }.
   const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
@@ -833,7 +852,8 @@ function App() {
     products,
     settings: appSettings,
     scheduleOverrides,
-    stageSubtasks
+    stageSubtasks,
+    parallelTasks
   });
 
   const hydrateFromPayload = (data) => {
@@ -907,6 +927,7 @@ function App() {
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
       if (data.stageSubtasks && typeof data.stageSubtasks === 'object') setStageSubtasks(data.stageSubtasks);
+      if (data.parallelTasks && typeof data.parallelTasks === 'object') setParallelTasks(data.parallelTasks);
     } catch (err) {
       console.error('hydrateFromPayload failed:', err);
       showToast('Failed to apply loaded data: ' + (err && err.message ? err.message : String(err)), 'error');
@@ -1234,7 +1255,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks]);
+  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks, parallelTasks]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -2498,6 +2519,22 @@ function App() {
       else delete next[key];
       return next;
     });
+  };
+
+  const handleAddParallelTask = (projectId, task) => {
+    const title = String(task?.title || '').trim();
+    const startIso = task?.startIso;
+    const endIso = task?.endIso;
+    if (!title || !startIso || !endIso || diffDaysIso(startIso, endIso) < 0) return;
+    const item = { id: `custom-${Date.now()}`, title, startIso, endIso };
+    setParallelTasks((prev) => ({ ...prev, [projectId]: [...(prev[projectId] || []), item] }));
+  };
+
+  const handleRemoveParallelTask = (projectId, taskId) => {
+    setParallelTasks((prev) => ({
+      ...prev,
+      [projectId]: (prev[projectId] || []).filter((item) => item.id !== taskId)
+    }));
   };
 
   const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
@@ -5191,6 +5228,9 @@ function App() {
                     }
                     onRealignSchedules={handleRealignSchedules}
                     stageSubtasks={stageSubtasks}
+                    parallelTasks={parallelTasks}
+                    onAddParallelTask={handleAddParallelTask}
+                    onRemoveParallelTask={handleRemoveParallelTask}
                     onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}

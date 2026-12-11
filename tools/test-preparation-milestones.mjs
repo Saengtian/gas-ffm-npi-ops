@@ -85,8 +85,9 @@ check('the BBR gate falls due on the BBR milestone', () => {
 });
 
 check('the timeline draws BBR and BRR milestone markers opening their gates', () => {
-  assert.match(viewsSrc, /onOpenGate\(project\.id, 'bbr', row\.primaryLineKey\)/);
-  assert.match(viewsSrc, /onOpenGate\(project\.id, 'brr', row\.primaryLineKey\)/);
+  assert.match(dataSrc, /gateId: 'bbr',/);
+  assert.match(dataSrc, /gateId: 'brr',/);
+  assert.match(viewsSrc, /onOpenGate\(project\.id, taskRow\.gateId, driverLineKey\)/);
 });
 
 check('the schedule editor offers a BBR date', () => {

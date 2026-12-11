@@ -4277,6 +4277,277 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
   return items;
 }
 
+/**
+ * The Model × phase main-task plan the Build Timeline draws. The per-line
+ * schedules above still decide the dates; this folds one program's build items
+ * into the team's task list: the preparation releases inside the preparation
+ * window, then BBR and BRR milestones, the 1st and 2nd builds (config halves
+ * in sequence order) with their production stations, OK2S, the ETD → MIH
+ * shipment and PBR. Percentages are fractions of the preparation window
+ * (prepStart..BBR) so the release tasks overlap the way the work does.
+ */
+const MODEL_PHASE_PREP_TASKS = [
+  { id: 'release-build-matrix', label: 'Release Build matrix', startPct: 0, endPct: 20, subtaskStage: 'prep', subtaskIndex: 0 },
+  { id: 'release-production-schedule', label: 'Release production requirement and build schedule', startPct: 10, endPct: 40, subtaskStage: 'prep', subtaskIndex: 1 },
+  { id: 'release-dfm-dwg-bom', label: 'Release DFM/DWG/BOM', startPct: 20, endPct: 60, subtaskStage: 'prep', subtaskIndex: 2 },
+  { id: 'sample-request', label: 'Sample Request sheet', startPct: 30, endPct: 70, subtaskStage: 'prep', subtaskIndex: 3 },
+  { id: 'materials-order-delivery', label: 'Materials order and delivery for each parts', startPct: 40, endPct: 100, subtaskStage: 'prep', subtaskIndex: 4 },
+  { id: 'equipment-prep-line-setup', label: 'Equipment preparation and line setup plan', startPct: 50, endPct: 100, subtaskStage: 'equipment', subtaskIndex: null }
+];
+
+const MODEL_PHASE_BUILD_STATIONS = [
+  'Rotor assembly',
+  'Laser marking',
+  'Pillow stator assembly',
+  'Fan assembly',
+  'Fan test accessory assembly',
+  '200% inspection',
+  'OQC',
+  'Data summary'
+];
+
+/** One of `count` contiguous inclusive slices of a window (index 0-based). */
+function modelPhaseSliceWindow(startIso, endIso, count, index) {
+  const totalDays = Math.max(1, diffDaysIso(startIso, endIso) + 1);
+  const startOff = Math.floor((index * totalDays) / count);
+  let endOff = Math.floor(((index + 1) * totalDays) / count) - 1;
+  if (endOff < startOff) endOff = startOff;
+  if (index === count - 1) endOff = totalDays - 1;
+  return { startIso: addDaysIso(startIso, startOff), endIso: addDaysIso(startIso, endOff) };
+}
+
+/** The startPct..endPct slice of a window, inclusive at both ends. */
+function modelPhaseWindowSlice(startIso, endIso, startPct, endPct) {
+  const totalDays = Math.max(1, diffDaysIso(startIso, endIso) + 1);
+  const startOff = Math.floor((totalDays * startPct) / 100);
+  let endOff = Math.floor((totalDays * endPct) / 100) - 1;
+  if (endOff < startOff) endOff = startOff;
+  if (endPct >= 100) endOff = totalDays - 1;
+  return { startIso: addDaysIso(startIso, startOff), endIso: addDaysIso(startIso, endOff) };
+}
+
+function modelPhaseAgg(items, pick) {
+  const values = items.map(pick).filter(Boolean).sort();
+  return values.length ? values[0] : null;
+}
+
+function modelPhaseAggMax(items, pick) {
+  const values = items.map(pick).filter(Boolean).sort();
+  return values.length ? values[values.length - 1] : null;
+}
+
+/**
+ * Ordered task rows for one program's timeline group. `buildItems` are the
+ * sequenced build items for the program; `customTasks` are the user's added
+ * parallel rows ({id,title,startIso,endIso}). Dates aggregate per build, so a
+ * drawn task spans its lines' earliest start to latest finish.
+ */
+function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
+  const builds = (buildItems || []).filter((item) => item.type === 'build' && item.schedule);
+  const firstPrimary = builds.length ? builds[0].primaryLineKey : null;
+  const allRowKeys = builds.flatMap((item) => item.rowKeys || []);
+  const rows = [];
+
+  const pushCustom = () => {
+    (customTasks || [])
+      .filter((task) => task && task.title && task.startIso && task.endIso)
+      .forEach((task) => {
+        rows.push({
+          id: `${project.id}-custom-${task.id}`,
+          kind: 'custom',
+          label: task.title,
+          depth: 0,
+          startIso: task.startIso,
+          endIso: task.endIso,
+          gateId: null,
+          primaryLineKey: firstPrimary,
+          rowKeys: [],
+          customId: task.id,
+          hasHold: false
+        });
+      });
+  };
+
+  if (!builds.length) {
+    pushCustom();
+    return rows;
+  }
+
+  const prepStart = modelPhaseAgg(builds, (i) => i.schedule.prepStart);
+  const bbr = modelPhaseAgg(builds, (i) => i.schedule.bbr);
+  const brrEnd = modelPhaseAgg(builds, (i) => i.schedule.brrEnd);
+  const minEtd = modelPhaseAgg(builds, (i) => i.schedule.etd);
+  const maxMih = modelPhaseAggMax(builds, (i) => i.schedule.mih);
+  const maxPbr = modelPhaseAggMax(builds, (i) => i.schedule.pbr);
+  const maxOqcEnd = modelPhaseAggMax(builds, (i) => i.schedule.oqcEnd);
+
+  MODEL_PHASE_PREP_TASKS.forEach((task) => {
+    const slice = modelPhaseWindowSlice(prepStart, bbr, task.startPct, task.endPct);
+    rows.push({
+      id: `${project.id}-prep-${task.id}`,
+      kind: 'task',
+      label: task.label,
+      depth: 0,
+      startIso: slice.startIso,
+      endIso: slice.endIso,
+      gateId: 'prep',
+      primaryLineKey: firstPrimary,
+      rowKeys: allRowKeys,
+      subtaskStage: task.subtaskStage,
+      subtaskIndex: task.subtaskIndex,
+      hasHold: false
+    });
+  });
+
+  rows.push({
+    id: `${project.id}-bbr`,
+    kind: 'milestone',
+    label: 'BBR',
+    depth: 0,
+    milestoneIso: bbr,
+    gateId: 'bbr',
+    primaryLineKey: firstPrimary,
+    rowKeys: allRowKeys,
+    hasHold: false
+  });
+  rows.push({
+    id: `${project.id}-brr`,
+    kind: 'milestone',
+    label: 'BRR',
+    depth: 0,
+    milestoneIso: brrEnd,
+    gateId: 'brr',
+    primaryLineKey: firstPrimary,
+    rowKeys: allRowKeys,
+    hasHold: false
+  });
+
+  const configs = [];
+  builds.forEach((item) => {
+    if (!configs.includes(item.label)) configs.push(item.label);
+  });
+  const splitAt = configs.length <= 1 ? configs.length : Math.ceil(configs.length / 2);
+  const buildConfigSets = [configs.slice(0, splitAt), configs.slice(splitAt)].filter((set) => set.length);
+
+  buildConfigSets.forEach((configSet, buildIdx) => {
+    const buildNo = buildIdx + 1;
+    const buildItemsInSet = builds.filter((item) => configSet.includes(item.label));
+    const rowKeys = buildItemsInSet.flatMap((item) => item.rowKeys || []);
+    const primaryLineKey = buildItemsInSet[0].primaryLineKey;
+    const hasHold = buildItemsInSet.some((item) => item.hasHold);
+    const mainStart = modelPhaseAgg(buildItemsInSet, (i) => i.schedule.mainStart);
+    const mainEnd = modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.mainEnd);
+    const oqcStart = modelPhaseAgg(buildItemsInSet, (i) => i.schedule.oqcStart);
+    const oqcEnd = modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.oqcEnd);
+    const buildEtd = modelPhaseAgg(buildItemsInSet, (i) => i.schedule.etd);
+    const dataStart = addDaysIso(oqcEnd, 1);
+    const dataEndCandidates = [dataStart, buildEtd ? addDaysIso(buildEtd, -1) : null].filter(Boolean).sort();
+    const dataEnd = dataStart && dataEndCandidates.length ? dataEndCandidates[dataEndCandidates.length - 1] : dataStart;
+
+    const stationRows = MODEL_PHASE_BUILD_STATIONS.map((label, idx) => {
+      if (idx === 6) {
+        return {
+          id: `${project.id}_b${buildNo}_station_oqc`,
+          kind: 'station',
+          label,
+          depth: 1,
+          buildNo,
+          startIso: oqcStart,
+          endIso: oqcEnd,
+          gateId: 'oqc',
+          primaryLineKey,
+          rowKeys,
+          hasHold
+        };
+      }
+      if (idx === 7) {
+        return {
+          id: `${project.id}_b${buildNo}_station_data_summary`,
+          kind: 'station',
+          label,
+          depth: 1,
+          buildNo,
+          startIso: dataStart,
+          endIso: dataEnd,
+          gateId: null,
+          primaryLineKey,
+          rowKeys,
+          hasHold
+        };
+      }
+      const slice = modelPhaseSliceWindow(mainStart, mainEnd, 6, idx);
+      return {
+        id: `${project.id}_b${buildNo}_station_${idx}`,
+        kind: 'station',
+        label,
+        depth: 1,
+        buildNo,
+        startIso: slice.startIso,
+        endIso: slice.endIso,
+        gateId: null,
+        primaryLineKey,
+        rowKeys,
+        hasHold
+      };
+    });
+
+    rows.push({
+      id: `${project.id}-build-${buildNo}`,
+      kind: 'summary',
+      label: buildNo === 1 ? '1st Build' : '2nd Build',
+      depth: 0,
+      buildNo,
+      configChips: configSet,
+      startIso: modelPhaseAgg(buildItemsInSet, (i) => i.schedule.mboStart),
+      endIso: dataEnd,
+      gateId: 'mbo',
+      primaryLineKey,
+      rowKeys,
+      buildItems: buildItemsInSet,
+      hasHold
+    });
+    stationRows.forEach((row) => rows.push(row));
+  });
+
+  rows.push({
+    id: `${project.id}-ok2s`,
+    kind: 'milestone',
+    label: 'OK2S',
+    depth: 0,
+    milestoneIso: maxOqcEnd ? addDaysIso(maxOqcEnd, 1) : null,
+    gateId: 'ship',
+    primaryLineKey: firstPrimary,
+    rowKeys: allRowKeys,
+    hasHold: false
+  });
+  rows.push({
+    id: `${project.id}-shipment`,
+    kind: 'shipment',
+    label: 'Shipment ETD → FATP MIH',
+    depth: 0,
+    startIso: minEtd,
+    endIso: maxMih,
+    gateId: 'ship',
+    primaryLineKey: builds[builds.length - 1].primaryLineKey,
+    rowKeys: allRowKeys,
+    hasHold: false
+  });
+  rows.push({
+    id: `${project.id}-pbr`,
+    kind: 'milestone',
+    label: 'PBR',
+    depth: 0,
+    milestoneIso: maxPbr,
+    gateId: 'pbr',
+    primaryLineKey: builds[builds.length - 1].primaryLineKey,
+    rowKeys: allRowKeys,
+    hasHold: false
+  });
+
+  pushCustom();
+  return rows;
+}
+
 // ============================================================================
 // INITIAL NPI PROJECTS & MULTI-VENDOR SPLIT BUILD MATRICES
 // ============================================================================
@@ -10709,6 +10980,9 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomWeeks': 'Weeks',
     'timeline.zoomDays': 'Days',
     'timeline.conversions': 'Conversions',
+    'timeline.tasks.addParallel': 'Add parallel task',
+    'timeline.tasks.titlePlaceholder': 'Parallel task name…',
+    'timeline.tasks.remove': 'Remove parallel task',
     'timeline.subtasks': 'Subtasks',
     'timeline.subtasks.done': '{done} of {total} done',
     'timeline.subtasks.addPlaceholder': 'Add a subtask…',
@@ -10724,7 +10998,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.finish': 'Finish',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'The shaded rose column marks Today ({date}).',
-    'timeline.footer.help': 'Bar colour follows each line\'s gate sign-off (Compact Config shows its weakest line); the fill and the % beside it show that gate\'s sign-off progress. Drag a bar to move it, drag an edge to resize it (Esc cancels); click a bar or milestone diamond to open its Gate Sign-Off dossier.',
+    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to open its Gate Sign-Off dossier; use the pencil on a build to edit its line dates.',
     'tasks.itemsNotDone': 'items not yet Done',
     'tasks.openNoCategory': 'Open items without a category — click to filter',
     'tasks.openItemTitle': '{count} open {category} · click to filter',
@@ -11717,6 +11991,9 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomWeeks': 'สัปดาห์',
     'timeline.zoomDays': 'วัน',
     'timeline.conversions': 'การเปลี่ยนไลน์',
+    'timeline.tasks.addParallel': 'เพิ่มงานขนาน',
+    'timeline.tasks.titlePlaceholder': 'ชื่องานขนาน…',
+    'timeline.tasks.remove': 'ลบงานขนาน',
     'timeline.subtasks': 'งานย่อย',
     'timeline.subtasks.done': 'เสร็จ {done} จาก {total} รายการ',
     'timeline.subtasks.addPlaceholder': 'เพิ่มงานย่อย…',
@@ -11732,7 +12009,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.finish': 'สิ้นสุด',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'แถบสีชมพูที่แรเงาคือวันนี้ ({date})',
-    'timeline.footer.help': 'สีแท่งคือสถานะการลงนามของเกตแต่ละไลน์ (Compact Config ใช้ไลน์ที่แย่ที่สุด) ส่วนการเติมสีและ % ข้างแท่งคือความคืบหน้าการลงนาม ลากแท่งเพื่อเลื่อน ลากขอบเพื่อปรับขนาด (Esc ยกเลิก) คลิกแท่งหรือเพชรหมุดหมายเพื่อเปิดแฟ้ม Gate Sign-Off',
+    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อเปิดแฟ้ม Gate Sign-Off ใช้ไอคอนดินสอที่ build เพื่อแก้วันที่ของไลน์',
     'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
     'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
     'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
@@ -12725,6 +13002,9 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomWeeks': '週',
     'timeline.zoomDays': '日',
     'timeline.conversions': 'ライン変換',
+    'timeline.tasks.addParallel': '並行タスクを追加',
+    'timeline.tasks.titlePlaceholder': '並行タスク名…',
+    'timeline.tasks.remove': '並行タスクを削除',
     'timeline.subtasks': 'サブタスク',
     'timeline.subtasks.done': '{total} 件中 {done} 件完了',
     'timeline.subtasks.addPlaceholder': 'サブタスクを追加…',
@@ -12740,7 +13020,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.finish': '終了',
     'timeline.outline.pct': '%',
     'timeline.footer.today': '網掛けのローズ色の列は今日（{date}）です。',
-    'timeline.footer.help': 'バーの色は各ラインのゲート署名状況（コンパクト構成は最も弱いライン）を示し、塗りと横の % はそのゲートの署名進捗です。バーをドラッグで移動、端をドラッグで期間変更（Esc で取消）、バーまたはマイルストーンのひし形をクリックで Gate Sign-Off を開きます。',
+    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックで Gate Sign-Off を開き、ビルドの鉛筆アイコンでライン日付を編集します。',
     'tasks.itemsNotDone': '未完了の項目',
     'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
     'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',

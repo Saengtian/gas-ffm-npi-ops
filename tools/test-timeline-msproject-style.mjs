@@ -123,10 +123,18 @@ check('bars carry an MS-style % fill and a printed percentage', () => {
   assert.ok(ganttSrc.includes('ganttLineProgressPct('), 'the outline % does not read the row helper');
 });
 
-check('dependency arrows join the stage chain', () => {
-  assert.ok(ganttSrc.includes('dependencySegments'), 'no dependency segments are computed');
-  assert.ok(ganttSrc.includes('<polygon'), 'no arrowhead polygon');
-  assert.ok(ganttSrc.includes("stroke-slate-500 dark:stroke-slate-400"), 'the arrow stroke is missing');
+check('each Model x phase renders its derived main-task plan', () => {
+  assert.ok(ganttSrc.includes('taskPlanByProject'), 'no per-program task plan is built');
+  assert.ok(ganttSrc.includes('buildModelPhaseTaskPlan('), 'the task plan builder is not called');
+  assert.ok(ganttSrc.includes("tr('timeline.tasks.addParallel')"), 'the parallel-task add row is not translated');
+  assert.ok(ganttSrc.includes('onAddParallelTask(project.id'), 'the add row does not save a parallel task');
+  assert.ok(ganttSrc.includes('onRemoveParallelTask(project.id'), 'custom task rows cannot be removed');
+});
+
+check('the old grouping and conversion toggles are gone', () => {
+  assert.ok(!ganttSrc.includes('groupMode'), 'the Side/Config grouping toggle survived');
+  assert.ok(!ganttSrc.includes('showConversions'), 'the conversions toggle survived');
+  assert.ok(!ganttSrc.includes('stageDrag'), 'drag-to-reschedule machinery survived');
 });
 
 check('today is a shaded one-day column, not a dashed line', () => {
@@ -145,13 +153,6 @@ check('milestones become black diamonds and the transit bar flattens', () => {
 check('the footer explains the shaded column and the % fill', () => {
   assert.ok(ganttSrc.includes('timeline.footer.today'), 'the today footer is not translated');
   assert.ok(ganttSrc.includes('timeline.footer.help'), 'the help footer is not translated');
-});
-
-check('conversion rows hide by default behind a toolbar toggle', () => {
-  assert.ok(ganttSrc.includes('const [showConversions, setShowConversions] = useState(false);'), 'conversions are not hidden by default');
-  assert.ok(ganttSrc.includes('if (!showConversions) return null;'), 'conversion rows are not gated by the toggle');
-  assert.ok(ganttSrc.includes('aria-pressed={showConversions}'), 'the conversions toggle has no pressed state');
-  assert.ok(ganttSrc.includes("tr('timeline.conversions')"), 'the conversions toggle is not translated');
 });
 
 check('zoom offers a Month scale beside Weeks and Days', () => {
@@ -177,7 +178,10 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
     'timeline.footer.help',
     'timeline.conversions',
     'timeline.zoomMonths',
-    'timeline.overall'
+    'timeline.overall',
+    'timeline.tasks.addParallel',
+    'timeline.tasks.titlePlaceholder',
+    'timeline.tasks.remove'
   ];
   for (const key of keys) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
