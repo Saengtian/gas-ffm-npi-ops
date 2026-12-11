@@ -7,9 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@113` (as of 2026-12-12, build `49875e3`) |
+| Version | `@114` (as of 2026-12-12, build `8699ee0`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@114` reverts the Gate Sign-Off and Build Timeline key-figure strips from
+the `@113` stacked lists back to compact four-up cards
+(`grid-cols-2 lg:grid-cols-4`), keeping each card's label, badge, value and
+detail. The Build Timeline's amber `CONVERT LHS → RHS` rows are now hidden by
+default and restored by a **Conversions** toolbar toggle, and the Line Sequence
+Priority control is gone — the timeline always orders by Build Readiness (the
+KPI card now reports that rule) — and zoom gains a **Month** scale beside Weeks
+and Days. Each program header also carries an overall summary bar spanning its
+earliest start to latest MIH. No schedule, gate or navigation behaviour changes.
 
 `@113` moves Sign-off Ledger out of the nav rail's Record group into Build
 Plan &amp; Status as its fifth tab, reading the same scoped gate records and
