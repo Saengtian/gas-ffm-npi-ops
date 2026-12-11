@@ -4042,6 +4042,64 @@ function realignScheduleToStandard(schedule) {
   return realigned;
 }
 
+/**
+ * Standard subtasks inside a main stage, per program. The lists are the
+ * team's fixed preparation steps; the equipment list is the workstream some
+ * programs run before the same stages. Stages without a template (MBO, Main,
+ * OQC for now) start empty and are filled in through the panel's Add more.
+ * Owners are the roles named with each item; equipment owners were not
+ * specified, so they stay blank until a program fills them in.
+ */
+const STAGE_SUBTASK_TEMPLATES = {
+  prep: [
+    { id: 'prep-1', title: 'Release Build matrix', owner: 'Customer', done: false },
+    { id: 'prep-2', title: 'Release production requirement and build schedule', owner: 'PL (Factory)', done: false },
+    { id: 'prep-3', title: 'Release DFM/DWG/BOM', owner: 'PM (MTCE)', done: false },
+    { id: 'prep-4', title: 'Sample Request sheet', owner: 'PL', done: false },
+    { id: 'prep-5', title: 'Materials order and delivery for each part', owner: 'PCMC', done: false }
+  ],
+  equipment: [
+    { id: 'equipment-1', title: 'Design concept and review', owner: '', done: false },
+    { id: 'equipment-2', title: 'DFM review', owner: '', done: false },
+    { id: 'equipment-3', title: 'Issue AOE until approval', owner: '', done: false },
+    { id: 'equipment-4', title: 'Equipment making until delivery', owner: '', done: false },
+    { id: 'equipment-5', title: 'Setup and debug', owner: '', done: false },
+    { id: 'equipment-6', title: 'SAT / OK2Use', owner: '', done: false }
+  ]
+};
+
+function stageSubtaskKey(projectId, stageId) {
+  return `${projectId}::${stageId}`;
+}
+
+/**
+ * The checklist to show for one program and stage: the stored list when the
+ * program has one, otherwise a fresh copy of the standard template. The copy
+ * is display-only — the first tick, addition or removal stores the whole
+ * list, so edits (including deleting a template item) persist from then on.
+ */
+function stageSubtaskListFor(stageSubtasks, projectId, stageId) {
+  const stored = stageSubtasks ? stageSubtasks[stageSubtaskKey(projectId, stageId)] : null;
+  if (Array.isArray(stored)) return stored;
+  const template = STAGE_SUBTASK_TEMPLATES[stageId];
+  return template ? template.map((item) => ({ ...item })) : [];
+}
+
+function stageSubtaskProgress(items) {
+  const list = Array.isArray(items) ? items : [];
+  return { done: list.filter((item) => item && item.done).length, total: list.length };
+}
+
+/**
+ * Whether a stage bar should carry the subtask chip: Preparation always (it
+ * starts from its template), any other stage once the program has stored a
+ * checklist for it.
+ */
+function stageHasSubtaskList(stageSubtasks, projectId, stageId) {
+  if (stageSubtasks && Array.isArray(stageSubtasks[stageSubtaskKey(projectId, stageId)])) return true;
+  return !!STAGE_SUBTASK_TEMPLATES[stageId];
+}
+
 // The twelve dates the Gantt draws, in the order the timeline reads them.
 const SCHEDULE_TIMELINE_FIELDS = [
   'prepStart',
@@ -10596,6 +10654,14 @@ const LANGUAGE_MESSAGES = {
     'timeline.groupConfig': 'Compact Config',
     'timeline.zoomWeeks': 'Weeks',
     'timeline.zoomDays': 'Days',
+    'timeline.subtasks': 'Subtasks',
+    'timeline.subtasks.done': '{done} of {total} done',
+    'timeline.subtasks.addPlaceholder': 'Add a subtask…',
+    'timeline.subtasks.ownerPlaceholder': 'Owner (e.g. PL)',
+    'timeline.subtasks.add': 'Add',
+    'timeline.subtasks.remove': 'Remove subtask',
+    'timeline.subtasks.equipmentToggle': 'Equipment preparation applies to this program',
+    'timeline.subtasks.equipment': 'Equipment preparation',
     'tasks.itemsNotDone': 'items not yet Done',
     'tasks.openNoCategory': 'Open items without a category — click to filter',
     'tasks.openItemTitle': '{count} open {category} · click to filter',
@@ -11584,6 +11650,14 @@ const LANGUAGE_MESSAGES = {
     'timeline.groupConfig': 'คอนฟิกแบบกะทัดรัด',
     'timeline.zoomWeeks': 'สัปดาห์',
     'timeline.zoomDays': 'วัน',
+    'timeline.subtasks': 'งานย่อย',
+    'timeline.subtasks.done': 'เสร็จ {done} จาก {total} รายการ',
+    'timeline.subtasks.addPlaceholder': 'เพิ่มงานย่อย…',
+    'timeline.subtasks.ownerPlaceholder': 'ผู้รับผิดชอบ (เช่น PL)',
+    'timeline.subtasks.add': 'เพิ่ม',
+    'timeline.subtasks.remove': 'ลบงานย่อย',
+    'timeline.subtasks.equipmentToggle': 'โปรแกรมนี้มีงานเตรียมอุปกรณ์',
+    'timeline.subtasks.equipment': 'การเตรียมอุปกรณ์',
     'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
     'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
     'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
@@ -12572,6 +12646,14 @@ const LANGUAGE_MESSAGES = {
     'timeline.groupConfig': 'コンパクト構成',
     'timeline.zoomWeeks': '週',
     'timeline.zoomDays': '日',
+    'timeline.subtasks': 'サブタスク',
+    'timeline.subtasks.done': '{total} 件中 {done} 件完了',
+    'timeline.subtasks.addPlaceholder': 'サブタスクを追加…',
+    'timeline.subtasks.ownerPlaceholder': '担当者（例：PL）',
+    'timeline.subtasks.add': '追加',
+    'timeline.subtasks.remove': 'サブタスクを削除',
+    'timeline.subtasks.equipmentToggle': 'このプログラムには設備準備があります',
+    'timeline.subtasks.equipment': '設備準備',
     'tasks.itemsNotDone': '未完了の項目',
     'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
     'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',

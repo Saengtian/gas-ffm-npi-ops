@@ -670,6 +670,29 @@ function App() {
   const [deletingProdRecord, setDeletingProdRecord] = useState(null);
   const [matrixModalState, setMatrixModalState] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
+  // Local preview has no Sheet to save to, so mirror the subtask map to
+  // localStorage the way teamMembers are mirrored below; the live app
+  // persists it as a workspace slice instead. Read back in the initializer
+  // (like previewActorId): a mount effect would race the persist effect,
+  // which writes the initial {} over the stored map before the load lands.
+  const [stageSubtasks, setStageSubtasks] = useState(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        const stored = localStorage.getItem('stageSubtasks');
+        if (stored) return JSON.parse(stored);
+      } catch (e) { /* ignore */ }
+    }
+    return {};
+  });
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !isGasEnv) {
+      try {
+        localStorage.setItem('stageSubtasks', JSON.stringify(stageSubtasks));
+      } catch (e) { /* ignore */ }
+    }
+  }, [stageSubtasks]);
+  // The stage checklist panel, when open: { projectId, stageId }.
+  const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
   // A matrix cell being entered or edited by hand: { record } to edit one,
@@ -796,7 +819,8 @@ function App() {
     teamMembers,
     products,
     settings: appSettings,
-    scheduleOverrides
+    scheduleOverrides,
+    stageSubtasks
   });
 
   const hydrateFromPayload = (data) => {
@@ -869,6 +893,7 @@ function App() {
       }
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
+      if (data.stageSubtasks && typeof data.stageSubtasks === 'object') setStageSubtasks(data.stageSubtasks);
     } catch (err) {
       console.error('hydrateFromPayload failed:', err);
       showToast('Failed to apply loaded data: ' + (err && err.message ? err.message : String(err)), 'error');
@@ -1196,7 +1221,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides]);
+  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -2172,6 +2197,14 @@ function App() {
     setTasks(pruned.tasks);
     setGateRecords(pruned.gateRecords);
     setScheduleOverrides(pruned.scheduleOverrides);
+    setStageSubtasks((prev) => {
+      const prefix = `${project.id}::`;
+      const nextSubtasks = { ...prev };
+      Object.keys(nextSubtasks).forEach((key) => {
+        if (key.startsWith(prefix)) delete nextSubtasks[key];
+      });
+      return nextSubtasks;
+    });
 
     if (activeTaskDrawerId && !pruned.tasks.some((task) => task.id === activeTaskDrawerId)) {
       setActiveTaskDrawerId(null);
@@ -2409,6 +2442,49 @@ function App() {
       `Realigned ${realignedKeys.length} line schedule${realignedKeys.length === 1 ? '' : 's'} to the standard spacing (Preparation 45 days ending at BBR, BBR 1 week before BRR, BRR 1 week before MBO, PBR 1 week after Shipment).`,
       'success'
     );
+  };
+
+  // Stage subtask checklists: one per program per stage. Every mutation starts
+  // from the list currently shown (stored, or the standard template) and stores
+  // the whole list back, so the first tick on a fresh program also fixes its
+  // template items — and removing one stays removed.
+  const handleToggleStageSubtask = (projectId, stageId, itemId) => {
+    const key = stageSubtaskKey(projectId, stageId);
+    const current = stageSubtaskListFor(stageSubtasks, projectId, stageId);
+    setStageSubtasks((prev) => ({
+      ...prev,
+      [key]: current.map((item) => (item.id === itemId ? { ...item, done: !item.done } : item))
+    }));
+  };
+
+  const handleAddStageSubtask = (projectId, stageId, title, owner) => {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return;
+    const key = stageSubtaskKey(projectId, stageId);
+    const current = stageSubtaskListFor(stageSubtasks, projectId, stageId);
+    const item = { id: `custom-${Date.now()}`, title: cleanTitle, owner: String(owner || '').trim(), done: false };
+    setStageSubtasks((prev) => ({ ...prev, [key]: [...current, item] }));
+  };
+
+  const handleRemoveStageSubtask = (projectId, stageId, itemId) => {
+    const key = stageSubtaskKey(projectId, stageId);
+    const current = stageSubtaskListFor(stageSubtasks, projectId, stageId);
+    setStageSubtasks((prev) => ({
+      ...prev,
+      [key]: current.filter((item) => item.id !== itemId)
+    }));
+  };
+
+  // The equipment entry's existence is the toggle: off removes the stored
+  // list (its ticks with it), on reseeds the standard equipment checklist.
+  const handleSetEquipmentSubtasks = (projectId, enabled) => {
+    const key = stageSubtaskKey(projectId, 'equipment');
+    setStageSubtasks((prev) => {
+      const next = { ...prev };
+      if (enabled) next[key] = STAGE_SUBTASK_TEMPLATES.equipment.map((item) => ({ ...item }));
+      else delete next[key];
+      return next;
+    });
   };
 
   const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
@@ -5052,6 +5128,8 @@ function App() {
                       handleSaveScheduleOverride(project.id, rowKeys, schedule)
                     }
                     onRealignSchedules={handleRealignSchedules}
+                    stageSubtasks={stageSubtasks}
+                    onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
                   />
                 );
               case 'tasks':
@@ -5412,6 +5490,18 @@ function App() {
       )}
 
       {/* Build Matrix Row Create / Edit Modal */}
+      {subtasksPanel && projectMap[subtasksPanel.projectId] && (
+        <StageSubtasksPanel
+          project={projectMap[subtasksPanel.projectId]}
+          stageId={subtasksPanel.stageId}
+          stageSubtasks={stageSubtasks}
+          onClose={() => setSubtasksPanel(null)}
+          onToggle={(stageId, itemId) => handleToggleStageSubtask(subtasksPanel.projectId, stageId, itemId)}
+          onAdd={(stageId, title, owner) => handleAddStageSubtask(subtasksPanel.projectId, stageId, title, owner)}
+          onRemove={(stageId, itemId) => handleRemoveStageSubtask(subtasksPanel.projectId, stageId, itemId)}
+          onSetEquipment={(enabled) => handleSetEquipmentSubtasks(subtasksPanel.projectId, enabled)}
+        />
+      )}
       {matrixModalState && (
         <BuildMatrixRowModal
           project={matrixModalState.project}

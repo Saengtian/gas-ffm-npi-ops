@@ -157,10 +157,11 @@ const appSrc = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
 const modalSrc = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
 
 check('delete removes one row and keeps dossiers while a twin remains', () => {
-  const handler = appSrc.slice(
-    appSrc.indexOf('const handleDeleteBuildMatrixRow'),
-    appSrc.indexOf('const handleSaveScheduleOverride')
-  );
+  // Slice up to the next handler rather than to handleSaveScheduleOverride:
+  // the subtask handlers sit between the two and legitimately use .filter(.
+  const start = appSrc.indexOf('const handleDeleteBuildMatrixRow');
+  const next = appSrc.indexOf('const handle', start + 1);
+  const handler = appSrc.slice(start, next === -1 ? undefined : next);
   assert.match(handler, /removeOneBuildMatrixRow\(p\.buildMatrix/);
   assert.match(handler, /if \(snapshot\.remainingLineCount === 0\)/);
   assert.ok(!handler.includes('.filter('), 'delete no longer filters by key');

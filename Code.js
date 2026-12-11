@@ -103,6 +103,7 @@ const PERSISTED_SLICES = [
   'costProjects',
   'customerFeedback',
   'scheduleOverrides',
+  'stageSubtasks',
   'teamMembers',
   'products',
   'settings'

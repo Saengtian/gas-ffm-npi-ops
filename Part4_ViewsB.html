@@ -2586,6 +2586,179 @@ function nextBuildMatrixCopyKey(source, project, sides) {
   return { config: `ME${configNo}`, side: targetSide };
 }
 
+/**
+ * One stage's subtask checklist: tickable items with their owner role, a
+ * remove control, and the Add more row. Shared by the stage section and the
+ * equipment section of the panel; the parent loads the items (stored list, or
+ * the standard template for a program that has none yet).
+ */
+function SubtaskListSection({ sectionStageId, title, items, onToggle, onAdd, onRemove }) {
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftOwner, setDraftOwner] = useState('');
+  const progress = stageSubtaskProgress(items);
+  const submitAdd = () => {
+    const titleText = draftTitle.trim();
+    if (!titleText) return;
+    onAdd(sectionStageId, titleText, draftOwner.trim());
+    setDraftTitle('');
+    setDraftOwner('');
+  };
+  const inputClass =
+    'px-2.5 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100';
+  return (
+    <section>
+      <div className="flex items-center justify-between mb-2">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">{title}</h4>
+        <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          {tr('timeline.subtasks.done', { done: progress.done, total: progress.total })}
+        </span>
+      </div>
+      <ul className="space-y-1">
+        {items.map((item) => (
+          <li
+            key={item.id}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5"
+          >
+            <input
+              type="checkbox"
+              checked={!!item.done}
+              onChange={() => onToggle(sectionStageId, item.id)}
+              className="h-4 w-4 shrink-0 accent-emerald-600"
+            />
+            <span
+              className={`flex-1 min-w-0 ${
+                item.done
+                  ? 'line-through text-slate-400 dark:text-slate-500'
+                  : 'text-slate-800 dark:text-slate-100'
+              }`}
+            >
+              {item.title}
+            </span>
+            {item.owner && (
+              <span className="shrink-0 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                {item.owner}
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label={tr('timeline.subtasks.remove')}
+              title={tr('timeline.subtasks.remove')}
+              onClick={() => onRemove(sectionStageId, item.id)}
+              className="shrink-0 text-slate-400 hover:text-rose-500"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2 mt-2">
+        <input
+          value={draftTitle}
+          onChange={(e) => setDraftTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              submitAdd();
+            }
+          }}
+          placeholder={tr('timeline.subtasks.addPlaceholder')}
+          className={`flex-1 min-w-0 ${inputClass}`}
+        />
+        <input
+          value={draftOwner}
+          onChange={(e) => setDraftOwner(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              submitAdd();
+            }
+          }}
+          placeholder={tr('timeline.subtasks.ownerPlaceholder')}
+          className={`w-28 shrink-0 ${inputClass}`}
+        />
+        <button
+          type="button"
+          onClick={submitAdd}
+          className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold hover:opacity-90"
+        >
+          {tr('timeline.subtasks.add')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The checklist panel behind a stage bar's progress chip. The list is once per
+ * program, so it reads the same from any of the program's lines. From the
+ * Preparation bar the panel also carries the equipment-preparation section,
+ * shown only when the program runs equipment work (its stored list exists).
+ */
+function StageSubtasksPanel({ project, stageId, stageSubtasks, onClose, onToggle, onAdd, onRemove, onSetEquipment }) {
+  useModalA11y(onClose);
+  const stage = GANTT_STAGES.find((st) => st.id === stageId) || GANTT_STAGES[0];
+  const equipmentEnabled = !!(
+    stageSubtasks && Array.isArray(stageSubtasks[stageSubtaskKey(project.id, 'equipment')])
+  );
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-stage-subtasks-title"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 id="dialog-stage-subtasks-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {stage.label} · {tr('timeline.subtasks')} — {project?.model} {project?.phase}
+          </h3>
+          <button
+            aria-label={tr('ui.closeDialog')}
+            type="button"
+            onClick={onClose}
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5 space-y-5 flex-1 overflow-y-auto">
+          <SubtaskListSection
+            sectionStageId={stage.id}
+            title={stage.label}
+            items={stageSubtaskListFor(stageSubtasks, project.id, stage.id)}
+            onToggle={onToggle}
+            onAdd={onAdd}
+            onRemove={onRemove}
+          />
+          {stage.id === 'prep' && (
+            <>
+              <label className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={equipmentEnabled}
+                  onChange={(e) => onSetEquipment(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                {tr('timeline.subtasks.equipmentToggle')}
+              </label>
+              {equipmentEnabled && (
+                <SubtaskListSection
+                  sectionStageId="equipment"
+                  title={tr('timeline.subtasks.equipment')}
+                  items={stageSubtaskListFor(stageSubtasks, project.id, 'equipment')}
+                  onToggle={onToggle}
+                  onAdd={onAdd}
+                  onRemove={onRemove}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BuildMatrixRowModal({ project, initialRow = null, signatureBlockers = [], onClose, onSubmit, onDelete }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialRow);

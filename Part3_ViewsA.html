@@ -2231,7 +2231,9 @@ function BuildTimelineGanttView({
   onOpenGate,
   onEditSchedule,
   onReschedule,
-  onRealignSchedules
+  onRealignSchedules,
+  stageSubtasks,
+  onOpenSubtasks
 }) {
   const [groupMode, setGroupMode] = useState('side'); // 'side' | 'config'
   const [sequenceMode, setSequenceMode] = useState('lhs-first'); // 'lhs-first' | 'rhs-first' | 'readiness'
@@ -3155,6 +3157,11 @@ function BuildTimelineGanttView({
                             // tone, which on a Compact Config row may be the LHS one.
                             const stageGate = ganttStageGateDriver(rowGateLines, row.rowKeys, st.gateId);
                             const tone = stageGate.tone;
+                            const subtaskProgress = stageSubtaskProgress(
+                              stageSubtaskListFor(stageSubtasks, project.id, st.id)
+                            );
+                            const showSubtaskChip =
+                              !!onOpenSubtasks && stageHasSubtaskList(stageSubtasks, project.id, st.id);
 
                             const drag =
                               stageDrag && stageDrag.rowId === row.id && stageDrag.stageId === st.id
@@ -3235,6 +3242,23 @@ function BuildTimelineGanttView({
                                     {barWidth >= 72 ? st.label : st.shortLabel}
                                   </span>
                                 </span>
+                                {showSubtaskChip && (
+                                  <span
+                                    role="button"
+                                    onPointerDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      onOpenSubtasks(project.id, st.id);
+                                    }}
+                                    title={`${tr('timeline.subtasks')} — ${tr('timeline.subtasks.done', {
+                                      done: subtaskProgress.done,
+                                      total: subtaskProgress.total
+                                    })}`}
+                                    className="relative z-10 ml-1 shrink-0 rounded bg-slate-900/70 px-1 py-px text-[11px] font-bold text-white tabular-nums hover:bg-slate-900"
+                                  >
+                                    ✓ {subtaskProgress.done}/{subtaskProgress.total}
+                                  </span>
+                                )}
                                 <span
                                   role="presentation"
                                   onPointerDown={(event) => startStageDrag(event, project, row, st, 'resize-end')}
