@@ -7,9 +7,17 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@112` (as of 2026-12-12, build `d54e181`) |
+| Version | `@113` (as of 2026-12-12, build `49875e3`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@113` moves Sign-off Ledger out of the nav rail's Record group into Build
+Plan &amp; Status as its fifth tab, reading the same scoped gate records and
+programs. The nav entry, `viewTitles.ledger` and its `case 'ledger'` branch are
+gone; `switchView('ledger')` routes to the tab. The Gate Sign-Off and Build
+Timeline KPI strips also change from four-up cards to stacked lists, with the
+label, badge and detail on the left and the value aligned right. Guarded by
+`tools/test-ledger-tab.mjs`; the rendered nav/i18n walks follow the tab.
 
 `@112` moves Gate Sign-Off out of the nav rail into Build Plan &amp; Status
 (formerly Projects &amp; Matrix) as its fourth tab, carrying the pending
