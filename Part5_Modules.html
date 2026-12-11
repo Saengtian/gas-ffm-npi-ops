@@ -1863,7 +1863,7 @@ function CustomerFeedbackView({
   );
 }
 
-function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSubmit }) {
+function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = null, onClose, onSubmit }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialItem);
   const [form, setForm] = useState(() =>
@@ -1890,7 +1890,8 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
           nmbStatus: 'Open',
           customerStatus: 'Open',
           remark: '',
-          driveLink: ''
+          driveLink: '',
+          ...(prefill || {})
         }
   );
 
@@ -2142,6 +2143,128 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, onClose, onSu
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+function FacaDefectModal({ defectLabel, breakdown, existingCases, canLog, onClose, onLogFaca }) {
+  useModalA11y(onClose);
+  const [selectedModel, setSelectedModel] = useState(null);
+  const handleLog = (model) => {
+    setSelectedModel(model);
+    const row = (breakdown || []).find((r) => r.model === model);
+    onLogFaca({
+      issueItem: defectLabel,
+      model,
+      category: 'FA',
+      ngQty: row ? row.qty : 1
+    });
+    onClose();
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-faca-defect-modal-title"
+        className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[95vh] flex flex-col overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <h3 id="dialog-faca-defect-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {tr('faca.title', { defect: defectLabel })}
+            </h3>
+          </div>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 flex-1 overflow-y-auto">
+          {/* Per-product breakdown table */}
+          {breakdown && breakdown.length > 0 ? (
+            <div>
+              <h4 className="font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                {tr('faca.perProduct', { n: breakdown.length })}
+              </h4>
+              <table className="w-full text-sm text-slate-600 dark:text-slate-400">
+                <thead>
+                  <tr>
+                    <th className="text-left">{tr('faca.model')}</th>
+                    <th className="text-left">{tr('faca.qty')}</th>
+                    <th className="text-left">{tr('faca.existingHead')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdown.map((row) => {
+                    const forModel = (existingCases || []).filter((c) => c.model === row.model);
+                    return (
+                    <tr key={row.model} className="hover:bg-slate-50 dark:hover:bg-slate-900">
+                      <td className="font-medium">{row.model}</td>
+                      <td>{row.qty}</td>
+                      <td>
+                        {forModel.length > 0
+                          ? forModel.map((c) => (
+                              <span key={c.id} className="text-xs text-rose-600 dark:text-rose-400">{c.facaNo || tr('faca.noNumber')}</span>
+                            ))
+                          : tr('faca.noCases')}
+                      </td>
+                      <td>
+                        <button
+                          onClick={() => handleLog(row.model)}
+                          className="px-2 py-1 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          {tr('faca.logFor', { model: row.model })}
+                        </button>
+                      </td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
+          {/* List of existing FACA cases grouped by model */}
+          {existingCases && existingCases.length > 0 ? (
+            <div>
+              <h4 className="font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                {tr('faca.existing', { n: existingCases.length })}
+              </h4>
+              <ul className="space-y-1 text-sm text-slate-600 dark:text-slate-400">
+                {existingCases.map((c) => (
+                  <li key={c.id}>
+                    {c.model} — {c.facaNo || tr('faca.noNumber')} ({c.feedbackDate}) — {c.category}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {/* Log per-product footer */}
+          {canLog && selectedModel ? (
+            <div className="px-5 py-3 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  handleLog(selectedModel);
+                  onClose();
+                }}
+                className="px-3 py-1 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                {tr('faca.logFor', { model: selectedModel })}
+              </button>
+              <button
+                onClick={onClose}
+                className="px-3 py-1 rounded-lg font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                {tr('ui.cancel')}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
@@ -3472,6 +3595,54 @@ function downloadKpiDeepDiveCsv(meta, view, range) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Build per-model qty from a defect label across Pareto-quality rows (fpy/fy)
+ * or claims. Variant/range scoping mirrors the KPI builders. Returns sorted
+ * [{model, qty}] with qty > 0. Excludes the '__others__' row label.
+ */
+function facaDefectBreakdown({ records, claims, defectLabel, kpiKey, cutoffIso, endIso, variantKey }) {
+  const rangedRecords = (records || [])
+    .filter((r) => r.date && kpiInRange(r.date, cutoffIso, endIso));
+  const scope = variantKey ? rangedRecords.filter((r) => kpiVariantKey(r) === variantKey) : rangedRecords;
+  const byModel = new Map();
+  const addQty = (model, qty) => {
+    const n = Math.max(0, Number(qty) || 0);
+    if (!n) return;
+    byModel.set(model, (byModel.get(model) || 0) + n);
+  };
+  if (kpiKey === 'fpy' || kpiKey === 'fy') {
+    scope.forEach((rec) => {
+      (rec.defectItems || []).forEach((defect) => {
+        if (defect.mode !== defectLabel) return;
+        const fallout = Math.max(0, Number(defect.falloutQty) || 0);
+        const salvage = Math.min(fallout, Math.max(0, Number(defect.salvageQty) || 0));
+        const qty = kpiKey === 'fpy' ? fallout : fallout - salvage;
+        addQty(rec.model, qty);
+      });
+    });
+  } else if (kpiKey === 'claims') {
+    const fyClaims = claims.filter((f) => isInKpiFiscalYear(f.feedbackDate));
+    fyClaims.forEach((f) => {
+      if (f.issueItem !== defectLabel && f.issueCategory !== defectLabel) return;
+      addQty(f.model, Math.max(1, Number(f.ngQty) || 0));
+    });
+  }
+  return [...byModel.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([model, qty]) => ({ model, qty }));
+}
+
+/**
+ * From an array of customerFeedback records (each with {id, facaNo, model,
+ * issueItem, issueCategory, ngQty, category, ...}), return those whose
+ * issueItem or issueCategory matches defectLabel, newest-first.
+ */
+function facaExistingCases(cases, defectLabel) {
+  return (cases || [])
+    .filter((c) => (c.issueItem || '').toString() === defectLabel || (c.issueCategory || '').toString() === defectLabel)
+    .sort((a, b) => (b.feedbackDate || '').toString().localeCompare((a.feedbackDate || '').toString()));
+}
+
 // One builder per KPI family. Everything the modal renders — headline, scope line,
 // trend, variant histogram, Pareto — comes back from here, so the layout below has
 // no per-KPI conditionals and each family's logic sits in one place.
@@ -4523,7 +4694,8 @@ function KpiDeepDiveSection({
   kpiTabs = KPI_DEEP_DIVE_TABS,
   focusKpiKey,
   focusToken,
-  sectionRef
+  sectionRef,
+  onLogFaca = () => {}
 }) {
   const [kpiKey, setKpiKey] = useState('fpy');
   const [variantFilter, setVariantFilter] = useState('ALL');
@@ -4535,8 +4707,10 @@ function KpiDeepDiveSection({
   // when the button is pressed, so the sheet says when it was taken.
   const [printing, setPrinting] = useState(false);
   const [printedAt, setPrintedAt] = useState('');
+  const [facaDefect, setFacaDefect] = useState(null);
   useEffect(() => {
     setTrendPointIdx(null);
+    setFacaDefect(null);
   }, [kpiKey, variantFilter, trendGrain, periodFrom, periodTo]);
 
   // The KPI tiles above the card drive this state. The token makes a repeated
@@ -4557,6 +4731,9 @@ function KpiDeepDiveSection({
           periodTo ? formatShortDate(periodTo) : 'Today'
         }`
       : 'All dates';
+
+  // FACA modal is enabled for defect Pareto tabs: FPY, FY, Claims.
+  const facaEnabled = kpiKey === 'fpy' || kpiKey === 'fy' || kpiKey === 'claims';
 
   const { scopedLines, claims, savingItems } = useMemo(
     () => kpiDeepDiveSources({ projects, gateRecords, globalSide, customerFeedback, costProjects, scheduleOverrides }),
@@ -4588,6 +4765,7 @@ function KpiDeepDiveSection({
   // scope; selecting a different one narrows the whole view.
   const handleVariantSelect = (key) => {
     setVariantFilter(activeVariant === key ? 'ALL' : key);
+    setFacaDefect(null);
   };
 
   const variantLabel = variants.find((v) => v.key === activeVariant)?.label;
@@ -4719,6 +4897,8 @@ function KpiDeepDiveSection({
               groupNoun={meta.groupNoun}
               rate={meta.paretoRate}
               base={view.paretoBase}
+              activeKey={facaDefect || undefined}
+              onSelect={facaEnabled ? (row) => { if (!row.isOthers) setFacaDefect(row.label); } : undefined}
             />
           </section>
           {view.effAnalysis && (
@@ -4793,6 +4973,7 @@ function KpiDeepDiveSection({
               onClick={() => {
                 setKpiKey(tab.key);
                 setVariantFilter('ALL');
+                setFacaDefect(null);
               }}
               aria-pressed={kpiKey === tab.key}
               className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
@@ -4809,6 +4990,26 @@ function KpiDeepDiveSection({
 
       {pane}
     </section>
+    {/* FACA defect modal — rendered as a sibling so it is never inside the
+        print pane and cannot be printed. */}
+    {facaDefect && (
+      <FacaDefectModal
+        defectLabel={facaDefect}
+        breakdown={facaDefectBreakdown({
+          records,
+          claims,
+          defectLabel: facaDefect,
+          kpiKey,
+          cutoffIso,
+          endIso,
+          variantKey: variantFilter !== 'ALL' ? variantFilter : null
+        })}
+        existingCases={facaExistingCases(customerFeedback || [], facaDefect)}
+        canLog={Boolean(onLogFaca)}
+        onLogFaca={onLogFaca}
+        onClose={() => setFacaDefect(null)}
+      />
+    )}
     {/* The print stylesheet lays out only this overlay, inside the app shell, so the
         sheet gets the pane and none of the app's chrome. It is display:none on
         screen and block on paper. */}

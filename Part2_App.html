@@ -916,6 +916,7 @@ function App() {
   const [newFeedbackModalOpen, setNewFeedbackModalOpen] = useState(false);
   const [editingFeedback, setEditingFeedback] = useState(null);
   const [deletingFeedback, setDeletingFeedback] = useState(null);
+  const [feedbackPrefill, setFeedbackPrefill] = useState(null);
   const [newTeamMemberModalOpen, setNewTeamMemberModalOpen] = useState(false);
   const [editingTeamMember, setEditingTeamMember] = useState(null);
   const [deletingTeamMember, setDeletingTeamMember] = useState(null);
@@ -3717,6 +3718,13 @@ function App() {
     }
     setNewFeedbackModalOpen(false);
     setEditingFeedback(null);
+    setFeedbackPrefill(null);
+  };
+
+  const handleOpenFeedbackPrefill = (prefill) => {
+    setFeedbackPrefill(prefill);
+    setEditingFeedback(null);
+    setNewFeedbackModalOpen(true);
   };
 
   const handleDeleteFeedback = (item) => {
@@ -5362,6 +5370,7 @@ function App() {
                     lastSavedAt={cloudSync.lastSavedAt}
                     lastSavedBy={cloudSync.lastSavedBy}
                     dataQualityCount={dataQuality.summary.total}
+                    onLogFaca={handleOpenFeedbackPrefill}
                   />
                 );
               case 'actions':
@@ -5492,6 +5501,7 @@ function App() {
                     onEditRecord={(rec) => setEditingProdRecord(rec)}
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
                     onImportFile={handleImportProductionRecords}
+                    onLogFaca={handleOpenFeedbackPrefill}
                   />
                 );
               case 'forecast':
@@ -5873,10 +5883,12 @@ function App() {
       {(newFeedbackModalOpen || editingFeedback) && (
         <CustomerFeedbackModal
           initialItem={editingFeedback}
+          prefill={feedbackPrefill}
           defaultModel={globalModel !== 'ALL' ? globalModel : 'X3082'}
           onClose={() => {
             setNewFeedbackModalOpen(false);
             setEditingFeedback(null);
+            setFeedbackPrefill(null);
           }}
           onSubmit={(form) => handleSaveFeedback(form, editingFeedback?.id || null)}
         />

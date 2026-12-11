@@ -103,7 +103,8 @@ function OverviewView({
   dataQualityCount = 0,
   onOpenGate,
   onSelectTask,
-  onSwitchView
+  onSwitchView,
+  onLogFaca
 }) {
   const t = useTranslate();
   const runsText = (n) => (n === 1 ? t('overview.runsOne') : t('overview.runsMany', { n }));
@@ -702,6 +703,7 @@ function OverviewView({
               focusKpiKey={deepDiveFocus.key}
               focusToken={deepDiveFocus.token}
               sectionRef={deepDiveRef}
+              onLogFaca={onLogFaca}
             />
           </div>
         )}
@@ -4821,7 +4823,8 @@ function ProductionRecordsView({
   onOpenNewRecord,
   onEditRecord,
   onDeleteRecord,
-  onImportFile
+  onImportFile,
+  onLogFaca
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [stationFilter, setStationFilter] = useState('ALL');
@@ -4929,6 +4932,7 @@ function ProductionRecordsView({
         periodFrom={periodFrom}
         periodTo={periodTo}
         kpiTabs={PRODUCTION_KPI_TABS}
+        onLogFaca={onLogFaca}
       />
 
       {/* Main Production Records Ledger */}
