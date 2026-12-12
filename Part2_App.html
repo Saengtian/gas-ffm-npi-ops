@@ -3780,6 +3780,11 @@ function App() {
     showToast(`Updated ${id} ${field === 'nmbStatus' ? 'NMB' : 'Customer'} status to ${value}`);
   };
 
+  const handleExportInternalFaca = (rows) => {
+    exportInternalFacaCsv(Array.isArray(rows) ? rows : []);
+    showToast(`Exported ${Array.isArray(rows) ? rows.length : 0} internal FACA case(s)`);
+  };
+
   const handleImportFeedbackCsv = async (file) => {
     try {
       const { headers, rows } = await parseUploadedTabularFile(file);
@@ -5520,7 +5525,7 @@ function App() {
                     onEditInternal={() => {}}
                     onDeleteInternal={() => {}}
                     onUpdateInternalStatus={() => {}}
-                    onExportInternal={() => {}}
+                    onExportInternal={handleExportInternalFaca}
                   />
                 );
               case 'production':

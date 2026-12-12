@@ -1450,6 +1450,10 @@ const INITIAL_CUSTOMER_FEEDBACK = [
   }
 ];
 
+function exportInternalFacaCsv(items) {
+  triggerCsvDownload('FFM_Internal_FACA_Export.csv', internalFacaCsv(items));
+}
+
 function exportCustomerFeedbackCsv(items) {
   const header =
     'No,Location,FeedbackDate,FACA,Severity,Model,Family,DateCode,Build,BuildConfig,IssueCategory,IssueItem,NGQty,RTVDate,Category,D1-D3,D4,D5,D6,D7,FinalD8,NMBStatus,CustomerStatus,Remark,DriveLink';

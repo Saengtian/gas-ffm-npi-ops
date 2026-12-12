@@ -88,4 +88,21 @@ check('nav badge adds non-Closed internal cases', () => {
   assert.ok(part2Src.includes("c.status !== 'Closed'"), 'internal open count is missing');
 });
 
+check('the internal tab has a summary strip, filters and full table', () => {
+  assert.ok(part5Src.includes('function InternalFacaView('), 'InternalFacaView is missing');
+  for (const id of ['internal-faca-add', 'internal-faca-export', 'internal-faca-search']) {
+    assert.ok(part5Src.includes(`data-testid="${id}"`), `${id} is missing`);
+  }
+  for (const key of ['colIdDate', 'colFailure', 'colRootCause', 'colAction', 'colOwner', 'colDue', 'colStatus', 'colEvidence']) {
+    assert.ok(part5Src.includes(`internalFaca.${key}`), `${key} header is missing`);
+  }
+  assert.ok(part5Src.includes('INTERNAL_FACA_STATUSES'), 'status vocabulary is not used');
+});
+
+check('export uses the pure CSV helper and the filtered rows', () => {
+  assert.ok(part1Src.includes('function internalFacaCsv('), 'CSV helper is missing');
+  assert.ok(part2Src.includes('const handleExportInternalFaca'), 'App export handler is missing');
+  assert.ok(part2Src.includes('exportInternalFacaCsv'), 'export helper is not called');
+});
+
 console.log(`test-quality-faca: ${passed} checks passed`);
