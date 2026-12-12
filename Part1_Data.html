@@ -1719,7 +1719,7 @@ function gateStatusPrefix(status, dependencyMet = true) {
  * The plan a line's gates are measured against: a dragged schedule if someone set
  * one, otherwise the default sequence built back from that row's FATP MIH.
  */
-function lineGateSchedule(project, lineKey, scheduleOverrides) {
+function lineGateSchedule(project, lineKey, scheduleOverrides, holidays = []) {
   const manual = scheduleOverrides?.[`${project?.id}::${lineKey}`];
   if (manual) return manual;
   const rows = project?.buildMatrix || [];
@@ -1727,7 +1727,7 @@ function lineGateSchedule(project, lineKey, scheduleOverrides) {
     rows.find((candidate) => `${candidate.config}-${candidate.side || 'RHS'}` === lineKey) ||
     rows.find((candidate) => candidate.config === String(lineKey || '').split('-')[0]) ||
     null;
-  return getDefaultScheduleForRow(project, row);
+  return getDefaultScheduleForRow(project, row, holidays);
 }
 
 // Closest deadline first, so the drawer opens on what is about to stop a build. A
@@ -3934,6 +3934,82 @@ function diffDaysIso(startIso, endIso) {
 }
 
 /**
+ * The master calendar: Monday-Friday are working days unless the calendar
+ * says otherwise, and a weekend day marked 'working' counts. Entries arrive
+ * as records ({date, type}) from the persisted slice or as a ready Map.
+ */
+function holidayTypeMap(holidays) {
+  const map = new Map();
+  const add = (date, type) => {
+    if (!date || (type !== 'holiday' && type !== 'working')) return;
+    if (!map.has(date)) map.set(date, type);
+  };
+  if (holidays instanceof Map) {
+    holidays.forEach((value, key) => {
+      if (value && typeof value === 'object') add(value.date || key, value.type);
+      else add(key, value);
+    });
+  } else if (Array.isArray(holidays)) {
+    holidays.forEach((entry) => entry && add(entry.date, entry.type));
+  }
+  return map;
+}
+
+function isWorkingDayIso(iso, holidays) {
+  if (!iso || !isoDateParts(iso)) return false;
+  const type = holidayTypeMap(holidays).get(iso);
+  if (type === 'working') return true;
+  if (type === 'holiday') return false;
+  const day = parseIsoDate(iso).getUTCDay();
+  return day >= 1 && day <= 5;
+}
+
+/**
+ * The date `count` working days strictly before `iso` (count 0 returns `iso`
+ * itself). The walk is capped so a calendar marking months off still ends.
+ */
+function walkBackWorkingDays(iso, count, holidays) {
+  if (!iso || !(count > 0)) return iso;
+  const typeByDate = holidayTypeMap(holidays);
+  let remaining = count;
+  let cursor = iso;
+  let guard = 0;
+  while (remaining > 0 && guard < 731) {
+    cursor = addDaysIso(cursor, -1);
+    guard += 1;
+    const type = typeByDate.get(cursor);
+    const weekday = parseIsoDate(cursor).getUTCDay();
+    const working = type === 'working' ? true : type === 'holiday' ? false : weekday >= 1 && weekday <= 5;
+    if (working) remaining -= 1;
+  }
+  return cursor;
+}
+
+/**
+ * A persisted calendar cleaned for use: only real dates with a real type,
+ * one entry per date (the first wins), ids filled where missing, oldest first.
+ */
+function normalizeHolidays(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const cleaned = [];
+  list.forEach((entry) => {
+    if (!entry) return;
+    const date = firstIsoDateIn(entry.date);
+    const type = entry.type === 'working' ? 'working' : entry.type === 'holiday' ? 'holiday' : null;
+    if (!date || !type || seen.has(date)) return;
+    seen.add(date);
+    cleaned.push({
+      id: String(entry.id || '').trim() || `${date}-${type}`,
+      date,
+      name: String(entry.name || '').trim(),
+      type
+    });
+  });
+  return cleaned.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
  * The parts of a usable ISO date: `YYYY-MM-DD` (a trailing time is ignored), and
  * one that survives a UTC round trip. parseIsoDate is deliberately forgiving —
  * it fills in missing parts so scheduling still produces a plan — so formatters
@@ -3975,15 +4051,28 @@ function formatMonthDay(iso) {
   return `${String(parts.month).padStart(2, '0')}/${String(parts.day).padStart(2, '0')}`;
 }
 
-function getDefaultScheduleForRow(project, row) {
+const INITIAL_HOLIDAYS = [];
+
+function getDefaultScheduleForRow(project, row, holidays = []) {
   const mih = row?.fatpMih || project?.mihDate?.split('/')[0]?.trim() || '2026-12-24';
   const etd = addDaysIso(mih, -4);
-  const oqcEnd = addDaysIso(etd, -2);
-  const oqcStart = addDaysIso(oqcEnd, -2);
-  const mainEnd = addDaysIso(oqcStart, -1);
-  const mainStart = addDaysIso(mainEnd, -5);
-  const mboEnd = addDaysIso(mainStart, -1);
-  const mboStart = addDaysIso(mboEnd, -2);
+  // The build chain counts back from ETD in working days: OK2S review takes the
+  // last two working days before shipment, then Data summary, OQC, 200%, Main
+  // build and MBO one working day at a time. Weekends and master-calendar
+  // holidays stretch the chain earlier; a marked working day pulls it later.
+  const back = (n) => walkBackWorkingDays(etd, n, holidays);
+  const ok2sEnd = back(1);
+  const ok2sStart = back(2);
+  const dataEnd = back(3);
+  const oqcEnd = back(4);
+  const oqcStart = back(5);
+  const pct200End = back(6);
+  const mainEnd = back(7);
+  const mboEnd = back(8);
+  const dataStart = dataEnd;
+  const pct200Start = pct200End;
+  const mainStart = mainEnd;
+  const mboStart = mboEnd;
   // BBR and BRR are milestones after the preparation task, not part of it: BRR
   // closes one week before MBO opens, BBR sits one week before BRR, and the
   // 45-day preparation task runs up to BBR.
@@ -4002,12 +4091,67 @@ function getDefaultScheduleForRow(project, row) {
     mboEnd,
     mainStart,
     mainEnd,
+    pct200Start,
+    pct200End,
     oqcStart,
     oqcEnd,
+    dataStart,
+    dataEnd,
+    ok2sStart,
+    ok2sEnd,
     etd,
     mih,
     pbr
   };
+}
+
+/**
+ * The six build processes of one line, in flow order, as dated segments. A
+ * schedule saved before the process fields existed has no pct200/data/ok2s
+ * dates, so they are derived best-effort from the fields it does carry: 200%
+ * is carved from the main build's last day when main spans at least two days,
+ * Data summary sits right after OQC (never past ETD), and the OK2S review
+ * fills what is left before ETD. Segments without a usable window drop out.
+ */
+function lineProcessSegments(schedule) {
+  if (!schedule) return [];
+  let {
+    mboStart, mboEnd, mainStart, mainEnd,
+    pct200Start, pct200End, oqcStart, oqcEnd,
+    dataStart, dataEnd, ok2sStart, ok2sEnd, etd
+  } = schedule;
+  if ((!pct200Start || !pct200End) && mainStart && mainEnd && diffDaysIso(mainStart, mainEnd) >= 1) {
+    pct200Start = mainEnd;
+    pct200End = mainEnd;
+    mainEnd = addDaysIso(mainEnd, -1);
+  }
+  if (!dataStart && !dataEnd) {
+    const derived = oqcEnd ? addDaysIso(oqcEnd, 1) : null;
+    const capped = derived && etd ? [derived, addDaysIso(etd, -1)].sort()[0] : derived;
+    dataStart = capped;
+    dataEnd = capped;
+  } else if (!dataStart) {
+    dataStart = dataEnd;
+  } else if (!dataEnd) {
+    dataEnd = dataStart;
+  }
+  if ((!ok2sStart || !ok2sEnd) && dataEnd && etd) {
+    ok2sStart = addDaysIso(dataEnd, 1);
+    ok2sEnd = addDaysIso(etd, -1);
+  } else if (!ok2sStart) {
+    ok2sStart = ok2sEnd;
+  } else if (!ok2sEnd) {
+    ok2sEnd = ok2sStart;
+  }
+  const seg = (key, startIso, endIso) => ({ key, startIso, endIso });
+  return [
+    seg('mbo', mboStart, mboEnd),
+    seg('main', mainStart, mainEnd),
+    seg('pct200', pct200Start, pct200End),
+    seg('oqc', oqcStart, oqcEnd),
+    seg('data', dataStart, dataEnd),
+    seg('ok2s', ok2sStart, ok2sEnd)
+  ].filter((s) => s.startIso && s.endIso && isoDateParts(s.startIso) && isoDateParts(s.endIso) && s.startIso <= s.endIso);
 }
 
 /**
@@ -4178,14 +4322,14 @@ function getLineReadinessInfo(lineGates = {}) {
   return { rank: 2, label: 'Preparing', tone: 'amber', hasHold: false };
 }
 
-function buildSequencedGanttItems(project, visibleMatrix, projGateLines, scheduleOverrides, sequenceMode) {
+function buildSequencedGanttItems(project, visibleMatrix, projGateLines, scheduleOverrides, sequenceMode, holidays = []) {
   const enriched = visibleMatrix.map((row) => {
     const side = row.side || 'RHS';
     const key = `${row.config}-${side}`;
     const lineGates = projGateLines[key] || {};
     const readiness = getLineReadinessInfo(lineGates);
     const manual = scheduleOverrides[`${project.id}::${key}`] || null;
-    const baseSchedule = manual || getDefaultScheduleForRow(project, row);
+    const baseSchedule = manual || getDefaultScheduleForRow(project, row, holidays);
     const qty = computeBuildMatrixRow(row).totalProduction;
 
     return {
@@ -4244,13 +4388,24 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
       entry.manual
         ? entry.baseSchedule
         : entry.readiness.hasHold && sequenceMode === 'readiness'
-        ? {
-            ...entry.baseSchedule,
-            mboStart: addDaysIso(entry.baseSchedule.mboStart, 4),
-            mboEnd: addDaysIso(entry.baseSchedule.mboEnd, 4),
-            mainStart: addDaysIso(entry.baseSchedule.mainStart, 4),
-            mainEnd: addDaysIso(entry.baseSchedule.mainEnd, 4)
-          }
+        ? (() => {
+            const shift4 = (iso) => (iso ? addDaysIso(iso, 4) : iso);
+            return {
+              ...entry.baseSchedule,
+              mboStart: shift4(entry.baseSchedule.mboStart),
+              mboEnd: shift4(entry.baseSchedule.mboEnd),
+              mainStart: shift4(entry.baseSchedule.mainStart),
+              mainEnd: shift4(entry.baseSchedule.mainEnd),
+              pct200Start: shift4(entry.baseSchedule.pct200Start),
+              pct200End: shift4(entry.baseSchedule.pct200End),
+              oqcStart: shift4(entry.baseSchedule.oqcStart),
+              oqcEnd: shift4(entry.baseSchedule.oqcEnd),
+              dataStart: shift4(entry.baseSchedule.dataStart),
+              dataEnd: shift4(entry.baseSchedule.dataEnd),
+              ok2sStart: shift4(entry.baseSchedule.ok2sStart),
+              ok2sEnd: shift4(entry.baseSchedule.ok2sEnd)
+            };
+          })()
         : entry.baseSchedule
     );
 
@@ -4457,10 +4612,9 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     const rowKeys = buildItemsInSet.flatMap((item) => item.rowKeys || []);
     const primaryLineKey = buildItemsInSet[0].primaryLineKey;
     const hasHold = buildItemsInSet.some((item) => item.hasHold);
-    const oqcEnd = modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.oqcEnd);
 
-    // One row per line: its bar runs from Rotor assembly (the line's main
-    // build start) to its Data summary finish. Lines read side-major — RHS
+    // One row per line: its bar runs from MBO start through the six build
+    // processes to the OK2S review finish. Lines read side-major — RHS
     // lines first, then LHS, config sequence order within each side.
     const lineItems = [...buildItemsInSet].sort((a, b) => {
       const sideRank = (item) => (item.sideBadge === 'LHS' ? 1 : 0);
@@ -4480,8 +4634,9 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       label: item.primaryLineKey,
       depth: 1,
       buildNo,
-      startIso: item.schedule.mainStart,
-      endIso: lineDataEndOf(item),
+      startIso: item.schedule.mboStart || item.schedule.mainStart,
+      endIso: item.schedule.ok2sEnd || lineDataEndOf(item),
+      segments: lineProcessSegments(item.schedule),
       gateId: 'main',
       primaryLineKey: item.primaryLineKey,
       rowKeys: item.rowKeys || [item.primaryLineKey],
@@ -4506,7 +4661,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     });
     lineRows.forEach((row) => rows.push(row));
 
-    // Each build signs off on its own: OK2S right after its last OQC finish,
+    // Each build signs off on its own: OK2S at its last OK2S-review finish,
     // then its ETD to MIH shipment window.
     rows.push({
       id: `${project.id}_b${buildNo}_ok2s`,
@@ -4515,7 +4670,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       depth: 1,
       buildNo,
       configChips: configSet,
-      milestoneIso: oqcEnd ? addDaysIso(oqcEnd, 1) : null,
+      milestoneIso: modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.ok2sEnd || (i.schedule.oqcEnd ? addDaysIso(i.schedule.oqcEnd, 1) : null)),
       gateId: 'ship',
       primaryLineKey,
       rowKeys,
@@ -4551,6 +4706,39 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
 
   insertCustoms();
   return rows;
+}
+
+/**
+ * The fixed finish-to-start chain of one program's plan, as row-id links the
+ * timeline draws as direction arrows: BBR -> BRR -> first build, each line ->
+ * its build's OK2S -> that build's Shipment, and the last build's Shipment ->
+ * PBR. Only links whose rows both exist are returned, so a collapsed parent or
+ * a single-build program simply yields fewer arrows.
+ */
+function taskDependencyLinks(rows) {
+  const list = rows || [];
+  const byId = new Map(list.map((row) => [row.id, row]));
+  const bbrRow =
+    list.find((row) => row.kind === 'milestone' && row.label === 'BBR') ||
+    list.find((row) => String(row.id || '').endsWith('-bbr'));
+  if (!bbrRow) return [];
+  const pid = String(bbrRow.id).slice(0, -'-bbr'.length);
+  const links = [];
+  const add = (fromId, toId) => {
+    if (fromId !== toId && byId.has(fromId) && byId.has(toId)) links.push({ fromId, toId });
+  };
+  add(`${pid}-bbr`, `${pid}-brr`);
+  add(`${pid}-brr`, `${pid}-build-1`);
+  let maxBuildNo = 0;
+  list.forEach((row) => {
+    if (row.kind === 'line') add(row.id, `${pid}_b${row.buildNo}_ok2s`);
+    if (row.kind === 'milestone' && row.label === 'OK2S') {
+      add(row.id, `${pid}_b${row.buildNo}_shipment`);
+      maxBuildNo = Math.max(maxBuildNo, Number(row.buildNo) || 0);
+    }
+  });
+  if (maxBuildNo > 0) add(`${pid}_b${maxBuildNo}_shipment`, `${pid}-pbr`);
+  return links;
 }
 
 /**
@@ -11676,6 +11864,16 @@ const LANGUAGE_MESSAGES = {
     'deepDive.singleRun': 'Only one run in this scope — the point still opens the rows behind it.',
     'deepDive.downloadCsv': 'Download this deep dive as CSV',
     'deepDive.print': 'Print this deep dive',
+    'cal.title': 'Master Calendar',
+    'cal.hint': 'Mon–Fri are working days by default. Mark a date as a holiday or as a working day and every schedule re-spaces around it.',
+    'cal.date': 'Date',
+    'cal.name': 'Name',
+    'cal.type': 'Type',
+    'cal.holiday': 'Holiday',
+    'cal.working': 'Working day',
+    'cal.add': 'Add',
+    'cal.delete': 'Delete',
+    'cal.empty': 'No calendar exceptions yet. Add a holiday or a working Saturday above.',
     'faca.title': 'FACA — {defect}',
     'faca.perProduct': 'Per product ({n})',
     'faca.qty': 'NG Qty',
@@ -12703,6 +12901,16 @@ const LANGUAGE_MESSAGES = {
     'deepDive.singleRun': 'มีเพียงรอบเดียวในขอบเขตนี้ — จุดยังเปิดแถวเบื้องหลังได้',
     'deepDive.downloadCsv': 'ดาวน์โหลดการเจาะลึกนี้เป็น CSV',
     'deepDive.print': 'พิมพ์การเจาะลึกนี้',
+    'cal.title': 'ปฏิทินหลัก',
+    'cal.hint': 'จันทร์–ศุกร์เป็นวันทำงานโดยค่าเริ่มต้น ทำเครื่องหมายวันที่เป็นวันหยุดหรือวันทำงาน และกำหนดการทั้งหมดจะปรับระยะใหม่รอบวันนั้น',
+    'cal.date': 'วันที่',
+    'cal.name': 'ชื่อ',
+    'cal.type': 'ประเภท',
+    'cal.holiday': 'วันหยุด',
+    'cal.working': 'วันทำงาน',
+    'cal.add': 'เพิ่ม',
+    'cal.delete': 'ลบ',
+    'cal.empty': 'ยังไม่มีข้อยกเว้นในปฏิทิน เพิ่มวันหยุดหรือวันเสาร์ทำงานด้านบน',
     'faca.title': 'FACA — {defect}',
     'faca.perProduct': 'แยกตามผลิตภัณฑ์ ({n})',
     'faca.qty': 'จำนวน NG',
@@ -13730,6 +13938,16 @@ const LANGUAGE_MESSAGES = {
     'deepDive.singleRun': 'この範囲には実行が 1 回だけです — ポイントから内訳行を開けます。',
     'deepDive.downloadCsv': 'このディープダイブを CSV でダウンロード',
     'deepDive.print': 'このディープダイブを印刷',
+    'cal.title': 'マスターカレンダー',
+    'cal.hint': '月〜金はデフォルトで稼働日です。日付を祝日または稼働日としてマークすると、すべてのスケジュールがそれに合わせて再調整されます。',
+    'cal.date': '日付',
+    'cal.name': '名称',
+    'cal.type': '種類',
+    'cal.holiday': '休日',
+    'cal.working': '稼働日',
+    'cal.add': '追加',
+    'cal.delete': '削除',
+    'cal.empty': 'カレンダーの例外はまだありません。上で休日または稼働する土曜日を追加してください。',
     'faca.title': 'FACA — {defect}',
     'faca.perProduct': '製品別 ({n})',
     'faca.qty': 'NG数量',
