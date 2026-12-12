@@ -1378,6 +1378,90 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
 // VIEW 8: CUSTOMER FEEDBACK, FA & 8D FACA TRACKER (Y2026)
 // ============================================================================
 
+function QualityFacaView({
+  customerItems,
+  internalItems,
+  onOpenNew,
+  onEdit,
+  onDelete,
+  onToggle8D,
+  onUpdateStatus,
+  onImportFile,
+  onOpenNewInternal,
+  onEditInternal,
+  onDeleteInternal,
+  onUpdateInternalStatus,
+  onExportInternal
+}) {
+  const [tab, setTab] = useState('customer');
+  const tabs = [
+    { id: 'customer', testId: 'quality-faca-tab-customer', label: tr('qualityFaca.tabCustomer'), count: customerItems.length },
+    { id: 'internal', testId: 'quality-faca-tab-internal', label: tr('qualityFaca.tabInternal'), count: internalItems.length }
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5">
+        <div role="tablist" aria-label={tr('nav.feedback')} className="flex flex-wrap gap-1.5">
+          {tabs.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={item.testId}
+                onClick={() => setTab(item.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${
+                  active
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {item.label}
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {tab === 'customer' ? (
+        <CustomerFeedbackView
+          items={customerItems}
+          onOpenNew={onOpenNew}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onToggle8D={onToggle8D}
+          onUpdateStatus={onUpdateStatus}
+          onImportFile={onImportFile}
+        />
+      ) : (
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-14 text-center">
+          <div className="mx-auto w-11 h-11 rounded-full bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 flex items-center justify-center">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-slate-100">{tr('internalFaca.empty')}</h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{tr('internalFaca.emptyHint')}</p>
+          <button
+            type="button"
+            data-testid="internal-faca-add"
+            onClick={onOpenNewInternal}
+            className="mt-4 px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700"
+          >{tr('internalFaca.log')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CustomerFeedbackView({
   items,
   onOpenNew,

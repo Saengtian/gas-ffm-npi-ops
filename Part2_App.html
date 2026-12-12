@@ -4596,7 +4596,7 @@ function App() {
       icon: MessageSquareWarning,
       badge: scopedCustomerFeedback.filter(
         (c) => c.nmbStatus === 'Open' || c.customerStatus === 'Open'
-      ).length
+      ).length + scopedInternalFaca.filter((c) => c.status !== 'Closed').length
     },
     { id: 'production', label: t('nav.production'), icon: Database },
     {
@@ -5507,14 +5507,20 @@ function App() {
                 );
               case 'feedback':
                 return (
-                  <CustomerFeedbackView
-                    items={scopedCustomerFeedback}
+                  <QualityFacaView
+                    customerItems={scopedCustomerFeedback}
+                    internalItems={scopedInternalFaca}
                     onOpenNew={() => setNewFeedbackModalOpen(true)}
                     onEdit={(item) => setEditingFeedback(item)}
                     onDelete={(item) => setDeletingFeedback(item)}
                     onToggle8D={handleToggleFeedback8D}
                     onUpdateStatus={handleUpdateFeedbackStatus}
                     onImportFile={handleImportFeedbackCsv}
+                    onOpenNewInternal={() => {}}
+                    onEditInternal={() => {}}
+                    onDeleteInternal={() => {}}
+                    onUpdateInternalStatus={() => {}}
+                    onExportInternal={() => {}}
                   />
                 );
               case 'production':

@@ -8,6 +8,7 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8').replace(/\r\n/g, '
 const part1Src = read('Part1_Data.html');
 const part2Src = read('Part2_App.html');
 const codeSrc = read('Code.js');
+const part5Src = read('Part5_Modules.html');
 
 let passed = 0;
 function check(label, fn) {
@@ -39,6 +40,52 @@ check('Code.js creates and rewrites the InternalFACA mirror tab', () => {
 check('old payloads default internalFaca to an empty array', () => {
   assert.match(part2Src, /useState\(\(\) =>\s*\[?\]?|useState\(\[\]\)/, 'state has no array default');
   assert.ok(part2Src.includes('if (Array.isArray(data.internalFaca))'), 'hydration is not guarded');
+});
+
+const NAV_KEYS = ['nav.feedback', 'qualityFaca.tabCustomer', 'qualityFaca.tabInternal'];
+const INTERNAL_KEYS = [
+  'internalFaca.subtitle', 'internalFaca.total', 'internalFaca.open', 'internalFaca.highRisk',
+  'internalFaca.blocked', 'internalFaca.closed', 'internalFaca.search', 'internalFaca.allStatuses',
+  'internalFaca.allRisks', 'internalFaca.allModels', 'internalFaca.log', 'internalFaca.empty',
+  'internalFaca.emptyHint', 'internalFaca.colIdDate', 'internalFaca.colModel', 'internalFaca.colFailure',
+  'internalFaca.colRisk', 'internalFaca.colRootCause', 'internalFaca.colAction', 'internalFaca.colOwner',
+  'internalFaca.colDue', 'internalFaca.colStatus', 'internalFaca.colEvidence', 'internalFaca.edit',
+  'internalFaca.delete', 'internalFaca.export', 'internalFaca.newTitle', 'internalFaca.editTitle',
+  'internalFaca.fieldFacaId', 'internalFaca.fieldDate', 'internalFaca.fieldModel', 'internalFaca.fieldFailure',
+  'internalFaca.fieldSeverity', 'internalFaca.fieldRisk', 'internalFaca.fieldRiskNote', 'internalFaca.fieldContainment',
+  'internalFaca.fieldRootCause', 'internalFaca.fieldAction', 'internalFaca.fieldOwner', 'internalFaca.fieldStatus',
+  'internalFaca.fieldDue', 'internalFaca.fieldClosed', 'internalFaca.fieldDrive', 'internalFaca.fieldVerification',
+  'internalFaca.fieldLinked', 'internalFaca.fieldSource', 'internalFaca.fieldContext', 'internalFaca.deleteTitle',
+  'internalFaca.deleteBody', 'internalFaca.alreadyOpen', 'internalFaca.logFromRecord', 'internalFaca.required',
+  'internalFaca.driveHint', 'internalFaca.occurrences'
+];
+
+check('nav label is Quality FACA in all three languages', () => {
+  assert.equal(part1Src.split("'nav.feedback': 'Quality FACA'").length - 1, 1);
+  const quality = part1Src.split("'nav.feedback':").length - 1;
+  assert.equal(quality, 3, 'nav.feedback must exist in en/th/ja');
+  assert.ok(!part1Src.includes("'nav.feedback': 'Customer Feedback'"), 'English label was not renamed');
+});
+
+check('every new FACA key exists in English, Thai and Japanese', () => {
+  for (const key of [...NAV_KEYS, ...INTERNAL_KEYS]) {
+    const count = part1Src.split(`'${key}':`).length - 1;
+    assert.equal(count, 3, `${key} found ${count} times, expected 3`);
+  }
+});
+
+check('one feedback route renders a two-tab QualityFacaView', () => {
+  assert.ok(part5Src.includes('function QualityFacaView('), 'QualityFacaView is missing');
+  assert.ok(part5Src.includes("'quality-faca-tab-customer'"), 'customer tab is missing');
+  assert.ok(part5Src.includes("'quality-faca-tab-internal'"), 'internal tab is missing');
+  assert.ok(part5Src.includes('<CustomerFeedbackView'), 'customer view is not rendered');
+  assert.ok(part2Src.includes('<QualityFacaView'), 'switch does not use QualityFacaView');
+  assert.ok(part2Src.includes("id: 'feedback'"), 'feedback route id changed or disappeared');
+});
+
+check('nav badge adds non-Closed internal cases', () => {
+  assert.ok(part2Src.includes('scopedInternalFaca'), 'nav does not read scopedInternalFaca');
+  assert.ok(part2Src.includes("c.status !== 'Closed'"), 'internal open count is missing');
 });
 
 console.log(`test-quality-faca: ${passed} checks passed`);
