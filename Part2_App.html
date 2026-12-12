@@ -778,6 +778,7 @@ function App() {
   const [customerFeedback, setCustomerFeedback] = useState(() =>
     INITIAL_CUSTOMER_FEEDBACK.map(withCanonicalModelPhase)
   );
+  const [internalFaca, setInternalFaca] = useState([]);
   const [teamMembers, setTeamMembers] = useState(INITIAL_TEAM_MEMBERS);
   // Declared before the hooks that read it: `isGasEnv` used to sit further down
   // the component body, which put these initialisers in its temporal dead zone
@@ -919,6 +920,10 @@ function App() {
   const [editingFeedback, setEditingFeedback] = useState(null);
   const [deletingFeedback, setDeletingFeedback] = useState(null);
   const [feedbackPrefill, setFeedbackPrefill] = useState(null);
+  const [newInternalFacaModalOpen, setNewInternalFacaModalOpen] = useState(false);
+  const [editingInternalFaca, setEditingInternalFaca] = useState(null);
+  const [deletingInternalFaca, setDeletingInternalFaca] = useState(null);
+  const [internalFacaPrefill, setInternalFacaPrefill] = useState(null);
   const [newTeamMemberModalOpen, setNewTeamMemberModalOpen] = useState(false);
   const [editingTeamMember, setEditingTeamMember] = useState(null);
   const [deletingTeamMember, setDeletingTeamMember] = useState(null);
@@ -1026,6 +1031,7 @@ function App() {
     cpkRecords,
     costProjects,
     customerFeedback,
+    internalFaca,
     teamMembers,
     products,
     settings: appSettings,
@@ -1104,6 +1110,9 @@ function App() {
       }
       if (Array.isArray(data.customerFeedback)) {
         setCustomerFeedback(data.customerFeedback.map(withCanonicalModelPhase));
+      }
+      if (Array.isArray(data.internalFaca)) {
+        setInternalFaca(data.internalFaca.map(withCanonicalModelPhase));
       }
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
@@ -2080,6 +2089,26 @@ function App() {
     });
   }, [customerFeedback, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide]);
 
+  const scopedInternalFaca = useMemo(() => {
+    return internalFaca.filter((f) => {
+      if (!modelInPortfolio(f.model, globalPortfolio)) return false;
+      if (globalFamily !== 'ALL' && getFamilyGroup(f) !== globalFamily) return false;
+      if (globalModel !== 'ALL' && f.model !== globalModel) return false;
+      if (!phaseInScope(f.phase, globalPhase)) return false;
+      if (globalSide !== 'ALL' && !getSideList(f.side).includes(globalSide)) return false;
+      return true;
+    });
+  }, [internalFaca, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide]);
+
+  const registerInternalFacaForRecords = (records) => {
+    setInternalFaca((prev) =>
+      (Array.isArray(records) ? records : []).reduce(
+        (acc, rec) => registerInternalFacaFromRecord(acc, rec).cases,
+        prev
+      )
+    );
+  };
+
   // A master spec belongs to a model, so it follows the portfolio filter too; a
   // spec with no model applies everywhere.
   const scopedMasterSpecs = useMemo(
@@ -2098,10 +2127,11 @@ function App() {
         cpkRecords,
         costProjects,
         customerFeedback,
+        internalFaca,
         masterSpecs,
         teamMembers
       }),
-    [projects, productionRecords, cpkRecords, costProjects, customerFeedback, masterSpecs, teamMembers]
+    [projects, productionRecords, cpkRecords, costProjects, customerFeedback, internalFaca, masterSpecs, teamMembers]
   );
 
   // Only the selected portfolio's dossiers reach a module.
@@ -2240,7 +2270,7 @@ function App() {
 
     if (result.familyChanged) {
       const updated = applyProductFamilyToWorkspace(
-        { projects, productionRecords, cpkRecords, costProjects, customerFeedback },
+        { projects, productionRecords, cpkRecords, costProjects, customerFeedback, internalFaca },
         result.product.model,
         result.product.familyGroup
       );
@@ -2249,6 +2279,7 @@ function App() {
       setCpkRecords(updated.cpkRecords);
       setCostProjects(updated.costProjects.map(withCanonicalCostStage));
       setCustomerFeedback(updated.customerFeedback);
+      setInternalFaca(updated.internalFaca);
     }
 
     showToast(
@@ -2906,6 +2937,7 @@ function App() {
       return;
     }
     setProductionRecords((prev) => [newRec, ...prev]);
+    registerInternalFacaForRecords([newRec]);
     setNewProdRecordModalOpen(false);
     showToast(`Logged production record for ${newRec.model} ${phaseLabel(newRec.phase)} (${newRec.station})`);
   };
@@ -2937,6 +2969,7 @@ function App() {
           ...plan.accepted.map(withCanonicalModelPhase),
           ...prev
         ]);
+        registerInternalFacaForRecords(plan.accepted);
       }
       if (plan.rejected.length > 0) {
         const report = productionDropReport(plan.rejected);
@@ -2995,6 +3028,7 @@ function App() {
       return;
     }
     setProductionRecords((prev) => prev.map((r) => (r.id === id ? updatedRec : r)));
+    registerInternalFacaForRecords([updatedRec]);
     setEditingProdRecord(null);
     showToast(`Updated production record for ${updatedRec.model} ${phaseLabel(updatedRec.phase)} (${updatedRec.station})`);
   };
@@ -3760,6 +3794,96 @@ function App() {
       prev.map((c) => (c.id === id ? { ...c, [field]: value } : c))
     );
     showToast(`Updated ${id} ${field === 'nmbStatus' ? 'NMB' : 'Customer'} status to ${value}`);
+  };
+
+  const handleOpenInternalFacaNew = () => {
+    setEditingInternalFaca(null);
+    setInternalFacaPrefill(null);
+    setNewInternalFacaModalOpen(true);
+  };
+
+  const handleOpenInternalFacaPrefill = (prefill) => {
+    setInternalFacaPrefill(prefill || null);
+    setEditingInternalFaca(null);
+    setNewInternalFacaModalOpen(true);
+  };
+
+  const openInternalFacaForFailure = (seed) => {
+    const existing = findOpenInternalFaca(internalFaca, seed.model, seed.failure);
+    if (existing) {
+      setEditingInternalFaca(existing);
+      setInternalFacaPrefill(null);
+      showToast(t('internalFaca.alreadyOpen', { id: existing.facaId || existing.id }));
+    } else {
+      setEditingInternalFaca(null);
+      setInternalFacaPrefill(seed);
+    }
+    setNewInternalFacaModalOpen(true);
+  };
+
+  const handleLogInternalFacaFromRecord = (record, defect) =>
+    openInternalFacaForFailure({
+      model: record.model,
+      failure: defect.mode,
+      dateOpened: record.date || todayIso(),
+      station: record.station,
+      phase: record.phase,
+      config: record.config,
+      side: record.side,
+      sourceRecordIds: [record.id],
+      firstSeen: record.date || todayIso(),
+      lastSeen: record.date || todayIso()
+    });
+
+  const handleLogInternalFacaFromDefect = ({ model, failure }) =>
+    openInternalFacaForFailure({
+      model,
+      failure,
+      dateOpened: todayIso(),
+      sourceRecordIds: [],
+      firstSeen: todayIso(),
+      lastSeen: todayIso()
+    });
+
+  const handleSaveInternalFaca = (form, existingId = null) => {
+    const existing = existingId ? internalFaca.find((c) => c.id === existingId) : null;
+    const clean = buildInternalFacaRecord(form, existing, internalFaca, todayIso());
+    if (existing) {
+      setInternalFaca((prev) => prev.map((c) => (c.id === existing.id ? clean : c)));
+      showToast(`Updated internal FACA ${clean.facaId || clean.id} (${clean.model})`);
+    } else {
+      setInternalFaca((prev) => [clean, ...prev]);
+      showToast(`Logged internal FACA ${clean.facaId || clean.id} (${clean.model})`);
+    }
+    setNewInternalFacaModalOpen(false);
+    setEditingInternalFaca(null);
+    setInternalFacaPrefill(null);
+  };
+
+  const handleDeleteInternalFaca = (item) => {
+    setInternalFaca((prev) => prev.filter((c) => c.id !== item.id));
+    setDeletingInternalFaca(null);
+    showToast(`Deleted internal FACA ${item.facaId || item.id}`, 'warning');
+  };
+
+  const handleUpdateInternalFacaStatus = (id, status) => {
+    const today = todayIso();
+    setInternalFaca((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        return {
+          ...c,
+          status,
+          closedDate: status === 'Closed' ? c.closedDate || today : ''
+        };
+      })
+    );
+    showToast(`Updated internal FACA ${id} status to ${status}`);
+  };
+
+  const handleExportInternalFaca = (rows) => {
+    exportInternalFacaCsv(Array.isArray(rows) ? rows : []);
+    showToast(`Exported ${Array.isArray(rows) ? rows.length : 0} internal FACA case(s)`);
   };
 
   const handleImportFeedbackCsv = async (file) => {
@@ -4578,7 +4702,7 @@ function App() {
       icon: MessageSquareWarning,
       badge: scopedCustomerFeedback.filter(
         (c) => c.nmbStatus === 'Open' || c.customerStatus === 'Open'
-      ).length
+      ).length + scopedInternalFaca.filter((c) => c.status !== 'Closed').length
     },
     { id: 'production', label: t('nav.production'), icon: Database },
     {
@@ -5377,6 +5501,7 @@ function App() {
                     lastSavedBy={cloudSync.lastSavedBy}
                     dataQualityCount={dataQuality.summary.total}
                     onLogFaca={handleOpenFeedbackPrefill}
+                    onLogInternalFaca={handleLogInternalFacaFromDefect}
                   />
                 );
               case 'actions':
@@ -5489,14 +5614,20 @@ function App() {
                 );
               case 'feedback':
                 return (
-                  <CustomerFeedbackView
-                    items={scopedCustomerFeedback}
+                  <QualityFacaView
+                    customerItems={scopedCustomerFeedback}
+                    internalItems={scopedInternalFaca}
                     onOpenNew={() => setNewFeedbackModalOpen(true)}
                     onEdit={(item) => setEditingFeedback(item)}
                     onDelete={(item) => setDeletingFeedback(item)}
                     onToggle8D={handleToggleFeedback8D}
                     onUpdateStatus={handleUpdateFeedbackStatus}
                     onImportFile={handleImportFeedbackCsv}
+                    onOpenNewInternal={handleOpenInternalFacaNew}
+                    onEditInternal={(item) => setEditingInternalFaca(item)}
+                    onDeleteInternal={(item) => setDeletingInternalFaca(item)}
+                    onUpdateInternalStatus={handleUpdateInternalFacaStatus}
+                    onExportInternal={handleExportInternalFaca}
                   />
                 );
               case 'production':
@@ -5510,6 +5641,7 @@ function App() {
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
                     onImportFile={handleImportProductionRecords}
                     onLogFaca={handleOpenFeedbackPrefill}
+                    onLogInternalFaca={handleLogInternalFacaFromRecord}
                   />
                 );
               case 'forecast':
@@ -5928,6 +6060,31 @@ function App() {
           item={deletingFeedback}
           onClose={() => setDeletingFeedback(null)}
           onConfirm={() => handleDeleteFeedback(deletingFeedback)}
+        />
+      )}
+
+      {/* Create / Edit Internal FACA Modal */}
+      {(newInternalFacaModalOpen || editingInternalFaca) && (
+        <InternalFacaModal
+          initialItem={editingInternalFaca}
+          prefill={internalFacaPrefill}
+          suggestedId={nextInternalFacaId(internalFaca, todayIso())}
+          defaultModel={globalModel !== 'ALL' ? globalModel : 'X3082'}
+          onClose={() => {
+            setNewInternalFacaModalOpen(false);
+            setEditingInternalFaca(null);
+            setInternalFacaPrefill(null);
+          }}
+          onSubmit={(form) => handleSaveInternalFaca(form, editingInternalFaca?.id || null)}
+        />
+      )}
+
+      {/* Delete Internal FACA Confirmation Modal */}
+      {deletingInternalFaca && (
+        <DeleteInternalFacaModal
+          item={deletingInternalFaca}
+          onClose={() => setDeletingInternalFaca(null)}
+          onConfirm={() => handleDeleteInternalFaca(deletingInternalFaca)}
         />
       )}
 

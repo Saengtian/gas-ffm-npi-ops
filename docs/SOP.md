@@ -167,13 +167,36 @@ refused. Negative downtime is clamped to 0.
 
 1. **Projects & Cost Saving** → `New Initiative` (or `Import CSV / Excel`).
 
-## 12. Customer feedback procedure
+## 12. Quality FACA procedure
 
-1. **Customer Feedback** → `Log Feedback`.
+Customer feedback (unchanged):
+
+1. **Quality FACA → Customer feedback** → `Log Feedback`.
 2. Fill `Location`, `Model`, `Issue Item` and the case type (FA / FB / Claim).
 3. Update the **8D Progress** milestones by clicking them.
 4. Save with `Log Feedback` / `Update Case`.
 5. Close the case only when all 8D milestones are complete.
+
+Internal FACA (in-plant failures):
+
+1. Saving a production record auto-creates an internal case for each new defect
+   mode (per model + mode). A later run with the same model + mode appends to
+   the open case; only after the case is Closed does a new occurrence open a
+   recurrence case linked to the old one.
+2. **Quality FACA → Internal FACA**: open the case and fill containment, root
+   cause, corrective action, responsibility, due date, and the Google Drive
+   evidence link. Search and filter by status, risk or model; export CSV for
+   the QA meeting pack.
+3. Move status `Open` → `In Progress` → `Pending Verification` → `Closed`. A
+   case closes only when the effectiveness check passes; reopening clears the
+   closed date.
+4. Use `Blocked` when the action cannot proceed; blocked cases stay in the nav
+   badge until resolved.
+5. You can also start a case manually with `+ FACA` on a production defect row
+   or the KPI deep dive; if an open case for that model + failure already
+   exists, it opens instead of duplicating.
+6. Internal FACA cases are tracked separately: they never count in customer
+   claim ceilings or customer KPIs.
 
 ## 13. Data quality procedure
 

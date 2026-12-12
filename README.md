@@ -8,7 +8,7 @@ view is visible in the others.
 The app is a Google Apps Script web app (restricted to `@minebea.co.th`), backed
 by a Google Sheet whose `_FFM_STATE_STORE` holds the authoritative state. The
 `Projects`, `Tasks`, `ProductionRecords`, `MasterSpecs`, `CpkRecords`,
-`CostProjects` and `CustomerFeedback` tabs are derived "mirror" reports, not the
+`CostProjects`, `CustomerFeedback` and `InternalFACA` tabs are derived "mirror" reports, not the
 source of truth.
 
 - Thai reference guide: [`USER_GUIDE.md`](USER_GUIDE.md)
@@ -93,7 +93,7 @@ The sidebar has 17 entries, all of them pages — `Program Setup & Products` inc
 | **Sign-off Ledger** | Read-only `SignOffLog` with state reconciliation and CSV export. |
 | **Cpk & Master Specs** | Station × Variable capability matrix and the Master Specifications repository. |
 | **Projects & Cost Saving** | VA/VE, yield and headcount initiatives; import, export and sheet sync. |
-| **Customer Feedback** | FA / FB / Claim cases and 8D progress. |
+| **Quality FACA** | Two tabs: **Customer feedback** (FA / FB / Claim cases, 8D progress) and **Internal FACA** (in-plant failures with analysis, owner, risk, status and Drive evidence). Production defect modes auto-register in Internal FACA, and a manual `+ FACA` action is available on production defect rows and in the KPI deep dive. The nav badge counts open customer cases plus non-Closed internal cases. |
 | **Production Records** | Yield, UPH and efficiency records with defect and downtime detail. |
 | **Data Quality** | Blockers, inconsistencies, gaps and stale sources, with links to fix at the source. |
 | **MIH Risk & Capacity** | Predicted slip per MIH line and owner load. |
@@ -113,7 +113,7 @@ signatures) → check Sign-off Ledger.
 **Approver:** My Actions → *Owed signature* → Gate Sign-Off → tick exit criteria →
 record your decision (Approved / Conditional / Rejected) → check Sign-off Ledger.
 
-**Manager:** Program Overview → Reports & Snapshots (FY YTD) → Customer Feedback
+**Manager:** Program Overview → Reports & Snapshots (FY YTD) → Quality FACA
 and Projects & Cost Saving.
 
 ## Glossary

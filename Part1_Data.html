@@ -1450,6 +1450,10 @@ const INITIAL_CUSTOMER_FEEDBACK = [
   }
 ];
 
+function exportInternalFacaCsv(items) {
+  triggerCsvDownload('FFM_Internal_FACA_Export.csv', internalFacaCsv(items));
+}
+
 function exportCustomerFeedbackCsv(items) {
   const header =
     'No,Location,FeedbackDate,FACA,Severity,Model,Family,DateCode,Build,BuildConfig,IssueCategory,IssueItem,NGQty,RTVDate,Category,D1-D3,D4,D5,D6,D7,FinalD8,NMBStatus,CustomerStatus,Remark,DriveLink';
@@ -3105,7 +3109,7 @@ const DATA_QUALITY_AREAS = {
   programs: { label: 'Programs', view: 'projects' },
   gates: { label: 'Gate sign-off', view: 'gates' },
   tasks: { label: 'Tasks', view: 'tasks' },
-  feedback: { label: 'Customer feedback', view: 'feedback' },
+  feedback: { label: 'Quality FACA', view: 'feedback' },
   products: { label: 'Product Master', view: 'setup' }
 };
 
@@ -7444,7 +7448,7 @@ function countProductUsage(sources = {}) {
     if (!key) return;
     counts[key] = (counts[key] || 0) + 1;
   };
-  ['projects', 'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'masterSpecs'].forEach(
+  ['projects', 'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'internalFaca', 'masterSpecs'].forEach(
     (key) => (Array.isArray(sources[key]) ? sources[key] : []).forEach((row) => add(row?.model))
   );
   (Array.isArray(sources.teamMembers) ? sources.teamMembers : []).forEach((member) =>
@@ -7472,7 +7476,8 @@ function applyProductFamilyToWorkspace(workspace, model, familyGroup) {
     productionRecords: productFamilyUpdate(source.productionRecords, model, familyGroup),
     cpkRecords: productFamilyUpdate(source.cpkRecords, model, familyGroup),
     costProjects: productFamilyUpdate(source.costProjects, model, familyGroup),
-    customerFeedback: productFamilyUpdate(source.customerFeedback, model, familyGroup)
+    customerFeedback: productFamilyUpdate(source.customerFeedback, model, familyGroup),
+    internalFaca: productFamilyUpdate(source.internalFaca, model, familyGroup)
   };
 }
 
@@ -7957,6 +7962,214 @@ function csvText(value) {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+// >>> internal-faca-rules
+// Internal FACA vocabulary and pure rules. Kept in one marked block so
+// tools/test-internal-faca-rules.mjs can evaluate it without a browser.
+const INTERNAL_FACA_STATUSES = ['Open', 'In Progress', 'Pending Verification', 'Closed', 'Blocked'];
+const INTERNAL_FACA_SEVERITIES = ['Critical', 'Major', 'Minor'];
+const INTERNAL_FACA_RISKS = ['High', 'Medium', 'Low'];
+
+function normalizeFailureMode(mode) {
+  return String(mode || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function nextInternalFacaId(cases, iso) {
+  const date = String(iso || new Date().toISOString().slice(0, 10));
+  const yy = date.slice(2, 4);
+  const prefix = `IFACA-${yy}-`;
+  const pattern = new RegExp(`^IFACA-${yy}-(\\d+)$`);
+  const used = new Set();
+  let highest = 0;
+  (Array.isArray(cases) ? cases : []).forEach((item) => {
+    [item && item.id, item && item.facaId].forEach((raw) => {
+      const text = String(raw || '').trim();
+      if (!text) return;
+      used.add(text);
+      const match = text.match(pattern);
+      if (match) highest = Math.max(highest, Number(match[1]));
+    });
+  });
+  let seq = highest + 1;
+  let candidate = `${prefix}${String(seq).padStart(3, '0')}`;
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = `${prefix}${String(seq).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
+function findOpenInternalFaca(cases, model, mode) {
+  const wantedModel = String(model || '').trim().toUpperCase();
+  const wantedMode = normalizeFailureMode(mode);
+  if (!wantedModel || !wantedMode) return null;
+  return (Array.isArray(cases) ? cases : []).find((item) =>
+    String(item && item.status) !== 'Closed' &&
+    String((item && item.model) || '').trim().toUpperCase() === wantedModel &&
+    normalizeFailureMode(item && item.failure) === wantedMode
+  ) || null;
+}
+
+function buildInternalFacaRecord(form, existing, allCases, iso) {
+  const source = form || {};
+  const base = existing || {};
+  const has = (key) => Object.prototype.hasOwnProperty.call(source, key);
+  const textField = (key) => {
+    if (has(key)) return String(source[key] === null || source[key] === undefined ? '' : source[key]).trim();
+    return String(base[key] === null || base[key] === undefined ? '' : base[key]).trim();
+  };
+  const enumField = (key, allowed, fallback) => {
+    const value = has(key) ? String(source[key] || '').trim() : String(base[key] || '').trim();
+    return allowed.indexOf(value) >= 0 ? value : fallback;
+  };
+  const uniqueIds = (values) => Array.from(new Set(
+    (Array.isArray(values) ? values : []).map((value) => String(value || '').trim()).filter(Boolean)
+  ));
+
+  const id = String(base.id || '').trim() || nextInternalFacaId(allCases, iso);
+  const status = enumField('status', INTERNAL_FACA_STATUSES, 'Open');
+  const dateOpened = textField('dateOpened') || String(iso || '').trim();
+  const suppliedFacaId = textField('facaId');
+
+  return {
+    id,
+    facaId: suppliedFacaId || String(base.facaId || '').trim() || id,
+    dateOpened,
+    model: textField('model').toUpperCase(),
+    failure: textField('failure'),
+    severity: enumField('severity', INTERNAL_FACA_SEVERITIES, 'Major'),
+    riskLevel: enumField('riskLevel', INTERNAL_FACA_RISKS, 'Medium'),
+    riskNote: textField('riskNote'),
+    containment: textField('containment'),
+    rootCause: textField('rootCause'),
+    action: textField('action'),
+    responsibility: textField('responsibility'),
+    status,
+    dueDate: textField('dueDate'),
+    closedDate: status === 'Closed' ? (textField('closedDate') || String(iso || '').trim()) : '',
+    driveLink: textField('driveLink'),
+    verification: textField('verification'),
+    linkedFeedbackId: textField('linkedFeedbackId'),
+    sourceRecordIds: uniqueIds(has('sourceRecordIds') ? source.sourceRecordIds : base.sourceRecordIds),
+    station: textField('station'),
+    phase: textField('phase'),
+    config: textField('config'),
+    side: textField('side'),
+    firstSeen: textField('firstSeen') || dateOpened,
+    lastSeen: textField('lastSeen') || dateOpened,
+    recurrenceOf: textField('recurrenceOf')
+  };
+}
+
+function internalFacaStats(items) {
+  const list = Array.isArray(items) ? items : [];
+  const open = list.filter((item) => String(item && item.status) !== 'Closed').length;
+  const highRisk = list.filter((item) => String(item && item.status) !== 'Closed' && String(item && item.riskLevel) === 'High').length;
+  const blocked = list.filter((item) => String(item && item.status) === 'Blocked').length;
+  const closed = list.filter((item) => String(item && item.status) === 'Closed').length;
+  return { total: list.length, open, highRisk, blocked, closed };
+}
+
+function registerInternalFacaFromRecord(cases, record) {
+  const list = (Array.isArray(cases) ? cases : []).map((item) => ({ ...item }));
+  const createdIds = [];
+  const updatedIds = [];
+  const recordId = String((record && record.id) || '').trim();
+  const model = String((record && record.model) || '').trim().toUpperCase();
+  const recordDate = String((record && record.date) || '').trim();
+  if (!recordId || !model) return { cases: list, createdIds, updatedIds };
+
+  const defects = Array.isArray(record && record.defectItems) ? record.defectItems : [];
+  defects.forEach((defect) => {
+    const mode = String((defect && defect.mode) || '').trim();
+    const qty = (Number(defect && defect.falloutQty) || 0) + (Number(defect && defect.salvageQty) || 0);
+    if (!mode || qty <= 0) return;
+
+    const modeKey = normalizeFailureMode(mode);
+    const matches = list.filter((item) =>
+      String((item && item.model) || '').trim().toUpperCase() === model &&
+      normalizeFailureMode(item && item.failure) === modeKey
+    );
+    const alreadyListed = matches.some((item) =>
+      (Array.isArray(item && item.sourceRecordIds) ? item.sourceRecordIds : []).some((id) => String(id) === recordId)
+    );
+    if (alreadyListed) return;
+
+    const open = matches.find((item) => String(item && item.status) !== 'Closed');
+    if (open) {
+      const index = list.indexOf(open);
+      list[index] = {
+        ...open,
+        sourceRecordIds: Array.from(new Set([
+          ...(Array.isArray(open.sourceRecordIds) ? open.sourceRecordIds : []).map((id) => String(id)),
+          recordId
+        ])),
+        lastSeen: String(open.lastSeen || '') > recordDate ? String(open.lastSeen) : recordDate
+      };
+      if (!updatedIds.includes(open.id)) updatedIds.push(open.id);
+      return;
+    }
+
+    const closed = matches
+      .filter((item) => String(item && item.status) === 'Closed')
+      .sort((a, b) => String((b && b.lastSeen) || '').localeCompare(String((a && a.lastSeen) || '')))[0];
+    const id = nextInternalFacaId(list, recordDate);
+    list.push({
+      id,
+      facaId: id,
+      dateOpened: recordDate,
+      model,
+      failure: mode,
+      severity: 'Major',
+      riskLevel: 'Medium',
+      riskNote: '',
+      containment: '',
+      rootCause: '',
+      action: '',
+      responsibility: '',
+      status: 'Open',
+      dueDate: '',
+      closedDate: '',
+      driveLink: '',
+      verification: '',
+      linkedFeedbackId: '',
+      sourceRecordIds: [recordId],
+      station: String((record && record.station) || '').trim(),
+      phase: String((record && record.phase) || '').trim(),
+      config: String((record && record.config) || '').trim(),
+      side: String((record && record.side) || '').trim(),
+      firstSeen: recordDate,
+      lastSeen: recordDate,
+      recurrenceOf: closed ? closed.id : ''
+    });
+    createdIds.push(id);
+  });
+
+  return { cases: list, createdIds, updatedIds };
+}
+
+function internalFacaCsv(items) {
+  const header = 'FACA ID,Date,Model,Failure,Severity,Risk,RootCause,Action,Responsibility,Status,DueDate,ClosedDate,Verification,DriveLink,SourceRecords';
+  const rows = (Array.isArray(items) ? items : []).map((item) => [
+    csvText((item && (item.facaId || item.id)) || ''),
+    csvText((item && item.dateOpened) || ''),
+    csvText((item && item.model) || ''),
+    csvText((item && item.failure) || ''),
+    csvText((item && item.severity) || ''),
+    csvText((item && item.riskLevel) || ''),
+    csvText((item && item.rootCause) || ''),
+    csvText((item && item.action) || ''),
+    csvText((item && item.responsibility) || ''),
+    csvText((item && item.status) || ''),
+    csvText((item && item.dueDate) || ''),
+    csvText((item && item.closedDate) || ''),
+    csvText((item && item.verification) || ''),
+    csvText((item && item.driveLink) || ''),
+    csvText((Array.isArray(item && item.sourceRecordIds) ? item.sourceRecordIds : []).join(' | '))
+  ].join(','));
+  return [header, ...rows].join('\n');
+}
+// <<< internal-faca-rules
+
 /**
  * Allocates the next human-readable ID for a collection, e.g. `CI-15`.
  *
@@ -8035,6 +8248,7 @@ const PAYLOAD_SLICE_LABELS = {
   cpkRecords: 'Cpk measurements',
   costProjects: 'Cost initiatives',
   customerFeedback: 'Customer feedback',
+  internalFaca: 'Internal FACA',
   scheduleOverrides: 'Schedule overrides',
   teamMembers: 'Team members',
   products: 'Product master',
@@ -11013,7 +11227,7 @@ const LANGUAGE_MESSAGES = {
     'nav.ledger': 'Sign-off Ledger',
     'nav.cpk': 'Cpk & Master Specs',
     'nav.costs': 'Projects & Cost Saving',
-    'nav.feedback': 'Customer Feedback',
+    'nav.feedback': 'Quality FACA',
     'nav.production': 'Production Records',
     'nav.quality': 'Data Quality',
     'nav.forecast': 'MIH Risk & Capacity',
@@ -11546,6 +11760,62 @@ const LANGUAGE_MESSAGES = {
     'issueCategory.Noise': 'Noise',
     'issueCategory.Dimension': 'Dimension',
     'issueCategory.Packaging': 'Packaging',
+    'qualityFaca.tabCustomer': 'Customer feedback',
+    'qualityFaca.tabInternal': 'Internal FACA',
+    'internalFaca.subtitle': 'Failures found inside the plant, with analysis, owner and evidence.',
+    'internalFaca.total': 'Total cases',
+    'internalFaca.open': 'Open',
+    'internalFaca.highRisk': 'High risk',
+    'internalFaca.blocked': 'Blocked',
+    'internalFaca.closed': 'Closed',
+    'internalFaca.search': 'Search FACA ID, model, failure, owner, root cause...',
+    'internalFaca.allStatuses': 'All statuses',
+    'internalFaca.allRisks': 'All risk levels',
+    'internalFaca.allModels': 'All models',
+    'internalFaca.log': 'Log Internal FACA',
+    'internalFaca.empty': 'No internal FACA cases yet.',
+    'internalFaca.emptyHint': 'Log a case here, or add one from a production defect.',
+    'internalFaca.colIdDate': 'FACA ID · Date',
+    'internalFaca.colModel': 'Model',
+    'internalFaca.colFailure': 'Failure / defect',
+    'internalFaca.colRisk': 'Risk',
+    'internalFaca.colRootCause': 'Failure analysis & root cause',
+    'internalFaca.colAction': 'Action',
+    'internalFaca.colOwner': 'Responsibility',
+    'internalFaca.colDue': 'Due',
+    'internalFaca.colStatus': 'Status',
+    'internalFaca.colEvidence': 'Evidence',
+    'internalFaca.edit': 'Edit case',
+    'internalFaca.delete': 'Delete case',
+    'internalFaca.export': 'Export CSV',
+    'internalFaca.newTitle': 'Log Internal FACA',
+    'internalFaca.editTitle': 'Edit Internal FACA {id}',
+    'internalFaca.fieldFacaId': 'FACA ID',
+    'internalFaca.fieldDate': 'Date opened',
+    'internalFaca.fieldModel': 'Model',
+    'internalFaca.fieldFailure': 'Failure / defect',
+    'internalFaca.fieldSeverity': 'Severity',
+    'internalFaca.fieldRisk': 'Risk level',
+    'internalFaca.fieldRiskNote': 'Why this risk',
+    'internalFaca.fieldContainment': 'Containment',
+    'internalFaca.fieldRootCause': 'Failure analysis & root cause',
+    'internalFaca.fieldAction': 'Corrective / permanent action',
+    'internalFaca.fieldOwner': 'Responsibility',
+    'internalFaca.fieldStatus': 'Status',
+    'internalFaca.fieldDue': 'Due date',
+    'internalFaca.fieldClosed': 'Closed date',
+    'internalFaca.fieldDrive': 'Google Drive link',
+    'internalFaca.fieldVerification': 'Effectiveness check',
+    'internalFaca.fieldLinked': 'Linked customer case',
+    'internalFaca.fieldSource': 'Production records',
+    'internalFaca.fieldContext': 'Station · phase · config · side',
+    'internalFaca.deleteTitle': 'Delete internal FACA {id}?',
+    'internalFaca.deleteBody': 'This removes {id} ({model} — {failure}). Production records stay.',
+    'internalFaca.alreadyOpen': 'Already tracked as {id}; opening that case.',
+    'internalFaca.logFromRecord': 'Log Internal FACA',
+    'internalFaca.required': 'Model and failure / defect are required.',
+    'internalFaca.driveHint': 'Paste a Google Drive link.',
+    'internalFaca.occurrences': '{count} production record(s)',
     'feedback.casesAllDates': 'Feedback Cases (all dates)',
     'feedback.totalNg': 'Total NG Qty',
     'feedback.acrossSites': 'Across {count} FATP sites',
@@ -12050,7 +12320,7 @@ const LANGUAGE_MESSAGES = {
     'nav.ledger': 'บันทึกการอนุมัติ',
     'nav.cpk': 'Cpk และข้อกำหนดหลัก',
     'nav.costs': 'โปรเจกต์และการลดต้นทุน',
-    'nav.feedback': 'ข้อคิดเห็นลูกค้า',
+    'nav.feedback': 'คุณภาพ FACA',
     'nav.production': 'บันทึกการผลิต',
     'nav.quality': 'คุณภาพข้อมูล',
     'nav.forecast': 'ความเสี่ยง MIH และกำลังการผลิต',
@@ -12583,6 +12853,62 @@ const LANGUAGE_MESSAGES = {
     'issueCategory.Noise': 'เสียงรบกวน',
     'issueCategory.Dimension': 'ขนาด',
     'issueCategory.Packaging': 'บรรจุภัณฑ์',
+    'qualityFaca.tabCustomer': 'ข้อคิดเห็นลูกค้า',
+    'qualityFaca.tabInternal': 'FACA ภายใน',
+    'internalFaca.subtitle': 'ความล้มเหลวที่พบภายในโรงงาน พร้อมการวิเคราะห์ ผู้รับผิดชอบ และหลักฐาน',
+    'internalFaca.total': 'เคสทั้งหมด',
+    'internalFaca.open': 'เปิดอยู่',
+    'internalFaca.highRisk': 'ความเสี่ยงสูง',
+    'internalFaca.blocked': 'ติดขัด',
+    'internalFaca.closed': 'ปิดแล้ว',
+    'internalFaca.search': 'ค้นหา FACA ID, รุ่น, ความล้มเหลว, ผู้รับผิดชอบ, สาเหตุราก...',
+    'internalFaca.allStatuses': 'ทุกสถานะ',
+    'internalFaca.allRisks': 'ทุกระดับความเสี่ยง',
+    'internalFaca.allModels': 'ทุกรุ่น',
+    'internalFaca.log': 'บันทึก FACA ภายใน',
+    'internalFaca.empty': 'ยังไม่มีเคส FACA ภายใน',
+    'internalFaca.emptyHint': 'บันทึกเคสที่นี่ หรือเพิ่มจากข้อบกพร่องในการผลิต',
+    'internalFaca.colIdDate': 'FACA ID · วันที่',
+    'internalFaca.colModel': 'รุ่น',
+    'internalFaca.colFailure': 'ความล้มเหลว / ข้อบกพร่อง',
+    'internalFaca.colRisk': 'ความเสี่ยง',
+    'internalFaca.colRootCause': 'การวิเคราะห์ความล้มเหลวและสาเหตุราก',
+    'internalFaca.colAction': 'การดำเนินการ',
+    'internalFaca.colOwner': 'ผู้รับผิดชอบ',
+    'internalFaca.colDue': 'กำหนด',
+    'internalFaca.colStatus': 'สถานะ',
+    'internalFaca.colEvidence': 'หลักฐาน',
+    'internalFaca.edit': 'แก้ไขเคส',
+    'internalFaca.delete': 'ลบเคส',
+    'internalFaca.export': 'ส่งออก CSV',
+    'internalFaca.newTitle': 'บันทึก FACA ภายใน',
+    'internalFaca.editTitle': 'แก้ไข FACA ภายใน {id}',
+    'internalFaca.fieldFacaId': 'FACA ID',
+    'internalFaca.fieldDate': 'วันที่เปิด',
+    'internalFaca.fieldModel': 'รุ่น',
+    'internalFaca.fieldFailure': 'ความล้มเหลว / ข้อบกพร่อง',
+    'internalFaca.fieldSeverity': 'ความรุนแรง',
+    'internalFaca.fieldRisk': 'ระดับความเสี่ยง',
+    'internalFaca.fieldRiskNote': 'เหตุผลของความเสี่ยงนี้',
+    'internalFaca.fieldContainment': 'การกักกัน',
+    'internalFaca.fieldRootCause': 'การวิเคราะห์ความล้มเหลวและสาเหตุราก',
+    'internalFaca.fieldAction': 'การแก้ไข / การดำเนินการถาวร',
+    'internalFaca.fieldOwner': 'ผู้รับผิดชอบ',
+    'internalFaca.fieldStatus': 'สถานะ',
+    'internalFaca.fieldDue': 'วันที่กำหนด',
+    'internalFaca.fieldClosed': 'วันที่ปิด',
+    'internalFaca.fieldDrive': 'ลิงก์ Google Drive',
+    'internalFaca.fieldVerification': 'การตรวจสอบประสิทธิผล',
+    'internalFaca.fieldLinked': 'เคสลูกค้าที่เชื่อมโยง',
+    'internalFaca.fieldSource': 'บันทึกการผลิต',
+    'internalFaca.fieldContext': 'สถานี · เฟส · คอนฟิก · ด้าน',
+    'internalFaca.deleteTitle': 'ลบ FACA ภายใน {id}?',
+    'internalFaca.deleteBody': 'การดำเนินการนี้จะลบ {id} ({model} — {failure}) บันทึกการผลิตยังคงอยู่',
+    'internalFaca.alreadyOpen': 'ติดตามอยู่แล้วใน {id}; กำลังเปิดเคสนั้น',
+    'internalFaca.logFromRecord': 'บันทึก FACA ภายใน',
+    'internalFaca.required': 'ต้องระบุรุ่นและความล้มเหลว / ข้อบกพร่อง',
+    'internalFaca.driveHint': 'วางลิงก์ Google Drive',
+    'internalFaca.occurrences': 'บันทึกการผลิต {count} รายการ',
     'feedback.casesAllDates': 'เคสข้อคิดเห็นลูกค้า (ทุกวันที่)',
     'feedback.totalNg': 'จำนวน NG รวม',
     'feedback.acrossSites': 'ครอบคลุม {count} ไซต์ FATP',
@@ -13087,7 +13413,7 @@ const LANGUAGE_MESSAGES = {
     'nav.ledger': '承認台帳',
     'nav.cpk': 'Cpkとマスター仕様',
     'nav.costs': 'プロジェクトとコスト削減',
-    'nav.feedback': '顧客フィードバック',
+    'nav.feedback': '品質FACA',
     'nav.production': '生産記録',
     'nav.quality': 'データ品質',
     'nav.forecast': 'MIHリスクとキャパシティ',
@@ -13620,6 +13946,62 @@ const LANGUAGE_MESSAGES = {
     'issueCategory.Noise': '騒音',
     'issueCategory.Dimension': '寸法',
     'issueCategory.Packaging': '梱包',
+    'qualityFaca.tabCustomer': '顧客フィードバック',
+    'qualityFaca.tabInternal': '社内FACA',
+    'internalFaca.subtitle': '工場内で発見された不具合と、その分析・担当・証拠をまとめます。',
+    'internalFaca.total': '総件数',
+    'internalFaca.open': '未完了',
+    'internalFaca.highRisk': '高リスク',
+    'internalFaca.blocked': 'ブロック',
+    'internalFaca.closed': '完了',
+    'internalFaca.search': 'FACA ID、モデル、不具合、担当、根本原因を検索...',
+    'internalFaca.allStatuses': 'すべてのステータス',
+    'internalFaca.allRisks': 'すべてのリスクレベル',
+    'internalFaca.allModels': 'すべてのモデル',
+    'internalFaca.log': '社内FACAを記録',
+    'internalFaca.empty': '社内FACAのケースはまだありません。',
+    'internalFaca.emptyHint': 'ここで記録するか、生産不具合から追加してください。',
+    'internalFaca.colIdDate': 'FACA ID・日付',
+    'internalFaca.colModel': 'モデル',
+    'internalFaca.colFailure': '不具合・不良',
+    'internalFaca.colRisk': 'リスク',
+    'internalFaca.colRootCause': '不具合分析・根本原因',
+    'internalFaca.colAction': '対策',
+    'internalFaca.colOwner': '担当',
+    'internalFaca.colDue': '期限',
+    'internalFaca.colStatus': 'ステータス',
+    'internalFaca.colEvidence': '証拠',
+    'internalFaca.edit': 'ケースを編集',
+    'internalFaca.delete': 'ケースを削除',
+    'internalFaca.export': 'CSVエクスポート',
+    'internalFaca.newTitle': '社内FACAを記録',
+    'internalFaca.editTitle': '社内FACA {id} を編集',
+    'internalFaca.fieldFacaId': 'FACA ID',
+    'internalFaca.fieldDate': '起票日',
+    'internalFaca.fieldModel': 'モデル',
+    'internalFaca.fieldFailure': '不具合・不良',
+    'internalFaca.fieldSeverity': '重大度',
+    'internalFaca.fieldRisk': 'リスクレベル',
+    'internalFaca.fieldRiskNote': 'このリスクの理由',
+    'internalFaca.fieldContainment': '流出防止',
+    'internalFaca.fieldRootCause': '不具合分析・根本原因',
+    'internalFaca.fieldAction': '是正・恒久対策',
+    'internalFaca.fieldOwner': '担当',
+    'internalFaca.fieldStatus': 'ステータス',
+    'internalFaca.fieldDue': '期限日',
+    'internalFaca.fieldClosed': '完了日',
+    'internalFaca.fieldDrive': 'Google Driveリンク',
+    'internalFaca.fieldVerification': '有効性確認',
+    'internalFaca.fieldLinked': '関連する顧客ケース',
+    'internalFaca.fieldSource': '生産記録',
+    'internalFaca.fieldContext': 'ステーション・フェーズ・構成・側',
+    'internalFaca.deleteTitle': '社内FACA {id} を削除しますか？',
+    'internalFaca.deleteBody': '{id}（{model} — {failure}）を削除します。生産記録は残ります。',
+    'internalFaca.alreadyOpen': 'すでに {id} で管理中です。そのケースを開きます。',
+    'internalFaca.logFromRecord': '社内FACAを記録',
+    'internalFaca.required': 'モデルと不具合・不良は必須です。',
+    'internalFaca.driveHint': 'Google Driveリンクを貼り付けてください。',
+    'internalFaca.occurrences': '生産記録 {count} 件',
     'feedback.casesAllDates': '顧客フィードバック件数（全期間）',
     'feedback.totalNg': 'NG数量合計',
     'feedback.acrossSites': 'FATP {count} サイト全体',

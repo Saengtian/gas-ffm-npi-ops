@@ -1378,6 +1378,364 @@ function DeleteCostSavingModal({ item, onClose, onConfirm }) {
 // VIEW 8: CUSTOMER FEEDBACK, FA & 8D FACA TRACKER (Y2026)
 // ============================================================================
 
+function QualityFacaView({
+  customerItems,
+  internalItems,
+  onOpenNew,
+  onEdit,
+  onDelete,
+  onToggle8D,
+  onUpdateStatus,
+  onImportFile,
+  onOpenNewInternal,
+  onEditInternal,
+  onDeleteInternal,
+  onUpdateInternalStatus,
+  onExportInternal
+}) {
+  const [tab, setTab] = useState('customer');
+  const tabs = [
+    { id: 'customer', testId: 'quality-faca-tab-customer', label: tr('qualityFaca.tabCustomer'), count: customerItems.length },
+    { id: 'internal', testId: 'quality-faca-tab-internal', label: tr('qualityFaca.tabInternal'), count: internalItems.length }
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5">
+        <div role="tablist" aria-label={tr('nav.feedback')} className="flex flex-wrap gap-1.5">
+          {tabs.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={item.testId}
+                onClick={() => setTab(item.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${
+                  active
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {item.label}
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {tab === 'customer' ? (
+        <CustomerFeedbackView
+          items={customerItems}
+          onOpenNew={onOpenNew}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onToggle8D={onToggle8D}
+          onUpdateStatus={onUpdateStatus}
+          onImportFile={onImportFile}
+        />
+      ) : (
+        <InternalFacaView
+          items={internalItems}
+          onOpenNew={onOpenNewInternal}
+          onEdit={onEditInternal}
+          onDelete={onDeleteInternal}
+          onUpdateStatus={onUpdateInternalStatus}
+          onExport={onExportInternal}
+        />
+      )}
+    </div>
+  );
+}
+
+function InternalFacaView({
+  items,
+  onOpenNew,
+  onEdit,
+  onDelete,
+  onUpdateStatus,
+  onExport
+}) {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [riskFilter, setRiskFilter] = useState('ALL');
+  const [modelFilter, setModelFilter] = useState('ALL');
+
+  const models = useMemo(
+    () => Array.from(new Set(items.map((item) => item.model).filter(Boolean))).sort(),
+    [items]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (riskFilter !== 'ALL' && item.riskLevel !== riskFilter) return false;
+      if (modelFilter !== 'ALL' && item.model !== modelFilter) return false;
+      if (!q) return true;
+      return [item.facaId, item.id, item.model, item.failure, item.responsibility, item.rootCause]
+        .some((value) => String(value || '').toLowerCase().includes(q));
+    });
+  }, [items, search, statusFilter, riskFilter, modelFilter]);
+
+  const stats = useMemo(() => internalFacaStats(items), [items]);
+  const tiles = [
+    { label: tr('internalFaca.total'), value: stats.total, tone: 'text-slate-900 dark:text-slate-100' },
+    { label: tr('internalFaca.open'), value: stats.open, tone: 'text-amber-700 dark:text-amber-300' },
+    { label: tr('internalFaca.highRisk'), value: stats.highRisk, tone: 'text-rose-700 dark:text-rose-300' },
+    { label: tr('internalFaca.blocked'), value: stats.blocked, tone: 'text-rose-700 dark:text-rose-300' },
+    { label: tr('internalFaca.closed'), value: stats.closed, tone: 'text-emerald-700 dark:text-emerald-300' }
+  ];
+
+  const riskTone = (risk) =>
+    risk === 'High'
+      ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+      : risk === 'Medium'
+      ? 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800'
+      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800';
+
+  const statusTone = (status) =>
+    status === 'Closed'
+      ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+      : status === 'Blocked'
+      ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+      : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800';
+
+  const rowTone = (status) =>
+    status === 'Closed'
+      ? 'border-l-emerald-400'
+      : status === 'Blocked'
+      ? 'border-l-rose-400'
+      : 'border-l-amber-400';
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-slate-500 dark:text-slate-400">{tr('internalFaca.subtitle')}</p>
+
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        {tiles.map((tile) => (
+          <div
+            key={tile.label}
+            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1"
+          >
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tile.label}</div>
+            <div className={`text-2xl font-bold tabular-nums ${tile.tone}`}>{tile.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                data-testid="internal-faca-search"
+                aria-label={tr('internalFaca.search')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tr('internalFaca.search')}
+                className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-sky-500 w-60"
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold"
+            >
+              <option value="ALL">{tr('internalFaca.allStatuses')}</option>
+              {INTERNAL_FACA_STATUSES.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+
+            <select
+              value={riskFilter}
+              onChange={(e) => setRiskFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold"
+            >
+              <option value="ALL">{tr('internalFaca.allRisks')}</option>
+              {INTERNAL_FACA_RISKS.map((risk) => (
+                <option key={risk} value={risk}>{risk}</option>
+              ))}
+            </select>
+
+            <select
+              value={modelFilter}
+              onChange={(e) => setModelFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold"
+            >
+              <option value="ALL">{tr('internalFaca.allModels')}</option>
+              {models.map((model) => (
+                <option key={model} value={model}>{model}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="internal-faca-export"
+              onClick={() => onExport(filteredItems)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{tr('internalFaca.export')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="internal-faca-add"
+              onClick={onOpenNew}
+              className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{tr('internalFaca.log')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          {filteredItems.length === 0 ? (
+            <div className="p-10 text-center">
+              <div className="mx-auto w-11 h-11 rounded-full bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-slate-100">{tr('internalFaca.empty')}</h3>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{tr('internalFaca.emptyHint')}</p>
+            </div>
+          ) : (
+            <table className="table-freeze-first w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">{tr('internalFaca.colIdDate')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('internalFaca.colModel')}</th>
+                  <th className="py-2.5 px-3 min-w-[210px]">{tr('internalFaca.colFailure')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('internalFaca.colRisk')}</th>
+                  <th className="py-2.5 px-3 min-w-[220px]">{tr('internalFaca.colRootCause')}</th>
+                  <th className="py-2.5 px-3 min-w-[200px]">{tr('internalFaca.colAction')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('internalFaca.colOwner')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('internalFaca.colDue')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('internalFaca.colStatus')}</th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">{tr('internalFaca.colEvidence')}</th>
+                  <th className="py-2.5 px-3.5 text-right whitespace-nowrap">{tr('ui.actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+                {filteredItems.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`border-l-2 ${rowTone(item.status)} hover:bg-slate-50/90 dark:hover:bg-slate-800/90 transition-colors`}
+                  >
+                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                      <div className="font-mono font-bold text-slate-900 dark:text-slate-100">{item.facaId || item.id}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.dateOpened}</div>
+                    </td>
+                    <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <div className="font-bold text-slate-900 dark:text-slate-100">{item.model}</div>
+                      {(item.station || item.config) && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {[item.station, item.config, item.side].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold">
+                          {item.severity || 'Major'}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">{item.failure}</span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <span className={`inline-flex px-1.5 py-0.5 rounded text-[11px] font-bold border ${riskTone(item.riskLevel)}`}>
+                        {item.riskLevel || 'Medium'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="line-clamp-2 text-slate-700 dark:text-slate-300" title={item.rootCause || ''}>
+                        {item.rootCause || '—'}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="line-clamp-2 text-slate-700 dark:text-slate-300" title={item.action || ''}>
+                        {item.action || '—'}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2.5 whitespace-nowrap text-slate-700 dark:text-slate-300">
+                      {item.responsibility || '—'}
+                    </td>
+                    <td className="py-2.5 px-2.5 whitespace-nowrap text-slate-600 dark:text-slate-400">
+                      {item.dueDate || '—'}
+                    </td>
+                    <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <select
+                        aria-label={`${item.facaId || item.id} status`}
+                        value={item.status}
+                        onChange={(e) => onUpdateStatus(item.id, e.target.value)}
+                        className={`px-2 py-1 rounded-md border text-[11px] font-bold cursor-pointer ${statusTone(item.status)}`}
+                      >
+                        {INTERNAL_FACA_STATUSES.map((status) => (
+                          <option key={status} value={status}>{status}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      {isOpenableEvidenceUrl(item.driveLink) ? (
+                        <a
+                          href={item.driveLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Drive
+                        </a>
+                      ) : (
+                        <span className="text-slate-400 dark:text-slate-500">—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onEdit(item)}
+                          title={tr('internalFaca.edit')}
+                          className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item)}
+                          title={tr('internalFaca.delete')}
+                          className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function CustomerFeedbackView({
   items,
   onOpenNew,
@@ -1863,6 +2221,372 @@ function CustomerFeedbackView({
   );
 }
 
+function InternalFacaModal({ initialItem = null, prefill = null, suggestedId = '', defaultModel, onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const isEditing = Boolean(initialItem);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(() => {
+    const seed = initialItem || prefill || {};
+    return {
+      facaId: seed.facaId || suggestedId || '',
+      dateOpened: seed.dateOpened || todayIso(),
+      model: seed.model || defaultModel || 'X3082',
+      failure: seed.failure || '',
+      severity: seed.severity || 'Major',
+      riskLevel: seed.riskLevel || 'Medium',
+      riskNote: seed.riskNote || '',
+      containment: seed.containment || '',
+      rootCause: seed.rootCause || '',
+      action: seed.action || '',
+      responsibility: seed.responsibility || '',
+      status: seed.status || 'Open',
+      dueDate: seed.dueDate || '',
+      closedDate: seed.closedDate || '',
+      driveLink: seed.driveLink || '',
+      verification: seed.verification || '',
+      linkedFeedbackId: seed.linkedFeedbackId || '',
+      station: seed.station || '',
+      phase: seed.phase || '',
+      config: seed.config || '',
+      side: seed.side || '',
+      sourceRecordIds: Array.isArray(seed.sourceRecordIds) ? seed.sourceRecordIds : [],
+      firstSeen: seed.firstSeen || '',
+      lastSeen: seed.lastSeen || '',
+      recurrenceOf: seed.recurrenceOf || ''
+    };
+  });
+
+  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const model = (form.model || '').trim();
+    const failure = (form.failure || '').trim();
+    if (!model || !failure) {
+      setError(tr('internalFaca.required'));
+      return;
+    }
+    setError('');
+    onSubmit({ ...form, model: model.toUpperCase(), failure });
+  };
+
+  const context = [form.station, form.phase, form.config, form.side].filter(Boolean).join(' · ');
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-internal-faca-modal-title"
+        data-testid="internal-faca-form"
+        onSubmit={handleSubmit}
+        className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 id="dialog-internal-faca-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {isEditing
+              ? tr('internalFaca.editTitle', { id: initialItem.facaId || initialItem.id })
+              : tr('internalFaca.newTitle')}
+          </h3>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5 overflow-y-auto">
+          {error && (
+            <div className="px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldFacaId')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldFacaId')}
+                value={form.facaId}
+                onChange={set('facaId')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldDate')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldDate')}
+                type="date"
+                value={form.dateOpened}
+                onChange={set('dateOpened')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldSeverity')}</label>
+              <select
+                aria-label={tr('internalFaca.fieldSeverity')}
+                value={form.severity}
+                onChange={set('severity')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {INTERNAL_FACA_SEVERITIES.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldRisk')}</label>
+              <select
+                aria-label={tr('internalFaca.fieldRisk')}
+                value={form.riskLevel}
+                onChange={set('riskLevel')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {INTERNAL_FACA_RISKS.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldModel')} *</label>
+              <input
+                aria-label={tr('internalFaca.fieldModel')}
+                required
+                value={form.model}
+                onChange={(e) => setForm({ ...form, model: e.target.value.toUpperCase() })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-bold uppercase"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldStatus')}</label>
+              <select
+                aria-label={tr('internalFaca.fieldStatus')}
+                value={form.status}
+                onChange={set('status')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {INTERNAL_FACA_STATUSES.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldOwner')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldOwner')}
+                value={form.responsibility}
+                onChange={set('responsibility')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldDue')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldDue')}
+                type="date"
+                value={form.dueDate}
+                onChange={set('dueDate')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldFailure')} *</label>
+            <input
+              aria-label={tr('internalFaca.fieldFailure')}
+              required
+              value={form.failure}
+              onChange={set('failure')}
+              placeholder="e.g. Solder bridge on fan connector"
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldRootCause')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldRootCause')}
+                rows={3}
+                value={form.rootCause}
+                onChange={set('rootCause')}
+                placeholder="5-why / fishbone conclusion and escape point..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldAction')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldAction')}
+                rows={3}
+                value={form.action}
+                onChange={set('action')}
+                placeholder="Corrective and permanent action, with owner..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldContainment')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldContainment')}
+                rows={2}
+                value={form.containment}
+                onChange={set('containment')}
+                placeholder="Sorting, quarantine, rework or supplier hold..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldVerification')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldVerification')}
+                rows={2}
+                value={form.verification}
+                onChange={set('verification')}
+                placeholder="How effectiveness was checked before closing..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldRiskNote')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldRiskNote')}
+                value={form.riskNote}
+                onChange={set('riskNote')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldLinked')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldLinked')}
+                value={form.linkedFeedbackId}
+                onChange={set('linkedFeedbackId')}
+                placeholder="CF-26-..."
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldClosed')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldClosed')}
+                type="date"
+                value={form.closedDate}
+                onChange={set('closedDate')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldDrive')}</label>
+            <input
+              aria-label={tr('internalFaca.fieldDrive')}
+              value={form.driveLink}
+              onChange={set('driveLink')}
+              placeholder={tr('internalFaca.driveHint')}
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+          </div>
+
+          {(context || form.sourceRecordIds.length > 0) && (
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1">
+              {context && (
+                <div className="text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold">{tr('internalFaca.fieldContext')}:</span> {context}
+                </div>
+              )}
+              {form.sourceRecordIds.length > 0 && (
+                <div className="text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold">{tr('internalFaca.fieldSource')}:</span>{' '}
+                  {tr('internalFaca.occurrences', { count: form.sourceRecordIds.length })} · {form.sourceRecordIds.join(', ')}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >{tr('ui.cancel')}</button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            {isEditing ? tr('ui.save') : tr('internalFaca.log')}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DeleteInternalFacaModal({ item, onClose, onConfirm }) {
+  useModalA11y(onClose);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-internal-faca-modal-title"
+        data-testid="internal-faca-delete"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <h3 id="dialog-delete-internal-faca-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {tr('internalFaca.deleteTitle', { id: item.facaId || item.id })}
+            </h3>
+          </div>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3 overflow-y-auto">
+          <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+            {tr('internalFaca.deleteBody', {
+              id: item.facaId || item.id,
+              model: item.model || '',
+              failure: item.failure || ''
+            })}
+          </p>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1">
+            <div className="font-bold text-slate-900 dark:text-slate-100">{item.model} · {item.failure}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.status} · {item.riskLevel}</div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >{tr('ui.cancel')}</button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
+          >{tr('view.deleteCase')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = null, onClose, onSubmit }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialItem);
@@ -2147,8 +2871,9 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = nul
   );
 }
 
-function FacaDefectModal({ defectLabel, breakdown, existingCases, canLog, onClose, onLogFaca }) {
+function FacaDefectModal({ defectLabel, breakdown, existingCases, canLog, onClose, onLogFaca, onLogInternalFaca = null }) {
   useModalA11y(onClose);
+  const canLogInternal = Boolean(onLogInternalFaca);
   const [selectedModel, setSelectedModel] = useState(null);
   const handleLog = (model) => {
     setSelectedModel(model);
@@ -2159,6 +2884,10 @@ function FacaDefectModal({ defectLabel, breakdown, existingCases, canLog, onClos
       category: 'FA',
       ngQty: row ? row.qty : 1
     });
+    onClose();
+  };
+  const handleLogInternal = (model) => {
+    onLogInternalFaca({ model, failure: defectLabel });
     onClose();
   };
   return (
@@ -2212,12 +2941,22 @@ function FacaDefectModal({ defectLabel, breakdown, existingCases, canLog, onClos
                           : tr('faca.noCases')}
                       </td>
                       <td>
-                        <button
-                          onClick={() => handleLog(row.model)}
-                          className="px-2 py-1 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
-                        >
-                          {tr('faca.logFor', { model: row.model })}
-                        </button>
+                        <div className="flex items-center gap-1 justify-end">
+                          <button
+                            onClick={() => handleLog(row.model)}
+                            className="px-2 py-1 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                          >
+                            {tr('faca.logFor', { model: row.model })}
+                          </button>
+                          {canLogInternal && (
+                            <button
+                              onClick={() => handleLogInternal(row.model)}
+                              className="px-2 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950 rounded"
+                            >
+                              {tr('internalFaca.logFromRecord')}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                     );
@@ -4695,7 +5434,8 @@ function KpiDeepDiveSection({
   focusKpiKey,
   focusToken,
   sectionRef,
-  onLogFaca = () => {}
+  onLogFaca = () => {},
+  onLogInternalFaca = () => {}
 }) {
   const [kpiKey, setKpiKey] = useState('fpy');
   const [variantFilter, setVariantFilter] = useState('ALL');
@@ -5007,6 +5747,7 @@ function KpiDeepDiveSection({
         existingCases={facaExistingCases(customerFeedback || [], facaDefect)}
         canLog={Boolean(onLogFaca)}
         onLogFaca={onLogFaca}
+        onLogInternalFaca={onLogInternalFaca}
         onClose={() => setFacaDefect(null)}
       />
     )}

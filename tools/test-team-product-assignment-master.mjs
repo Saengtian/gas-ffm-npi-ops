@@ -74,7 +74,7 @@ test('missing or malformed slices produce no rows', () => {
 
 test('the tab is created and rebuilt through the existing mirror path', () => {
   assert.match(src, /const TEAM_MASTER_TAB = 'TeamProductMaster'/);
-  assert.match(src, /\['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'Holidays', 'CpkRecords', 'CostProjects', 'CustomerFeedback', TEAM_MASTER_TAB\]/);
+  assert.match(src, /\['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'Holidays', 'CpkRecords', 'CostProjects', 'CustomerFeedback', 'InternalFACA', TEAM_MASTER_TAB\]/);
   assert.match(src, /if \(Array\.isArray\(payload\.teamMembers\)\) \{\s*writeTable\(TEAM_MASTER_TAB, TEAM_MASTER_HEADERS, teamAssignmentRows_\(payload\)\);\s*\}/);
   assert.match(src, /dataRows\.map\(safeSheetRow_\)/);
   assert.match(src, /TeamProductMaster/); // architecture comment list
