@@ -7,9 +7,26 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@122` (as of 2026-12-12, build `7880686`) |
+| Version | `@123` (as of 2026-12-12, build `fa4f9f1`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@123` renames **Customer Feedback** to **Quality FACA** with two tabs: the
+existing **Customer feedback** tab (FA / FB / Claim cases and 8D, unchanged)
+and a new **Internal FACA** tab for in-plant failures (`IFACA-26-001` style
+IDs; model, failure/defect, severity, risk level, root cause, corrective
+action, responsibility, due and closed dates, verification note, linked
+customer case, Google Drive evidence; statuses Open → In Progress → Pending
+Verification → Closed, plus Blocked). Saving, editing or importing a
+production record auto-registers each defect mode: repeat occurrences append
+to the open case for that model + mode, and a new case opens (linked as a
+recurrence) only after the previous one is Closed. A manual **+ FACA** action
+on production defect rows and a second FACA action in the KPI deep dive open
+the existing open case instead of duplicating, or prefill a new one. Cases
+persist in the `internalFaca` workspace slice and mirror to the `InternalFACA`
+Sheet tab; they never feed customer claims or customer KPIs, and the nav
+badge counts open customer cases plus non-Closed internal cases. Guarded by
+`tools/test-internal-faca-rules.mjs` and `tools/test-quality-faca.mjs`.
 
 `@122` adds a **+** Add Project button immediately beside the program name in
 each Build Timeline program header (`timeline-add-project`), opening the New
