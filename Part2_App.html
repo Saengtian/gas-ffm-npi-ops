@@ -2100,6 +2100,15 @@ function App() {
     });
   }, [internalFaca, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide]);
 
+  const registerInternalFacaForRecords = (records) => {
+    setInternalFaca((prev) =>
+      (Array.isArray(records) ? records : []).reduce(
+        (acc, rec) => registerInternalFacaFromRecord(acc, rec).cases,
+        prev
+      )
+    );
+  };
+
   // A master spec belongs to a model, so it follows the portfolio filter too; a
   // spec with no model applies everywhere.
   const scopedMasterSpecs = useMemo(
@@ -2928,6 +2937,7 @@ function App() {
       return;
     }
     setProductionRecords((prev) => [newRec, ...prev]);
+    registerInternalFacaForRecords([newRec]);
     setNewProdRecordModalOpen(false);
     showToast(`Logged production record for ${newRec.model} ${phaseLabel(newRec.phase)} (${newRec.station})`);
   };
@@ -2959,6 +2969,7 @@ function App() {
           ...plan.accepted.map(withCanonicalModelPhase),
           ...prev
         ]);
+        registerInternalFacaForRecords(plan.accepted);
       }
       if (plan.rejected.length > 0) {
         const report = productionDropReport(plan.rejected);
@@ -3017,6 +3028,7 @@ function App() {
       return;
     }
     setProductionRecords((prev) => prev.map((r) => (r.id === id ? updatedRec : r)));
+    registerInternalFacaForRecords([updatedRec]);
     setEditingProdRecord(null);
     showToast(`Updated production record for ${updatedRec.model} ${phaseLabel(updatedRec.phase)} (${updatedRec.station})`);
   };
