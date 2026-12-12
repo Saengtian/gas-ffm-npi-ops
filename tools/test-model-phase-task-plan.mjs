@@ -25,6 +25,10 @@ const api = new Function(
     extractFunction(dataSrc, 'parseIsoDate'),
     extractFunction(dataSrc, 'addDaysIso'),
     extractFunction(dataSrc, 'diffDaysIso'),
+    extractFunction(dataSrc, 'isoDateParts'),
+    extractFunction(dataSrc, 'holidayTypeMap'),
+    extractFunction(dataSrc, 'walkBackWorkingDays'),
+    extractFunction(dataSrc, 'lineProcessSegments'),
     extractFunction(dataSrc, 'getDefaultScheduleForRow'),
     dataSrc.slice(constStart, constEnd),
     'return { MODEL_PHASE_PREP_TASKS, modelPhaseWindowSlice, buildModelPhaseTaskPlan, getDefaultScheduleForRow, addDaysIso };'
@@ -106,14 +110,14 @@ check('milestones order BBR before BRR before the first MBO', () => {
   assert.equal(brr.kind, 'milestone');
 });
 
-check('each build carries one row per line from main build to its data summary', () => {
+check('each build carries one row per line from MBO start to its OK2S-review finish', () => {
   const lines1 = plan.filter((r) => r.kind === 'line' && r.buildNo === 1);
   assert.equal(lines1.length, 2);
   assert.deepEqual(lines1.map((r) => r.label), ['ME11-RHS', 'ME11-LHS']);
   lines1.forEach((row) => {
     const item = items.find((i) => i.primaryLineKey === row.label);
-    assert.equal(row.startIso, item.schedule.mainStart, `${row.label} start`);
-    const expectedEnd = [addDaysIso(item.schedule.oqcEnd, 1), addDaysIso(item.schedule.etd, -1)].sort().pop();
+    assert.equal(row.startIso, item.schedule.mboStart, `${row.label} start`);
+    const expectedEnd = item.schedule.ok2sEnd;
     assert.equal(row.endIso, expectedEnd, `${row.label} end`);
     assert.equal(row.gateId, 'main');
     assert.deepEqual(row.rowKeys, item.rowKeys);
@@ -146,7 +150,7 @@ check('lines read side-major: RHS lines first, config order within each side', (
   assert.deepEqual(first.configChips, ['ME11', 'ME12']);
 });
 
-check('each build has its own OK2S after its last OQC finish', () => {
+check('each build has its own OK2S at its last OK2S-review finish', () => {
   const ok2sRows = plan.filter((r) => r.label === 'OK2S');
   assert.equal(ok2sRows.length, 2);
   const first = ok2sRows.find((r) => r.buildNo === 1);
@@ -154,9 +158,9 @@ check('each build has its own OK2S after its last OQC finish', () => {
   assert.equal(first.gateId, 'ship');
   assert.deepEqual(first.configChips, ['ME11']);
   const build1Items = items.filter((i) => i.label === 'ME11');
-  const maxOqcEnd = build1Items.map((i) => i.schedule.oqcEnd).sort().pop();
+  const maxOk2sEnd = build1Items.map((i) => i.schedule.ok2sEnd).sort().pop();
   const maxEtd = build1Items.map((i) => i.schedule.etd).sort().pop();
-  assert.equal(first.milestoneIso, addDaysIso(maxOqcEnd, 1));
+  assert.equal(first.milestoneIso, maxOk2sEnd);
   assert.ok(first.milestoneIso < maxEtd, `${first.milestoneIso} !< ${maxEtd}`);
 });
 

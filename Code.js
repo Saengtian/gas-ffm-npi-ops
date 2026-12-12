@@ -99,6 +99,7 @@ const PERSISTED_SLICES = [
   'gateRecords',
   'productionRecords',
   'masterSpecs',
+  'holidays',
   'cpkRecords',
   'costProjects',
   'customerFeedback',
@@ -299,7 +300,7 @@ function ensureAllTabs_() {
     historySheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
     historySheet.setFrozenRows(1);
   }
-  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'CpkRecords', 'CostProjects', 'CustomerFeedback', TEAM_MASTER_TAB].forEach(function(tab) {
+  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'Holidays', 'CpkRecords', 'CostProjects', 'CustomerFeedback', TEAM_MASTER_TAB].forEach(function(tab) {
     getOrCreateSheet_(ss, tab);
   });
   protectManagedTabs_(ss);
@@ -2708,6 +2709,13 @@ function syncMirrorSheets_(ss, payload) {
       ];
     });
     writeTable('MasterSpecs', ['ID', 'ParamCode', 'Parameter', 'Unit', 'LSL', 'Nominal', 'USL', 'Category', 'Model', 'LimitsEffectiveFrom', 'LimitRevisions'], rows);
+  }
+
+  if (Array.isArray(payload.holidays)) {
+    const rows = payload.holidays.map(function(h) {
+      return [h.id || '', h.date || '', h.name || '', h.type || 'holiday'];
+    });
+    writeTable('Holidays', ['ID', 'Date', 'Name', 'Type'], rows);
   }
 
   if (Array.isArray(payload.cpkRecords)) {

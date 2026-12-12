@@ -766,6 +766,7 @@ function App() {
     (demoWorkspace ? demoWorkspace.productionRecords : INITIAL_PRODUCTION_RECORDS).map(withCanonicalModelPhase)
   );
   const [masterSpecs, setMasterSpecs] = useState(INITIAL_MASTER_SPECS);
+  const [holidays, setHolidays] = useState(INITIAL_HOLIDAYS);
   const [cpkRecords, setCpkRecords] = useState(() =>
     migrateCpkRecords(demoWorkspace ? demoWorkspace.cpkRecords : INITIAL_CPK_RECORDS, INITIAL_MASTER_SPECS).map(
       withCanonicalModelPhase
@@ -914,6 +915,7 @@ function App() {
   const [editingCostProject, setEditingCostProject] = useState(null);
   const [deletingCostProject, setDeletingCostProject] = useState(null);
   const [newFeedbackModalOpen, setNewFeedbackModalOpen] = useState(false);
+  const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [editingFeedback, setEditingFeedback] = useState(null);
   const [deletingFeedback, setDeletingFeedback] = useState(null);
   const [feedbackPrefill, setFeedbackPrefill] = useState(null);
@@ -1029,8 +1031,11 @@ function App() {
     settings: appSettings,
     scheduleOverrides,
     stageSubtasks,
-    parallelTasks
+    parallelTasks,
+    holidays
   });
+
+  const handleSaveHolidays = (list) => setHolidays(normalizeHolidays(list));
 
   const hydrateFromPayload = (data) => {
     if (!data || typeof data !== 'object') return null;
@@ -1104,6 +1109,7 @@ function App() {
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
       if (data.stageSubtasks && typeof data.stageSubtasks === 'object') setStageSubtasks(data.stageSubtasks);
       if (data.parallelTasks && typeof data.parallelTasks === 'object') setParallelTasks(data.parallelTasks);
+      if (Array.isArray(data.holidays)) setHolidays(normalizeHolidays(data.holidays));
     } catch (err) {
       console.error('hydrateFromPayload failed:', err);
       showToast('Failed to apply loaded data: ' + (err && err.message ? err.message : String(err)), 'error');
@@ -1431,7 +1437,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks, parallelTasks]);
+  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks, parallelTasks, holidays]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -5427,6 +5433,8 @@ function App() {
                     onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}
+                    holidays={holidays}
+                    onAddProject={() => setNewProjectModalOpen(true)}
                   />
                 );
               case 'tasks':
@@ -5618,6 +5626,8 @@ function App() {
                     canEdit={canEditWorkspace}
                     onSaveProduct={handleSaveProduct}
                     onDeleteProduct={handleDeleteProduct}
+                    holidays={holidays}
+                    onSaveHolidays={handleSaveHolidays}
                   />
                 );
               default:
@@ -5892,6 +5902,24 @@ function App() {
           }}
           onSubmit={(form) => handleSaveFeedback(form, editingFeedback?.id || null)}
         />
+      )}
+
+      {/* Create Project Modal (opened from Projects / Build Timeline headers) */}
+      {newProjectModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4"
+          onClick={() => setNewProjectModalOpen(false)}
+        >
+          <div className="w-full max-w-3xl my-10" onClick={(e) => e.stopPropagation()}>
+            <NewProjectForm
+              onClose={() => setNewProjectModalOpen(false)}
+              onSubmit={(form) => {
+                handleCreateProject(form);
+                setNewProjectModalOpen(false);
+              }}
+            />
+          </div>
+        </div>
       )}
 
       {/* Delete Customer Feedback Confirmation Modal */}
