@@ -105,4 +105,24 @@ check('export uses the pure CSV helper and the filtered rows', () => {
   assert.ok(part2Src.includes('exportInternalFacaCsv'), 'export helper is not called');
 });
 
+check('internal FACA modal exposes every required field and status', () => {
+  assert.ok(part5Src.includes('function InternalFacaModal('), 'InternalFacaModal is missing');
+  assert.ok(part5Src.includes('function DeleteInternalFacaModal('), 'delete modal is missing');
+  for (const key of ['fieldFacaId', 'fieldDate', 'fieldModel', 'fieldFailure', 'fieldSeverity',
+    'fieldRisk', 'fieldRiskNote', 'fieldContainment', 'fieldRootCause', 'fieldAction',
+    'fieldOwner', 'fieldStatus', 'fieldDue', 'fieldClosed', 'fieldDrive', 'fieldVerification',
+    'fieldLinked', 'fieldSource']) {
+    assert.ok(part5Src.includes(`internalFaca.${key}`), `${key} is missing from the form`);
+  }
+});
+
+check('App owns add, edit, delete and status handlers', () => {
+  for (const name of ['handleSaveInternalFaca', 'handleDeleteInternalFaca', 'handleUpdateInternalFacaStatus',
+    'handleOpenInternalFacaNew', 'handleOpenInternalFacaPrefill']) {
+    assert.ok(part2Src.includes(`const ${name}`), `${name} is missing`);
+  }
+  assert.ok(part2Src.includes('<InternalFacaModal'), 'App does not render the modal');
+  assert.ok(part2Src.includes('<DeleteInternalFacaModal'), 'App does not render the delete modal');
+});
+
 console.log(`test-quality-faca: ${passed} checks passed`);

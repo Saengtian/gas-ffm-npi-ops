@@ -920,6 +920,10 @@ function App() {
   const [editingFeedback, setEditingFeedback] = useState(null);
   const [deletingFeedback, setDeletingFeedback] = useState(null);
   const [feedbackPrefill, setFeedbackPrefill] = useState(null);
+  const [newInternalFacaModalOpen, setNewInternalFacaModalOpen] = useState(false);
+  const [editingInternalFaca, setEditingInternalFaca] = useState(null);
+  const [deletingInternalFaca, setDeletingInternalFaca] = useState(null);
+  const [internalFacaPrefill, setInternalFacaPrefill] = useState(null);
   const [newTeamMemberModalOpen, setNewTeamMemberModalOpen] = useState(false);
   const [editingTeamMember, setEditingTeamMember] = useState(null);
   const [deletingTeamMember, setDeletingTeamMember] = useState(null);
@@ -3780,6 +3784,54 @@ function App() {
     showToast(`Updated ${id} ${field === 'nmbStatus' ? 'NMB' : 'Customer'} status to ${value}`);
   };
 
+  const handleOpenInternalFacaNew = () => {
+    setEditingInternalFaca(null);
+    setInternalFacaPrefill(null);
+    setNewInternalFacaModalOpen(true);
+  };
+
+  const handleOpenInternalFacaPrefill = (prefill) => {
+    setInternalFacaPrefill(prefill || null);
+    setEditingInternalFaca(null);
+    setNewInternalFacaModalOpen(true);
+  };
+
+  const handleSaveInternalFaca = (form, existingId = null) => {
+    const existing = existingId ? internalFaca.find((c) => c.id === existingId) : null;
+    const clean = buildInternalFacaRecord(form, existing, internalFaca, todayIso());
+    if (existing) {
+      setInternalFaca((prev) => prev.map((c) => (c.id === existing.id ? clean : c)));
+      showToast(`Updated internal FACA ${clean.facaId || clean.id} (${clean.model})`);
+    } else {
+      setInternalFaca((prev) => [clean, ...prev]);
+      showToast(`Logged internal FACA ${clean.facaId || clean.id} (${clean.model})`);
+    }
+    setNewInternalFacaModalOpen(false);
+    setEditingInternalFaca(null);
+    setInternalFacaPrefill(null);
+  };
+
+  const handleDeleteInternalFaca = (item) => {
+    setInternalFaca((prev) => prev.filter((c) => c.id !== item.id));
+    setDeletingInternalFaca(null);
+    showToast(`Deleted internal FACA ${item.facaId || item.id}`, 'warning');
+  };
+
+  const handleUpdateInternalFacaStatus = (id, status) => {
+    const today = todayIso();
+    setInternalFaca((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        return {
+          ...c,
+          status,
+          closedDate: status === 'Closed' ? c.closedDate || today : ''
+        };
+      })
+    );
+    showToast(`Updated internal FACA ${id} status to ${status}`);
+  };
+
   const handleExportInternalFaca = (rows) => {
     exportInternalFacaCsv(Array.isArray(rows) ? rows : []);
     showToast(`Exported ${Array.isArray(rows) ? rows.length : 0} internal FACA case(s)`);
@@ -5521,10 +5573,10 @@ function App() {
                     onToggle8D={handleToggleFeedback8D}
                     onUpdateStatus={handleUpdateFeedbackStatus}
                     onImportFile={handleImportFeedbackCsv}
-                    onOpenNewInternal={() => {}}
-                    onEditInternal={() => {}}
-                    onDeleteInternal={() => {}}
-                    onUpdateInternalStatus={() => {}}
+                    onOpenNewInternal={handleOpenInternalFacaNew}
+                    onEditInternal={(item) => setEditingInternalFaca(item)}
+                    onDeleteInternal={(item) => setDeletingInternalFaca(item)}
+                    onUpdateInternalStatus={handleUpdateInternalFacaStatus}
                     onExportInternal={handleExportInternalFaca}
                   />
                 );
@@ -5957,6 +6009,31 @@ function App() {
           item={deletingFeedback}
           onClose={() => setDeletingFeedback(null)}
           onConfirm={() => handleDeleteFeedback(deletingFeedback)}
+        />
+      )}
+
+      {/* Create / Edit Internal FACA Modal */}
+      {(newInternalFacaModalOpen || editingInternalFaca) && (
+        <InternalFacaModal
+          initialItem={editingInternalFaca}
+          prefill={internalFacaPrefill}
+          suggestedId={nextInternalFacaId(internalFaca, todayIso())}
+          defaultModel={globalModel !== 'ALL' ? globalModel : 'X3082'}
+          onClose={() => {
+            setNewInternalFacaModalOpen(false);
+            setEditingInternalFaca(null);
+            setInternalFacaPrefill(null);
+          }}
+          onSubmit={(form) => handleSaveInternalFaca(form, editingInternalFaca?.id || null)}
+        />
+      )}
+
+      {/* Delete Internal FACA Confirmation Modal */}
+      {deletingInternalFaca && (
+        <DeleteInternalFacaModal
+          item={deletingInternalFaca}
+          onClose={() => setDeletingInternalFaca(null)}
+          onConfirm={() => handleDeleteInternalFaca(deletingInternalFaca)}
         />
       )}
 

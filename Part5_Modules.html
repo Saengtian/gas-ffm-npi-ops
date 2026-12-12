@@ -2221,6 +2221,372 @@ function CustomerFeedbackView({
   );
 }
 
+function InternalFacaModal({ initialItem = null, prefill = null, suggestedId = '', defaultModel, onClose, onSubmit }) {
+  useModalA11y(onClose);
+  const isEditing = Boolean(initialItem);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(() => {
+    const seed = initialItem || prefill || {};
+    return {
+      facaId: seed.facaId || suggestedId || '',
+      dateOpened: seed.dateOpened || todayIso(),
+      model: seed.model || defaultModel || 'X3082',
+      failure: seed.failure || '',
+      severity: seed.severity || 'Major',
+      riskLevel: seed.riskLevel || 'Medium',
+      riskNote: seed.riskNote || '',
+      containment: seed.containment || '',
+      rootCause: seed.rootCause || '',
+      action: seed.action || '',
+      responsibility: seed.responsibility || '',
+      status: seed.status || 'Open',
+      dueDate: seed.dueDate || '',
+      closedDate: seed.closedDate || '',
+      driveLink: seed.driveLink || '',
+      verification: seed.verification || '',
+      linkedFeedbackId: seed.linkedFeedbackId || '',
+      station: seed.station || '',
+      phase: seed.phase || '',
+      config: seed.config || '',
+      side: seed.side || '',
+      sourceRecordIds: Array.isArray(seed.sourceRecordIds) ? seed.sourceRecordIds : [],
+      firstSeen: seed.firstSeen || '',
+      lastSeen: seed.lastSeen || '',
+      recurrenceOf: seed.recurrenceOf || ''
+    };
+  });
+
+  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const model = (form.model || '').trim();
+    const failure = (form.failure || '').trim();
+    if (!model || !failure) {
+      setError(tr('internalFaca.required'));
+      return;
+    }
+    setError('');
+    onSubmit({ ...form, model: model.toUpperCase(), failure });
+  };
+
+  const context = [form.station, form.phase, form.config, form.side].filter(Boolean).join(' · ');
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-internal-faca-modal-title"
+        data-testid="internal-faca-form"
+        onSubmit={handleSubmit}
+        className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 id="dialog-internal-faca-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {isEditing
+              ? tr('internalFaca.editTitle', { id: initialItem.facaId || initialItem.id })
+              : tr('internalFaca.newTitle')}
+          </h3>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5 overflow-y-auto">
+          {error && (
+            <div className="px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldFacaId')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldFacaId')}
+                value={form.facaId}
+                onChange={set('facaId')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldDate')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldDate')}
+                type="date"
+                value={form.dateOpened}
+                onChange={set('dateOpened')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldSeverity')}</label>
+              <select
+                aria-label={tr('internalFaca.fieldSeverity')}
+                value={form.severity}
+                onChange={set('severity')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {INTERNAL_FACA_SEVERITIES.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldRisk')}</label>
+              <select
+                aria-label={tr('internalFaca.fieldRisk')}
+                value={form.riskLevel}
+                onChange={set('riskLevel')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {INTERNAL_FACA_RISKS.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldModel')} *</label>
+              <input
+                aria-label={tr('internalFaca.fieldModel')}
+                required
+                value={form.model}
+                onChange={(e) => setForm({ ...form, model: e.target.value.toUpperCase() })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-bold uppercase"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldStatus')}</label>
+              <select
+                aria-label={tr('internalFaca.fieldStatus')}
+                value={form.status}
+                onChange={set('status')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+              >
+                {INTERNAL_FACA_STATUSES.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldOwner')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldOwner')}
+                value={form.responsibility}
+                onChange={set('responsibility')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldDue')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldDue')}
+                type="date"
+                value={form.dueDate}
+                onChange={set('dueDate')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldFailure')} *</label>
+            <input
+              aria-label={tr('internalFaca.fieldFailure')}
+              required
+              value={form.failure}
+              onChange={set('failure')}
+              placeholder="e.g. Solder bridge on fan connector"
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-semibold"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldRootCause')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldRootCause')}
+                rows={3}
+                value={form.rootCause}
+                onChange={set('rootCause')}
+                placeholder="5-why / fishbone conclusion and escape point..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldAction')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldAction')}
+                rows={3}
+                value={form.action}
+                onChange={set('action')}
+                placeholder="Corrective and permanent action, with owner..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldContainment')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldContainment')}
+                rows={2}
+                value={form.containment}
+                onChange={set('containment')}
+                placeholder="Sorting, quarantine, rework or supplier hold..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldVerification')}</label>
+              <textarea
+                aria-label={tr('internalFaca.fieldVerification')}
+                rows={2}
+                value={form.verification}
+                onChange={set('verification')}
+                placeholder="How effectiveness was checked before closing..."
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldRiskNote')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldRiskNote')}
+                value={form.riskNote}
+                onChange={set('riskNote')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldLinked')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldLinked')}
+                value={form.linkedFeedbackId}
+                onChange={set('linkedFeedbackId')}
+                placeholder="CF-26-..."
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldClosed')}</label>
+              <input
+                aria-label={tr('internalFaca.fieldClosed')}
+                type="date"
+                value={form.closedDate}
+                onChange={set('closedDate')}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('internalFaca.fieldDrive')}</label>
+            <input
+              aria-label={tr('internalFaca.fieldDrive')}
+              value={form.driveLink}
+              onChange={set('driveLink')}
+              placeholder={tr('internalFaca.driveHint')}
+              className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+          </div>
+
+          {(context || form.sourceRecordIds.length > 0) && (
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1">
+              {context && (
+                <div className="text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold">{tr('internalFaca.fieldContext')}:</span> {context}
+                </div>
+              )}
+              {form.sourceRecordIds.length > 0 && (
+                <div className="text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold">{tr('internalFaca.fieldSource')}:</span>{' '}
+                  {tr('internalFaca.occurrences', { count: form.sourceRecordIds.length })} · {form.sourceRecordIds.join(', ')}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >{tr('ui.cancel')}</button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600"
+          >
+            {isEditing ? tr('ui.save') : tr('internalFaca.log')}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DeleteInternalFacaModal({ item, onClose, onConfirm }) {
+  useModalA11y(onClose);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-delete-internal-faca-modal-title"
+        data-testid="internal-faca-delete"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <h3 id="dialog-delete-internal-faca-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {tr('internalFaca.deleteTitle', { id: item.facaId || item.id })}
+            </h3>
+          </div>
+          <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3 overflow-y-auto">
+          <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+            {tr('internalFaca.deleteBody', {
+              id: item.facaId || item.id,
+              model: item.model || '',
+              failure: item.failure || ''
+            })}
+          </p>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1">
+            <div className="font-bold text-slate-900 dark:text-slate-100">{item.model} · {item.failure}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.status} · {item.riskLevel}</div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >{tr('ui.cancel')}</button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
+          >{tr('view.deleteCase')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = null, onClose, onSubmit }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialItem);
