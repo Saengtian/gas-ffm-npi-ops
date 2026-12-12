@@ -4294,6 +4294,21 @@ function ApproverSignOffModal({
   );
 }
 
+// Cpk import bar defaults are a per-browser preference, like the theme: the
+// last Model/Phase/Side/Config + Pipeline Mode used wins over the prop seeding
+// from the global scope, so the next import opens where the last one left off.
+const CPK_IMPORT_DEFAULTS_KEY = 'ffm-cpk-import-defaults';
+
+const readStoredCpkImportDefaults = () => {
+  try {
+    const raw = localStorage.getItem(CPK_IMPORT_DEFAULTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+};
+
 function CpkImportPipelineModal({
   masterSpecs,
   defaultModel,
@@ -4304,13 +4319,25 @@ function CpkImportPipelineModal({
 }) {
   useModalA11y(onClose);
   useModalA11y(onClose);
-  const [defaults, setDefaults] = useState({
-    model: defaultModel || 'X4151',
-    phase: defaultPhase || 'EVT',
-    side: defaultSide || 'RHS',
-    config: 'ME11'
+  const [defaults, setDefaults] = useState(() => {
+    const stored = readStoredCpkImportDefaults();
+    return {
+      model: typeof stored.model === 'string' && stored.model.trim() ? stored.model : defaultModel || 'X4151',
+      phase: PHASE_ORDER.includes(stored.phase) ? stored.phase : defaultPhase || 'EVT',
+      side: ['RHS', 'LHS', 'Single'].includes(stored.side) ? stored.side : defaultSide || 'RHS',
+      config: typeof stored.config === 'string' && stored.config.trim() ? stored.config : 'ME11'
+    };
   });
-  const [importMode, setImportMode] = useState('upsert'); // 'upsert' | 'replace'
+  const [importMode, setImportMode] = useState(() => {
+    const stored = readStoredCpkImportDefaults();
+    return ['upsert', 'replace'].includes(stored.importMode) ? stored.importMode : 'upsert';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CPK_IMPORT_DEFAULTS_KEY, JSON.stringify({ ...defaults, importMode }));
+    } catch (e) {}
+  }, [defaults, importMode]);
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
