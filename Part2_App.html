@@ -778,6 +778,7 @@ function App() {
   const [customerFeedback, setCustomerFeedback] = useState(() =>
     INITIAL_CUSTOMER_FEEDBACK.map(withCanonicalModelPhase)
   );
+  const [internalFaca, setInternalFaca] = useState([]);
   const [teamMembers, setTeamMembers] = useState(INITIAL_TEAM_MEMBERS);
   // Declared before the hooks that read it: `isGasEnv` used to sit further down
   // the component body, which put these initialisers in its temporal dead zone
@@ -1026,6 +1027,7 @@ function App() {
     cpkRecords,
     costProjects,
     customerFeedback,
+    internalFaca,
     teamMembers,
     products,
     settings: appSettings,
@@ -1104,6 +1106,9 @@ function App() {
       }
       if (Array.isArray(data.customerFeedback)) {
         setCustomerFeedback(data.customerFeedback.map(withCanonicalModelPhase));
+      }
+      if (Array.isArray(data.internalFaca)) {
+        setInternalFaca(data.internalFaca.map(withCanonicalModelPhase));
       }
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
@@ -2080,6 +2085,17 @@ function App() {
     });
   }, [customerFeedback, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide]);
 
+  const scopedInternalFaca = useMemo(() => {
+    return internalFaca.filter((f) => {
+      if (!modelInPortfolio(f.model, globalPortfolio)) return false;
+      if (globalFamily !== 'ALL' && getFamilyGroup(f) !== globalFamily) return false;
+      if (globalModel !== 'ALL' && f.model !== globalModel) return false;
+      if (!phaseInScope(f.phase, globalPhase)) return false;
+      if (globalSide !== 'ALL' && !getSideList(f.side).includes(globalSide)) return false;
+      return true;
+    });
+  }, [internalFaca, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide]);
+
   // A master spec belongs to a model, so it follows the portfolio filter too; a
   // spec with no model applies everywhere.
   const scopedMasterSpecs = useMemo(
@@ -2098,10 +2114,11 @@ function App() {
         cpkRecords,
         costProjects,
         customerFeedback,
+        internalFaca,
         masterSpecs,
         teamMembers
       }),
-    [projects, productionRecords, cpkRecords, costProjects, customerFeedback, masterSpecs, teamMembers]
+    [projects, productionRecords, cpkRecords, costProjects, customerFeedback, internalFaca, masterSpecs, teamMembers]
   );
 
   // Only the selected portfolio's dossiers reach a module.
@@ -2240,7 +2257,7 @@ function App() {
 
     if (result.familyChanged) {
       const updated = applyProductFamilyToWorkspace(
-        { projects, productionRecords, cpkRecords, costProjects, customerFeedback },
+        { projects, productionRecords, cpkRecords, costProjects, customerFeedback, internalFaca },
         result.product.model,
         result.product.familyGroup
       );
@@ -2249,6 +2266,7 @@ function App() {
       setCpkRecords(updated.cpkRecords);
       setCostProjects(updated.costProjects.map(withCanonicalCostStage));
       setCustomerFeedback(updated.customerFeedback);
+      setInternalFaca(updated.internalFaca);
     }
 
     showToast(

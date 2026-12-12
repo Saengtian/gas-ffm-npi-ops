@@ -10,7 +10,7 @@
  *  - Primary lossless state store: `_FFM_STATE_STORE` (auto-chunked at 40,000
  *    chars/cell to safely bypass Google Sheets' 50,000-char cell limit).
  *  - Human-readable mirror tabs (Projects, Tasks, ProductionRecords,
- *    MasterSpecs, CpkRecords, CostProjects, CustomerFeedback,
+ *    MasterSpecs, CpkRecords, CostProjects, CustomerFeedback, InternalFACA,
  *    TeamProductMaster) are DERIVED
  *    reports: rebuilt from the store on demand (Sheet menu, or an explicit
  *    manual save), never on the debounced autosave path. Every rebuild writes
@@ -103,6 +103,7 @@ const PERSISTED_SLICES = [
   'cpkRecords',
   'costProjects',
   'customerFeedback',
+  'internalFaca',
   'scheduleOverrides',
   'stageSubtasks',
   'parallelTasks',
@@ -300,7 +301,7 @@ function ensureAllTabs_() {
     historySheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
     historySheet.setFrozenRows(1);
   }
-  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'Holidays', 'CpkRecords', 'CostProjects', 'CustomerFeedback', TEAM_MASTER_TAB].forEach(function(tab) {
+  ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'Holidays', 'CpkRecords', 'CostProjects', 'CustomerFeedback', 'InternalFACA', TEAM_MASTER_TAB].forEach(function(tab) {
     getOrCreateSheet_(ss, tab);
   });
   protectManagedTabs_(ss);
@@ -2760,6 +2761,18 @@ function syncMirrorSheets_(ss, payload) {
       ];
     });
     writeTable('CustomerFeedback', ['ID', 'FACA#', 'Date', 'Location', 'Model', 'Phase', 'Category', 'IssueItem', 'NGQty', 'NMBStatus', 'CustomerStatus', 'Owner', 'DriveLink'], rows);
+  }
+
+  if (Array.isArray(payload.internalFaca)) {
+    const rows = payload.internalFaca.map(function(f) {
+      return [
+        f.id || '', f.facaId || '', f.dateOpened || '', f.model || '', f.failure || '',
+        f.severity || '', f.riskLevel || '', f.status || '', f.responsibility || '',
+        f.dueDate || '', f.closedDate || '', f.driveLink || '',
+        Array.isArray(f.sourceRecordIds) ? f.sourceRecordIds.join(' | ') : ''
+      ];
+    });
+    writeTable('InternalFACA', ['ID', 'FACA#', 'Date', 'Model', 'Failure', 'Severity', 'Risk', 'Status', 'Owner', 'DueDate', 'ClosedDate', 'DriveLink', 'SourceRecords'], rows);
   }
 
   if (Array.isArray(payload.teamMembers)) {

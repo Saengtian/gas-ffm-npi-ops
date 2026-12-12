@@ -3105,7 +3105,7 @@ const DATA_QUALITY_AREAS = {
   programs: { label: 'Programs', view: 'projects' },
   gates: { label: 'Gate sign-off', view: 'gates' },
   tasks: { label: 'Tasks', view: 'tasks' },
-  feedback: { label: 'Customer feedback', view: 'feedback' },
+  feedback: { label: 'Quality FACA', view: 'feedback' },
   products: { label: 'Product Master', view: 'setup' }
 };
 
@@ -7444,7 +7444,7 @@ function countProductUsage(sources = {}) {
     if (!key) return;
     counts[key] = (counts[key] || 0) + 1;
   };
-  ['projects', 'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'masterSpecs'].forEach(
+  ['projects', 'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'internalFaca', 'masterSpecs'].forEach(
     (key) => (Array.isArray(sources[key]) ? sources[key] : []).forEach((row) => add(row?.model))
   );
   (Array.isArray(sources.teamMembers) ? sources.teamMembers : []).forEach((member) =>
@@ -7472,7 +7472,8 @@ function applyProductFamilyToWorkspace(workspace, model, familyGroup) {
     productionRecords: productFamilyUpdate(source.productionRecords, model, familyGroup),
     cpkRecords: productFamilyUpdate(source.cpkRecords, model, familyGroup),
     costProjects: productFamilyUpdate(source.costProjects, model, familyGroup),
-    customerFeedback: productFamilyUpdate(source.customerFeedback, model, familyGroup)
+    customerFeedback: productFamilyUpdate(source.customerFeedback, model, familyGroup),
+    internalFaca: productFamilyUpdate(source.internalFaca, model, familyGroup)
   };
 }
 
@@ -8243,6 +8244,7 @@ const PAYLOAD_SLICE_LABELS = {
   cpkRecords: 'Cpk measurements',
   costProjects: 'Cost initiatives',
   customerFeedback: 'Customer feedback',
+  internalFaca: 'Internal FACA',
   scheduleOverrides: 'Schedule overrides',
   teamMembers: 'Team members',
   products: 'Product master',
