@@ -3806,7 +3806,10 @@ const STATUS_TONES = {
   },
   yellow: {
     cell: 'bg-yellow-50 dark:bg-yellow-950 text-yellow-900 dark:text-yellow-100 border-yellow-300 dark:border-yellow-700',
-    hover: 'hover:bg-yellow-100 dark:hover:bg-yellow-900'
+    hover: 'hover:bg-yellow-100 dark:hover:bg-yellow-900',
+    solid:
+      'bg-yellow-300 text-yellow-950 border-yellow-600 dark:bg-yellow-400 dark:text-yellow-950 dark:border-yellow-200',
+    swatch: 'bg-yellow-300 border-yellow-600 dark:bg-yellow-400 dark:border-yellow-200'
   },
   orange: {
     cell: 'bg-orange-50 dark:bg-orange-950 text-orange-900 dark:text-orange-100 border-orange-300 dark:border-orange-700',
@@ -3865,26 +3868,45 @@ function statusToneClasses(toneKey, variant) {
   return tone[variant];
 }
 
-// A Gantt bar is coloured by the gate it delivers against, not by its stage, so a
-// glance answers "is this stage cleared to run?". The list runs best to worst, which
-// is both the legend order and the severity a row with several lines compares
-// against. Each text/background pair keeps the 10px bar text readable in both themes.
+// A Gantt bar is coloured by its task status in three states, so a glance answers
+// "is this stage cleared to run?": Done (green) once a gate is Approved or
+// Conditional, Ongoing (yellow) while it is In Review, and Pending (gray) while
+// it is Not signed off, Blocked or Rejected. GANTT_BAR_GROUPS is that legend;
+// GANTT_GATE_TONES keeps one entry per gate status so
+// ganttStageGateDriver can still name the weakest line and compare severities
+// by list index (best to worst). Each text/background pair keeps the 11px bar
+// text readable in both themes.
 //
 // Only statuses a line dossier can hold belong here. `Partial` is a programme rollup
 // and never reaches a bar (ganttStageGateDriver reads per-line dossiers), so a swatch
 // for it would be a colour no bar could ever show.
-const GANTT_GATE_TONES = [
-  { status: 'Approved', label: 'Approved', tone: 'emerald' },
-  { status: 'Conditional', label: 'Conditional', tone: 'orange' },
-  { status: 'In Review', label: 'In Review', tone: 'amber' },
-  { status: 'Pending', label: 'Not signed off', tone: 'slate' },
-  { status: 'Blocked', label: 'Blocked', tone: 'rose' },
-  { status: 'Rejected', label: 'Rejected', tone: 'roseDeep' }
+const GANTT_BAR_GROUPS = [
+  { group: 'Done', tone: 'emerald', statuses: ['Approved', 'Conditional'] },
+  { group: 'Ongoing', tone: 'yellow', statuses: ['In Review'] },
+  { group: 'Pending', tone: 'slate', statuses: ['Pending', 'Blocked', 'Rejected'] }
 ].map((entry) => ({
   ...entry,
   barClass: statusToneClasses(entry.tone, 'solid'),
   swatchClass: statusToneClasses(entry.tone, 'swatch')
 }));
+
+const GANTT_GATE_TONES = [
+  { status: 'Approved', label: 'Approved' },
+  { status: 'Conditional', label: 'Conditional' },
+  { status: 'In Review', label: 'In Review' },
+  { status: 'Pending', label: 'Not signed off' },
+  { status: 'Blocked', label: 'Blocked' },
+  { status: 'Rejected', label: 'Rejected' }
+].map((entry) => {
+  const group = GANTT_BAR_GROUPS.find((g) => g.statuses.includes(entry.status));
+  return {
+    ...entry,
+    group: group.group,
+    tone: group.tone,
+    barClass: group.barClass,
+    swatchClass: group.swatchClass
+  };
+});
 
 // A gate with no dossier, and any status this list does not know, reads as unsigned.
 const GANTT_GATE_UNSIGNED_TONE = GANTT_GATE_TONES.find((tone) => tone.status === 'Pending');

@@ -13,9 +13,10 @@
  *     not render), and asking for an undefined variant throws;
  *   - every status in every engine vocabulary resolves to a soft chip that is not the
  *     neutral fallback, so "no status" and "a status nobody styled" cannot look alike;
- *   - the Gantt tones read their fills from the palette, keep one bar colour per
- *     status, stay in best-to-worst order, cover every line-dossier status — including
- *     Rejected, which used to fall through to "Not signed off" — and deliberately
+ *   - the Gantt tones read their fills from the palette, collapse bar colours into
+ *     the Done (green) / Ongoing (yellow) / Pending (gray) task-status groups, stay
+ *     in best-to-worst order, cover every line-dossier status — including Rejected,
+ *     which paints Pending gray but keeps its own status — and deliberately
  *     exclude `Partial`, which no bar can receive;
  *   - feasibility and the Cpk tones read the same palette.
  */
@@ -48,6 +49,7 @@ const wanted = [
   'STATUS_TONE_BY_STATUS',
   'STATUS_BADGE_CLASSES',
   'STATUS_BADGE_FALLBACK',
+  'GANTT_BAR_GROUPS',
   'GANTT_GATE_TONES',
   'GANTT_GATE_UNSIGNED_TONE',
   'ganttGateTone',
@@ -86,6 +88,7 @@ const {
   STATUS_TONE_BY_STATUS,
   STATUS_BADGE_CLASSES,
   STATUS_BADGE_FALLBACK,
+  GANTT_BAR_GROUPS,
   GANTT_GATE_TONES,
   GANTT_GATE_UNSIGNED_TONE,
   ganttGateTone,
@@ -238,9 +241,25 @@ check('Gantt: every entry reads its fill and swatch from the palette', () => {
   }
 });
 
-check('Gantt: one bar colour per status, no two statuses sharing a fill', () => {
+check('Gantt: bar colours collapse into Done (green), Ongoing (yellow), Pending (gray)', () => {
+  assert.deepEqual(
+    GANTT_BAR_GROUPS.map((g) => g.group),
+    ['Done', 'Ongoing', 'Pending'],
+    'the legend reads the three task-status groups'
+  );
+  const byStatus = (status) => GANTT_GATE_TONES.find((entry) => entry.status === status);
+  assert.equal(byStatus('Approved').barClass, STATUS_TONES.emerald.solid, 'Approved is Done green');
+  assert.equal(byStatus('Conditional').barClass, STATUS_TONES.emerald.solid, 'Conditional is Done green');
+  assert.equal(byStatus('In Review').barClass, STATUS_TONES.yellow.solid, 'In Review is Ongoing yellow');
+  for (const status of ['Pending', 'Blocked', 'Rejected']) {
+    assert.equal(byStatus(status).barClass, STATUS_TONES.slate.solid, `${status} is Pending gray`);
+    assert.equal(byStatus(status).group, 'Pending');
+  }
+  assert.equal(byStatus('Approved').group, 'Done');
+  assert.equal(byStatus('Conditional').group, 'Done');
+  assert.equal(byStatus('In Review').group, 'Ongoing');
   const bars = GANTT_GATE_TONES.map((entry) => entry.barClass);
-  assert.equal(new Set(bars).size, bars.length, 'two gate tones render the same bar');
+  assert.equal(new Set(bars).size, 3, 'bars show exactly three colours');
   const statuses = GANTT_GATE_TONES.map((entry) => entry.status);
   assert.equal(new Set(statuses).size, statuses.length, 'a gate status is listed twice');
 });
@@ -251,8 +270,13 @@ check('Gantt: covers every status a line dossier can hold, Rejected included', (
     if (status === 'Partial') continue;
     assert.ok(toned.includes(status), `line dossiers can be "${status}" but no bar tone exists`);
   }
-  assert.ok(toned.includes('Rejected'), 'a rejected line must not paint as "Not signed off"');
-  assert.notEqual(ganttGateTone('Rejected'), GANTT_GATE_UNSIGNED_TONE);
+  assert.ok(toned.includes('Rejected'), 'a rejected line keeps its own status entry');
+  assert.equal(ganttGateTone('Rejected').status, 'Rejected');
+  assert.equal(
+    ganttGateTone('Rejected').barClass,
+    GANTT_GATE_UNSIGNED_TONE.barClass,
+    'Rejected paints Pending gray like the unsigned tone'
+  );
 });
 
 check('Gantt: Partial is deliberately absent and still resolves to unsigned', () => {
