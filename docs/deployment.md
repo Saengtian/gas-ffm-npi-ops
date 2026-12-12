@@ -7,9 +7,18 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@121` (as of 2026-12-12, build `33918b3`) |
+| Version | `@122` (as of 2026-12-12, build `7880686`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@122` adds a **+** Add Project button immediately beside the program name in
+each Build Timeline program header (`timeline-add-project`), opening the New
+Project form modal like the @121 entries. Gantt bar colours now collapse gate
+status into three groups: Approved / Conditional = **Done** (green), In Review
+= **Ongoing** (yellow), Not signed off / Blocked / Rejected = **Pending**
+(gray); the legend shows only these groups while per-status badges keep their
+own colours. Guarded by `tools/test-timeline-add-project.mjs` and
+`tools/test-status-tones.mjs`.
 
 `@121` segments the Build Timeline line bars into their six build processes
 (MBO 1d, Main build 1d, 200% 1d, OQC 2d, Data summary 1d, OK2S review 2d),
