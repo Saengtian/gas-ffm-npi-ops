@@ -141,4 +141,24 @@ check('deleting a production record leaves its FACA case alone', () => {
   assert.ok(!part2Src.slice(start, end).includes('InternalFaca'), 'delete touches internal FACA');
 });
 
+const part3Src = read('Part3_ViewsA.html');
+check('the production defect table offers Add to Internal FACA', () => {
+  const view = part3Src.slice(part3Src.indexOf('function ProductionRecordsView('));
+  assert.ok(view.includes('onLogInternalFaca'), 'ProductionRecordsView prop is missing');
+  assert.ok(view.includes('production-log-internal-faca'), 'row action test id is missing');
+  assert.ok(view.includes('onLogInternalFaca(r, d)'), 'row action is not wired');
+});
+
+check('KPI deep dive threads a second FACA action', () => {
+  assert.ok(part5Src.includes('onLogInternalFaca'), 'Part5 does not accept the internal callback');
+  assert.ok(part3Src.includes('onLogInternalFaca={onLogInternalFaca}'), 'Overview does not pass it down');
+  assert.ok(part2Src.includes('onLogInternalFaca={handleLogInternalFacaFromDefect}'), 'App does not pass the KPI handler');
+});
+
+check('manual add reuses an open case instead of duplicating', () => {
+  assert.ok(part2Src.includes('findOpenInternalFaca(internalFaca'), 'manual add does not dedup');
+  assert.ok(part2Src.includes('handleLogInternalFacaFromRecord'), 'record handler is missing');
+  assert.ok(part2Src.includes('setInternalFacaPrefill'), 'prefill is never opened');
+});
+
 console.log(`test-quality-faca: ${passed} checks passed`);

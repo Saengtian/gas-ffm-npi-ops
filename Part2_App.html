@@ -3808,6 +3808,43 @@ function App() {
     setNewInternalFacaModalOpen(true);
   };
 
+  const openInternalFacaForFailure = (seed) => {
+    const existing = findOpenInternalFaca(internalFaca, seed.model, seed.failure);
+    if (existing) {
+      setEditingInternalFaca(existing);
+      setInternalFacaPrefill(null);
+      showToast(t('internalFaca.alreadyOpen', { id: existing.facaId || existing.id }));
+    } else {
+      setEditingInternalFaca(null);
+      setInternalFacaPrefill(seed);
+    }
+    setNewInternalFacaModalOpen(true);
+  };
+
+  const handleLogInternalFacaFromRecord = (record, defect) =>
+    openInternalFacaForFailure({
+      model: record.model,
+      failure: defect.mode,
+      dateOpened: record.date || todayIso(),
+      station: record.station,
+      phase: record.phase,
+      config: record.config,
+      side: record.side,
+      sourceRecordIds: [record.id],
+      firstSeen: record.date || todayIso(),
+      lastSeen: record.date || todayIso()
+    });
+
+  const handleLogInternalFacaFromDefect = ({ model, failure }) =>
+    openInternalFacaForFailure({
+      model,
+      failure,
+      dateOpened: todayIso(),
+      sourceRecordIds: [],
+      firstSeen: todayIso(),
+      lastSeen: todayIso()
+    });
+
   const handleSaveInternalFaca = (form, existingId = null) => {
     const existing = existingId ? internalFaca.find((c) => c.id === existingId) : null;
     const clean = buildInternalFacaRecord(form, existing, internalFaca, todayIso());
@@ -5464,6 +5501,7 @@ function App() {
                     lastSavedBy={cloudSync.lastSavedBy}
                     dataQualityCount={dataQuality.summary.total}
                     onLogFaca={handleOpenFeedbackPrefill}
+                    onLogInternalFaca={handleLogInternalFacaFromDefect}
                   />
                 );
               case 'actions':
@@ -5603,6 +5641,7 @@ function App() {
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
                     onImportFile={handleImportProductionRecords}
                     onLogFaca={handleOpenFeedbackPrefill}
+                    onLogInternalFaca={handleLogInternalFacaFromRecord}
                   />
                 );
               case 'forecast':
