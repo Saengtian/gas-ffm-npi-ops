@@ -85,6 +85,17 @@ check('the overlay component is wired into the app', () => {
   assert.ok(appSrc.includes('<SectionSnapshotOverlay'), 'overlay is not mounted');
 });
 
+check('a tainted blob-SVG canvas retries through a data URI', () => {
+  // Some browsers taint the canvas for a blob-URL foreignObject SVG, so
+  // toBlob throws and the download dies. Probe origin-clean before export
+  // and fall back to the same markup carried by a data URI (stays clean).
+  assert.ok(appSrc.includes('getImageData(0, 0, 1, 1)'), 'no origin-clean probe before export');
+  assert.ok(
+    appSrc.includes("'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)"),
+    'no data-URI fallback for tainted canvases'
+  );
+});
+
 check('ui.snapshot exists in all three languages', () => {
   const count = dataSrc.split("'ui.snapshot':").length - 1;
   assert.equal(count, 3, `expected 3 locale entries for ui.snapshot, found ${count}`);
