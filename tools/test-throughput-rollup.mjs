@@ -221,4 +221,14 @@ check('every throughput string exists in English, Thai and Japanese', () => {
   assert.ok(translated.length >= 19, `Thai and Japanese wording (${translated.length}/20 keys differ from English)`);
 });
 
+check('the Throughput tab reads the roll-up and names itself in every language', () => {
+  const viewSrc = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
+  assert.match(viewSrc, /function ThroughputView\(\{ records \}\)/, 'ThroughputView is defined');
+  assert.match(viewSrc, /const \[tab, setTab\] = useState\('records'\)/, 'records stay the default tab');
+  assert.match(viewSrc, /tr\('throughput\.tab'\)/, 'the tab label is translated');
+  assert.match(viewSrc, /tr\('throughput\.recordsTab'\)/, 'the records tab label is translated');
+  assert.match(viewSrc, /rollUpThroughput\(records, from, to\)/, 'the table is driven by the roll-up');
+  assert.ok(!/>\s*Throughput\s*</.test(viewSrc), 'no English Throughput literal is rendered');
+});
+
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);

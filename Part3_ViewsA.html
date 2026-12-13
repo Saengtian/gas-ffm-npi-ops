@@ -5070,6 +5070,154 @@ function GateSignOffView({
 // VIEW 5: PRODUCTION RECORDS (CALCULATED FPY, FY, UPH & EFFICIENCY)
 // ============================================================================
 
+// One row per product · phase · config · side, over a process range the reader
+// picks. The yields multiply station by station (see rollUpThroughput), so this
+// view never averages a percentage.
+function ThroughputView({ records }) {
+  const [from, setFrom] = useState(PRODUCTION_STATIONS[0]);
+  const [to, setTo] = useState(PRODUCTION_STATIONS[PRODUCTION_STATIONS.length - 1]);
+  const { groups, totals } = useMemo(() => rollUpThroughput(records, from, to), [records, from, to]);
+
+  const fpyTone = (value) =>
+    value >= 98
+      ? 'text-emerald-700 dark:text-emerald-300'
+      : value >= 95
+      ? 'text-amber-700 dark:text-amber-300'
+      : 'text-rose-700 dark:text-rose-300';
+  const effTone = (value) => (value >= 90 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300');
+  const selectClass =
+    'rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-700 dark:text-slate-200';
+
+  const coverageCell = (processes) => (
+    <span className="inline-flex items-center gap-1 text-[11px] tabular-nums">
+      <span className="font-semibold text-slate-800 dark:text-slate-200">
+        {processes.covered}/{processes.total}
+      </span>
+      {processes.covered < processes.total && (
+        <span
+          className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-semibold"
+          title={`${tr('throughput.missing', { names: processes.missing.join(', ') })}`}
+        >
+          {tr('throughput.partial')}
+        </span>
+      )}
+    </span>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{tr('throughput.rangeLabel')}</div>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          {tr('throughput.from')}
+          <select value={from} onChange={(e) => setFrom(e.target.value)} className={selectClass}>
+            {PRODUCTION_STATIONS.map((station) => (
+              <option key={`from-${station}`} value={station}>
+                {station}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          {tr('throughput.to')}
+          <select value={to} onChange={(e) => setTo(e.target.value)} className={selectClass}>
+            {PRODUCTION_STATIONS.map((station) => (
+              <option key={`to-${station}`} value={station}>
+                {station}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table className="min-w-full text-sm">
+          <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <tr>
+              <th className="py-2 pl-3 pr-2 text-left">{tr('throughput.program')}</th>
+              <th className="py-2 px-2 text-left">{tr('throughput.phase')}</th>
+              <th className="py-2 px-2 text-left">{tr('throughput.config')}</th>
+              <th className="py-2 px-2 text-left">{tr('throughput.side')}</th>
+              <th className="py-2 px-2 text-left">{tr('throughput.processes')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.enteredToGood')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.fpy')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.fy')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.uph')}</th>
+              <th className="py-2 pl-2 pr-3 text-right">{tr('throughput.eff')}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+            {groups.length === 0 && (
+              <tr>
+                <td colSpan={10} className="py-6 text-center text-slate-500 dark:text-slate-400">
+                  {tr('throughput.empty')}
+                </td>
+              </tr>
+            )}
+            {groups.map((g) => (
+              <tr key={`${g.model}-${g.phase}-${g.config}-${g.side}`} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/90">
+                <td className="py-2 pl-3 pr-2 whitespace-nowrap font-bold text-slate-900 dark:text-slate-100">{g.model}</td>
+                <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{phaseLabel(g.phase)}</td>
+                <td className="py-2 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">{g.config}</td>
+                <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{g.side}</td>
+                <td className="py-2 px-2 whitespace-nowrap">{coverageCell(g.processes)}</td>
+                <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
+                  {g.entered.toLocaleString()} → {g.goodOut.toLocaleString()}
+                  {g.driftPct > 1 && (
+                    <span
+                      className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px] font-semibold"
+                      title={`${tr('throughput.drift', { pct: g.driftPct.toFixed(1) })}`}
+                    >
+                      ⚠
+                    </span>
+                  )}
+                </td>
+                <td className={`py-2 px-2 whitespace-nowrap text-right tabular-nums font-semibold ${fpyTone(g.throughputFpy)}`}>
+                  {g.throughputFpy.toFixed(2)}%
+                </td>
+                <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
+                  {g.throughputFy.toFixed(2)}%
+                </td>
+                <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">{g.uph.toFixed(1)}</td>
+                <td className={`py-2 pl-2 pr-3 whitespace-nowrap text-right tabular-nums font-semibold ${effTone(g.eff)}`}>
+                  {g.eff.toFixed(1)}%
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100">
+            <tr>
+              <td colSpan={4} className="py-2.5 pl-3 pr-2">
+                {tr('throughput.total')}
+              </td>
+              <td className="py-2.5 px-2 whitespace-nowrap">{coverageCell(totals.processes)}</td>
+              <td className="py-2.5 px-2 whitespace-nowrap text-right tabular-nums">
+                {totals.entered.toLocaleString()} → {totals.goodOut.toLocaleString()}
+                {totals.driftPct > 1 && (
+                  <span
+                    className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px]"
+                    title={`${tr('throughput.drift', { pct: totals.driftPct.toFixed(1) })}`}
+                  >
+                    ⚠
+                  </span>
+                )}
+              </td>
+              <td className={`py-2.5 px-2 whitespace-nowrap text-right tabular-nums ${fpyTone(totals.throughputFpy)}`}>
+                {totals.throughputFpy.toFixed(2)}%
+              </td>
+              <td className="py-2.5 px-2 whitespace-nowrap text-right tabular-nums">{totals.throughputFy.toFixed(2)}%</td>
+              <td className="py-2.5 px-2 whitespace-nowrap text-right tabular-nums">{totals.uph.toFixed(1)}</td>
+              <td className={`py-2.5 pl-2 pr-3 whitespace-nowrap text-right tabular-nums ${effTone(totals.eff)}`}>
+                {totals.eff.toFixed(1)}%
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function ProductionRecordsView({
   records,
   periodFrom = '',
@@ -5084,6 +5232,7 @@ function ProductionRecordsView({
   const [searchQuery, setSearchQuery] = useState('');
   const [stationFilter, setStationFilter] = useState('ALL');
   const [expandedIds, setExpandedIds] = useState({});
+  const [tab, setTab] = useState('records');
 
   const toggleExpand = (id) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -5116,8 +5265,45 @@ function ProductionRecordsView({
     };
   }, [filteredRecords]);
 
+  const tabStrip = (
+    <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs">
+      <button
+        type="button"
+        onClick={() => setTab('records')}
+        className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
+          tab === 'records'
+            ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
+            : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
+        }`}
+      >
+        {tr('throughput.recordsTab')}
+      </button>
+      <button
+        type="button"
+        onClick={() => setTab('throughput')}
+        className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
+          tab === 'throughput'
+            ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
+            : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
+        }`}
+      >
+        {tr('throughput.tab')}
+      </button>
+    </div>
+  );
+
+  if (tab === 'throughput') {
+    return (
+      <div className="space-y-6">
+        {tabStrip}
+        <ThroughputView records={records} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {tabStrip}
       {/* Calculated Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1">
