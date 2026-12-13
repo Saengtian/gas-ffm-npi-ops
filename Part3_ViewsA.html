@@ -3415,7 +3415,9 @@ function BuildTimelineGanttView({
                                       project,
                                       label: (taskRow.configChips || []).join(' + '),
                                       rowKeys: taskRow.buildItems[0].rowKeys,
-                                      schedule: taskRow.buildItems[0].schedule
+                                      schedule: taskRow.buildItems[0].schedule,
+                                      rowId: taskRow.id,
+                                      kind: taskRow.kind
                                     })
                                   }
                                   title="Edit Schedule Dates"

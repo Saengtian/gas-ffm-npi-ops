@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dataSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8').replace(/\r\n/g, '\n');
 const part2Src = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+const part3Src = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
+const part4Src = readFileSync(ROOT + '/Part4_ViewsB.html', 'utf8').replace(/\r\n/g, '\n');
 const codeSrc = readFileSync(ROOT + '/Code.js', 'utf8').replace(/\r\n/g, '\n');
 
 function extractFunction(src, name) {
@@ -237,6 +239,84 @@ check('Part2 custom-row remove also clears meta and successor predecessor links'
   const win = part2Src.slice(start, start + 3000);
   assert.ok(win.includes('setGanttTaskMeta'), 'remove handler does not touch meta state');
   assert.ok(win.includes('predecessorKey'), 'remove handler does not clear successor predecessorKey');
+});
+
+// --- Task 4: task modal (Part4) + i18n + Part2 handleSaveTask wiring ---
+// Ruling: the modal submits once as onSubmit(schedule, metaPatch) instead of a
+// separate onSaveMeta prop — Part2's handleSaveTask must see both halves to run
+// the warn-only dependency check. Footer strings reuse the existing
+// 'timeline.subtasks' / 'timeline.tasks.remove' keys instead of new duplicates.
+
+const modalSlice = () => {
+  const start = part4Src.indexOf('function EditScheduleModal');
+  assert.ok(start !== -1, 'EditScheduleModal not found');
+  const end = part4Src.indexOf('function ApproverSignOffModal', start);
+  return part4Src.slice(start, end === -1 ? start + 24000 : end);
+};
+
+check('ganttTask i18n keys exist in all three dictionaries', () => {
+  const keys = [
+    'ganttTask.title',
+    'ganttTask.assignee',
+    'ganttTask.status',
+    'ganttTask.progress',
+    'ganttTask.predecessor',
+    'ganttTask.noPredecessor',
+    'ganttTask.depWarn'
+  ];
+  for (const k of keys) {
+    const count = dataSrc.split(`'${k}':`).length - 1;
+    assert.equal(count, 3, `${k} should exist in en/th/ja (found ${count})`);
+  }
+  assert.equal(dataSrc.split(`'timeline.subtasks':`).length - 1, 3, 'timeline.subtasks reused ×3');
+  assert.equal(dataSrc.split(`'timeline.tasks.remove':`).length - 1, 3, 'timeline.tasks.remove reused ×3');
+});
+
+check('task modal renders assignee/status/progress/predecessor sections', () => {
+  const modal = modalSlice();
+  assert.ok(modal.includes('defaultGanttAssignee('), 'assignee does not default via defaultGanttAssignee');
+  assert.ok(modal.includes('TASK_STATUS_OPTIONS'), 'status select does not use TASK_STATUS_OPTIONS');
+  assert.ok(modal.includes('progressPct: null'), 'empty progress does not patch progressPct: null');
+  assert.ok(modal.includes("predecessorKey === '' ? null"), "'' predecessor does not patch predecessorKey: null");
+  assert.ok(modal.includes('rowId !== target.rowId'), 'predecessor options do not exclude the current row');
+  for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.progress', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
+    assert.ok(modal.includes(`tr('${key}')`), `modal does not render ${key}`);
+  }
+});
+
+check('task modal custom footer wires subtasks and remove', () => {
+  const modal = modalSlice();
+  assert.ok(modal.includes("target.kind === 'custom'"), 'footer not gated on custom kind');
+  assert.ok(modal.includes("tr('timeline.subtasks')"), 'subtasks button missing');
+  assert.ok(modal.includes("tr('timeline.tasks.remove')"), 'remove button missing');
+  assert.ok(modal.includes('onOpenSubtasks'), 'subtasks handler not wired');
+  assert.ok(modal.includes('onRemoveTask'), 'remove handler not wired');
+});
+
+check('Part2 handleSaveTask saves meta and warns on dependency violations', () => {
+  const start = part2Src.indexOf('const handleSaveTask =');
+  assert.ok(start !== -1, 'handleSaveTask not found');
+  const win = part2Src.slice(start, start + 3000);
+  assert.ok(win.includes('handleSaveTaskMeta('), 'does not save meta');
+  assert.ok(win.includes('ganttLinkViolation('), 'does not check violations');
+  assert.ok(win.includes("t('ganttTask.depWarn')"), 'no localized depWarn toast');
+  assert.ok(win.includes("'warning'"), 'toast is not warning tone');
+});
+
+check('Part2 modal render wires handleSaveTask; pencil path enriches meta', () => {
+  assert.ok(part2Src.includes('handleSaveTask(editingScheduleTarget'), 'modal submit does not route through handleSaveTask');
+  const start = part2Src.indexOf('onEditSchedule={');
+  assert.ok(start !== -1, 'onEditSchedule prop not found');
+  const win = part2Src.slice(start, start + 600);
+  assert.ok(win.includes('ganttTaskMetaFor('), 'pencil target not enriched with meta');
+});
+
+check('Part3 pencil target carries rowId and kind', () => {
+  const start = part3Src.indexOf('onEditSchedule({');
+  assert.ok(start !== -1, 'pencil onEditSchedule call not found');
+  const win = part3Src.slice(start, start + 700);
+  assert.ok(win.includes('rowId: taskRow.id'), 'pencil target missing rowId');
+  assert.ok(win.includes('kind: taskRow.kind'), 'pencil target missing kind');
 });
 
 console.log(`\n${checks} checks passed`);
