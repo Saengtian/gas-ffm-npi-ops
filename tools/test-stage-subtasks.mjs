@@ -169,4 +169,12 @@ check('every subtask i18n key exists in English, Thai and Japanese', () => {
   }
 });
 
+check('the Preparation row reads as a summary bar in every language', () => {
+  assert.match(viewsSrc, /taskRow\.kind === 'summary' \|\| taskRow\.kind === 'phase'/);
+  assert.match(viewsSrc, /taskRow\.labelKey \? tr\(taskRow\.labelKey\) : taskRow\.label/);
+  assert.doesNotMatch(viewsSrc, /isDraggableBar[\s\S]{0,200}'phase'/);
+  const keys = (dataSrc.match(/'timeline\.phasePreparation':/g) || []).length;
+  assert.equal(keys, 3, 'timeline.phasePreparation must exist in en, th and ja');
+});
+
 console.log(`\ntest-stage-subtasks: ${passed} checks passed`);
