@@ -4694,6 +4694,29 @@ function modelPhaseWindowSlice(startIso, endIso, startPct, endPct) {
   return { startIso: addDaysIso(startIso, startOff), endIso: addDaysIso(startIso, endOff) };
 }
 
+/**
+ * The same window cut into consecutive, non-overlapping slices, one per task,
+ * so neighbouring work never shares a day. Each task keeps the relative length
+ * it has in the window (endPct - startPct), scaled to the whole window.
+ */
+function modelPhaseSequentialSlices(tasks, startIso, endIso) {
+  const weights = tasks.map((task) => Math.max(0, (task.endPct || 0) - (task.startPct || 0)));
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  const equalShare = totalWeight <= 0;
+  let cumulative = 0;
+  let previous = 0;
+  return tasks.map((task, index) => {
+    cumulative += equalShare ? 1 : weights[index];
+    const boundary = equalShare
+      ? Math.round(((index + 1) / tasks.length) * 100)
+      : Math.round((cumulative / totalWeight) * 100);
+    const endPct = index === tasks.length - 1 ? 100 : boundary;
+    const slice = modelPhaseWindowSlice(startIso, endIso, previous, endPct);
+    previous = endPct;
+    return slice;
+  });
+}
+
 function modelPhaseAgg(items, pick) {
   const values = items.map(pick).filter(Boolean).sort();
   return values.length ? values[0] : null;
@@ -4791,13 +4814,31 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   const brrEnd = modelPhaseAgg(builds, (i) => i.schedule.brrEnd);
   const maxPbr = modelPhaseAggMax(builds, (i) => i.schedule.pbr);
 
-  MODEL_PHASE_PREP_TASKS.forEach((task) => {
-    const slice = modelPhaseWindowSlice(prepStart, bbr, task.startPct, task.endPct);
+  const prepSlices = modelPhaseSequentialSlices(MODEL_PHASE_PREP_TASKS, prepStart, bbr);
+
+  rows.push({
+    id: `${project.id}-phase-prep`,
+    kind: 'phase',
+    label: 'Preparation',
+    labelKey: 'timeline.phasePreparation',
+    depth: 0,
+    startIso: prepStart,
+    endIso: brrEnd,
+    gateId: 'prep',
+    primaryLineKey: firstPrimary,
+    rowKeys: allRowKeys,
+    subtaskStage: 'prep',
+    subtaskIndex: null,
+    hasHold: false
+  });
+
+  MODEL_PHASE_PREP_TASKS.forEach((task, taskIndex) => {
+    const slice = prepSlices[taskIndex];
     rows.push({
       id: `${project.id}-prep-${task.id}`,
       kind: 'task',
       label: task.label,
-      depth: 0,
+      depth: 1,
       startIso: slice.startIso,
       endIso: slice.endIso,
       gateId: 'prep',
@@ -4813,7 +4854,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     id: `${project.id}-bbr`,
     kind: 'milestone',
     label: 'BBR',
-    depth: 0,
+    depth: 1,
     milestoneIso: bbr,
     gateId: 'bbr',
     primaryLineKey: firstPrimary,
@@ -4824,7 +4865,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     id: `${project.id}-brr`,
     kind: 'milestone',
     label: 'BRR',
-    depth: 0,
+    depth: 1,
     milestoneIso: brrEnd,
     gateId: 'brr',
     primaryLineKey: firstPrimary,

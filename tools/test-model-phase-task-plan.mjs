@@ -31,7 +31,7 @@ const api = new Function(
     extractFunction(dataSrc, 'lineProcessSegments'),
     extractFunction(dataSrc, 'getDefaultScheduleForRow'),
     dataSrc.slice(constStart, constEnd),
-    'return { MODEL_PHASE_PREP_TASKS, modelPhaseWindowSlice, buildModelPhaseTaskPlan, getDefaultScheduleForRow, addDaysIso };'
+    'return { MODEL_PHASE_PREP_TASKS, modelPhaseWindowSlice, modelPhaseSequentialSlices, buildModelPhaseTaskPlan, getDefaultScheduleForRow, addDaysIso };'
   ].join('\n')
 )();
 
@@ -69,6 +69,7 @@ const labels = plan.map((r) => r.label);
 
 check('row order follows the requested main-task list', () => {
   assert.deepEqual(labels, [
+    'Preparation',
     'Release Build matrix',
     'Release production requirement and build schedule',
     'Release DFM/DWG/BOM',
@@ -90,7 +91,49 @@ check('row order follows the requested main-task list', () => {
     'PBR',
     'Extra parallel check'
   ]);
-  assert.equal(plan.length, 20);
+  assert.equal(plan.length, 21);
+});
+
+check('preparation tasks tile the window without overlapping', () => {
+  const prep = plan.filter((r) => r.kind === 'task' && r.gateId === 'prep');
+  assert.equal(prep.length, 6);
+  const bbrIso = plan.find((r) => r.label === 'BBR').milestoneIso;
+  assert.equal(prep[prep.length - 1].endIso, bbrIso, 'last prep task ends at BBR');
+  for (let i = 1; i < prep.length; i += 1) {
+    assert.equal(
+      addDaysIso(prep[i - 1].endIso, 1),
+      prep[i].startIso,
+      `${prep[i].label} must start the day after ${prep[i - 1].label}`
+    );
+  }
+  prep.forEach((r) => assert.ok(r.startIso <= r.endIso, `${r.label} inverted`));
+});
+
+check('BBR and BRR are children of the Preparation row', () => {
+  const parent = plan.find((r) => r.kind === 'phase');
+  assert.equal(parent.label, 'Preparation');
+  assert.equal(parent.depth, 0);
+  assert.equal(parent.gateId, 'prep');
+  assert.equal(plan.indexOf(parent), 0);
+  const bbr = plan.find((r) => r.label === 'BBR');
+  const brr = plan.find((r) => r.label === 'BRR');
+  assert.equal(bbr.depth, 1);
+  assert.equal(brr.depth, 1);
+  assert.ok(parent.endIso >= brr.milestoneIso, 'phase spans through BRR');
+});
+
+check('a one-day preparation window still yields six ordered slices', () => {
+  const slices = api.modelPhaseSequentialSlices(
+    [
+      { startPct: 0, endPct: 20 },
+      { startPct: 10, endPct: 40 },
+      { startPct: 20, endPct: 60 }
+    ],
+    '2026-11-01',
+    '2026-11-01'
+  );
+  assert.equal(slices.length, 3);
+  slices.forEach((s) => assert.equal(s.startIso, '2026-11-01'));
 });
 
 check('configs split across the two builds with chips on the parents', () => {
