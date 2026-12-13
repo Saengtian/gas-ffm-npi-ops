@@ -102,7 +102,8 @@ check('milestone drop shifts only the driving field per contributing line', () =
   assert.ok(win.includes('lineGateSchedule('), 'milestone branch does not load line schedules');
   assert.ok(win.includes("'bbr'") && win.includes("'brrEnd'"), 'BBR/BRR driving fields missing');
   assert.ok(win.includes("'ok2sEnd'") && win.includes("'oqcEnd'"), 'OK2S driving-field fallback missing');
-  assert.ok(win.includes('[field]: addDaysIso(sched[field], deltaDays)'), 'driving field not shifted alone');
+  assert.ok(win.includes('const shifted = addDaysIso(sched[field], deltaDays)'), 'driving field value not shifted');
+  assert.ok(win.includes('[field]: shifted'), 'driving field not shifted alone');
 });
 
 check('drag finish warns once when a dependency link would violate', () => {

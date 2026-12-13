@@ -284,13 +284,13 @@ check('task modal renders assignee/status/progress/predecessor sections', () => 
   }
 });
 
-check('task modal custom footer wires subtasks and remove', () => {
+check('task modal custom footer removes by customId and has no subtasks button', () => {
   const modal = modalSlice();
   assert.ok(modal.includes("target.kind === 'custom'"), 'footer not gated on custom kind');
-  assert.ok(modal.includes("tr('timeline.subtasks')"), 'subtasks button missing');
   assert.ok(modal.includes("tr('timeline.tasks.remove')"), 'remove button missing');
-  assert.ok(modal.includes('onOpenSubtasks'), 'subtasks handler not wired');
   assert.ok(modal.includes('onRemoveTask'), 'remove handler not wired');
+  assert.ok(modal.includes('target.customId'), 'remove does not pass customId');
+  assert.ok(!modal.includes('onOpenSubtasks'), 'subtasks button must not be in the task modal');
 });
 
 check('Part2 handleSaveTask saves meta and warns on dependency violations', () => {
@@ -358,6 +358,93 @@ check('connectors render in the dep overlay, rose when violated', () => {
   assert.ok(part3Src.includes('metaLinks.map('), 'connectors not rendered in overlay');
   assert.ok(part3Src.includes('strokeDasharray'), 'normal connectors not distinguished (dash) from stage arrows');
   assert.ok(part3Src.includes("l.violated ? '#f43f5e'"), 'violating connector not rose');
+});
+
+// --- Final review fix pass ---
+
+check('F1: task opener gives custom rows real dates and customId', () => {
+  const start = part3Src.indexOf('const openTaskModal');
+  assert.ok(start !== -1, 'openTaskModal not found');
+  const win = part3Src.slice(start, start + 2500);
+  assert.ok(win.includes('customId: taskRow.customId'), 'custom target missing customId');
+  assert.ok(win.includes('startIso: taskRow.startIso'), 'custom schedule does not carry real startIso');
+  assert.ok(!win.includes('prepStart: startIso'), 'synthetic smeared schedule still present');
+});
+
+check('F1: task opener gives milestones their milestoneKind', () => {
+  const start = part3Src.indexOf('const openTaskModal');
+  const win = part3Src.slice(start, start + 2500);
+  assert.ok(win.includes('milestoneKind: taskRow.milestoneKind'), 'milestone target missing milestoneKind');
+});
+
+check('F1: modal renders real Start/Finish date inputs for custom rows', () => {
+  const modal = modalSlice();
+  assert.ok(modal.includes('form.startIso'), 'custom start input missing');
+  assert.ok(modal.includes('form.endIso'), 'custom finish input missing');
+});
+
+check('F1: remove handler derives customId and meta key from either id form', () => {
+  const start = part2Src.indexOf('const handleRemoveParallelTask');
+  assert.ok(start !== -1, 'handleRemoveParallelTask not found');
+  const win = part2Src.slice(start, start + 1500);
+  assert.ok(win.includes("'-custom-'"), 'handler does not recognize custom rowId form');
+  assert.ok(win.includes('customId'), 'handler does not derive customId');
+  assert.ok(win.includes('ganttTaskMetaKey('), 'handler does not clean meta');
+});
+
+check('F1/F2: save routes custom rows to the parallel-task move with real dates', () => {
+  const start = part2Src.indexOf('const handleSaveTask =');
+  assert.ok(start !== -1, 'handleSaveTask not found');
+  const win = part2Src.slice(start, start + 3500);
+  assert.ok(win.includes('handleMoveParallelTask('), 'custom save does not move parallel task');
+  assert.ok(win.includes('target.customId'), 'custom save does not use customId');
+  assert.ok(!win.includes('Object.values(scheduleForm)'), 'warn dates still derived from all form fields');
+});
+
+check('F2: warn dates derived per kind (milestone driving field, line span)', () => {
+  const start = part2Src.indexOf('const handleSaveTask =');
+  const win = part2Src.slice(start, start + 3500);
+  assert.ok(win.includes("target.kind === 'milestone'"), 'no milestone warn branch');
+  assert.ok(win.includes('target.milestoneKind'), 'milestone warn does not use milestoneKind');
+  assert.ok(win.includes('mboStart'), 'line warn does not use rendered mboStart');
+  assert.ok(win.includes('ok2sEnd'), 'line warn does not use rendered ok2sEnd');
+});
+
+check('F3: meta connectors use a midpoint lane and reach the successor', () => {
+  const build = part3Src.indexOf('const metaLinks');
+  assert.ok(build !== -1, 'metaLinks build not found');
+  const bwin = part3Src.slice(build, build + 2000);
+  assert.ok(bwin.includes('laneX'), 'connector lane not computed');
+  assert.ok(bwin.includes('(x1 + x2) / 2'), 'lane is not the true midpoint');
+  const render = part3Src.indexOf('metaLinks.map(');
+  const rwin = part3Src.slice(render, render + 1200);
+  assert.ok(rwin.includes('l.laneX'), 'connector path does not use laneX');
+  assert.ok(!rwin.includes('Math.max(l.x1 + 13'), 'connector still stubs right of predecessor');
+  assert.ok(part3Src.includes('depMarkerId}-rose'), 'no rose marker for violated connectors');
+});
+
+check('F4: clearing the assignee select clears the stored name too', () => {
+  const modal = modalSlice();
+  const start = modal.indexOf('setAssigneeId(e.target.value)');
+  assert.ok(start !== -1, 'assignee select handler not found');
+  const win = modal.slice(start, start + 300);
+  assert.ok(win.includes("setAssigneeName('')"), 'clearing select leaves stale assignee name');
+});
+
+check('F5: milestone drop validates the shifted field against its neighbours', () => {
+  const start = part3Src.indexOf('const finishBarDrag');
+  assert.ok(start !== -1, 'finishBarDrag not found');
+  const win = part3Src.slice(start, start + 8000);
+  assert.ok(win.includes('FIELD_ORDER'), 'no canonical field order for neighbour checks');
+  assert.ok(win.includes('orderBad'), 'milestone drop does not evaluate neighbour order');
+});
+
+check('F6: section snapshot expands bounded scroll panes in the clone', () => {
+  const start = part2Src.indexOf('async function serializeSectionToPng');
+  assert.ok(start !== -1, 'serializeSectionToPng not found');
+  const win = part2Src.slice(start, start + 2000);
+  assert.ok(win.includes('max-h-[70vh]'), 'snapshot clone does not expand the Gantt pane');
+  assert.ok(win.includes('maxHeight'), 'snapshot clone does not clear pane maxHeight');
 });
 
 console.log(`\n${checks} checks passed`);

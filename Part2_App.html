@@ -537,10 +537,22 @@ async function rasterizeSnapshotSvg(svgUrl, width, height) {
 async function serializeSectionToPng(el) {
   const rect = el.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
-  const height = Math.max(1, Math.round(rect.height));
+  let height = Math.max(1, Math.round(rect.height));
   const clone = el.cloneNode(true);
   clone.removeAttribute('id');
   snapshotInlineStyles(el, clone);
+  // A bounded scroll pane clips its content in a snapshot; expand it in the
+  // clone and grow the canvas by the pane's hidden overflow.
+  const srcPane = el.querySelector('[class*="max-h-[70vh]"]');
+  if (srcPane) {
+    height += Math.max(0, srcPane.scrollHeight - srcPane.clientHeight);
+    const pane = clone.querySelector('[class*="max-h-[70vh]"]');
+    if (pane) {
+      pane.style.maxHeight = 'none';
+      pane.style.overflow = 'visible';
+      pane.style.height = 'auto';
+    }
+  }
   clone.style.setProperty('margin', '0');
   clone.style.setProperty('width', `${width}px`);
   clone.style.setProperty('height', `${height}px`);
@@ -2774,12 +2786,15 @@ function App() {
   };
 
   const handleRemoveParallelTask = (projectId, taskId) => {
+    const customId = String(taskId || '').includes('-custom-')
+      ? String(taskId).split('-custom-').pop()
+      : taskId;
     setParallelTasks((prev) => ({
       ...prev,
-      [projectId]: (prev[projectId] || []).filter((item) => item.id !== taskId)
+      [projectId]: (prev[projectId] || []).filter((item) => item.id !== customId)
     }));
     // The removed row's task meta goes with it, and successors lose their link.
-    const removedKey = ganttTaskMetaKey(projectId, taskId);
+    const removedKey = ganttTaskMetaKey(projectId, `${projectId}-custom-${customId}`);
     if (removedKey) {
       setGanttTaskMeta((prev) => {
         const next = { ...prev };
@@ -2915,15 +2930,38 @@ function App() {
   // render-time badges (Task 6) are the exact backstop.
   const handleSaveTask = (target, scheduleForm, metaPatch) => {
     const projectId = target.project.id;
-    if (target.rowKeys && target.rowKeys.length) {
+    if (target.kind === 'custom') {
+      handleMoveParallelTask(projectId, target.customId, scheduleForm.startIso, scheduleForm.endIso);
+    } else if (target.rowKeys && target.rowKeys.length) {
       handleSaveScheduleOverride(projectId, target.rowKeys, scheduleForm);
     } else {
       setEditingScheduleTarget(null);
     }
     if (target.rowId) handleSaveTaskMeta(projectId, target.rowId, metaPatch || {});
-    const dates = Object.values(scheduleForm || {}).filter((v) => typeof v === 'string' && v);
-    const newStart = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
-    const newFinish = dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : null;
+    let newStart = null;
+    let newFinish = null;
+    if (target.kind === 'custom') {
+      newStart = scheduleForm.startIso || null;
+      newFinish = scheduleForm.endIso || null;
+    } else if (target.kind === 'milestone') {
+      const driving =
+        target.milestoneKind === 'OK2S'
+          ? scheduleForm.ok2sEnd || (scheduleForm.oqcEnd ? addDaysIso(scheduleForm.oqcEnd, 1) : null)
+          : target.milestoneKind === 'BBR'
+          ? scheduleForm.bbr
+          : scheduleForm.brrEnd;
+      newStart = driving || null;
+      newFinish = driving || null;
+    } else {
+      newStart = scheduleForm.mboStart || scheduleForm.mainStart || null;
+      newFinish =
+        scheduleForm.ok2sEnd ||
+        [scheduleForm.oqcEnd ? addDaysIso(scheduleForm.oqcEnd, 1) : null, scheduleForm.etd ? addDaysIso(scheduleForm.etd, -1) : null]
+          .filter(Boolean)
+          .sort()
+          .pop() ||
+        null;
+    }
     const descriptors = target.descriptors || [];
     const selfKey = target.rowId ? ganttTaskMetaKey(projectId, target.rowId) : null;
     const predKey =
@@ -6067,10 +6105,6 @@ function App() {
           onSubmit={(scheduleForm, metaPatch) =>
             handleSaveTask(editingScheduleTarget, scheduleForm, metaPatch)
           }
-          onOpenSubtasks={(projectId, stageId) => {
-            setEditingScheduleTarget(null);
-            setSubtasksPanel({ projectId, stageId });
-          }}
           onRemoveTask={(projectId, rowId) => {
             setEditingScheduleTarget(null);
             handleRemoveParallelTask(projectId, rowId);

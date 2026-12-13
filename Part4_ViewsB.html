@@ -3869,7 +3869,7 @@ function DeleteProductionRecordModal({ record, onClose, onConfirm }) {
   );
 }
 
-function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, onSubmit, onOpenSubtasks, onRemoveTask }) {
+function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, onSubmit, onRemoveTask }) {
   useModalA11y(onClose);
   const [form, setForm] = useState(() => withDerivedBbr({ ...target.schedule }));
   const initialMeta = meta || {};
@@ -3925,6 +3925,31 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
         </div>
 
         <div className="p-5 space-y-3.5 overflow-y-auto">
+          {target.kind === 'custom' ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.start')}</label>
+                <input aria-label={tr('timeline.outline.start')}
+                  type="date"
+                  required
+                  value={form.startIso || ''}
+                  onChange={(e) => setForm({ ...form, startIso: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.finish')}</label>
+                <input aria-label={tr('timeline.outline.finish')}
+                  type="date"
+                  required
+                  value={form.endIso || ''}
+                  onChange={(e) => setForm({ ...form, endIso: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              </div>
+            </div>
+          ) : (
+          <>
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Preparation Start</label>
@@ -4059,6 +4084,8 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
               />
             </div>
           </div>
+          </>
+          )}
 
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
             <div>
@@ -4070,6 +4097,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                   const member = (teamMembers || []).find((m) => m.id === e.target.value);
                   setAssigneeId(e.target.value);
                   if (member) setAssigneeName(member.name);
+                  else setAssigneeName('');
                 }}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               >
@@ -4139,15 +4167,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
               <button
                 type="button"
                 onClick={() => {
-                  if (onOpenSubtasks) onOpenSubtasks(target.project.id, target.rowId);
-                  onClose();
-                }}
-                className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >{tr('timeline.subtasks')}</button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onRemoveTask) onRemoveTask(target.project.id, target.rowId);
+                  if (onRemoveTask) onRemoveTask(target.project.id, target.customId);
                 }}
                 className="px-3.5 py-2 rounded-lg font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950"
               >{tr('timeline.tasks.remove')}</button>

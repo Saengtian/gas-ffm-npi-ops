@@ -3037,10 +3037,13 @@ function BuildTimelineGanttView({
                   const succStartIso = depRowStartOf(r);
                   if (!predEndIso || !succStartIso) return;
                   if (rowIndexById[r.id] === undefined || rowIndexById[pred.id] === undefined) return;
+                  const x1 = getOffsetPx(predEndIso) + (pred.kind === 'milestone' ? dayWidthPx / 2 : dayWidthPx);
+                  const x2 = getOffsetPx(succStartIso) + (r.kind === 'milestone' ? dayWidthPx / 2 : 0);
                   metaLinks.push({
                     id: `${pred.id}->${r.id}`,
-                    x1: getOffsetPx(predEndIso) + (pred.kind === 'milestone' ? dayWidthPx / 2 : dayWidthPx),
-                    x2: getOffsetPx(succStartIso) + (r.kind === 'milestone' ? dayWidthPx / 2 : 0),
+                    x1,
+                    x2,
+                    laneX: (x1 + x2) / 2,
                     y1: rowIndexById[pred.id] * 37 + 18,
                     y2: rowIndexById[r.id] * 37 + 18,
                     violated: ganttLinkViolation(succStartIso, predEndIso),
@@ -3076,21 +3079,9 @@ function BuildTimelineGanttView({
                     schedule = firstLineKey ? lineGateSchedule(projectArg, firstLineKey, scheduleOverrides, holidays) : {};
                     rowKeys = firstLineKey ? [firstLineKey] : [];
                   } else if (taskRow.kind === 'custom') {
-                    const startIso = taskRow.startIso || '';
-                    const endIso = taskRow.endIso || startIso;
                     schedule = {
-                      prepStart: startIso,
-                      bbr: startIso,
-                      brrEnd: startIso,
-                      mboStart: startIso,
-                      mboEnd: endIso,
-                      mainStart: startIso,
-                      mainEnd: endIso,
-                      oqcStart: startIso,
-                      oqcEnd: endIso,
-                      etd: endIso,
-                      mih: endIso,
-                      pbr: endIso
+                      startIso: taskRow.startIso || '',
+                      endIso: taskRow.endIso || taskRow.startIso || ''
                     };
                     rowKeys = [];
                   }
@@ -3101,6 +3092,8 @@ function BuildTimelineGanttView({
                     schedule,
                     rowId: taskRow.id,
                     kind: taskRow.kind,
+                    customId: taskRow.customId,
+                    milestoneKind: taskRow.milestoneKind,
                     siblingRows: descriptors,
                     descriptors,
                     meta: ganttTaskMetaFor(ganttTaskMeta, projectArg.id, taskRow.id)
@@ -3169,7 +3162,9 @@ function BuildTimelineGanttView({
                   }
                   if (row.kind === 'milestone') {
                     if (!['BBR', 'BRR', 'OK2S'].includes(row.milestoneKind)) return;
+                    const FIELD_ORDER = ['prepStart', 'bbr', 'brrEnd', 'mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr'];
                     const moves = [];
+                    let orderBad = false;
                     (row.lineKeys || row.rowKeys || []).forEach((lineKey) => {
                       const sched = lineGateSchedule(project, lineKey, scheduleOverrides, holidays);
                       const field =
@@ -3181,10 +3176,15 @@ function BuildTimelineGanttView({
                           ? 'bbr'
                           : 'brrEnd';
                       if (!sched[field]) return;
-                      moves.push({ rowKeys: [lineKey], schedule: { ...sched, [field]: addDaysIso(sched[field], deltaDays) } });
+                      const shifted = addDaysIso(sched[field], deltaDays);
+                      const idx = FIELD_ORDER.indexOf(field);
+                      const prevField = [...FIELD_ORDER.slice(0, idx)].reverse().find((f) => sched[f]);
+                      const nextField = FIELD_ORDER.slice(idx + 1).find((f) => sched[f]);
+                      if ((prevField && shifted < sched[prevField]) || (nextField && shifted > sched[nextField])) orderBad = true;
+                      moves.push({ rowKeys: [lineKey], schedule: { ...sched, [field]: shifted } });
                     });
                     if (!moves.length) return;
-                    if (moves.some((m) => stageMoveConflict(m.schedule, 'mbo'))) {
+                    if (orderBad || moves.some((m) => stageMoveConflict(m.schedule, 'mbo'))) {
                       showToast?.(tr('timeline.dragConflict'), 'warning');
                       return;
                     }
@@ -3853,6 +3853,17 @@ function BuildTimelineGanttView({
                         >
                           <path d="M0,0 L7,3 L0,6 z" fill="#94a3b8" />
                         </marker>
+                        <marker
+                          id={`${depMarkerId}-rose`}
+                          markerWidth="8"
+                          markerHeight="8"
+                          refX="7"
+                          refY="3"
+                          orient="auto"
+                          markerUnits="strokeWidth"
+                        >
+                          <path d="M0,0 L7,3 L0,6 z" fill="#f43f5e" />
+                        </marker>
                       </defs>
                       {depPaths.map((p) => (
                         <path
@@ -3867,12 +3878,12 @@ function BuildTimelineGanttView({
                       {metaLinks.map((l) => (
                         <path
                           key={`meta-${l.id}`}
-                          d={`M ${l.x1} ${l.y1} H ${l.x1 + 12} V ${l.y2} H ${Math.max(l.x1 + 13, l.x2 - 2)}`}
+                          d={`M ${l.x1} ${l.y1} H ${l.laneX} V ${l.y2} H ${l.x2 - 2}`}
                           fill="none"
                           stroke={l.violated ? '#f43f5e' : '#64748b'}
                           strokeWidth="1.5"
                           strokeDasharray={l.violated ? undefined : '4 2'}
-                          markerEnd={`url(#${depMarkerId})`}
+                          markerEnd={`url(#${l.violated ? `${depMarkerId}-rose` : depMarkerId})`}
                         />
                       ))}
                     </svg>
