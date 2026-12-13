@@ -130,9 +130,21 @@ check('the app hydrates, saves and edits the subtask map', () => {
   assert.match(appSrc, /<StageSubtasksPanel/);
 });
 
-check('the Gantt chip opens the panel from a preparation task row', () => {
+check('the Gantt row opens its stage checklist from the hover cluster', () => {
   assert.match(viewsSrc, /stageHasSubtaskList\(/);
-  assert.match(viewsSrc, /onOpenSubtasks\(project\.id, taskRow\.subtaskStage\)/);
+  assert.match(viewsSrc, /const stageSubtaskTarget =/);
+  assert.match(viewsSrc, /onOpenSubtasks\(project\.id, stageSubtaskTarget\)/);
+  assert.match(viewsSrc, /<ClipboardCheck className="w-3 h-3" \/>/);
+  // The cluster renders for a checklist row even when adding parallel tasks is off.
+  assert.match(viewsSrc, /\(onAddParallelTask \|\| stageSubtaskTarget\) && \(/);
+  assert.match(viewsSrc, /opacity-0 group-hover:opacity-100/);
+});
+
+check('no Subtasks chip renders in the row label', () => {
+  // The chip was a button whose text node was the translated label; the hover
+  // icon carries the same key as its tooltip and must contain an icon instead.
+  assert.doesNotMatch(viewsSrc, /\{tr\('timeline\.subtasks'\)\}\s*<\/button>/);
+  assert.match(viewsSrc, /title=\{tr\('timeline\.subtasks'\)\}\s+aria-label=\{tr\('timeline\.subtasks'\)\}/);
 });
 
 check('the panel and its sections are defined', () => {
