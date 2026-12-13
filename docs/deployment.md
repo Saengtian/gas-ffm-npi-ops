@@ -7,9 +7,25 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@123` (as of 2026-12-12, build `fa4f9f1`) |
+| Version | `@125` (as of 2026-12-13, build `6f3b2cd`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@125` is release @124: three features merged from their task branches.
+**Cpk import remembers its last bar selection** (model, phase, side, config,
+import mode in `ffm-cpk-import-defaults` localStorage; invalid stored values
+fall back to the seeded defaults) — guarded by
+`tools/test-scope-defaults.mjs`. **Gantt stage bars drag to shift dates**:
+dragging a stage or custom bar (or a summary bar, moving all its lines
+together) shifts the build-span dates by the dragged working days, refusing
+the whole move with a `timeline.dragConflict` toast (en/th/ja) when the
+shift would collide with the previous stage — guarded by
+`tools/test-gantt-drag.mjs`. **Build Matrix gate cells name their gate**: the
+short form (`G4 MBO & OK2B`) sits above the status badge, the full label
+remaining in the tooltip and accessible name — guarded by
+`tools/test-build-matrix-parts.mjs`. (clasp created version 124 and the
+deployment then created 125 from the same pushed code; the deployment
+serves 125, build `6f3b2cd`.)
 
 `@123` renames **Customer Feedback** to **Quality FACA** with two tabs: the
 existing **Customer feedback** tab (FA / FB / Claim cases and 8D, unchanged)
