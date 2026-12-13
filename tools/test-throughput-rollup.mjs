@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// The throughput roll-up is a pure pair of helpers inside a marked block, so the
+// test can eval it without React or the app state.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dataSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8').replace(/\r\n/g, '\n');
+
+const begin = dataSrc.indexOf('// === THROUGHPUT ROLL-UP (BEGIN) ===');
+const end = dataSrc.indexOf('// === THROUGHPUT ROLL-UP (END) ===');
+assert.ok(begin !== -1 && end > begin, 'throughput roll-up block present');
+
+const STATIONS = [
+  'Bearing Assy (FDB)',
+  'Rotor Assembly',
+  'Pillow Stator Assy',
+  'Fan Assembly',
+  'Fan Test & Accessory',
+  'Final Inspection (OQC)'
+];
+
+const { throughputRangeStations, rollUpThroughput } = new Function(
+  'PRODUCTION_STATIONS',
+  `${dataSrc.slice(begin, end)}
+  return { throughputRangeStations, rollUpThroughput };`
+)(STATIONS);
+
+const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
+  id: `${model}-${station}-${input}`,
+  model,
+  phase: 'EVT',
+  config: 'ME11',
+  side: 'RHS',
+  station,
+  date: '2026-11-01',
+  input,
+  plannedTimeHr: planned,
+  downtimeHr,
+  defectItems: [{ id: 'd1', mode: 'Test', falloutQty: fallout, salvageQty: salvage }],
+  downtimeEvents: []
+});
+
+const close = (actual, expected, label) =>
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} != ${expected}`);
+
+let passed = 0;
+function check(label, fn) {
+  fn();
+  passed += 1;
+  console.log(`  ok ${passed}. ${label}`);
+}
+
+check('the process range follows the line order and swaps reversed bounds', () => {
+  assert.deepEqual(throughputRangeStations('', ''), STATIONS);
+  assert.deepEqual(throughputRangeStations('Pillow Stator Assy', 'Fan Test & Accessory'), [
+    'Pillow Stator Assy',
+    'Fan Assembly',
+    'Fan Test & Accessory'
+  ]);
+  assert.deepEqual(throughputRangeStations('Fan Test & Accessory', 'Pillow Stator Assy'), [
+    'Pillow Stator Assy',
+    'Fan Assembly',
+    'Fan Test & Accessory'
+  ]);
+});
+
+check('two stations multiply into the throughput yield instead of averaging', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 100, 10, 0, 8),
+    rec('X4151', 'Rotor Assembly', 100, 20, 0, 8)
+  ];
+  const { groups } = rollUpThroughput(records, '', '');
+  close(groups[0].throughputFpy, 72, '90% x 80%');
+  close(groups[0].throughputFy, 72, 'fy without salvage');
+});
+
+check('salvage lifts FY only, never FPY', () => {
+  const records = [rec('X4151', 'Bearing Assy (FDB)', 100, 20, 10, 8)];
+  const { groups } = rollUpThroughput(records, '', '');
+  close(groups[0].throughputFpy, 80, 'fpy');
+  close(groups[0].throughputFy, 90, 'fy');
+});
+
+check('FY stays clamped at 100 even when salvage exceeds the fallout', () => {
+  const records = [rec('X4151', 'Bearing Assy (FDB)', 100, 10, 50, 8)];
+  const { groups } = rollUpThroughput(records, '', '');
+  close(groups[0].throughputFy, 100, 'fy');
+  assert.ok(groups[0].throughputFy <= 100);
+});
+
+check('integrated UPH uses the last station output over the bottleneck hours', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 800, 0, 0, 8),
+    rec('X4151', 'Rotor Assembly', 200, 0, 0, 4)
+  ];
+  const { groups } = rollUpThroughput(records, '', '');
+  close(groups[0].uph, 25, 'uph');
+  close(groups[0].eff, 25, 'eff at the bottleneck input rate');
+});
+
+check('a range that skips stations is marked partial and names them', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 100, 5, 0, 8),
+    rec('X4151', 'Rotor Assembly', 100, 5, 0, 8),
+    rec('X4151', 'Fan Assembly', 100, 5, 0, 8)
+  ];
+  const { groups } = rollUpThroughput(records, '', '');
+  assert.equal(groups[0].processes.covered, 3);
+  assert.equal(groups[0].processes.total, 6);
+  assert.deepEqual(groups[0].processes.missing, [
+    'Pillow Stator Assy',
+    'Fan Test & Accessory',
+    'Final Inspection (OQC)'
+  ]);
+});
+
+check('count drift is reported as a percentage, not folded into the yield', () => {
+  const drift = rollUpThroughput(
+    [
+      rec('X4151', 'Bearing Assy (FDB)', 1000, 0, 0, 8),
+      rec('X4151', 'Rotor Assembly', 1020, 0, 0, 8)
+    ],
+    '',
+    ''
+  ).groups[0];
+  close(drift.driftPct, 2, 'drift');
+  const flat = rollUpThroughput(
+    [
+      rec('X4151', 'Bearing Assy (FDB)', 1000, 0, 0, 8),
+      rec('X4151', 'Rotor Assembly', 1000, 0, 0, 8)
+    ],
+    '',
+    ''
+  ).groups[0];
+  close(flat.driftPct, 0, 'no drift');
+});
+
+check('a group with no input stays at zero without NaN or Infinity', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 0, 0, 0, 0),
+    rec('X4151', 'Rotor Assembly', 0, 0, 0, 0)
+  ];
+  const { groups } = rollUpThroughput(records, '', '');
+  assert.equal(groups[0].throughputFpy, 0);
+  assert.ok(Number.isFinite(groups[0].uph), 'uph finite');
+  assert.ok(Number.isFinite(groups[0].eff), 'eff finite');
+});
+
+check('the totals sum counts before dividing, across every group', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 1000, 20, 0, 8),
+    rec('X4151', 'Rotor Assembly', 1000, 70, 0, 8),
+    rec('X4152', 'Bearing Assy (FDB)', 500, 10, 0, 8),
+    rec('X4152', 'Rotor Assembly', 500, 30, 0, 8)
+  ];
+  const { groups, totals } = rollUpThroughput(records, '', '');
+  assert.equal(groups.length, 2);
+  assert.equal(totals.entered, 1500);
+  assert.equal(totals.goodOut, 1400);
+  // 98% at the first station and 1400/1500 at the last, multiplied — not the
+  // average of the two groups' yields.
+  close(totals.throughputFpy, 98 * (1400 / 1500), 'totals fpy');
+});
+
+check('records from a station outside the line are ignored everywhere', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 100, 5, 0, 8),
+    rec('X4151', 'Unlisted Station', 900, 900, 0, 8)
+  ];
+  const { groups } = rollUpThroughput(records, '', '');
+  assert.equal(groups[0].processes.covered, 1);
+  assert.equal(groups[0].entered, 100);
+});
+
+console.log(`\nThroughput roll-up: ${passed} checks passed.`);

@@ -2738,6 +2738,167 @@ function computeProductionMetrics(rec) {
   };
 }
 
+// === THROUGHPUT ROLL-UP (BEGIN) ===
+// Throughput across processes: counts are added up per station first, then the
+// station yields multiply. Percentages are never averaged across records, and
+// the count ratio between the first and last station is reported as drift only,
+// never as a yield — station counts drift and the ratio can pass 100%.
+function throughputRangeStations(fromStation, toStation) {
+  const known = (name) => typeof name === 'string' && PRODUCTION_STATIONS.includes(name);
+  if (!known(fromStation) || !known(toStation)) return PRODUCTION_STATIONS.slice();
+  const fromIndex = PRODUCTION_STATIONS.indexOf(fromStation);
+  const toIndex = PRODUCTION_STATIONS.indexOf(toStation);
+  const lo = Math.min(fromIndex, toIndex);
+  const hi = Math.max(fromIndex, toIndex);
+  return PRODUCTION_STATIONS.slice(lo, hi + 1);
+}
+
+function rollUpThroughput(records, fromStation, toStation) {
+  const range = throughputRangeStations(fromStation, toStation);
+  const buckets = new Map();
+
+  (Array.isArray(records) ? records : []).forEach((rec) => {
+    // A station outside the line never enters a slice, a product or a count.
+    if (!rec || !PRODUCTION_STATIONS.includes(rec.station)) return;
+    const defectItems = Array.isArray(rec.defectItems) ? rec.defectItems : [];
+    const downtimeEvents = Array.isArray(rec.downtimeEvents) ? rec.downtimeEvents : [];
+    const input = Math.max(0, Number(rec.input) || 0);
+    const fallout =
+      defectItems.length > 0
+        ? defectItems.reduce((sum, d) => sum + Math.max(0, Number(d.falloutQty) || 0), 0)
+        : Math.max(0, Number(rec.fallout) || 0);
+    const salvage =
+      defectItems.length > 0
+        ? defectItems.reduce((sum, d) => {
+            const f = Math.max(0, Number(d.falloutQty) || 0);
+            const s = Math.min(f, Math.max(0, Number(d.salvageQty) || 0));
+            return sum + s;
+          }, 0)
+        : Math.min(fallout, Math.max(0, Number(rec.salvage) || 0));
+    const downtimeHr =
+      downtimeEvents.length > 0
+        ? downtimeEvents.reduce((sum, e) => sum + Math.max(0, Number(e.durationMin) || 0), 0) / 60
+        : Math.max(0, Number(rec.downtimeHr) || 0);
+    const planned = Math.max(0, Number(rec.plannedTimeHr) || 0);
+    const key = [rec.model || '', rec.phase || '', rec.config || '', rec.side || ''].join('|');
+    if (!buckets.has(key)) {
+      buckets.set(key, {
+        model: rec.model || '',
+        phase: rec.phase || '',
+        config: rec.config || '',
+        side: rec.side || '',
+        stations: new Map()
+      });
+    }
+    const bucket = buckets.get(key);
+    const cell =
+      bucket.stations.get(rec.station) || {
+        station: rec.station,
+        input: 0,
+        fallout: 0,
+        salvage: 0,
+        planned: 0,
+        downtime: 0
+      };
+    cell.input += input;
+    cell.fallout += fallout;
+    cell.salvage += salvage;
+    cell.planned += planned;
+    cell.downtime += downtimeHr;
+    bucket.stations.set(rec.station, cell);
+  });
+
+  const summarize = (stationSums) => {
+    const present = range
+      .filter((name) => stationSums.has(name))
+      .map((name) => stationSums.get(name))
+      .map((cell) => {
+        const good = Math.max(0, cell.input - (cell.fallout - cell.salvage));
+        const runTimeHr = Math.max(0, cell.planned - cell.downtime);
+        const fpy = cell.input > 0 ? Math.max(0, ((cell.input - cell.fallout) / cell.input) * 100) : 0;
+        const fy =
+          cell.input > 0
+            ? Math.min(100, Math.max(0, ((cell.input - cell.fallout + cell.salvage) / cell.input) * 100))
+            : 0;
+        const uph = cell.planned > 0 ? good / cell.planned : 0;
+        const eff =
+          runTimeHr > 0 && cell.input > 0
+            ? Math.min(100, (uph / (cell.input / runTimeHr)) * 100)
+            : 0;
+        return { station: cell.station, input: cell.input, good, planned: cell.planned, runTimeHr, fpy, fy, uph, eff };
+      });
+
+    const product = (values) =>
+      values.reduce((acc, value, index) => (index === 0 ? value : (acc * value) / 100), 0);
+
+    const first = present[0] || null;
+    const last = present[present.length - 1] || null;
+    const bottleneck = present.reduce((best, s) => (!best || s.planned > best.planned ? s : best), null);
+    const throughputFpy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fpy)))) : 0;
+    const throughputFy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fy)))) : 0;
+    const uph = bottleneck && last && bottleneck.planned > 0 ? last.good / bottleneck.planned : 0;
+    const eff =
+      bottleneck && last && bottleneck.runTimeHr > 0 && bottleneck.input > 0
+        ? Math.min(100, (uph / (bottleneck.input / bottleneck.runTimeHr)) * 100)
+        : 0;
+    const entered = first ? first.input : 0;
+    const goodOut = last ? last.good : 0;
+    const driftPct = entered > 0 ? (Math.abs(goodOut - entered) / entered) * 100 : 0;
+
+    return {
+      processes: {
+        covered: present.length,
+        total: range.length,
+        missing: range.filter((name) => !stationSums.has(name))
+      },
+      entered,
+      goodOut,
+      driftPct,
+      throughputFpy,
+      throughputFy,
+      uph,
+      eff,
+      stations: present.map((s) => ({
+        station: s.station,
+        input: s.input,
+        fpy: s.fpy,
+        fy: s.fy,
+        uph: s.uph,
+        eff: s.eff
+      }))
+    };
+  };
+
+  const groups = [];
+  const totalSums = new Map();
+  buckets.forEach((bucket) => {
+    groups.push({
+      model: bucket.model,
+      phase: bucket.phase,
+      config: bucket.config,
+      side: bucket.side,
+      ...summarize(bucket.stations)
+    });
+    bucket.stations.forEach((cell, station) => {
+      const running =
+        totalSums.get(station) || { station, input: 0, fallout: 0, salvage: 0, planned: 0, downtime: 0 };
+      running.input += cell.input;
+      running.fallout += cell.fallout;
+      running.salvage += cell.salvage;
+      running.planned += cell.planned;
+      running.downtime += cell.downtime;
+      totalSums.set(station, running);
+    });
+  });
+
+  groups.sort((a, b) =>
+    [a.model, a.phase, a.config, a.side].join('|').localeCompare([b.model, b.phase, b.config, b.side].join('|'))
+  );
+
+  return { groups, totals: summarize(totalSums) };
+}
+// === THROUGHPUT ROLL-UP (END) ===
+
 /**
  * How long a variant bar should be. A yield or efficiency is already a percentage,
  * so the value is its own length. Output UPH is pcs/h: using it as a length put
