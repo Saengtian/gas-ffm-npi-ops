@@ -174,4 +174,51 @@ check('records from a station outside the line are ignored everywhere', () => {
   assert.equal(groups[0].entered, 100);
 });
 
+check('every throughput string exists in English, Thai and Japanese', () => {
+  const keys = [
+    'tab',
+    'from',
+    'to',
+    'program',
+    'phase',
+    'config',
+    'side',
+    'processes',
+    'enteredToGood',
+    'fpy',
+    'fy',
+    'uph',
+    'eff',
+    'partial',
+    'missing',
+    'drift',
+    'total',
+    'empty',
+    'rangeLabel',
+    'recordsTab'
+  ];
+  keys.forEach((key) => {
+    const hits = dataSrc.split(`'throughput.${key}':`).length - 1;
+    assert.equal(hits, 3, `throughput.${key} appears in en, th and ja`);
+  });
+
+  const dictStart = dataSrc.indexOf('const LANGUAGE_MESSAGES = {');
+  const dictEnd = dataSrc.indexOf('\n};', dictStart);
+  const dict = dataSrc.slice(dictStart, dictEnd);
+  const enBlock = dict.slice(dict.indexOf('  en: {'), dict.indexOf('  th: {'));
+  const thBlock = dict.slice(dict.indexOf('  th: {'), dict.indexOf('  ja: {'));
+  const jaBlock = dict.slice(dict.indexOf('  ja: {'));
+  assert.ok(enBlock && thBlock && jaBlock, 'the three dictionaries are readable');
+
+  const value = (block, key) => {
+    const found = block.match(new RegExp(`'throughput\\.${key}':\\s*'([^']*)'`));
+    return found ? found[1] : null;
+  };
+  const translated = keys.filter(
+    (key) => value(enBlock, key) !== value(thBlock, key) && value(enBlock, key) !== value(jaBlock, key)
+  );
+  // UPH is written the same way everywhere; the rest carry their own wording.
+  assert.ok(translated.length >= 19, `Thai and Japanese wording (${translated.length}/20 keys differ from English)`);
+});
+
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);
