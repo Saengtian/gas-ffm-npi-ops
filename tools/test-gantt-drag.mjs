@@ -65,4 +65,77 @@ check('drop validates with stageMoveConflict and toasts on refusal', () => {
   assert.ok(part3.includes('onMoveParallelTask('), 'custom drag does not save');
 });
 
+// --- Task 5: milestone drag + click routing + warn-on-drag ---
+
+check('milestone rows carry milestoneKind and contributing lineKeys', () => {
+  const bbrStart = part1.indexOf('id: `${project.id}-bbr`');
+  assert.ok(bbrStart !== -1, 'BBR milestone row not found');
+  const bbr = part1.slice(bbrStart, bbrStart + 700);
+  assert.ok(bbr.includes("milestoneKind: 'BBR'"), 'BBR milestoneKind missing');
+  assert.ok(bbr.includes('lineKeys: allRowKeys'), 'BBR lineKeys missing');
+  const brrStart = part1.indexOf('id: `${project.id}-brr`');
+  const brr = part1.slice(brrStart, brrStart + 700);
+  assert.ok(brr.includes("milestoneKind: 'BRR'"), 'BRR milestoneKind missing');
+  const ok2sStart = part1.indexOf("label: 'OK2S'");
+  assert.ok(ok2sStart !== -1, 'OK2S milestone not found');
+  const ok2s = part1.slice(ok2sStart, ok2sStart + 700);
+  assert.ok(ok2s.includes("milestoneKind: 'OK2S'"), 'OK2S milestoneKind missing');
+  assert.ok(ok2s.includes('lineKeys: rowKeys'), 'OK2S lineKeys missing');
+});
+
+check('milestones drag with the bar pointer handlers', () => {
+  const start = part3.indexOf('{isMilestone && taskRow.milestoneIso');
+  assert.ok(start !== -1, 'milestone button not found');
+  const win = part3.slice(start, start + 2000);
+  assert.ok(win.includes('onPointerDown={handleBarPointerDown(taskRow)}'), 'milestone lacks pointer-down handler');
+  assert.ok(win.includes('onPointerUp={finishBarDrag(taskRow)}'), 'milestone lacks pointer-up finish');
+  assert.ok(win.includes('cursor-grab'), 'milestone lacks grab cursor');
+  assert.ok(win.includes('openTaskModal(project, taskRow)'), 'milestone click does not open the task modal');
+});
+
+check('milestone drop shifts only the driving field per contributing line', () => {
+  const start = part3.indexOf('const finishBarDrag');
+  assert.ok(start !== -1, 'finishBarDrag not found');
+  const win = part3.slice(start, start + 7000);
+  assert.ok(win.includes("row.kind === 'milestone'"), 'no milestone branch in finishBarDrag');
+  assert.ok(win.includes('row.milestoneKind'), 'milestone branch does not read milestoneKind');
+  assert.ok(win.includes('lineGateSchedule('), 'milestone branch does not load line schedules');
+  assert.ok(win.includes("'bbr'") && win.includes("'brrEnd'"), 'BBR/BRR driving fields missing');
+  assert.ok(win.includes("'ok2sEnd'") && win.includes("'oqcEnd'"), 'OK2S driving-field fallback missing');
+  assert.ok(win.includes('[field]: addDaysIso(sched[field], deltaDays)'), 'driving field not shifted alone');
+});
+
+check('drag finish warns once when a dependency link would violate', () => {
+  const start = part3.indexOf('const finishBarDrag');
+  const win = part3.slice(start, start + 7000);
+  assert.ok(win.includes('ganttLinkViolation('), 'finishBarDrag does not evaluate links');
+  assert.ok(win.includes('onDepWarn()'), 'finishBarDrag does not call onDepWarn');
+});
+
+check('bar, milestone and pencil clicks open the task modal', () => {
+  assert.equal(
+    part3.split('openTaskModal(project, taskRow)').length - 1,
+    3,
+    'expected bar + milestone + pencil openTaskModal calls'
+  );
+  const pencilTitle = part3.indexOf('title="Edit Schedule Dates"');
+  assert.ok(pencilTitle !== -1, 'pencil button not found');
+  const win = part3.slice(pencilTitle - 400, pencilTitle + 200);
+  assert.ok(win.includes('openTaskModal(project, taskRow)'), 'pencil does not open the task modal');
+  assert.ok(!win.includes('onEditSchedule({'), 'pencil still calls onEditSchedule');
+});
+
+check('shipment inner gate buttons keep opening gates', () => {
+  assert.ok(part3.includes("onOpenGate(project.id, 'ship', driverLineKey)"), 'shipment ETD gate button changed');
+  assert.ok(part3.includes("onOpenGate(project.id, 'mih', driverLineKey)"), 'MIH gate button changed');
+});
+
+check('App threads onOpenTask, onDepWarn and ganttTaskMeta into the timeline view', () => {
+  assert.ok(part2.includes('onOpenTask={handleOpenTask}'), 'App does not pass onOpenTask');
+  assert.ok(part2.includes('onDepWarn={'), 'App does not pass onDepWarn');
+  assert.ok(part2.includes('ganttTaskMeta={ganttTaskMeta}'), 'App does not pass ganttTaskMeta');
+  assert.ok(part3.includes('onOpenTask={onOpenTask}'), 'wrapper does not forward onOpenTask');
+  assert.ok(part3.includes('ganttTaskMeta={ganttTaskMeta}'), 'wrapper does not forward ganttTaskMeta');
+});
+
 console.log(`test-gantt-drag: ${passed} checks passed`);

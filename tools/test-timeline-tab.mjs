@@ -48,7 +48,7 @@ check("case 'projects' hands the embedded Gantt its props", () => {
   for (const prop of [
     'activeTab={projectsTab}',
     'onTabChange={setProjectsTab}',
-    'onEditSchedule',
+    'onOpenTask={handleOpenTask}',
     'onReschedule',
     'onRealignSchedules={handleRealignSchedules}',
     'stageSubtasks',

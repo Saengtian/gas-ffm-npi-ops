@@ -2915,7 +2915,11 @@ function App() {
   // render-time badges (Task 6) are the exact backstop.
   const handleSaveTask = (target, scheduleForm, metaPatch) => {
     const projectId = target.project.id;
-    handleSaveScheduleOverride(projectId, target.rowKeys, scheduleForm);
+    if (target.rowKeys && target.rowKeys.length) {
+      handleSaveScheduleOverride(projectId, target.rowKeys, scheduleForm);
+    } else {
+      setEditingScheduleTarget(null);
+    }
     if (target.rowId) handleSaveTaskMeta(projectId, target.rowId, metaPatch || {});
     const dates = Object.values(scheduleForm || {}).filter((v) => typeof v === 'string' && v);
     const newStart = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
@@ -2938,6 +2942,18 @@ function App() {
     }
     if (violated) showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
   };
+
+  // Task modal opener wired into the timeline view (pencil, bar and milestone
+  // clicks). Enriches the target with stored meta when the view did not supply it.
+  const handleOpenTask = (target) =>
+    setEditingScheduleTarget({
+      ...target,
+      meta:
+        target.meta ||
+        (target.rowId ? ganttTaskMetaFor(ganttTaskMeta, target.project.id, target.rowId) : {}),
+      siblingRows: target.siblingRows || [],
+      descriptors: target.descriptors || []
+    });
 
   // Team directory: who is on the program, what they own and how to reach them.
   // Workload is derived at render time (computeTeamWorkload), never stored.
@@ -5656,16 +5672,9 @@ function App() {
                     canDeletePrograms={projects.length > 1}
                     activeTab={projectsTab}
                     onTabChange={setProjectsTab}
-                    onEditSchedule={(target) =>
-                      setEditingScheduleTarget({
-                        ...target,
-                        meta: target.rowId
-                          ? ganttTaskMetaFor(ganttTaskMeta, target.project.id, target.rowId)
-                          : {},
-                        siblingRows: target.siblingRows || [],
-                        descriptors: target.descriptors || []
-                      })
-                    }
+                    onOpenTask={handleOpenTask}
+                    onDepWarn={() => showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 })}
+                    ganttTaskMeta={ganttTaskMeta}
                     onReschedule={({ project, rowKeys, schedule }) =>
                       handleSaveScheduleOverride(project.id, rowKeys, schedule)
                     }

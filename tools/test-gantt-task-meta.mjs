@@ -303,20 +303,21 @@ check('Part2 handleSaveTask saves meta and warns on dependency violations', () =
   assert.ok(win.includes("'warning'"), 'toast is not warning tone');
 });
 
-check('Part2 modal render wires handleSaveTask; pencil path enriches meta', () => {
+check('Part2 modal render wires handleSaveTask; task opener enriches meta', () => {
   assert.ok(part2Src.includes('handleSaveTask(editingScheduleTarget'), 'modal submit does not route through handleSaveTask');
-  const start = part2Src.indexOf('onEditSchedule={');
-  assert.ok(start !== -1, 'onEditSchedule prop not found');
+  const start = part2Src.indexOf('const handleOpenTask');
+  assert.ok(start !== -1, 'handleOpenTask not found');
   const win = part2Src.slice(start, start + 600);
-  assert.ok(win.includes('ganttTaskMetaFor('), 'pencil target not enriched with meta');
+  assert.ok(win.includes('ganttTaskMetaFor('), 'task opener does not enrich meta');
 });
 
-check('Part3 pencil target carries rowId and kind', () => {
-  const start = part3Src.indexOf('onEditSchedule({');
-  assert.ok(start !== -1, 'pencil onEditSchedule call not found');
-  const win = part3Src.slice(start, start + 700);
-  assert.ok(win.includes('rowId: taskRow.id'), 'pencil target missing rowId');
-  assert.ok(win.includes('kind: taskRow.kind'), 'pencil target missing kind');
+check('Part3 task opener carries rowId and kind', () => {
+  const start = part3Src.indexOf('const openTaskModal');
+  assert.ok(start !== -1, 'openTaskModal not found');
+  const win = part3Src.slice(start, start + 2500);
+  assert.ok(win.includes('rowId: taskRow.id'), 'task target missing rowId');
+  assert.ok(win.includes('kind: taskRow.kind'), 'task target missing kind');
+  assert.ok(win.includes('onOpenTask({'), 'task opener does not call onOpenTask');
 });
 
 console.log(`\n${checks} checks passed`);

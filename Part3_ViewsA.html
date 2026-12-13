@@ -1693,7 +1693,9 @@ function ProjectsMatrixView({
   canDeletePrograms = true,
   activeTab,
   onTabChange,
-  onEditSchedule,
+  onOpenTask,
+  onDepWarn,
+  ganttTaskMeta = {},
   onReschedule,
   onRealignSchedules,
   stageSubtasks,
@@ -1880,7 +1882,9 @@ function ProjectsMatrixView({
           globalSide={globalSide}
           scheduleOverrides={scheduleOverrides}
           onOpenGate={onOpenGate}
-          onEditSchedule={onEditSchedule}
+          onOpenTask={onOpenTask}
+          onDepWarn={onDepWarn}
+          ganttTaskMeta={ganttTaskMeta}
           onReschedule={onReschedule}
           onRealignSchedules={onRealignSchedules}
           stageSubtasks={stageSubtasks}
@@ -2427,7 +2431,9 @@ function BuildTimelineGanttView({
   globalSide,
   scheduleOverrides,
   onOpenGate,
-  onEditSchedule,
+  onOpenTask,
+  onDepWarn,
+  ganttTaskMeta = {},
   onReschedule,
   onRealignSchedules,
   stageSubtasks,
@@ -3017,8 +3023,69 @@ function BuildTimelineGanttView({
                   .filter((p) => p && Number.isFinite(p.x1) && Number.isFinite(p.x2) && p.x2 >= p.x1 - 4);
                 const depMarkerId = `dep-arrow-${String(project.id || 'x').replace(/[^A-Za-z0-9_-]/g, '')}`;
 
+                const taskRowLabel = (r) =>
+                  r.kind === 'summary'
+                    ? (r.configChips || []).join(' + ') || r.label
+                    : r.labelKey
+                    ? tr(r.labelKey)
+                    : r.label;
+                const buildTaskDescriptors = () =>
+                  projRows.map((r) => ({
+                    rowId: r.id,
+                    label: taskRowLabel(r),
+                    startIso: depRowStartOf(r),
+                    endIso: depRowEndOf(r),
+                    predecessorKey: ganttTaskMetaFor(ganttTaskMeta, project.id, r.id).predecessorKey || null
+                  }));
+                const openTaskModal = (projectArg, taskRow) => {
+                  if (!onOpenTask || !taskRow) return;
+                  const descriptors = buildTaskDescriptors();
+                  let schedule = taskRow.schedule;
+                  let rowKeys = taskRow.rowKeys || [];
+                  if (taskRow.kind === 'summary' && taskRow.buildItems?.[0]) {
+                    schedule = taskRow.buildItems[0].schedule;
+                    rowKeys = taskRow.buildItems[0].rowKeys;
+                  } else if (taskRow.kind === 'milestone') {
+                    const firstLineKey = (taskRow.lineKeys || taskRow.rowKeys || [])[0];
+                    schedule = firstLineKey ? lineGateSchedule(projectArg, firstLineKey, scheduleOverrides, holidays) : {};
+                    rowKeys = firstLineKey ? [firstLineKey] : [];
+                  } else if (taskRow.kind === 'custom') {
+                    const startIso = taskRow.startIso || '';
+                    const endIso = taskRow.endIso || startIso;
+                    schedule = {
+                      prepStart: startIso,
+                      bbr: startIso,
+                      brrEnd: startIso,
+                      mboStart: startIso,
+                      mboEnd: endIso,
+                      mainStart: startIso,
+                      mainEnd: endIso,
+                      oqcStart: startIso,
+                      oqcEnd: endIso,
+                      etd: endIso,
+                      mih: endIso,
+                      pbr: endIso
+                    };
+                    rowKeys = [];
+                  }
+                  onOpenTask({
+                    project: projectArg,
+                    label: taskRowLabel(taskRow),
+                    rowKeys,
+                    schedule,
+                    rowId: taskRow.id,
+                    kind: taskRow.kind,
+                    siblingRows: descriptors,
+                    descriptors,
+                    meta: ganttTaskMetaFor(ganttTaskMeta, projectArg.id, taskRow.id)
+                  });
+                };
+
                 const isDraggableBar = (row) =>
-                  row.kind === 'line' || row.kind === 'summary' || row.kind === 'custom';
+                  row.kind === 'line' ||
+                  row.kind === 'summary' ||
+                  row.kind === 'custom' ||
+                  (row.kind === 'milestone' && ['BBR', 'BRR', 'OK2S'].includes(row.milestoneKind));
 
                 const handleBarPointerDown = (row) => (e) => {
                   if (e.button !== 0 || !isDraggableBar(row)) return;
@@ -3045,8 +3112,58 @@ function BuildTimelineGanttView({
                   suppressBarClickRef.current = true;
                   const deltaDays = Math.round(dx / dayWidthPx);
                   if (deltaDays === 0) return;
+                  const warnIfViolated = () => {
+                    if (!onDepWarn) return;
+                    const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, row.id);
+                    const selfKey = ganttTaskMetaKey(project.id, row.id);
+                    const startIso = depRowStartOf(row);
+                    const endIso = depRowEndOf(row);
+                    if (!startIso || !endIso) return;
+                    const shiftedStart = addDaysIso(startIso, deltaDays);
+                    const shiftedEnd = addDaysIso(endIso, deltaDays);
+                    let violated = false;
+                    if (meta.predecessorKey) {
+                      const pred = projRows.find((r) => ganttTaskMetaKey(project.id, r.id) === meta.predecessorKey);
+                      if (pred && ganttLinkViolation(shiftedStart, depRowEndOf(pred))) violated = true;
+                    }
+                    if (!violated) {
+                      violated = projRows.some(
+                        (r) =>
+                          r.id !== row.id &&
+                          ganttTaskMetaFor(ganttTaskMeta, project.id, r.id).predecessorKey === selfKey &&
+                          ganttLinkViolation(depRowStartOf(r), shiftedEnd)
+                      );
+                    }
+                    if (violated) onDepWarn();
+                  };
                   if (row.kind === 'custom') {
+                    warnIfViolated();
                     onMoveParallelTask(project.id, row.customId, addDaysIso(row.startIso, deltaDays), addDaysIso(row.endIso, deltaDays));
+                    return;
+                  }
+                  if (row.kind === 'milestone') {
+                    if (!['BBR', 'BRR', 'OK2S'].includes(row.milestoneKind)) return;
+                    const moves = [];
+                    (row.lineKeys || row.rowKeys || []).forEach((lineKey) => {
+                      const sched = lineGateSchedule(project, lineKey, scheduleOverrides, holidays);
+                      const field =
+                        row.milestoneKind === 'OK2S'
+                          ? sched.ok2sEnd
+                            ? 'ok2sEnd'
+                            : 'oqcEnd'
+                          : row.milestoneKind === 'BBR'
+                          ? 'bbr'
+                          : 'brrEnd';
+                      if (!sched[field]) return;
+                      moves.push({ rowKeys: [lineKey], schedule: { ...sched, [field]: addDaysIso(sched[field], deltaDays) } });
+                    });
+                    if (!moves.length) return;
+                    if (moves.some((m) => stageMoveConflict(m.schedule, 'mbo'))) {
+                      showToast?.(tr('timeline.dragConflict'), 'warning');
+                      return;
+                    }
+                    warnIfViolated();
+                    onRescheduleMoves(project.id, moves);
                     return;
                   }
                   const items =
@@ -3061,6 +3178,7 @@ function BuildTimelineGanttView({
                     showToast?.(tr('timeline.dragConflict'), 'warning');
                     return;
                   }
+                  warnIfViolated();
                   onRescheduleMoves(project.id, moves);
                 };
 
@@ -3410,16 +3528,7 @@ function BuildTimelineGanttView({
                               {taskRow.kind === 'summary' && taskRow.buildItems?.[0] ? (
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    onEditSchedule({
-                                      project,
-                                      label: (taskRow.configChips || []).join(' + '),
-                                      rowKeys: taskRow.buildItems[0].rowKeys,
-                                      schedule: taskRow.buildItems[0].schedule,
-                                      rowId: taskRow.id,
-                                      kind: taskRow.kind
-                                    })
-                                  }
+                                  onClick={() => openTaskModal(project, taskRow)}
                                   title="Edit Schedule Dates"
                                   aria-label={`Edit schedule for ${project.model} ${rowLabel}`}
                                   className="p-0.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 transition-colors justify-self-end"
@@ -3478,10 +3587,25 @@ function BuildTimelineGanttView({
                             {isMilestone && taskRow.milestoneIso ? (
                               <button
                                 type="button"
-                                onClick={() => taskRow.gateId && onOpenGate(project.id, taskRow.gateId, driverLineKey)}
+                                onPointerDown={handleBarPointerDown(taskRow)}
+                                onPointerMove={handleBarPointerMove}
+                                onPointerUp={finishBarDrag(taskRow)}
+                                onPointerCancel={handleBarPointerCancel}
+                                onClick={() => {
+                                  if (suppressBarClickRef.current) {
+                                    suppressBarClickRef.current = false;
+                                    return;
+                                  }
+                                  openTaskModal(project, taskRow);
+                                }}
                                 title={`${project.model} · ${rowLabel}: ${formatShortDate(taskRow.milestoneIso)}`}
-                                style={{ left: `${getOffsetPx(taskRow.milestoneIso) + dayWidthPx / 2 - 6}px` }}
-                                className="absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10"
+                                style={{
+                                  left: `${getOffsetPx(taskRow.milestoneIso) + dayWidthPx / 2 - 6}px`,
+                                  ...(barDragOffset?.rowId === taskRow.id
+                                    ? { transform: `translateX(${barDragOffset.offsetPx}px) rotate(45deg)`, zIndex: 30 }
+                                    : {})
+                                }}
+                                className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${['BBR', 'BRR', 'OK2S'].includes(taskRow.milestoneKind) ? 'cursor-grab active:cursor-grabbing' : ''}`}
                               />
                             ) : rowStartIso && rowEndIso ? (
                               <div
@@ -3504,7 +3628,11 @@ function BuildTimelineGanttView({
                                       suppressBarClickRef.current = false;
                                       return;
                                     }
-                                    taskRow.gateId && onOpenGate(project.id, taskRow.gateId, driverLineKey);
+                                    if (taskRow.kind === 'line' || taskRow.kind === 'summary' || taskRow.kind === 'custom') {
+                                      openTaskModal(project, taskRow);
+                                    } else if (taskRow.gateId) {
+                                      onOpenGate(project.id, taskRow.gateId, driverLineKey);
+                                    }
                                   }}
                                   title={`${project.model} · ${rowLabel}: ${formatShortDate(rowStartIso)} - ${formatShortDate(rowEndIso)} · ${durationDays}d`}
                                   style={{ width: `${widthPx}px` }}
