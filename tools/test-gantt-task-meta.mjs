@@ -320,4 +320,44 @@ check('Part3 task opener carries rowId and kind', () => {
   assert.ok(win.includes('onOpenTask({'), 'task opener does not call onOpenTask');
 });
 
+// --- Task 6: meta rendering + connectors ---
+
+check('manual progressPct overrides derived progress', () => {
+  const start = part3Src.indexOf('let progressPct = 0;');
+  assert.ok(start !== -1, 'progress derivation not found');
+  const win = part3Src.slice(start, start + 2500);
+  assert.ok(win.includes('progressPct != null'), 'no null-coalescing override in derivation');
+  assert.ok(win.includes('rowMeta.progressPct'), 'override does not read stored progressPct');
+});
+
+check('assignee label and status render from row meta', () => {
+  assert.ok(part3Src.includes('rowMeta.assignee'), 'assignee label not rendered');
+  assert.ok(part3Src.includes('rowMeta.status'), 'status text not rendered');
+});
+
+check('violation badge shows rose AlertTriangle with depWarn title', () => {
+  const start = part3Src.indexOf('rowMeta.status');
+  assert.ok(start !== -1, 'status render not found');
+  const win = part3Src.slice(start, start + 1200);
+  assert.ok(win.includes('incomingViolated'), 'badge not gated on incoming violation');
+  assert.ok(win.includes('AlertTriangle'), 'badge icon missing');
+  assert.ok(win.includes("tr('ganttTask.depWarn')"), 'badge title missing depWarn text');
+});
+
+check('stored predecessor connectors build with orphan skip', () => {
+  const start = part3Src.indexOf('const metaLinks');
+  assert.ok(start !== -1, 'metaLinks build not found');
+  const win = part3Src.slice(start, start + 2000);
+  assert.ok(win.includes('ganttTaskMetaFor('), 'connectors do not read stored meta');
+  assert.ok(win.includes('predecessorKey'), 'connectors do not use predecessorKey');
+  assert.ok(win.includes('if (!pred) return;'), 'unresolved predecessor does not skip drawing');
+  assert.ok(win.includes('ganttLinkViolation('), 'connector violation not evaluated');
+});
+
+check('connectors render in the dep overlay, rose when violated', () => {
+  assert.ok(part3Src.includes('metaLinks.map('), 'connectors not rendered in overlay');
+  assert.ok(part3Src.includes('strokeDasharray'), 'normal connectors not distinguished (dash) from stage arrows');
+  assert.ok(part3Src.includes("l.violated ? '#f43f5e'"), 'violating connector not rose');
+});
+
 console.log(`\n${checks} checks passed`);

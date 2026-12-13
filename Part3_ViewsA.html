@@ -3021,6 +3021,32 @@ function BuildTimelineGanttView({
                     };
                   })
                   .filter((p) => p && Number.isFinite(p.x1) && Number.isFinite(p.x2) && p.x2 >= p.x1 - 4);
+                const rowById = {};
+                projRows.forEach((r) => {
+                  rowById[r.id] = r;
+                });
+                const metaLinks = [];
+                projRows.forEach((r) => {
+                  const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, r.id);
+                  if (!meta.predecessorKey) return;
+                  const predPrefix = `${project.id}::`;
+                  if (!meta.predecessorKey.startsWith(predPrefix)) return;
+                  const pred = rowById[meta.predecessorKey.slice(predPrefix.length)];
+                  if (!pred) return;
+                  const predEndIso = depRowEndOf(pred);
+                  const succStartIso = depRowStartOf(r);
+                  if (!predEndIso || !succStartIso) return;
+                  if (rowIndexById[r.id] === undefined || rowIndexById[pred.id] === undefined) return;
+                  metaLinks.push({
+                    id: `${pred.id}->${r.id}`,
+                    x1: getOffsetPx(predEndIso) + (pred.kind === 'milestone' ? dayWidthPx / 2 : dayWidthPx),
+                    x2: getOffsetPx(succStartIso) + (r.kind === 'milestone' ? dayWidthPx / 2 : 0),
+                    y1: rowIndexById[pred.id] * 37 + 18,
+                    y2: rowIndexById[r.id] * 37 + 18,
+                    violated: ganttLinkViolation(succStartIso, predEndIso),
+                    succId: r.id
+                  });
+                });
                 const depMarkerId = `dep-arrow-${String(project.id || 'x').replace(/[^A-Za-z0-9_-]/g, '')}`;
 
                 const taskRowLabel = (r) =>
@@ -3301,6 +3327,15 @@ function BuildTimelineGanttView({
                           driver.lineKey ? rowGateLines[driver.lineKey]?.[taskRow.gateId] : null
                         );
                       }
+                      const rowMeta = ganttTaskMetaFor(ganttTaskMeta, project.id, taskRow.id);
+                      if (rowMeta.progressPct != null) progressPct = rowMeta.progressPct;
+                      const badgePred =
+                        rowMeta.predecessorKey && rowMeta.predecessorKey.startsWith(`${project.id}::`)
+                          ? rowById[rowMeta.predecessorKey.slice(project.id.length + 2)]
+                          : null;
+                      const incomingViolated = badgePred
+                        ? ganttLinkViolation(depRowStartOf(taskRow), depRowEndOf(badgePred))
+                        : false;
 
                       let barClass =
                         'bg-indigo-600 dark:bg-indigo-400 border-indigo-800 dark:border-indigo-300 text-white';
@@ -3435,6 +3470,16 @@ function BuildTimelineGanttView({
                                   <span className="w-3.5 shrink-0" />
                                 )}
                                 <span className="font-bold text-slate-900 dark:text-slate-100 truncate">{rowLabel}</span>
+                                {rowMeta.status && (
+                                  <span className="px-1 py-px rounded text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
+                                    {rowMeta.status}
+                                  </span>
+                                )}
+                                {incomingViolated && (
+                                  <span title={tr('ganttTask.depWarn')} className="shrink-0 text-rose-600 dark:text-rose-400">
+                                    <AlertTriangle className="w-3.5 h-3.5" />
+                                  </span>
+                                )}
                                 {(taskRow.configChips || []).map((chip) => (
                                   <span
                                     key={chip}
@@ -3687,6 +3732,11 @@ function BuildTimelineGanttView({
                                     {progressPct}%
                                   </span>
                                 )}
+                                {rowMeta.assignee && (
+                                  <span className="pointer-events-none ml-1 shrink-0 max-w-[140px] truncate text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                    {rowMeta.assignee}
+                                  </span>
+                                )}
                                 {taskRow.kind === 'shipment' && (
                                   <>
                                     <button
@@ -3811,6 +3861,17 @@ function BuildTimelineGanttView({
                           fill="none"
                           stroke="#94a3b8"
                           strokeWidth="1.5"
+                          markerEnd={`url(#${depMarkerId})`}
+                        />
+                      ))}
+                      {metaLinks.map((l) => (
+                        <path
+                          key={`meta-${l.id}`}
+                          d={`M ${l.x1} ${l.y1} H ${l.x1 + 12} V ${l.y2} H ${Math.max(l.x1 + 13, l.x2 - 2)}`}
+                          fill="none"
+                          stroke={l.violated ? '#f43f5e' : '#64748b'}
+                          strokeWidth="1.5"
+                          strokeDasharray={l.violated ? undefined : '4 2'}
                           markerEnd={`url(#${depMarkerId})`}
                         />
                       ))}
