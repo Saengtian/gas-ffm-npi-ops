@@ -4334,6 +4334,21 @@ function stageMoveConflict(schedule, stageId) {
   return null;
 }
 
+// Fields a bar drag moves: the build span only. prepStart/bbr/brrEnd stay
+// anchored so the prep window and BRR milestone never slide with the build.
+const GANTT_BUILD_SPAN_FIELDS = [
+  'mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr'
+];
+
+function shiftScheduleBuildSpan(schedule, deltaDays) {
+  const next = { ...(schedule || {}) };
+  if (!deltaDays) return next;
+  GANTT_BUILD_SPAN_FIELDS.forEach((field) => {
+    if (next[field]) next[field] = addDaysIso(next[field], deltaDays);
+  });
+  return next;
+}
+
 function getLineReadinessInfo(lineGates = {}) {
   const allStatuses = Object.values(lineGates).map((g) => g.status);
   if (allStatuses.includes('Blocked')) {
@@ -4666,6 +4681,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       gateId: 'main',
       primaryLineKey: item.primaryLineKey,
       rowKeys: item.rowKeys || [item.primaryLineKey],
+      schedule: item.schedule,
       hasHold: Boolean(item.hasHold)
     }));
     const buildDataEnd = lineRows.map((row) => row.endIso).filter(Boolean).sort().pop() || null;
@@ -11221,6 +11237,7 @@ const LANGUAGE_MESSAGES = {
     'nav.projects': 'Build Plan & Status',
     'nav.setup': 'Program Setup & Products',
     'nav.timeline': 'Build Timeline (Gantt)',
+    'timeline.dragConflict': "Can't move there — it would overlap the neighbouring stage.",
     'nav.buildMatrix': 'Build Matrix',
     'nav.tasks': 'Tasks & AIL',
     'nav.gates': 'Gate Sign-Off',
@@ -12314,6 +12331,7 @@ const LANGUAGE_MESSAGES = {
     'nav.projects': 'แผนการสร้างและสถานะ',
     'nav.setup': 'ตั้งค่าโปรแกรมและสินค้า',
     'nav.timeline': 'ไทม์ไลน์การผลิต (แกนต์)',
+    'timeline.dragConflict': 'ย้ายไปตรงนั้นไม่ได้ — จะทับกับช่วงข้างเคียง',
     'nav.buildMatrix': 'เมทริกซ์การผลิต',
     'nav.tasks': 'งานและ AIL',
     'nav.gates': 'การอนุมัติเกต',
@@ -13407,6 +13425,7 @@ const LANGUAGE_MESSAGES = {
     'nav.projects': 'ビルド計画とステータス',
     'nav.setup': 'プログラム設定と製品',
     'nav.timeline': 'ビルドタイムライン（ガント）',
+    'timeline.dragConflict': 'そこには移動できません — 前後のステージと重なります',
     'nav.buildMatrix': 'ビルドマトリクス',
     'nav.tasks': 'タスクとAIL',
     'nav.gates': 'ゲート承認',

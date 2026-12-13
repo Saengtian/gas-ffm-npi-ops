@@ -2764,41 +2764,51 @@ function App() {
     }));
   };
 
-  const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
+  const handleMoveParallelTask = (projectId, taskId, startIso, endIso) =>
+    setParallelTasks((prev) => ({
+      ...prev,
+      [projectId]: (prev[projectId] || []).map((item) =>
+        item.id === taskId ? { ...item, startIso, endIso } : item
+      )
+    }));
+
+  const applyScheduleMoves = (projectId, moves) => {
     const project = projectMap[projectId];
     if (!project) return;
-    const keys = Array.isArray(rowKeys) ? rowKeys : [rowKeys];
-
-    // Only lines that actually move get an override. Saving the modal without
-    // touching a date used to store the plan back on top of itself, so the store
-    // filled up with "overrides" identical to the row's own schedule; an
-    // override that only repeats the default plan is dropped for the same reason.
     const next = { ...scheduleOverrides };
     const movedKeys = [];
     const clearedKeys = [];
-    keys.forEach((k) => {
-      const scopedKey = `${projectId}::${k}`;
-      const current = lineGateSchedule(project, k, scheduleOverrides);
-      if (scheduleMatchesTimeline(scheduleForm, current)) {
-        if (next[scopedKey] && scheduleMatchesTimeline(scheduleForm, lineGateSchedule(project, k, {}))) {
-          delete next[scopedKey];
-          clearedKeys.push(k);
+    const mihByKey = {}; // rowKey -> mih value from the move that moved it
+
+    (Array.isArray(moves) ? moves : []).forEach((move) => {
+      const scheduleForm = move.schedule || {};
+      const keys = Array.isArray(move.rowKeys) ? move.rowKeys : [move.rowKeys];
+      keys.forEach((k) => {
+        const scopedKey = `${projectId}::${k}`;
+        const current = lineGateSchedule(project, k, scheduleOverrides);
+        if (scheduleMatchesTimeline(scheduleForm, current)) {
+          if (next[scopedKey] && scheduleMatchesTimeline(scheduleForm, lineGateSchedule(project, k, {}))) {
+            delete next[scopedKey];
+            clearedKeys.push(k);
+          }
+          return;
         }
-        return;
-      }
-      next[scopedKey] = { ...scheduleForm };
-      movedKeys.push(k);
+        next[scopedKey] = { ...scheduleForm };
+        movedKeys.push(k);
+        mihByKey[k] = scheduleForm.mih;
+      });
     });
 
     // A row's own FATP MIH follows the line only when that line moved.
-    const mihKeys = movedKeys.filter((k) =>
+    const mihKeys = Object.keys(mihByKey).filter((k) =>
+      mihByKey[k] &&
       project.buildMatrix.some(
-        (r) => `${r.config}-${r.side || 'RHS'}` === k && r.fatpMih !== scheduleForm.mih
+        (r) => `${r.config}-${r.side || 'RHS'}` === k && r.fatpMih !== mihByKey[k]
       )
     );
 
     if (movedKeys.length > 0 || clearedKeys.length > 0) setScheduleOverrides(next);
-    if (scheduleForm.mih && mihKeys.length > 0) {
+    if (mihKeys.length > 0) {
       setProjects((prev) =>
         prev.map((p) => {
           if (p.id !== projectId) return p;
@@ -2806,7 +2816,7 @@ function App() {
             ...p,
             buildMatrix: p.buildMatrix.map((r) => {
               const rKey = `${r.config}-${r.side || 'RHS'}`;
-              return mihKeys.includes(rKey) ? { ...r, fatpMih: scheduleForm.mih } : r;
+              return mihKeys.includes(rKey) ? { ...r, fatpMih: mihByKey[rKey] } : r;
             })
           };
         })
@@ -2827,6 +2837,15 @@ function App() {
     }
     showToast(`Updated Gantt timeline for ${project.model} (${parts.join(', ')})`);
   };
+
+  // The schedule-edit modal saves one schedule for one set of lines; a bar drag
+  // saves one shifted schedule per affected line. Same core, one move vs many.
+  // Only lines that actually move get an override; saving unchanged dates stores
+  // nothing, and an override that only repeats the default plan is dropped.
+  const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) =>
+    applyScheduleMoves(projectId, [{ rowKeys, schedule: scheduleForm }]);
+
+  const handleDragReschedule = (projectId, moves) => applyScheduleMoves(projectId, moves);
 
   // Team directory: who is on the program, what they own and how to reach them.
   // Workload is derived at render time (computeTeamWorkload), never stored.
@@ -5549,12 +5568,15 @@ function App() {
                     onReschedule={({ project, rowKeys, schedule }) =>
                       handleSaveScheduleOverride(project.id, rowKeys, schedule)
                     }
+                    onRescheduleMoves={handleDragReschedule}
                     onRealignSchedules={handleRealignSchedules}
                     stageSubtasks={stageSubtasks}
                     parallelTasks={parallelTasks}
                     onAddParallelTask={handleAddParallelTask}
                     onRemoveParallelTask={handleRemoveParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
+                    onMoveParallelTask={handleMoveParallelTask}
+                    showToast={showToast}
                     onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}
