@@ -859,6 +859,7 @@ function App() {
   const [deletingProdRecord, setDeletingProdRecord] = useState(null);
   const [matrixModalState, setMatrixModalState] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
+  const [ganttTaskMeta, setGanttTaskMeta] = useState({});
   // Local preview has no Sheet to save to, so mirror the subtask map to
   // localStorage the way teamMembers are mirrored below; the live app
   // persists it as a workspace slice instead. Read back in the initializer
@@ -1048,6 +1049,7 @@ function App() {
     products,
     settings: appSettings,
     scheduleOverrides,
+    ganttTaskMeta,
     stageSubtasks,
     parallelTasks,
     holidays
@@ -1128,6 +1130,7 @@ function App() {
       }
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
+      setGanttTaskMeta(normalizeGanttTaskMeta(data.ganttTaskMeta));
       if (data.stageSubtasks && typeof data.stageSubtasks === 'object') setStageSubtasks(data.stageSubtasks);
       if (data.parallelTasks && typeof data.parallelTasks === 'object') setParallelTasks(data.parallelTasks);
       if (Array.isArray(data.holidays)) setHolidays(normalizeHolidays(data.holidays));
@@ -1458,7 +1461,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks, parallelTasks, holidays]);
+  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks, parallelTasks, holidays, ganttTaskMeta]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -2450,13 +2453,14 @@ function App() {
     }
 
     const impact = projectDeletionImpact(project.id, tasks, gateRecords, scheduleOverrides);
-    const pruned = pruneProjectFromWorkspace(project.id, tasks, gateRecords, scheduleOverrides);
+    const pruned = pruneProjectFromWorkspace(project.id, tasks, gateRecords, scheduleOverrides, ganttTaskMeta);
     const remaining = projects.filter((p) => p.id !== project.id);
 
     setProjects(remaining);
     setTasks(pruned.tasks);
     setGateRecords(pruned.gateRecords);
     setScheduleOverrides(pruned.scheduleOverrides);
+    setGanttTaskMeta(pruned.ganttTaskMeta);
     setStageSubtasks((prev) => {
       const prefix = `${project.id}::`;
       const nextSubtasks = { ...prev };
@@ -2774,6 +2778,22 @@ function App() {
       ...prev,
       [projectId]: (prev[projectId] || []).filter((item) => item.id !== taskId)
     }));
+    // The removed row's task meta goes with it, and successors lose their link.
+    const removedKey = ganttTaskMetaKey(projectId, taskId);
+    if (removedKey) {
+      setGanttTaskMeta((prev) => {
+        const next = { ...prev };
+        delete next[removedKey];
+        Object.keys(next).forEach((key) => {
+          if (next[key] && next[key].predecessorKey === removedKey) {
+            const { predecessorKey, ...rest } = next[key];
+            if (Object.keys(rest).length) next[key] = rest;
+            else delete next[key];
+          }
+        });
+        return next;
+      });
+    }
   };
 
   const handleMoveParallelTask = (projectId, taskId, startIso, endIso) =>
@@ -2858,6 +2878,36 @@ function App() {
     applyScheduleMoves(projectId, [{ rowKeys, schedule: scheduleForm }]);
 
   const handleDragReschedule = (projectId, moves) => applyScheduleMoves(projectId, moves);
+
+  // Per-row Gantt task meta (assignee/status/progress/predecessor), keyed like
+  // scheduleOverrides. Patch fields set to null/undefined/'' are deleted
+  // (progressPct: 0 is a real value and stays); an entry left empty is dropped.
+  const handleSaveTaskMeta = (projectId, rowId, patch) => {
+    const key = ganttTaskMetaKey(projectId, rowId);
+    if (!key || !patch || typeof patch !== 'object') return;
+    setGanttTaskMeta((prev) => {
+      const next = { ...prev };
+      const entry = { ...(next[key] || {}) };
+      Object.entries(patch).forEach(([field, value]) => {
+        if (field === 'progressPct') {
+          if (value === null || value === undefined || value === '') {
+            delete entry.progressPct;
+          } else {
+            const pct = Math.min(100, Math.max(0, Math.round(Number(value))));
+            if (Number.isFinite(pct)) entry.progressPct = pct;
+            else delete entry.progressPct;
+          }
+          return;
+        }
+        if (value === null || value === undefined || value === '') delete entry[field];
+        else entry[field] = value;
+      });
+      if (entry.predecessorKey === key) delete entry.predecessorKey;
+      if (Object.keys(entry).length) next[key] = entry;
+      else delete next[key];
+      return next;
+    });
+  };
 
   // Team directory: who is on the program, what they own and how to reach them.
   // Workload is derived at render time (computeTeamWorkload), never stored.

@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dataSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8').replace(/\r\n/g, '\n');
+const part2Src = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+const codeSrc = readFileSync(ROOT + '/Code.js', 'utf8').replace(/\r\n/g, '\n');
 
 function extractFunction(src, name) {
   const start = src.indexOf(`function ${name}(`);
@@ -189,6 +191,52 @@ check('pruneProjectFromWorkspace also prunes ganttTaskMeta by project prefix', (
 check('pruneProjectFromWorkspace still works without a meta map', () => {
   const out = pruneProjectFromWorkspace('P1', [], {}, { 'P1::R1': {} });
   assert.deepEqual(out.ganttTaskMeta, {});
+});
+
+// --- Task 3: persistence wiring (Part2 state/save + Code.js slice mirror) ---
+// Code.js has NO per-slice normalization: scheduleOverrides is a pure
+// pass-through via the PERSISTED_SLICES allowlist (no server normalize exists
+// to mirror). The server mirror for ganttTaskMeta is membership in that list;
+// the client normalizes on load with normalizeGanttTaskMeta.
+
+check('Code.js persists the ganttTaskMeta slice like scheduleOverrides', () => {
+  assert.ok(codeSrc.includes("'ganttTaskMeta',"), 'ganttTaskMeta missing from PERSISTED_SLICES');
+});
+
+check('Part2 declares ganttTaskMeta state and loads it normalized from the payload', () => {
+  assert.ok(part2Src.includes('const [ganttTaskMeta, setGanttTaskMeta] = useState({});'), 'state declaration missing');
+  assert.ok(part2Src.includes('normalizeGanttTaskMeta(data.ganttTaskMeta)'), 'normalized load missing');
+});
+
+check('Part2 save payload carries ganttTaskMeta and autosaves on its change', () => {
+  assert.ok(part2Src.includes('ganttTaskMeta,'), 'payload field missing');
+  assert.ok(part2Src.includes('ganttTaskMeta]'), 'autosave dependency missing');
+});
+
+check('Part2 handleSaveTaskMeta merges through ganttTaskMetaKey', () => {
+  const start = part2Src.indexOf('const handleSaveTaskMeta');
+  assert.ok(start !== -1, 'handleSaveTaskMeta not found');
+  const win = part2Src.slice(start, start + 2000);
+  assert.ok(win.includes('ganttTaskMetaKey('), 'handler does not key via ganttTaskMetaKey');
+  assert.ok(win.includes('setGanttTaskMeta'), 'handler does not write state');
+});
+
+check('Part2 project delete prunes ganttTaskMeta', () => {
+  assert.ok(
+    part2Src.includes('pruneProjectFromWorkspace(project.id, tasks, gateRecords, scheduleOverrides, ganttTaskMeta)'),
+    'delete path does not pass the meta map to the prune helper'
+  );
+  const start = part2Src.indexOf('pruneProjectFromWorkspace(project.id, tasks, gateRecords, scheduleOverrides, ganttTaskMeta)');
+  const win = part2Src.slice(start, start + 800);
+  assert.ok(win.includes('setGanttTaskMeta(pruned.ganttTaskMeta)'), 'delete path does not store pruned meta');
+});
+
+check('Part2 custom-row remove also clears meta and successor predecessor links', () => {
+  const start = part2Src.indexOf('const handleRemoveParallelTask');
+  assert.ok(start !== -1, 'handleRemoveParallelTask not found');
+  const win = part2Src.slice(start, start + 3000);
+  assert.ok(win.includes('setGanttTaskMeta'), 'remove handler does not touch meta state');
+  assert.ok(win.includes('predecessorKey'), 'remove handler does not clear successor predecessorKey');
 });
 
 console.log(`\n${checks} checks passed`);
