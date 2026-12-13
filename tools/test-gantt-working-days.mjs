@@ -249,4 +249,20 @@ check('every calendar key exists in English, Thai and Japanese', () => {
   }
 });
 
+check('Days header shows weekday letter and w/h marker per day', () => {
+  assert.ok(part3Src.includes("const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']"), 'no Sunday-indexed weekday letters');
+  assert.ok(part3Src.includes('WEEKDAY_LETTERS[d.weekday]'), 'day cell does not render the weekday letter');
+  assert.ok(part3Src.includes("type === 'holiday' ? 'h'"), 'holiday marker is not holiday-first');
+  assert.ok(part3Src.includes("? 'w' : ''"), 'working marker missing');
+  assert.ok(part3Src.includes('[timelineBounds, holidayMap]'), 'ticks do not recompute when holidays change');
+  assert.ok(part3Src.includes('holidayName'), 'no holiday-name tooltip lookup');
+  assert.ok(part3Src.includes('title={'), 'day cell has no tooltip');
+});
+
+check('Gantt board is a bounded pane so the header row freezes', () => {
+  assert.ok(part3Src.includes('overflow-auto max-h-[70vh]'), 'board does not scroll vertically in a bounded pane');
+  assert.ok(part3Src.includes('sticky top-0 z-30'), 'header row stacking not raised');
+  assert.ok(!part3Src.includes('bg-white/80'), 'header row background is translucent');
+});
+
 console.log(`\ntest-gantt-working-days: ${passed} checks passed`);

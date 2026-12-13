@@ -2550,12 +2550,26 @@ function BuildTimelineGanttView({
 
   const getOffsetPx = (iso) => diffDaysIso(timelineBounds.minIso, iso) * dayWidthPx;
 
+  // Sunday-indexed weekday letters for the Days header (reads M T W T F S S Mon–Sun).
+  const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
   // Generate month headers and week/day tick lines
   const calendarTicks = useMemo(() => {
     const months = [];
     const weeks = [];
     const days = [];
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const holidayNames = {};
+    if (Array.isArray(holidays)) {
+      holidays.forEach((entry) => {
+        if (entry && entry.date && entry.name && !holidayNames[entry.date]) holidayNames[entry.date] = entry.name;
+      });
+    } else if (holidays instanceof Map) {
+      holidays.forEach((value, key) => {
+        const name = value && typeof value === 'object' ? value.name : '';
+        if (name && !holidayNames[key]) holidayNames[key] = name;
+      });
+    }
 
     let currentMonthKey = null;
     for (let i = 0; i < timelineBounds.totalDays; i++) {
@@ -2583,16 +2597,20 @@ function BuildTimelineGanttView({
         });
       }
 
+      const type = holidayMap.get(iso);
       days.push({
         iso,
         idx: i,
         dayNum: dt.getUTCDate(),
+        weekday: dayOfWeek,
+        marker: type === 'holiday' ? 'h' : isWorkingDayIso(iso, holidayMap) ? 'w' : '',
+        holidayName: holidayNames[iso] || '',
         isWeekend: dayOfWeek === 0 || dayOfWeek === 6
       });
     }
 
     return { months, weeks, days };
-  }, [timelineBounds]);
+  }, [timelineBounds, holidayMap]);
 
   // Summary KPIs
   const summaryStats = useMemo(() => {
@@ -2849,11 +2867,11 @@ function BuildTimelineGanttView({
         </div>
 
                 {/* Split Sticky Left Column + Horizontally Scrollable Gantt Grid */}
-        <div className="overflow-x-auto" ref={boardScrollRef}>
+        <div className="overflow-auto max-h-[70vh]" ref={boardScrollRef}>
           <div style={{ minWidth: `${488 + chartWidthPx}px` }}>
             {/* Calendar Header */}
-            <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
-              <div className="w-[280px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800 sticky left-0 z-20">
+            <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 sticky top-0 z-30">
+              <div className="w-[280px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800 sticky left-0 z-40">
                 <div
                   className={`${TIMELINE_FROZEN_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
                 >
@@ -2889,7 +2907,7 @@ function BuildTimelineGanttView({
                 </div>
 
                 {/* Week / Day Row */}
-                <div className="relative h-6 bg-white/80 dark:bg-slate-900/80">
+                <div className={`relative ${zoomLevel === 'day' ? 'h-10' : 'h-6'} bg-white dark:bg-slate-900`}>
                   {showTodayLine && (
                     <div
                       style={{ left: `${todayOffsetPx}px` }}
@@ -2914,7 +2932,8 @@ function BuildTimelineGanttView({
                         <div
                           key={d.iso}
                           style={{ left: `${d.idx * dayWidthPx}px`, width: `${dayWidthPx}px` }}
-                          className={`absolute top-0 bottom-0 border-l border-slate-100 dark:border-slate-800 flex items-center justify-center text-[11px] tabular-nums ${
+                          title={d.holidayName ? `${d.iso} — ${d.holidayName}` : d.iso}
+                          className={`absolute top-0 bottom-0 border-l border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center leading-tight ${
                             d.iso === todayIso()
                               ? 'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300 font-bold'
                               : !isWorkingDayIso(d.iso, holidayMap)
@@ -2922,7 +2941,10 @@ function BuildTimelineGanttView({
                               : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
-                          {d.dayNum}
+                          <span className="text-[11px] tabular-nums">{d.dayNum}</span>
+                          <span className="text-[11px] leading-none text-slate-400 dark:text-slate-500">
+                            {WEEKDAY_LETTERS[d.weekday]}{d.marker ? ` ${d.marker}` : ''}
+                          </span>
                         </div>
                       ))}
                 </div>
