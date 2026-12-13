@@ -2182,8 +2182,14 @@ function ProjectsMatrixView({
                         const lineKey = `${row.config}-${rowSide}`;
                         const lineGate = gateRecords?.[p.id]?.[lineKey]?.[p.currentGateId];
                         const gateStatus = lineGate?.status || 'Pending';
-                        const gateLabel =
-                          NPI_GATES.find((g) => g.id === p.currentGateId)?.label || 'Current gate';
+                        const currentGate = NPI_GATES.find((g) => g.id === p.currentGateId);
+                        const gateLabel = currentGate?.label || 'Current gate';
+                        // Visible short name above the badge ("G4 MBO & OK2B"): the
+                        // column header only says "Gate", so a badge alone ("In
+                        // Review") does not say which gate it belongs to.
+                        const gateShortLabel = currentGate
+                          ? `${currentGate.code} ${currentGate.short}`
+                          : gateLabel;
                         // The plan's own shipment date for this line, so a dragged ETD
                         // in the Gantt is what the MIH verdict is measured against.
                         const lineSchedule = lineGateSchedule(p, lineKey, scheduleOverrides);
@@ -2321,6 +2327,9 @@ function ProjectsMatrixView({
                                 title={`${gateLabel} for ${lineKey}: ${gateStatus}`}
                                 className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                               >
+                                <span className="block mb-1 text-[11px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
+                                  {gateShortLabel}
+                                </span>
                                 <StatusBadge status={gateStatus} />
                               </button>
                             </td>

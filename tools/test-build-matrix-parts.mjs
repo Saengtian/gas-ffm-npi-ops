@@ -284,4 +284,18 @@ check('the matrix sorts Left before Right, then Config, by default', () => {
   assert.match(views, /const sideRank = \(side\) => \{\s+const index = BUILD_MATRIX_SIDE_ORDER\.indexOf\(side\)/);
 });
 
+check('each gate cell names its gate above the status badge', () => {
+  // Short visible form ("G4 MBO & OK2B"), full label kept for title/aria.
+  assert.match(
+    views,
+    /const currentGate = NPI_GATES\.find\(\(g\) => g\.id === p\.currentGateId\);[\s\S]*?const gateShortLabel = currentGate\s*\? `\$\{currentGate\.code\} \$\{currentGate\.short\}`\s*: gateLabel;/
+  );
+  assert.match(
+    views,
+    /<span className="block mb-1 text-\[11px\] font-semibold leading-tight text-slate-500 dark:text-slate-400">\s*\{gateShortLabel\}\s*<\/span>\s*<StatusBadge status=\{gateStatus\} \/>/
+  );
+  assert.match(views, /aria-label=\{`\$\{gateLabel\} for \$\{lineKey\}: \$\{gateStatus\}`\}/);
+  assert.match(views, /title=\{`\$\{gateLabel\} for \$\{lineKey\}: \$\{gateStatus\}`\}/);
+});
+
 console.log(`\n${checks} checks passed`);
