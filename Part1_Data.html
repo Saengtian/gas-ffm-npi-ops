@@ -2758,8 +2758,25 @@ function rollUpThroughput(records, fromStation, toStation) {
   const buckets = new Map();
 
   (Array.isArray(records) ? records : []).forEach((rec) => {
-    // A station outside the line never enters a slice, a product or a count.
-    if (!rec || !PRODUCTION_STATIONS.includes(rec.station)) return;
+    if (!rec) return;
+    const key = [rec.model || '', rec.phase || '', rec.config || '', rec.side || ''].join('|');
+    if (!buckets.has(key)) {
+      buckets.set(key, {
+        model: rec.model || '',
+        phase: rec.phase || '',
+        config: rec.config || '',
+        side: rec.side || '',
+        stations: new Map(),
+        outOfRange: new Set()
+      });
+    }
+    const bucket = buckets.get(key);
+    // A station outside the line never enters a slice, a product or a count, but
+    // it is still named: an off-line station is why a coverage cell reads short.
+    if (!PRODUCTION_STATIONS.includes(rec.station)) {
+      bucket.outOfRange.add(String(rec.station || '—'));
+      return;
+    }
     const defectItems = Array.isArray(rec.defectItems) ? rec.defectItems : [];
     const downtimeEvents = Array.isArray(rec.downtimeEvents) ? rec.downtimeEvents : [];
     const input = Math.max(0, Number(rec.input) || 0);
@@ -2780,17 +2797,6 @@ function rollUpThroughput(records, fromStation, toStation) {
         ? downtimeEvents.reduce((sum, e) => sum + Math.max(0, Number(e.durationMin) || 0), 0) / 60
         : Math.max(0, Number(rec.downtimeHr) || 0);
     const planned = Math.max(0, Number(rec.plannedTimeHr) || 0);
-    const key = [rec.model || '', rec.phase || '', rec.config || '', rec.side || ''].join('|');
-    if (!buckets.has(key)) {
-      buckets.set(key, {
-        model: rec.model || '',
-        phase: rec.phase || '',
-        config: rec.config || '',
-        side: rec.side || '',
-        stations: new Map()
-      });
-    }
-    const bucket = buckets.get(key);
     const cell =
       bucket.stations.get(rec.station) || {
         station: rec.station,
@@ -2808,7 +2814,7 @@ function rollUpThroughput(records, fromStation, toStation) {
     bucket.stations.set(rec.station, cell);
   });
 
-  const summarize = (stationSums) => {
+  const summarize = (stationSums, outOfRange) => {
     const present = range
       .filter((name) => stationSums.has(name))
       .map((name) => stationSums.get(name))
@@ -2831,8 +2837,8 @@ function rollUpThroughput(records, fromStation, toStation) {
     const product = (values) =>
       values.reduce((acc, value, index) => (index === 0 ? value : (acc * value) / 100), 0);
 
-    const first = present[0] || null;
-    const last = present[present.length - 1] || null;
+    const first = present.find((s) => s.input > 0) || present[0] || null;
+    const last = [...present].reverse().find((s) => s.input > 0) || present[present.length - 1] || null;
     const bottleneck = present.reduce((best, s) => (!best || s.planned > best.planned ? s : best), null);
     const throughputFpy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fpy)))) : 0;
     const throughputFy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fy)))) : 0;
@@ -2842,16 +2848,24 @@ function rollUpThroughput(records, fromStation, toStation) {
         ? Math.min(100, (uph / (bottleneck.input / bottleneck.runTimeHr)) * 100)
         : 0;
     const entered = first ? first.input : 0;
+    const lastInput = last ? last.input : 0;
     const goodOut = last ? last.good : 0;
-    const driftPct = entered > 0 ? (Math.abs(goodOut - entered) / entered) * 100 : 0;
+    // A yield needs input. With none in range the view shows a dash, never 0%.
+    const hasInput = present.some((s) => s.input > 0);
+    // Station counts drift; good output does not. Comparing the entered count with
+    // the last station's count keeps a single-station range at zero drift.
+    const driftPct = entered > 0 ? (Math.abs(lastInput - entered) / entered) * 100 : 0;
 
     return {
       processes: {
         covered: present.length,
         total: range.length,
-        missing: range.filter((name) => !stationSums.has(name))
+        missing: range.filter((name) => !stationSums.has(name)),
+        outOfRange: Array.from(outOfRange || []).sort()
       },
+      hasInput,
       entered,
+      lastInput,
       goodOut,
       driftPct,
       throughputFpy,
@@ -2869,16 +2883,33 @@ function rollUpThroughput(records, fromStation, toStation) {
     };
   };
 
+  // The footer enters and leaves with each group's own first and last station.
+  // Pooling station sums across groups mixed unrelated counts into one figure.
+  const totalsOf = (groupList, pooled) => {
+    const entered = groupList.reduce((sum, g) => sum + g.entered, 0);
+    const lastInput = groupList.reduce((sum, g) => sum + g.lastInput, 0);
+    return {
+      ...pooled,
+      hasInput: groupList.some((g) => g.hasInput),
+      entered,
+      lastInput,
+      goodOut: groupList.reduce((sum, g) => sum + g.goodOut, 0),
+      driftPct: entered > 0 ? (Math.abs(lastInput - entered) / entered) * 100 : 0
+    };
+  };
+
   const groups = [];
   const totalSums = new Map();
+  const totalOutOfRange = new Set();
   buckets.forEach((bucket) => {
     groups.push({
       model: bucket.model,
       phase: bucket.phase,
       config: bucket.config,
       side: bucket.side,
-      ...summarize(bucket.stations)
+      ...summarize(bucket.stations, bucket.outOfRange)
     });
+    bucket.outOfRange.forEach((name) => totalOutOfRange.add(name));
     bucket.stations.forEach((cell, station) => {
       const running =
         totalSums.get(station) || { station, input: 0, fallout: 0, salvage: 0, planned: 0, downtime: 0 };
@@ -2895,7 +2926,7 @@ function rollUpThroughput(records, fromStation, toStation) {
     [a.model, a.phase, a.config, a.side].join('|').localeCompare([b.model, b.phase, b.config, b.side].join('|'))
   );
 
-  return { groups, totals: summarize(totalSums) };
+  return { groups, totals: totalsOf(groups, summarize(totalSums, totalOutOfRange)) };
 }
 // === THROUGHPUT ROLL-UP (END) ===
 
@@ -11859,6 +11890,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.empty': 'No records for this range',
     'throughput.rangeLabel': 'Process range',
     'throughput.recordsTab': 'Records',
+    'throughput.outOfRange': 'Off the line: {names}',
+    'throughput.noData': 'No data',
     'production.logTitle': 'Log Production Record',
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': 'Planned Time (hr)',
@@ -12973,6 +13006,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.empty': 'ไม่มีข้อมูลในช่วงนี้',
     'throughput.rangeLabel': 'ช่วงกระบวนการ',
     'throughput.recordsTab': 'บันทึก',
+    'throughput.outOfRange': 'นอกสายผลิต: {names}',
+    'throughput.noData': 'ไม่มีข้อมูล',
     'production.logTitle': 'บันทึกการผลิต',
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': 'เวลาตามแผน (ชม.)',
@@ -14087,6 +14122,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.empty': 'この範囲の記録がありません',
     'throughput.rangeLabel': '工程範囲',
     'throughput.recordsTab': '記録',
+    'throughput.outOfRange': 'ライン外: {names}',
+    'throughput.noData': 'データなし',
     'production.logTitle': '生産記録を登録',
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': '計画時間（時間）',

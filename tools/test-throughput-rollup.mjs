@@ -164,7 +164,7 @@ check('the totals sum counts before dividing, across every group', () => {
   close(totals.throughputFpy, 98 * (1400 / 1500), 'totals fpy');
 });
 
-check('records from a station outside the line are ignored everywhere', () => {
+check('a station outside the line is counted apart and named, never folded into a yield', () => {
   const records = [
     rec('X4151', 'Bearing Assy (FDB)', 100, 5, 0, 8),
     rec('X4151', 'Unlisted Station', 900, 900, 0, 8)
@@ -172,6 +172,46 @@ check('records from a station outside the line are ignored everywhere', () => {
   const { groups } = rollUpThroughput(records, '', '');
   assert.equal(groups[0].processes.covered, 1);
   assert.equal(groups[0].entered, 100);
+  assert.deepEqual(groups[0].processes.outOfRange, ['Unlisted Station']);
+});
+
+check('a group whose only records are off the line still appears, with no data', () => {
+  const { groups } = rollUpThroughput([rec('X9999', 'OQC', 500, 10, 0, 8)], '', '');
+  assert.equal(groups.length, 1, 'the program is not dropped from the tab');
+  assert.equal(groups[0].hasInput, false);
+  assert.deepEqual(groups[0].processes.outOfRange, ['OQC']);
+});
+
+check('a range with no records reports no data instead of a zero yield', () => {
+  const records = [rec('X4151', 'Final Inspection (OQC)', 500, 10, 0, 8)];
+  const empty = rollUpThroughput(records, 'Bearing Assy (FDB)', 'Rotor Assembly').groups[0];
+  assert.equal(empty.hasInput, false, 'nothing in range means no data');
+  assert.equal(empty.processes.covered, 0);
+  const full = rollUpThroughput(records, '', '').groups[0];
+  assert.equal(full.hasInput, true, 'the same group has data over the full line');
+});
+
+check('drift compares station counts, so one station never drifts', () => {
+  const one = rollUpThroughput(
+    [rec('X4151', 'Bearing Assy (FDB)', 1000, 50, 0, 8)],
+    'Bearing Assy (FDB)',
+    'Bearing Assy (FDB)'
+  ).groups[0];
+  close(one.driftPct, 0, 'single station drift');
+});
+
+check('the totals enter and leave with each group sum, not pooled stations', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 1000, 100, 0, 8),
+    rec('X4151', 'Rotor Assembly', 1000, 0, 0, 8),
+    rec('X4152', 'Rotor Assembly', 500, 0, 0, 8)
+  ];
+  const { groups, totals } = rollUpThroughput(records, '', '');
+  const sumEntered = groups.reduce((sum, g) => sum + g.entered, 0);
+  const sumGood = groups.reduce((sum, g) => sum + g.goodOut, 0);
+  assert.equal(totals.entered, sumEntered);
+  assert.equal(totals.goodOut, sumGood);
+  assert.ok(totals.driftPct < 1, `footer drift ${totals.driftPct}`);
 });
 
 check('every throughput string exists in English, Thai and Japanese', () => {
@@ -195,7 +235,9 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     'total',
     'empty',
     'rangeLabel',
-    'recordsTab'
+    'recordsTab',
+    'outOfRange',
+    'noData'
   ];
   keys.forEach((key) => {
     const hits = dataSrc.split(`'throughput.${key}':`).length - 1;
@@ -218,7 +260,7 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     (key) => value(enBlock, key) !== value(thBlock, key) && value(enBlock, key) !== value(jaBlock, key)
   );
   // UPH is written the same way everywhere; the rest carry their own wording.
-  assert.ok(translated.length >= 19, `Thai and Japanese wording (${translated.length}/20 keys differ from English)`);
+  assert.ok(translated.length >= keys.length - 1, `Thai and Japanese wording (${translated.length}/${keys.length} keys differ from English)`);
 });
 
 check('the Throughput tab reads the roll-up and names itself in every language', () => {
@@ -229,6 +271,11 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /tr\('throughput\.recordsTab'\)/, 'the records tab label is translated');
   assert.match(viewSrc, /rollUpThroughput\(records, from, to\)/, 'the table is driven by the roll-up');
   assert.ok(!/>\s*Throughput\s*</.test(viewSrc), 'no English Throughput literal is rendered');
+  assert.match(viewSrc, /g\.hasInput \?/, 'a group with no data in range prints a dash, not a zero yield');
+  assert.match(viewSrc, /totals\.hasInput \?/, 'the footer prints a dash too when the range holds nothing');
+  assert.match(viewSrc, /tr\('throughput\.noData'\)/, 'the dash is a translated placeholder');
+  assert.match(viewSrc, /processes\.outOfRange/, 'off-line stations are named in the coverage tooltip');
+  assert.match(viewSrc, /stationLabel\(station\)/, 'station names are translated like the records tab');
 });
 
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);
