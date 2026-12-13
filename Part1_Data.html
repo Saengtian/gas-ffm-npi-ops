@@ -2777,26 +2777,9 @@ function rollUpThroughput(records, fromStation, toStation) {
       bucket.outOfRange.add(String(rec.station || '—'));
       return;
     }
-    const defectItems = Array.isArray(rec.defectItems) ? rec.defectItems : [];
-    const downtimeEvents = Array.isArray(rec.downtimeEvents) ? rec.downtimeEvents : [];
-    const input = Math.max(0, Number(rec.input) || 0);
-    const fallout =
-      defectItems.length > 0
-        ? defectItems.reduce((sum, d) => sum + Math.max(0, Number(d.falloutQty) || 0), 0)
-        : Math.max(0, Number(rec.fallout) || 0);
-    const salvage =
-      defectItems.length > 0
-        ? defectItems.reduce((sum, d) => {
-            const f = Math.max(0, Number(d.falloutQty) || 0);
-            const s = Math.min(f, Math.max(0, Number(d.salvageQty) || 0));
-            return sum + s;
-          }, 0)
-        : Math.min(fallout, Math.max(0, Number(rec.salvage) || 0));
-    const downtimeHr =
-      downtimeEvents.length > 0
-        ? downtimeEvents.reduce((sum, e) => sum + Math.max(0, Number(e.durationMin) || 0), 0) / 60
-        : Math.max(0, Number(rec.downtimeHr) || 0);
-    const planned = Math.max(0, Number(rec.plannedTimeHr) || 0);
+    // Raw counts come from the one metrics helper, so a record means the same
+    // thing here as everywhere else it is read.
+    const m = computeProductionMetrics(rec);
     const cell =
       bucket.stations.get(rec.station) || {
         station: rec.station,
@@ -2806,11 +2789,11 @@ function rollUpThroughput(records, fromStation, toStation) {
         planned: 0,
         downtime: 0
       };
-    cell.input += input;
-    cell.fallout += fallout;
-    cell.salvage += salvage;
-    cell.planned += planned;
-    cell.downtime += downtimeHr;
+    cell.input += m.input;
+    cell.fallout += m.fallout;
+    cell.salvage += m.salvage;
+    cell.planned += m.plannedTimeHr;
+    cell.downtime += m.downtimeHr;
     bucket.stations.set(rec.station, cell);
   });
 
@@ -2819,19 +2802,26 @@ function rollUpThroughput(records, fromStation, toStation) {
       .filter((name) => stationSums.has(name))
       .map((name) => stationSums.get(name))
       .map((cell) => {
-        const good = Math.max(0, cell.input - (cell.fallout - cell.salvage));
-        const runTimeHr = Math.max(0, cell.planned - cell.downtime);
-        const fpy = cell.input > 0 ? Math.max(0, ((cell.input - cell.fallout) / cell.input) * 100) : 0;
-        const fy =
-          cell.input > 0
-            ? Math.min(100, Math.max(0, ((cell.input - cell.fallout + cell.salvage) / cell.input) * 100))
-            : 0;
-        const uph = cell.planned > 0 ? good / cell.planned : 0;
-        const eff =
-          runTimeHr > 0 && cell.input > 0
-            ? Math.min(100, (uph / (cell.input / runTimeHr)) * 100)
-            : 0;
-        return { station: cell.station, input: cell.input, good, planned: cell.planned, runTimeHr, fpy, fy, uph, eff };
+        // The aggregated counts are one more record with no defect rows, so the
+        // station yields are the same helper's yields — never a second formula.
+        const m = computeProductionMetrics({
+          input: cell.input,
+          fallout: cell.fallout,
+          salvage: cell.salvage,
+          downtimeHr: cell.downtime,
+          plannedTimeHr: cell.planned
+        });
+        return {
+          station: cell.station,
+          input: m.input,
+          good: Math.max(0, m.input - m.netReject),
+          planned: m.plannedTimeHr,
+          runTimeHr: m.runTimeHr,
+          fpy: m.fpy,
+          fy: m.fy,
+          uph: m.uph,
+          eff: m.efficiency
+        };
       });
 
     const product = (values) =>
@@ -12446,7 +12436,6 @@ const LANGUAGE_MESSAGES = {
     'faca.existingHead': 'Existing FACA',
     'faca.noCases': 'No FACA case yet',
     'faca.noBreakdown': 'No product breakdown available',
-    'faca.logFor': 'Log FACA for {model}',
     'faca.model': 'Product',
     'faca.noNumber': 'No number',
     'cpk.editLimits': 'Edit limits',
@@ -13563,7 +13552,6 @@ const LANGUAGE_MESSAGES = {
     'faca.existingHead': 'FACA ที่มีอยู่',
     'faca.noCases': 'ยังไม่มีเคส FACA',
     'faca.noBreakdown': 'ไม่มีข้อมูลแยกตามผลิตภัณฑ์',
-    'faca.logFor': 'บันทึก FACA สำหรับ {model}',
     'faca.model': 'ผลิตภัณฑ์',
     'faca.noNumber': 'ไม่มีหมายเลข',
     'cpk.editLimits': 'แก้ไขเกณฑ์',
@@ -14680,7 +14668,6 @@ const LANGUAGE_MESSAGES = {
     'faca.existingHead': '既存FACA',
     'faca.noCases': 'FACAケースはまだありません',
     'faca.noBreakdown': '製品ごとの内訳はありません',
-    'faca.logFor': '{model}のFACAを記録',
     'faca.model': '製品',
     'faca.noNumber': '番号なし',
     'cpk.editLimits': '規格値を編集',

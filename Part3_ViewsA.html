@@ -5120,6 +5120,42 @@ function ThroughputView({ records }) {
   // a total quality failure where the truth is that no record covers those steps.
   const noData = <span className="text-slate-400 dark:text-slate-500">{tr('throughput.noData')}</span>;
 
+  // Group rows and the footer total show the same five figures; only the row
+  // padding differs, so the cells are written once here.
+  const summaryCells = (row, pad) => (
+    <>
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
+        {row.hasInput ? (
+          <>
+            {row.entered.toLocaleString()} → {row.goodOut.toLocaleString()}
+            {row.driftPct > 1 && (
+              <span
+                className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px] font-semibold"
+                title={tr('throughput.drift', { pct: row.driftPct.toFixed(1) })}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              </span>
+            )}
+          </>
+        ) : (
+          noData
+        )}
+      </td>
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums font-semibold ${row.hasInput ? fpyTone(row.throughputFpy) : ''}`}>
+        {row.hasInput ? <>{row.throughputFpy.toFixed(2)}%</> : noData}
+      </td>
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
+        {row.hasInput ? <>{row.throughputFy.toFixed(2)}%</> : noData}
+      </td>
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
+        {row.hasInput ? <>{row.uph.toFixed(1)}</> : noData}
+      </td>
+      <td className={`${pad} pl-2 pr-3 whitespace-nowrap text-right tabular-nums font-semibold ${row.hasInput ? effTone(row.eff) : ''}`}>
+        {row.hasInput ? <>{row.eff.toFixed(1)}%</> : noData}
+      </td>
+    </>
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-4">
@@ -5177,35 +5213,7 @@ function ThroughputView({ records }) {
                 <td className="py-2 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">{g.config}</td>
                 <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{g.side}</td>
                 <td className="py-2 px-2 whitespace-nowrap">{coverageCell(g.processes)}</td>
-                <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
-                  {g.hasInput ? (
-                    <>
-                      {g.entered.toLocaleString()} → {g.goodOut.toLocaleString()}
-                      {g.driftPct > 1 && (
-                        <span
-                          className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px] font-semibold"
-                          title={`${tr('throughput.drift', { pct: g.driftPct.toFixed(1) })}`}
-                        >
-                          ⚠
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    noData
-                  )}
-                </td>
-                <td className={`py-2 px-2 whitespace-nowrap text-right tabular-nums font-semibold ${g.hasInput ? fpyTone(g.throughputFpy) : ''}`}>
-                  {g.hasInput ? <>{g.throughputFpy.toFixed(2)}%</> : noData}
-                </td>
-                <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
-                  {g.hasInput ? <>{g.throughputFy.toFixed(2)}%</> : noData}
-                </td>
-                <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
-                  {g.hasInput ? <>{g.uph.toFixed(1)}</> : noData}
-                </td>
-                <td className={`py-2 pl-2 pr-3 whitespace-nowrap text-right tabular-nums font-semibold ${g.hasInput ? effTone(g.eff) : ''}`}>
-                  {g.hasInput ? <>{g.eff.toFixed(1)}%</> : noData}
-                </td>
+                {summaryCells(g, 'py-2')}
               </tr>
             ))}
           </tbody>
@@ -5215,35 +5223,7 @@ function ThroughputView({ records }) {
                 {tr('throughput.total')}
               </td>
               <td className="py-2.5 px-2 whitespace-nowrap">{coverageCell(totals.processes)}</td>
-              <td className="py-2.5 px-2 whitespace-nowrap text-right tabular-nums">
-                {totals.hasInput ? (
-                  <>
-                    {totals.entered.toLocaleString()} → {totals.goodOut.toLocaleString()}
-                    {totals.driftPct > 1 && (
-                      <span
-                        className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px]"
-                        title={`${tr('throughput.drift', { pct: totals.driftPct.toFixed(1) })}`}
-                      >
-                        ⚠
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  noData
-                )}
-              </td>
-              <td className={`py-2.5 px-2 whitespace-nowrap text-right tabular-nums ${totals.hasInput ? fpyTone(totals.throughputFpy) : ''}`}>
-                {totals.hasInput ? <>{totals.throughputFpy.toFixed(2)}%</> : noData}
-              </td>
-              <td className="py-2.5 px-2 whitespace-nowrap text-right tabular-nums">
-                {totals.hasInput ? <>{totals.throughputFy.toFixed(2)}%</> : noData}
-              </td>
-              <td className="py-2.5 px-2 whitespace-nowrap text-right tabular-nums">
-                {totals.hasInput ? <>{totals.uph.toFixed(1)}</> : noData}
-              </td>
-              <td className={`py-2.5 pl-2 pr-3 whitespace-nowrap text-right tabular-nums ${totals.hasInput ? effTone(totals.eff) : ''}`}>
-                {totals.hasInput ? <>{totals.eff.toFixed(1)}%</> : noData}
-              </td>
+              {summaryCells(totals, 'py-2.5')}
             </tr>
           </tfoot>
         </table>
@@ -5299,30 +5279,24 @@ function ProductionRecordsView({
     };
   }, [filteredRecords]);
 
+  const tabButton = (value, label) => (
+    <button
+      type="button"
+      onClick={() => setTab(value)}
+      className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
+        tab === value
+          ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
+          : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
+      }`}
+    >
+      {label}
+    </button>
+  );
+
   const tabStrip = (
     <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs">
-      <button
-        type="button"
-        onClick={() => setTab('records')}
-        className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-          tab === 'records'
-            ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
-            : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
-        }`}
-      >
-        {tr('throughput.recordsTab')}
-      </button>
-      <button
-        type="button"
-        onClick={() => setTab('throughput')}
-        className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-          tab === 'throughput'
-            ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
-            : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
-        }`}
-      >
-        {tr('throughput.tab')}
-      </button>
+      {tabButton('records', tr('throughput.recordsTab'))}
+      {tabButton('throughput', tr('throughput.tab'))}
     </div>
   );
 

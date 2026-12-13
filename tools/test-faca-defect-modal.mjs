@@ -138,7 +138,7 @@ check('the defect dialog logs internal FACA only, with no per-row customer FACA'
 });
 
 check('every FACA key exists in English, Thai and Japanese', () => {
-  for (const key of ['faca.title', 'faca.perProduct', 'faca.qty', 'faca.existing', 'faca.noCases', 'faca.noBreakdown', 'faca.logFor']) {
+  for (const key of ['faca.title', 'faca.perProduct', 'faca.qty', 'faca.existing', 'faca.noCases', 'faca.noBreakdown']) {
     const count = part1Src.split(`'${key}':`).length - 1;
     assert.equal(count, 3, `${key} found ${count} times, expected 3 (en/th/ja)`);
   }

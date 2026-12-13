@@ -12,6 +12,12 @@ const begin = dataSrc.indexOf('// === THROUGHPUT ROLL-UP (BEGIN) ===');
 const end = dataSrc.indexOf('// === THROUGHPUT ROLL-UP (END) ===');
 assert.ok(begin !== -1 && end > begin, 'throughput roll-up block present');
 
+// The roll-up reads each record through computeProductionMetrics, so the test
+// evals that helper (the text just above the BEGIN marker) with the block.
+const metricsStart = dataSrc.indexOf('function computeProductionMetrics(rec) {');
+assert.ok(metricsStart !== -1 && metricsStart < begin, 'computeProductionMetrics present above the roll-up block');
+const metricsSrc = dataSrc.slice(metricsStart, begin);
+
 const STATIONS = [
   'Bearing Assy (FDB)',
   'Rotor Assembly',
@@ -23,7 +29,8 @@ const STATIONS = [
 
 const { throughputRangeStations, rollUpThroughput } = new Function(
   'PRODUCTION_STATIONS',
-  `${dataSrc.slice(begin, end)}
+  `${metricsSrc}
+  ${dataSrc.slice(begin, end)}
   return { throughputRangeStations, rollUpThroughput };`
 )(STATIONS);
 
@@ -271,8 +278,9 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /tr\('throughput\.recordsTab'\)/, 'the records tab label is translated');
   assert.match(viewSrc, /rollUpThroughput\(records, from, to\)/, 'the table is driven by the roll-up');
   assert.ok(!/>\s*Throughput\s*</.test(viewSrc), 'no English Throughput literal is rendered');
-  assert.match(viewSrc, /g\.hasInput \?/, 'a group with no data in range prints a dash, not a zero yield');
-  assert.match(viewSrc, /totals\.hasInput \?/, 'the footer prints a dash too when the range holds nothing');
+  assert.match(viewSrc, /row\.hasInput \?/, 'a summary row with no data in range prints a dash, not a zero yield');
+  assert.equal((viewSrc.match(/summaryCells\(/g) || []).length, 2, 'group rows and the footer share the one summary-cells helper');
+  assert.ok(!viewSrc.includes('⚠'), 'the drift badge uses the AlertTriangle icon, not a literal glyph');
   assert.match(viewSrc, /tr\('throughput\.noData'\)/, 'the dash is a translated placeholder');
   assert.match(viewSrc, /processes\.outOfRange/, 'off-line stations are named in the coverage tooltip');
   assert.match(viewSrc, /stationLabel\(station\)/, 'station names are translated like the records tab');
