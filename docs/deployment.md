@@ -7,9 +7,30 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@125` (as of 2026-12-13, build `6f3b2cd`) |
+| Version | `@127` (as of 2026-12-13, build `44ff2e6`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@127` is release @126: nine commits merged from `task/subtasks-chip`.
+**Stage checklists open from the Gantt hover cluster** — the Subtasks chip on
+each timeline row is gone, and the row's hover actions open the stage panel
+instead (guarded by `tools/test-stage-subtasks.mjs`). **Production Records
+gains a Throughput tab**: records roll up per model × phase × config × side
+through `computeProductionMetrics`, yields multiply across the selected
+process range (clamped 0–100), an empty range reads as no data rather than
+zero, count drift is reported beside the yield without being folded into it,
+and every string exists in en/th/ja (guarded by
+`tools/test-throughput-rollup.mjs`). The **Build Timeline groups preparation
+under one `Preparation` phase row**: the six releases, BBR and BRR sit one
+level deep beneath it, the six bars tile the preparation window end to end
+without overlapping, and the row label is translated in every language
+(guarded by `tools/test-model-phase-task-plan.mjs`). A code-review refactor
+rides along: the roll-up reuses `computeProductionMetrics`, the throughput
+summary cells and tab buttons are shared helpers, the drift badge uses the
+`AlertTriangle` icon, and the orphaned `faca.logFor` key is removed
+(guarded by `tools/test-faca-defect-modal.mjs`). (clasp created version 126
+and the deployment then updated to 127 from the same pushed code; the
+deployment serves 127, build `44ff2e6`.)
 
 `@125` is release @124: three features merged from their task branches.
 **Cpk import remembers its last bar selection** (model, phase, side, config,
