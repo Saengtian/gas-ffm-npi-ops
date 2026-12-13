@@ -4218,6 +4218,98 @@ function normalizeHolidays(list) {
 }
 
 /**
+ * Per-row Gantt task setup — assignee, status, a manual progress override and
+ * the predecessor row — keyed `${projectId}::${rowId}` like scheduleOverrides.
+ * Every field is optional; an absent field means "derive it / leave it unset".
+ */
+function ganttTaskMetaKey(projectId, rowId) {
+  const project = String(projectId || '').trim();
+  const row = String(rowId || '').trim();
+  return project && row ? `${project}::${row}` : '';
+}
+
+/**
+ * A persisted ganttTaskMeta cleaned for use: only known statuses, progress
+ * clamped to a whole 0–100 (a stored 0 is a real override), predecessors only
+ * within the same project and never the row itself, empty entries dropped.
+ */
+function normalizeGanttTaskMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const cleaned = {};
+  Object.keys(raw).forEach((key) => {
+    const entry = raw[key];
+    if (!entry || typeof entry !== 'object') return;
+    const sep = key.indexOf('::');
+    if (sep <= 0 || !key.slice(sep + 2)) return;
+    const projectId = key.slice(0, sep);
+    const next = {};
+    const assigneeId = String(entry.assigneeId || '').trim();
+    if (assigneeId) next.assigneeId = assigneeId;
+    const assignee = String(entry.assignee || '').trim();
+    if (assignee) next.assignee = assignee;
+    if (TASK_STATUS_OPTIONS.includes(entry.status)) next.status = entry.status;
+    if (entry.progressPct !== null && entry.progressPct !== undefined && entry.progressPct !== '') {
+      const pct = Number(entry.progressPct);
+      if (Number.isFinite(pct)) next.progressPct = Math.min(100, Math.max(0, Math.round(pct)));
+    }
+    const predecessorKey = String(entry.predecessorKey || '').trim();
+    if (
+      predecessorKey &&
+      predecessorKey !== key &&
+      predecessorKey.indexOf(`${projectId}::`) === 0 &&
+      predecessorKey.slice(projectId.length + 2)
+    ) {
+      next.predecessorKey = predecessorKey;
+    }
+    if (Object.keys(next).length) cleaned[key] = next;
+  });
+  return cleaned;
+}
+
+function ganttTaskMetaFor(map, projectId, rowId) {
+  if (!map || typeof map !== 'object') return {};
+  const entry = map[ganttTaskMetaKey(projectId, rowId)];
+  return entry && typeof entry === 'object' ? entry : {};
+}
+
+/**
+ * The project PL an untouched task row opens with: owner, then leader, then pm
+ * (the chain the app already falls back through), then the product family's
+ * registered PL. Roster matches store id + name; off-roster text is kept raw.
+ */
+function defaultGanttAssignee(project, teamMembers) {
+  const roster = Array.isArray(teamMembers) ? teamMembers : [];
+  const row = project && typeof project === 'object' ? project : {};
+  const resolve = (value) => {
+    const text = String(value || '').trim();
+    if (!text) return null;
+    const member = teamMemberForOwner(text, text, roster);
+    return member
+      ? { assigneeId: String(member.id || ''), assignee: String(member.name || text) }
+      : { assigneeId: '', assignee: text };
+  };
+  const fromText = resolve(row.owner) || resolve(row.leader) || resolve(row.pm);
+  if (fromText) return fromText;
+  const familyOwners = PRODUCT_FAMILY_OWNERS[row.family] || PRODUCT_FAMILY_OWNERS[row.familyGroup];
+  const plId = String((familyOwners && familyOwners.pl) || '').trim();
+  if (plId) {
+    const member = roster.find((person) => person && String(person.id) === plId);
+    return { assigneeId: plId, assignee: member ? String(member.name || '') : '' };
+  }
+  return { assigneeId: '', assignee: '' };
+}
+
+/**
+ * True when a successor starts strictly before its predecessor finishes — the
+ * warn-only dependency check. Missing dates never warn.
+ */
+function ganttLinkViolation(succStartIso, predFinishIso) {
+  const start = firstIsoDateIn(succStartIso);
+  const finish = firstIsoDateIn(predFinishIso);
+  return Boolean(start && finish && start < finish);
+}
+
+/**
  * The parts of a usable ISO date: `YYYY-MM-DD` (a trailing time is ignored), and
  * one that survives a UTC round trip. parseIsoDate is deliberately forgiving —
  * it fills in missing parts so scheduling still produces a plan — so formatters
@@ -10696,11 +10788,12 @@ function projectDeletionImpact(projectId, tasks, gateRecords, scheduleOverrides)
 }
 
 /**
- * Removes one program's owned working records: its tasks, gate dossiers and
- * Gantt overrides. Returns new objects, so the caller's state is never mutated
- * and a cancelled deletion cannot leave a half-pruned workspace.
+ * Removes one program's owned working records: its tasks, gate dossiers,
+ * Gantt overrides and per-row task setup. Returns new objects, so the caller's
+ * state is never mutated and a cancelled deletion cannot leave a half-pruned
+ * workspace.
  */
-function pruneProjectFromWorkspace(projectId, tasks, gateRecords, scheduleOverrides) {
+function pruneProjectFromWorkspace(projectId, tasks, gateRecords, scheduleOverrides, ganttTaskMeta) {
   const id = String(projectId || '');
   const nextGates = { ...(gateRecords || {}) };
   delete nextGates[id];
@@ -10708,10 +10801,15 @@ function pruneProjectFromWorkspace(projectId, tasks, gateRecords, scheduleOverri
   Object.keys(scheduleOverrides || {}).forEach((key) => {
     if (key.indexOf(`${id}::`) !== 0) nextOverrides[key] = scheduleOverrides[key];
   });
+  const nextMeta = {};
+  Object.keys(ganttTaskMeta || {}).forEach((key) => {
+    if (key.indexOf(`${id}::`) !== 0) nextMeta[key] = ganttTaskMeta[key];
+  });
   return {
     tasks: (tasks || []).filter((task) => !task || task.projectId !== id),
     gateRecords: nextGates,
-    scheduleOverrides: nextOverrides
+    scheduleOverrides: nextOverrides,
+    ganttTaskMeta: nextMeta
   };
 }
 
