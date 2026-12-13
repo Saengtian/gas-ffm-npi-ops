@@ -130,6 +130,13 @@ check('the feedback form accepts a prefill without becoming an edit', () => {
   assert.ok(part2Src.includes('prefill={feedbackPrefill}'), 'App does not pass the prefill to the form');
 });
 
+check('the defect dialog logs internal FACA only, with no per-row customer FACA', () => {
+  const modal = part5Src.slice(part5Src.indexOf('function FacaDefectModal('), part5Src.indexOf('function ', part5Src.indexOf('function FacaDefectModal(') + 10));
+  assert.ok(!modal.includes('handleLog('), 'the dialog still logs a customer FACA');
+  assert.ok(!modal.includes("faca.logFor"), 'the dialog still renders a customer FACA button');
+  assert.ok(modal.includes('handleLogInternal(row.model)'), 'the internal FACA row action is gone');
+});
+
 check('every FACA key exists in English, Thai and Japanese', () => {
   for (const key of ['faca.title', 'faca.perProduct', 'faca.qty', 'faca.existing', 'faca.noCases', 'faca.noBreakdown', 'faca.logFor']) {
     const count = part1Src.split(`'${key}':`).length - 1;

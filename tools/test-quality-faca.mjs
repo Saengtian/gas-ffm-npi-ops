@@ -142,11 +142,11 @@ check('deleting a production record leaves its FACA case alone', () => {
 });
 
 const part3Src = read('Part3_ViewsA.html');
-check('the production defect table offers Add to Internal FACA', () => {
+check('the production defect table no longer carries a FACA row action', () => {
   const view = part3Src.slice(part3Src.indexOf('function ProductionRecordsView('));
-  assert.ok(view.includes('onLogInternalFaca'), 'ProductionRecordsView prop is missing');
-  assert.ok(view.includes('production-log-internal-faca'), 'row action test id is missing');
-  assert.ok(view.includes('onLogInternalFaca(r, d)'), 'row action is not wired');
+  assert.ok(!view.includes('production-log-internal-faca'), 'the row action test id is still rendered');
+  assert.ok(!view.includes('onLogInternalFaca(r, d)'), 'the row action is still wired');
+  assert.ok(view.includes('production.colNetReject'), 'the defect table lost its last column');
 });
 
 check('KPI deep dive threads a second FACA action', () => {
