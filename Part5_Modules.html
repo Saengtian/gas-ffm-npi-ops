@@ -2496,6 +2496,17 @@ function InternalFacaModal({ initialItem = null, prefill = null, suggestedId = '
               placeholder={tr('internalFaca.driveHint')}
               className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
             />
+            {isOpenableEvidenceUrl(form.driveLink) && (
+              <a
+                href={String(form.driveLink || '').trim()}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+              >
+                <ExternalLink className="w-3 h-3" />
+                {tr('internalFaca.openDrive')}
+              </a>
+            )}
           </div>
 
           {(context || form.sourceRecordIds.length > 0) && (
@@ -2810,6 +2821,17 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = nul
               placeholder={HTTPS_PREFIX + 'drive.google.com/drive/folders/...'}
               className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-mono"
             />
+            {isOpenableEvidenceUrl(form.driveLink) && (
+              <a
+                href={String(form.driveLink || '').trim()}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+              >
+                <ExternalLink className="w-3 h-3" />
+                {tr('feedback.openDrive')}
+              </a>
+            )}
           </div>
 
           {/* 8D Milestone Toggles */}

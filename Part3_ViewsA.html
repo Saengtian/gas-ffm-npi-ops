@@ -4961,6 +4961,17 @@ function GateSignOffView({
                     required
                     className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-blue-500 bg-white dark:bg-slate-900"
                   />
+                  {isOpenableEvidenceUrl(evidenceUrl) && (
+                    <a
+                      href={String(evidenceUrl || '').trim()}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      {t('gate.openDrive')}
+                    </a>
+                  )}
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                     {t('gate.shareFirst')}
                   </p>
