@@ -7,9 +7,16 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@134` (as of 2026-12-14, build `26d0553`) |
+| Version | `@135` (as of 2026-12-14, build `45092cf`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@135` is release @135: the review-fix branch merged to `integration`. The
+Tasks & AIL nav badge now shows the **My Actions urgent count only**
+(previously it fell back to the open AIL task count when urgent was zero),
+and `README.md` is corrected to match — 16 sidebar entries with My Actions
+described as a tab inside Tasks & AIL rather than a top-level view. (clasp
+created version 135 and the deployment serves 135, build `45092cf`.)
 
 `@134` is release @134: the org-seed branch merged to `integration`. The
 seed organization hierarchy now follows the Division Head chain: **Fujita
