@@ -4350,6 +4350,38 @@ function ganttLinkViolation(succStartIso, predFinishIso) {
 }
 
 /**
+ * Warning bounds for a summary-row save. A summary modal edits only the first
+ * build item's form, while the rendered badge/connector use the aggregate
+ * descriptor dates, so the warn-only toast unions the two (min start, max end)
+ * to never under-warn. Missing rendered bounds are ignored and never
+ * narrow the form values. Callers gate this to summary rows.
+ */
+function ganttSummaryWarnBounds(formStart, formEnd, renderedStart, renderedEnd) {
+  let start = formStart || null;
+  let end = formEnd || null;
+  if (renderedStart && (!start || renderedStart < start)) start = renderedStart;
+  if (renderedEnd && (!end || renderedEnd > end)) end = renderedEnd;
+  return { start, end };
+}
+
+/**
+ * The driving ISO date for a milestone row's save-warning: the one field that
+ * the row's drag/edit actually moves. OK2S falls back to oqcEnd+1 when ok2sEnd
+ * is empty (same rule as the drag path); PBR falls back to the row's rendered
+ * milestoneIso when the form field is empty. Unknown kinds return null.
+ */
+function ganttMilestoneWarnIso(milestoneKind, scheduleForm, milestoneIso) {
+  const form = scheduleForm || {};
+  if (milestoneKind === 'OK2S') {
+    return form.ok2sEnd || (form.oqcEnd ? addDaysIso(form.oqcEnd, 1) : null);
+  }
+  if (milestoneKind === 'PBR') return form.pbr || milestoneIso || null;
+  if (milestoneKind === 'BBR') return form.bbr || null;
+  if (milestoneKind === 'BRR') return form.brrEnd || null;
+  return null;
+}
+
+/**
  * The parts of a usable ISO date: `YYYY-MM-DD` (a trailing time is ignored), and
  * one that survives a UTC round trip. parseIsoDate is deliberately forgiving —
  * it fills in missing parts so scheduling still produces a plan — so formatters
@@ -12549,6 +12581,7 @@ const LANGUAGE_MESSAGES = {
     'view.predictedMih': 'Predicted MIH by line',
     'view.capacityForecast': 'Capacity forecast',
     'view.myActions': 'My Actions',
+    'tasks.ailTab': 'AIL',
     'view.dataQuality': 'Data Quality Queue',
     'view.application': 'Application',
     'view.scopeDefault': 'Scope default',
@@ -13678,6 +13711,7 @@ const LANGUAGE_MESSAGES = {
     'view.predictedMih': 'MIH ที่คาดการณ์รายไลน์',
     'view.capacityForecast': 'พยากรณ์กำลังการผลิต',
     'view.myActions': 'งานของฉัน',
+    'tasks.ailTab': 'AIL',
     'view.dataQuality': 'คิวคุณภาพข้อมูล',
     'view.application': 'แอปพลิเคชัน',
     'view.scopeDefault': 'ขอบเขตเริ่มต้น',
@@ -14807,6 +14841,7 @@ const LANGUAGE_MESSAGES = {
     'view.predictedMih': 'ライン別の予測MIH',
     'view.capacityForecast': 'キャパシティ予測',
     'view.myActions': '自分のアクション',
+    'tasks.ailTab': 'AIL',
     'view.dataQuality': 'データ品質キュー',
     'view.application': 'アプリケーション',
     'view.scopeDefault': '既定のスコープ',

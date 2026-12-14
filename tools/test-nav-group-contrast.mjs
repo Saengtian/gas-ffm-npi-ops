@@ -1,7 +1,7 @@
 /**
- * The expanded sidebar group header must be visually stronger than a closed one.
- * This reads the real JSX source so a future class-string edit cannot silently
- * return `RUN` to the muted treatment that made it look dimmer than its children.
+ * Nav groups are always expanded: each group label is static text and a
+ * separator line above it groups the entries, so every page is one click
+ * away with no collapsible header button to open first.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
 const start = html.indexOf('{navGroups.map');
-const end = html.indexOf('{groupOpen && items.map', start);
+const end = html.indexOf('{items.map((item) => {', start);
 assert.ok(start >= 0 && end > start, 'navGroups renderer block was not found');
 
 const block = html.slice(start, end).replace(/\s+/g, ' ');
@@ -26,13 +26,14 @@ function test(name, fn) {
   }
 }
 
-test('expanded nav group headers use white text while closed headers stay muted', () => {
-  assert.match(
-    block,
-    /groupOpen \? 'text-white' : 'text-slate-400 hover:text-white hover:bg-slate-900'/,
-    'nav-group button must branch on groupOpen with white as the open state'
-  );
+test('nav group labels are always-visible static text separated by lines', () => {
+  assert.ok(block.includes('data-nav-group={group.id}'), 'nav groups must be tagged containers, not header buttons');
+  assert.ok(block.includes('border-t border-slate-700/60'), 'groups must be separated by a line');
+  assert.match(block, /font-bold uppercase tracking-wider text-slate-400/, 'static group label styling missing');
+  assert.ok(!block.includes('aria-expanded'), 'group header must not be a collapsible button');
+  assert.ok(!html.includes('groupOpen'), 'no collapsible group state may remain');
 });
+
 
 test('active nav item styling remains blue with white text', () => {
   assert.ok(

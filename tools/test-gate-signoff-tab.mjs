@@ -85,7 +85,7 @@ check('every gate entry point lands on the tab instead of a nav view', () => {
 check('Gate Sign-Off is gone from the navigation rail', () => {
   assert.ok(!appSrc.includes("id: 'gates'"), 'the gates nav item still exists');
   assert.ok(
-    navGroupsSrc.includes("ids: ['actions', 'tasks', 'feedback']"),
+    navGroupsSrc.includes("ids: ['tasks', 'feedback']"),
     'the Decide group still lists Gate Sign-Off'
   );
   assert.ok(!viewTitlesSrc.includes('gates:'), 'viewTitles still has a gates title');

@@ -3062,7 +3062,7 @@ function BuildTimelineGanttView({
                   projRows.map((r) => ({
                     rowId: r.id,
                     kind: r.kind,
-                    depth: r.depth || 0,
+                    depth: Number.isFinite(r.depth) ? r.depth : undefined,
                     label: taskRowLabel(r),
                     startIso: depRowStartOf(r),
                     endIso: depRowEndOf(r),
@@ -3111,11 +3111,12 @@ function BuildTimelineGanttView({
                   });
                 };
 
+                const DRAGGABLE_MILESTONE_KINDS = ['BBR', 'BRR', 'OK2S', 'PBR'];
                 const isDraggableBar = (row) =>
                   row.kind === 'line' ||
                   row.kind === 'summary' ||
                   row.kind === 'custom' ||
-                  (row.kind === 'milestone' && ['BBR', 'BRR', 'OK2S', 'PBR'].includes(row.milestoneKind));
+                  (row.kind === 'milestone' && DRAGGABLE_MILESTONE_KINDS.includes(row.milestoneKind));
 
                 const handleBarPointerDown = (row) => (e) => {
                   if (e.button !== 0 || !isDraggableBar(row)) return;
@@ -3172,7 +3173,7 @@ function BuildTimelineGanttView({
                     return;
                   }
                   if (row.kind === 'milestone') {
-                    if (!['BBR', 'BRR', 'OK2S', 'PBR'].includes(row.milestoneKind)) return;
+                    if (!DRAGGABLE_MILESTONE_KINDS.includes(row.milestoneKind)) return;
                     const FIELD_ORDER = ['prepStart', 'bbr', 'brrEnd', 'mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr'];
                     const moves = [];
                     let orderBad = false;
@@ -3663,7 +3664,7 @@ function BuildTimelineGanttView({
                                     ? { transform: `translateX(${barDragOffset.offsetPx}px) rotate(45deg)`, zIndex: 30 }
                                     : {})
                                 }}
-                                className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${['BBR', 'BRR', 'OK2S', 'PBR'].includes(taskRow.milestoneKind) ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${DRAGGABLE_MILESTONE_KINDS.includes(taskRow.milestoneKind) ? 'cursor-grab active:cursor-grabbing' : ''}`}
                               />
                             ) : rowStartIso && rowEndIso ? (
                               <div

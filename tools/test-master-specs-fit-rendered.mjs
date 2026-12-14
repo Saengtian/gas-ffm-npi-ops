@@ -35,13 +35,9 @@ const PROBE = `(async () => {
   if (!nav) return { error: 'the app shell did not render a nav', console: FFM.errors.slice(0, 2) };
 
   // Record group, second entry in the rail: Program Setup, Cpk, Costs.
-  const header = [...nav.querySelectorAll('button[aria-expanded]')][2];
-  if (!header) return { error: 'the Record group header was not rendered', console: FFM.errors.slice(0, 2) };
-  if (header.getAttribute('aria-expanded') !== 'true') {
-    header.click();
-    await sleep(300);
-  }
-  const entries = [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header);
+  const container = [...nav.querySelectorAll('[data-nav-group]')][2];
+  if (!container) return { error: 'the Record group was not rendered', console: FFM.errors.slice(0, 2) };
+  const entries = [...container.querySelectorAll('button')];
   if (entries.length !== 3) {
     return { error: 'the Record group rendered ' + entries.length + ' entries', console: FFM.errors.slice(0, 2) };
   }

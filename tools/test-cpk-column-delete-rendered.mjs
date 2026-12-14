@@ -34,12 +34,10 @@ const BOOT = `
   FFM.mount('App', {});
   await sleep(900);
   const tr = FFM.tr;
-  const group = [...document.querySelectorAll('nav button[aria-expanded]')].find(
-    (button) => button.textContent.indexOf(tr('nav.record')) >= 0
+  const group = [...document.querySelectorAll('[data-nav-group]')].find(
+    (container) => container.textContent.indexOf(tr('nav.record')) >= 0
   );
   if (!group) return { error: 'the Record nav group was not rendered' };
-  group.click();
-  await sleep(250);
   const item = [...document.querySelectorAll('nav button')].find(
     (button) => button.textContent.trim() === tr('nav.cpk')
   );

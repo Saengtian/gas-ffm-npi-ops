@@ -112,7 +112,9 @@ check('milestone drop shifts only the driving field per contributing line', () =
 });
 
 check('PBR drags via the allowlists and shifts only pbr', () => {
-  assert.ok(part3.includes("['BBR', 'BRR', 'OK2S', 'PBR']"), 'drag allowlist missing PBR');
+  assert.ok(part3.includes("const DRAGGABLE_MILESTONE_KINDS = ['BBR', 'BRR', 'OK2S', 'PBR']"), 'drag allowlist constant missing PBR');
+  assert.equal(part3.split('DRAGGABLE_MILESTONE_KINDS.includes').length - 1, 3, 'expected 3 allowlist uses (isDraggableBar, drag guard, milestone cursor)');
+  assert.equal(part3.split("['BBR', 'BRR', 'OK2S', 'PBR']").length - 1, 1, 'raw allowlist literal should appear only in the constant definition');
   const start = part3.indexOf('const finishBarDrag');
   const win = part3.slice(start, start + 7000);
   assert.ok(win.includes("'pbr'"), 'PBR driving field missing');

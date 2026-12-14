@@ -42,7 +42,7 @@ const WIDTHS = [
 // renders them (navItems order, filtered per group).
 const GROUPS = [
   { label: 'Run', views: ['overview', 'projects', 'production'] },
-  { label: 'Decide', views: ['actions', 'tasks', 'feedback'] },
+  { label: 'Decide', views: ['tasks', 'feedback'] },
   { label: 'Record', views: ['setup', 'cpk', 'costs'] },
   { label: 'Review', views: ['quality', 'forecast', 'team', 'reports', 'settings'] }
 ];
@@ -55,7 +55,7 @@ const PAGE_VIEWS = GROUPS.flatMap((group) => group.views);
 // tabs carry one ("Projects (4)").
 const PANELS = {
   overview: ['kpiTab.fpy', 'kpiTab.fy', 'kpiTab.eff', 'kpiTab.claims', 'kpiTab.saving', 'kpiTab.mih'],
-  tasks: ['tasks.list', 'tasks.kanban'],
+  tasks: ['tasks.list', 'tasks.kanban', 'view.myActions'],
   production: ['kpiTab.fpy', 'kpiTab.fy', 'kpiTab.uph', 'kpiTab.eff'],
   cpk: ['cpkTab.transposed', 'cpkTab.specs'],
   costs: ['costTab.dashboard', 'costTab.projects', 'costTab.timeline']
@@ -156,24 +156,19 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
   const translatedIn = (node) =>
     config.script ? new RegExp('[' + config.script + ']').test(node.textContent || '') : true;
 
-  const groupHeaders = () => [...nav.querySelectorAll('button[aria-expanded]')];
+  const groupContainers = () => [...nav.querySelectorAll('[data-nav-group]')];
   // The active-program shortcuts are also buttons inside <nav>; only the
   // group's own container holds the page entries for this group.
-  const itemButtons = (header) =>
-    [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header);
+  const itemButtons = (container) => [...container.querySelectorAll('button')];
 
   const results = [];
   const panelResults = [];
   for (let g = 0; g < groups.length; g++) {
-    const header = groupHeaders()[g];
-    if (!header) return { error: 'group header ' + g + ' (' + groups[g].label + ') was not rendered', console: FFM.errors.slice(0, 2) };
-    if (header.getAttribute('aria-expanded') !== 'true') {
-      header.click();
-      await sleep(300);
-    }
+    const container = groupContainers()[g];
+    if (!container) return { error: 'group container ' + g + ' (' + groups[g].label + ') was not rendered', console: FFM.errors.slice(0, 2) };
 
     const ids = groups[g].views;
-    const rendered = itemButtons(header);
+    const rendered = itemButtons(container);
     if (rendered.length !== ids.length) {
       return {
         error: 'group ' + groups[g].label + ' rendered ' + rendered.length + ' entries, expected ' + ids.length,
@@ -184,15 +179,7 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
       if (targets && !targets.includes(id)) continue;
-      // Navigation can collapse the group on the way out; re-open and re-read
-      // the entries immediately before every click rather than once per group.
-      let currentHeader = groupHeaders()[g];
-      if (currentHeader.getAttribute('aria-expanded') !== 'true') {
-        currentHeader.click();
-        await sleep(300);
-        currentHeader = groupHeaders()[g];
-      }
-      const entries = itemButtons(currentHeader);
+      const entries = itemButtons(groupContainers()[g]);
       const button = entries[i];
       if (!button) {
         return {
@@ -280,6 +267,12 @@ const walkProbe = (options) => `(async (groups, panels, timeline, config) => {
               ...measure(),
               console: FFM.errors.slice(0, 2)
             });
+          }
+          const myActionsTab = [...main.querySelectorAll('button')].find((candidate) => (candidate.textContent || '').trim().startsWith(tr('view.myActions')));
+          if (myActionsTab) {
+            myActionsTab.click();
+            await sleep(300);
+            panelResults.push({ view: id, label: (myActionsTab.textContent || '').trim(), translated: translatedIn(main), textLength: main.textContent.length, ...measure(), console: FFM.errors.slice(0, 2) });
           }
         } else {
           const findTab = (root, label) =>

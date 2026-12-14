@@ -58,10 +58,8 @@ const PROBE = `(async () => {
   FFM.mount('App', {});
   await sleep(600);
 
-  const record = navButton('record');
+  const record = document.querySelector('[data-nav-group="record"]');
   if (!record) return { error: 'the Record navigation group was not rendered', console: FFM.errors.slice(0, 2) };
-  record.click();
-  await sleep(250);
 
   const costNav = navButton('projects & cost saving');
   if (!costNav) return { error: 'the cost-saving navigation item was not rendered', console: FFM.errors.slice(0, 2) };

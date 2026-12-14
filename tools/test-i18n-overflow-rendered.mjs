@@ -36,7 +36,7 @@ const SCOPE_WIDTHS = [390, 768, 1024, 1280];
 // The rail's four groups, with each group's entries in render order.
 const GROUPS = [
   ['overview', 'projects', 'production'],
-  ['actions', 'tasks', 'feedback'],
+  ['tasks', 'feedback'],
   ['setup', 'cpk', 'costs'],
   ['quality', 'forecast', 'team', 'reports', 'settings']
 ];
@@ -48,13 +48,9 @@ const SWITCH_PROBE = (label) => `(async () => {
   await sleep(500);
 
   const nav = document.querySelector('nav');
-  const header = [...nav.querySelectorAll('button[aria-expanded]')][3];
-  if (!header) return { error: 'the Review group header was not rendered' };
-  if (header.getAttribute('aria-expanded') !== 'true') {
-    header.click();
-    await sleep(300);
-  }
-  const entries = [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header);
+  const container = [...nav.querySelectorAll('[data-nav-group]')][3];
+  if (!container) return { error: 'the Review group container was not rendered' };
+  const entries = [...container.querySelectorAll('button')];
   if (entries.length !== 5) return { error: 'the Review group rendered ' + entries.length + ' entries' };
   entries[4].click();
   await sleep(500);
@@ -79,19 +75,14 @@ const WALK_PROBE = `(async () => {
   const nav = document.querySelector('nav');
   if (!nav) return { error: 'the app shell did not render a nav' };
 
-  const headers = () => [...nav.querySelectorAll('button[aria-expanded]')];
+  const containers = () => [...nav.querySelectorAll('[data-nav-group]')];
   const views = [];
   for (let g = 0; g < 4; g++) {
-    let header = headers()[g];
-    if (header.getAttribute('aria-expanded') !== 'true') {
-      header.click();
-      await sleep(250);
-      header = headers()[g];
-    }
+    const container = containers()[g];
 
     const ids = ${JSON.stringify(GROUPS)}[g];
-    const entryAt = (i) => [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header)[i];
-    const firstCount = [...header.parentElement.querySelectorAll('button')].filter((button) => button !== header).length;
+    const entryAt = (i) => [...container.querySelectorAll('button')][i];
+    const firstCount = [...container.querySelectorAll('button')].length;
     if (firstCount !== ids.length) {
       return { error: 'group ' + g + ' rendered ' + firstCount + ' entries, expected ' + ids.length };
     }
@@ -266,7 +257,7 @@ try {
           walks.set(`${code}@${width}`, views);
 
           test(`every view and table rendered in ${code} at ${width}px`, () => {
-            assert.equal(views.length, 16, `only ${views.length} page views were visited`);
+            assert.equal(views.length, 15, `only ${views.length} page views were visited`);
             if (code === 'th') assert.ok(walked.thai > 10, 'the page kept English text after switching to Thai');
             if (code === 'ja') assert.ok(walked.kana > 10, 'the page kept English text after switching to Japanese');
             assert.ok(views.some((view) => view.tables.length > 0), 'no table rendered in any view');

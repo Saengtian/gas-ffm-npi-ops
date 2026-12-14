@@ -45,21 +45,24 @@ const api = new Function(
     extractFunction(dataSrc, 'parseIsoDate'),
     extractFunction(dataSrc, 'isoDateParts'),
     extractFunction(dataSrc, 'firstIsoDateIn'),
+    extractFunction(dataSrc, 'addDaysIso'),
     extractOptional(dataSrc, 'ganttTaskMetaKey'),
     extractOptional(dataSrc, 'normalizeGanttTaskMeta'),
     extractOptional(dataSrc, 'ganttTaskMetaFor'),
     extractOptional(dataSrc, 'defaultGanttAssignee'),
     extractOptional(dataSrc, 'ganttLinkViolation'),
+    extractOptional(dataSrc, 'ganttSummaryWarnBounds'),
+    extractOptional(dataSrc, 'ganttMilestoneWarnIso'),
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
     extractOptional(dataSrc, 'ganttPredecessorOptions'),
     extractOptional(dataSrc, 'projectDeletionImpact'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, pruneProjectFromWorkspace,
+  defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, pruneProjectFromWorkspace,
   ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
@@ -310,13 +313,41 @@ check('Part2 handleSaveTask saves meta and warns on dependency violations', () =
   assert.ok(win.includes("'warning'"), 'toast is not warning tone');
 });
 
-check('Part2 milestone warn uses pbr for PBR targets', () => {
+check('Part2 milestone warn uses the driving milestone date (behavioural)', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
   const win = part2Src.slice(start, start + 3000);
-  assert.ok(win.includes("target.milestoneKind === 'PBR'"), 'PBR warn branch missing');
-  assert.ok(win.includes('scheduleForm.pbr'), 'PBR warn does not read scheduleForm.pbr');
-  assert.ok(win.includes('target.milestoneIso'), 'PBR warn lacks milestoneIso fallback');
+  assert.ok(win.includes('ganttMilestoneWarnIso('), 'milestone warn helper not used');
+  assert.equal(
+    ganttMilestoneWarnIso('PBR', { pbr: '2026-02-10' }, '2026-02-01'),
+    '2026-02-10',
+    'PBR must warn on scheduleForm.pbr'
+  );
+  assert.equal(
+    ganttMilestoneWarnIso('PBR', {}, '2026-02-01'),
+    '2026-02-01',
+    'PBR must fall back to milestoneIso when form.pbr is empty'
+  );
+  assert.equal(
+    ganttMilestoneWarnIso('BBR', { bbr: '2026-03-01', brrEnd: '2026-04-01' }, null),
+    '2026-03-01',
+    'BBR must warn on bbr (not brrEnd)'
+  );
+  assert.equal(
+    ganttMilestoneWarnIso('BRR', { brrEnd: '2026-04-01' }, null),
+    '2026-04-01',
+    'BRR must warn on brrEnd'
+  );
+  assert.equal(
+    ganttMilestoneWarnIso('OK2S', { ok2sEnd: '2026-05-01', oqcEnd: '2026-04-30' }, null),
+    '2026-05-01',
+    'OK2S must prefer ok2sEnd'
+  );
+  assert.equal(
+    ganttMilestoneWarnIso('OK2S', { ok2sEnd: '', oqcEnd: '2026-04-30' }, null),
+    '2026-05-01',
+    'OK2S must fall back to oqcEnd+1 when ok2sEnd is empty'
+  );
 });
 
 check('Part2 summary save warn unions form dates with the rendered aggregate', () => {
@@ -325,6 +356,11 @@ check('Part2 summary save warn unions form dates with the rendered aggregate', (
   const win = part2Src.slice(start, start + 3000);
   assert.ok(win.includes("target.kind === 'summary'"), 'summary union gate missing');
   assert.ok(win.includes('d.rowId === target.rowId'), 'own-descriptor lookup missing');
+  assert.ok(win.includes('ganttSummaryWarnBounds('), 'summary union helper not used');
+  const union = ganttSummaryWarnBounds('2026-01-10', '2026-01-15', '2026-01-05', '2026-01-20');
+  assert.deepEqual(union, { start: '2026-01-05', end: '2026-01-20' }, 'summary bounds must widen to min start / max end');
+  const partial = ganttSummaryWarnBounds('2026-01-10', '2026-01-15', '2026-01-12', null);
+  assert.deepEqual(partial, { start: '2026-01-10', end: '2026-01-15' }, 'missing rendered bounds must not narrow form bounds');
 });
 
 check('Part2 modal render wires handleSaveTask; task opener enriches meta', () => {
@@ -526,13 +562,33 @@ check('M1+: equal scope with differing depth excluded, missing depth keeps legac
   const out = ganttPredecessorOptions(rows, 't', ['a'], { kind: 'line', depth: 1 });
   assert.deepEqual(out.map((o) => o.rowId), ['peer', 'plain'],
     'depth mismatch on equal scope excluded; row without depth stays eligible as today');
+  const legacy = ganttPredecessorOptions(
+    [
+      { rowId: 'anc', label: 'A', startIso: '2026-01-01', rowKeys: ['a'], kind: 'summary', depth: 0 },
+      { rowId: 'plain', label: 'X', startIso: '2026-01-01', rowKeys: ['a'] }
+    ],
+    't',
+    ['a'],
+    { kind: 'line' }
+  );
+  assert.deepEqual(legacy.map((o) => o.rowId), ['anc', 'plain'],
+    'missing target depth falls back to legacy subset-only behaviour');
+});
+
+check('M1+: UI passes undefined (not 0) when depth is unknown, so legacy path is reachable', () => {
+  const start = part3Src.indexOf('const buildTaskDescriptors');
+  const win = part3Src.slice(start, start + 900);
+  assert.ok(win.includes('depth: Number.isFinite(r.depth) ? r.depth : undefined'), 'descriptor coerces missing depth to 0');
+  const modal = modalSlice();
+  assert.ok(modal.includes('const resolvedDepth ='), 'modal does not compute a resolvedDepth');
+  assert.ok(!modal.includes('target.depth ?? 0'), 'modal still defaults unknown depth to 0');
 });
 
 check('M1+: descriptors carry kind/depth; modal passes targetInfo and splits excluded vs missing', () => {
   const start = part3Src.indexOf('const buildTaskDescriptors');
   const win = part3Src.slice(start, start + 900);
   assert.ok(win.includes('kind: r.kind'), 'descriptor kind missing');
-  assert.ok(win.includes('depth: r.depth'), 'descriptor depth missing');
+  assert.ok(win.includes('depth: Number.isFinite(r.depth) ? r.depth : undefined'), 'descriptor coerces missing depth to 0');
   const modal = modalSlice();
   assert.ok(modal.includes('targetInfo'), 'modal does not pass targetInfo to ganttPredecessorOptions');
   assert.ok(modal.includes("tr('ganttTask.excludedPredecessor')"), 'excluded-predecessor placeholder missing');

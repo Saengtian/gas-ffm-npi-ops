@@ -5830,6 +5830,55 @@ function TeamMembersView({
     return map;
   }, [members]);
 
+  // Organization tree: level = length of the reportsTo chain (cycle-safe), and
+  // a depth-first order so each manager is immediately followed by their team.
+  // Computed on the full roster so filtering never changes a member's level.
+  const { depthById, orderById } = useMemo(() => {
+    const byId = {};
+    members.forEach((member) => {
+      byId[member.id] = member;
+    });
+    const depthById = {};
+    members.forEach((member) => {
+      let depth = 0;
+      const seen = new Set([member.id]);
+      let current = member;
+      while (current && current.reportsTo && byId[current.reportsTo] && !seen.has(current.reportsTo)) {
+        depth += 1;
+        seen.add(current.reportsTo);
+        current = byId[current.reportsTo];
+      }
+      depthById[member.id] = depth;
+    });
+    const orderById = {};
+    const visited = new Set();
+    let next = 0;
+    const visit = (member) => {
+      if (!member || visited.has(member.id)) return;
+      visited.add(member.id);
+      orderById[member.id] = next;
+      next += 1;
+      members
+        .filter((child) => child.reportsTo === member.id && child.id !== member.id)
+        .forEach(visit);
+    };
+    members
+      .filter((member) => !member.reportsTo || !byId[member.reportsTo] || member.reportsTo === member.id)
+      .forEach(visit);
+    members.forEach((member) => {
+      if (!visited.has(member.id)) {
+        orderById[member.id] = next;
+        next += 1;
+        visited.add(member.id);
+      }
+    });
+    return { depthById, orderById };
+  }, [members]);
+
+  const treeRows = [...rows].sort(
+    (a, b) => (orderById[a.member.id] ?? 0) - (orderById[b.member.id] ?? 0)
+  );
+
   // Open work nobody on the roster owns. Personal counts cannot show it, so the
   // board lists it here — one row per task, soonest due first.
   const unassignedTasks = useMemo(() => {
@@ -6165,10 +6214,23 @@ function TeamMembersView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map(({ member, workload, unmatchedKeys, external }) => (
+                {treeRows.map(({ member, workload, unmatchedKeys, external }) => (
                   <tr key={member.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors">
                     <td className="px-4 py-2.5">
-                      <div className="font-bold text-slate-900 dark:text-slate-100">{member.name}</div>
+                      <div
+                        className="font-bold text-slate-900 dark:text-slate-100"
+                        style={{ paddingLeft: (depthById[member.id] || 0) * 18 }}
+                      >
+                        {(depthById[member.id] || 0) > 0 && (
+                          <span aria-hidden="true" className="font-normal text-slate-400">
+                            {'└ '}
+                          </span>
+                        )}
+                        {member.name}
+                        <span className="ml-2 text-[11px] font-normal text-slate-400">
+                          Level {depthById[member.id] || 0}
+                        </span>
+                      </div>
                       {String(member.email || '').trim() ? (
                         <a
                           href={`mailto:${encodeURIComponent(String(member.email || '').trim())}`}

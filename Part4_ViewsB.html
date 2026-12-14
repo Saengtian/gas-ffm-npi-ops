@@ -3886,7 +3886,9 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
   const targetDescriptor = (siblingRows || []).find((s) => s.rowId === target.rowId);
   const targetRowKeys = targetDescriptor?.rowKeys || target.rowKeys || [];
-  const targetInfo = { kind: targetDescriptor?.kind || target.kind, depth: targetDescriptor?.depth ?? target.depth ?? 0 };
+  const resolvedDepth =
+    targetDescriptor && Number.isFinite(targetDescriptor.depth) ? targetDescriptor.depth : undefined;
+  const targetInfo = { kind: targetDescriptor?.kind || target.kind, depth: resolvedDepth };
   const predecessorOptions = ganttPredecessorOptions(siblingRows || [], target.rowId, targetRowKeys, targetInfo);
   const predecessorMissing = Boolean(
     predecessorKey &&
