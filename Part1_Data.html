@@ -1512,11 +1512,13 @@ const TEAM_ROLES = [
   'Engineering · Head-section',
   'NPI Engineer',
   'Quality Manager',
+  'Quality Head',
   'QNPI',
   'IPQC',
   'IQC/SQE',
   'Production',
-  'Maintenance'
+  'Maintenance',
+  'Division Head'
 ];
 
 // Seeded from the plant's team sheet: who reports to whom, and which products each
@@ -1526,7 +1528,7 @@ const TEAM_ROLES = [
 // board and workload scope by; the Product Master carries the authoritative PL /
 // PE for a model and is read first.
 const INITIAL_TEAM_MEMBERS = [
-  { id: 'TM-01', name: 'Horikawa', role: 'Engineering Manager', reportsTo: '', email: '', products: [] },
+  { id: 'TM-01', name: 'Horikawa', role: 'Engineering Manager', reportsTo: 'TM-22', email: '', products: [] },
   { id: 'TM-02', name: 'Saengtian', role: 'Program Leader · Head-section', reportsTo: 'TM-01', email: '', products: [] },
   { id: 'TM-03', name: 'Piyasak', role: 'Program Leader', reportsTo: 'TM-02', email: '', products: ['MB16"'] },
   { id: 'TM-04', name: 'Touchakorn', role: 'Program Leader', reportsTo: 'TM-02', email: '', products: ['MB14"'] },
@@ -1538,16 +1540,16 @@ const INITIAL_TEAM_MEMBERS = [
   { id: 'TM-10', name: 'Kanpitcha', role: 'NPI Engineer', reportsTo: 'TM-06', email: '', products: [], externalProducts: ['X3721'] },
   { id: 'TM-11', name: 'Rungnapa', role: 'NPI Engineer', reportsTo: 'TM-06', email: '', products: [], externalProducts: ['X3784', 'X2689'] },
   { id: 'TM-12', name: 'Patcharapong', role: 'NPI Engineer', reportsTo: 'TM-06', email: '', products: ['X4151', 'X4026'] },
-  { id: 'TM-13', name: 'Ronilo', role: 'Quality Manager', reportsTo: 'TM-01', email: '', products: [] },
-  { id: 'TM-14', name: 'Panida', role: 'Quality Manager', reportsTo: 'TM-01', email: '', products: [] },
+  { id: 'TM-13', name: 'Ronilo', role: 'Quality Manager', reportsTo: 'TM-22', email: '', products: [] },
+  { id: 'TM-14', name: 'Panida', role: 'Quality Head', reportsTo: 'TM-13', email: '', products: [] },
   { id: 'TM-15', name: 'Anakepong', role: 'QNPI', reportsTo: 'TM-13', email: '', products: [] },
   { id: 'TM-16', name: 'Panthong', role: 'QNPI', reportsTo: 'TM-13', email: '', products: [] },
-  { id: 'TM-17', name: 'Sasiwimon', role: 'IPQC', reportsTo: 'TM-13', email: '', products: [] },
-  { id: 'TM-18', name: 'Arrisara', role: 'IPQC', reportsTo: 'TM-13', email: '', products: [] },
-  { id: 'TM-19', name: 'Phatharachai', role: 'IQC/SQE', reportsTo: 'TM-13', email: '', products: [] },
+  { id: 'TM-17', name: 'Sasiwimon', role: 'IPQC', reportsTo: 'TM-14', email: '', products: [] },
+  { id: 'TM-18', name: 'Arrisara', role: 'IPQC', reportsTo: 'TM-14', email: '', products: [] },
+  { id: 'TM-19', name: 'Phatharachai', role: 'IQC/SQE', reportsTo: 'TM-14', email: '', products: [] },
   { id: 'TM-20', name: 'Suwannee', role: 'Production', reportsTo: 'TM-01', email: '', products: [] },
   { id: 'TM-21', name: 'Narut', role: 'Maintenance', reportsTo: 'TM-01', email: '', products: [] },
-  { id: 'TM-22', name: 'Fujita', role: 'Quality Manager', reportsTo: 'TM-01', email: '', products: [] }
+  { id: 'TM-22', name: 'Fujita', role: 'Division Head', reportsTo: '', email: '', products: [] }
 ];
 
 // A free-text owner is written as people write it — "Patcharapong J." — so the
