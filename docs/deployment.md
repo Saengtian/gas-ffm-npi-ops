@@ -7,9 +7,33 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@127` (as of 2026-12-13, build `44ff2e6`) |
+| Version | `@129` (as of 2026-12-14, build `39f7949`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@129` is release @128: the Gantt task-interaction branch merged to
+`integration`. The **Days-scale column header shows the weekday letter**
+(`M T W T F S S`) under the day number, with `w` for a working day and `h`
+for a Master-Calendar holiday (guarded by
+`tools/test-gantt-working-days.mjs`), and the **chart pane is a bounded
+dual-scroll surface** so the column header row stays frozen while scrolling.
+**Task bars and milestones are editable by click and drag**: clicking opens
+one task modal (schedule dates, assignee defaulting to the project PL,
+status, manual progress %, predecessor setup) instead of gate sign-off, and
+milestones drag by their driving date. Per-row meta persists in the new
+`ganttTaskMeta` workspace map (client-normalized, Code.js pass-through
+slice); manual progress overrides gate-derived progress for that row, and a
+stored predecessor draws a warn-only connection line — rose with badge and
+toast when the successor starts before the predecessor finishes (guarded by
+`tools/test-gantt-task-meta.mjs` and `tools/test-gantt-drag.mjs`). Riding
+along on the same branch: pasted Google Drive links open on click in the
+Internal FACA, feedback and gate-evidence fields, and section snapshots
+retry through a data URI when the preview browser taints a blob-SVG canvas.
+A whole-branch review fix pass corrected the custom-row identity routing,
+per-kind save-warning dates, violated-connector geometry, assignee
+clearing, milestone neighbour guards, and full-height Gantt snapshots.
+(clasp created version 128 and the deployment then updated to 129 from the
+same pushed code; the deployment serves 129, build `39f7949`.)
 
 `@127` is release @126: nine commits merged from `task/subtasks-chip`.
 **Stage checklists open from the Gantt hover cluster** — the Subtasks chip on
