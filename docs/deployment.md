@@ -7,9 +7,20 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@133` (as of 2026-12-14, build `f5dffc2`) |
+| Version | `@134` (as of 2026-12-14, build `26d0553`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@134` is release @134: the org-seed branch merged to `integration`. The
+seed organization hierarchy now follows the Division Head chain: **Fujita
+(Division Head) is Level 0**, Horikawa (Engineering Manager) and Ronilo
+(Quality Manager) report to him at Level 1, and **Panida is Quality Head**
+at Level 2 under Ronilo, with the IPQC and IQC/SQE members reporting to
+her at Level 3 (Saengtian and Teradech become Level 2 under Horikawa).
+This seed only applies to fresh workspaces; an existing saved roster keeps
+its stored roles and `reportsTo` until reassigned in the Team view, where
+the tree display updates automatically. (clasp created version 134 and
+the deployment serves 134, build `26d0553`.)
 
 `@133` is release @133: the Gantt remaining-cleanup branch merged to
 `integration`. **My Actions moved into Tasks & AIL** as a dedicated tab
