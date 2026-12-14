@@ -7,9 +7,27 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@131` (as of 2026-12-14, build `d69c2f0`) |
+| Version | `@133` (as of 2026-12-14, build `f5dffc2`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@133` is release @133: the Gantt remaining-cleanup branch merged to
+`integration`. **My Actions moved into Tasks & AIL** as a dedicated tab
+(`ail` / `myActions` tabs); the top-level nav item is gone, the urgent
+count rides the Tasks & AIL nav badge and the tab button, old `actions`
+deep links land on the My Actions tab, task deep-links open the drawer in
+the AIL tab, and a **My Actions button sits in the notification-bell
+panel** header (guarded by `tools/test-gantt-task-meta.mjs` and the
+rendered nav/i18n overflow probes). The **sidebar groups are always
+expanded**, separated by a line — no more collapsible headers. The
+**Team & Workload roster renders as an organization tree** from the
+stored `reportsTo` chain (indentation plus a `Level N` label per row).
+The Gantt deferred review minors are closed: predecessor depth preserves
+unknown rows (legacy missing-depth path reachable), the draggable
+milestone allowlist is one shared constant, and the summary/milestone
+save-warning bounds are behavioural helpers tested end to end. (clasp
+created version 133 and the deployment serves 133, build `f5dffc2`;
+version 132 was created pre-push from older code and left unused.)
 
 `@129` is release @128: the Gantt task-interaction branch merged to
 `integration`. The **Days-scale column header shows the weekday letter**
