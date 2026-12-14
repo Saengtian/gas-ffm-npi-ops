@@ -1084,8 +1084,6 @@ function App() {
     holidays
   });
 
-  const handleSaveHolidays = (list) => setHolidays(normalizeHolidays(list));
-
   const hydrateFromPayload = (data) => {
     if (!data || typeof data !== 'object') return null;
     let frozenLimits = 0;
@@ -5963,8 +5961,6 @@ function App() {
                     canEdit={canEditWorkspace}
                     onSaveProduct={handleSaveProduct}
                     onDeleteProduct={handleDeleteProduct}
-                    holidays={holidays}
-                    onSaveHolidays={handleSaveHolidays}
                   />
                 );
               default:
