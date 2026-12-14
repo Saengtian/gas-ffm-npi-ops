@@ -2968,6 +2968,13 @@ function App() {
         null;
     }
     const descriptors = target.descriptors || [];
+    if (target.kind === 'summary') {
+      const selfDesc = descriptors.find((d) => d.rowId === target.rowId);
+      if (selfDesc) {
+        if (selfDesc.startIso && (!newStart || selfDesc.startIso < newStart)) newStart = selfDesc.startIso;
+        if (selfDesc.endIso && (!newFinish || selfDesc.endIso > newFinish)) newFinish = selfDesc.endIso;
+      }
+    }
     const selfKey = target.rowId ? ganttTaskMetaKey(projectId, target.rowId) : null;
     const predKey =
       metaPatch && metaPatch.predecessorKey !== undefined

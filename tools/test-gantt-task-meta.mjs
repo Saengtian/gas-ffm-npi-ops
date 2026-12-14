@@ -319,6 +319,14 @@ check('Part2 milestone warn uses pbr for PBR targets', () => {
   assert.ok(win.includes('target.milestoneIso'), 'PBR warn lacks milestoneIso fallback');
 });
 
+check('Part2 summary save warn unions form dates with the rendered aggregate', () => {
+  const start = part2Src.indexOf('const handleSaveTask =');
+  assert.ok(start !== -1, 'handleSaveTask not found');
+  const win = part2Src.slice(start, start + 3000);
+  assert.ok(win.includes("target.kind === 'summary'"), 'summary union gate missing');
+  assert.ok(win.includes('d.rowId === target.rowId'), 'own-descriptor lookup missing');
+});
+
 check('Part2 modal render wires handleSaveTask; task opener enriches meta', () => {
   assert.ok(part2Src.includes('handleSaveTask(editingScheduleTarget'), 'modal submit does not route through handleSaveTask');
   const start = part2Src.indexOf('const handleOpenTask');
