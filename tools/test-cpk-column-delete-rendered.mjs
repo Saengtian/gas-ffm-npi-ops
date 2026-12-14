@@ -34,9 +34,7 @@ const BOOT = `
   FFM.mount('App', {});
   await sleep(900);
   const tr = FFM.tr;
-  const group = [...document.querySelectorAll('[data-nav-group]')].find(
-    (container) => container.textContent.indexOf(tr('nav.record')) >= 0
-  );
+  const group = document.querySelector('[data-nav-group="record"]');
   if (!group) return { error: 'the Record nav group was not rendered' };
   const item = [...document.querySelectorAll('nav button')].find(
     (button) => button.textContent.trim() === tr('nav.cpk')

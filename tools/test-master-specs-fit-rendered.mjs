@@ -34,8 +34,8 @@ const PROBE = `(async () => {
   const nav = document.querySelector('nav');
   if (!nav) return { error: 'the app shell did not render a nav', console: FFM.errors.slice(0, 2) };
 
-  // Record group, second entry in the rail: Program Setup, Cpk, Costs.
-  const container = [...nav.querySelectorAll('[data-nav-group]')][2];
+  // Record group in the rail: Program Setup, Cpk, Costs.
+  const container = nav.querySelector('[data-nav-group="record"]');
   if (!container) return { error: 'the Record group was not rendered', console: FFM.errors.slice(0, 2) };
   const entries = [...container.querySelectorAll('button')];
   if (entries.length !== 3) {

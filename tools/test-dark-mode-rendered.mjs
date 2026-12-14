@@ -125,7 +125,7 @@ const TABLE_PROBE = `(async () => {
 ${HELPERS}
 
   const nav = document.querySelector('nav');
-  const container = [...nav.querySelectorAll('[data-nav-group]')][2];
+  const container = nav.querySelector('[data-nav-group="record"]');
   if (!container) return { error: 'the Record group was not rendered', console: FFM.errors.slice(0, 2) };
   const entries = [...container.querySelectorAll('button')];
   if (entries.length !== 3) return { error: 'the Record group rendered ' + entries.length + ' entries' };
@@ -171,7 +171,7 @@ const SETUP_PROBE = `(async () => {
 ${HELPERS}
 
   const nav = document.querySelector('nav');
-  const container = [...nav.querySelectorAll('[data-nav-group]')][2];
+  const container = nav.querySelector('[data-nav-group="record"]');
   if (!container) return { error: 'the Record group was not rendered', console: FFM.errors.slice(0, 2) };
   const entries = [...container.querySelectorAll('button')];
   entries[0].click();

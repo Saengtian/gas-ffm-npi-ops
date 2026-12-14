@@ -933,7 +933,7 @@ function App() {
   // Tasks & AIL hosts both the AIL manager and the My Actions queue as tabs.
   const [tasksTab, setTasksTab] = useState('ail');
   const tasksTabForView = (view) =>
-    view === 'actions' || view === 'my-actions' ? 'myActions' : view === 'tasks' ? 'ail' : null;
+    view === 'actions' ? 'myActions' : view === 'tasks' ? 'ail' : null;
   const switchView = (view) => {
     if (view === 'timeline' || view === 'gates' || view === 'ledger') {
       setProjectsTab(view === 'gates' ? 'gate' : view === 'ledger' ? 'ledger' : 'timeline');

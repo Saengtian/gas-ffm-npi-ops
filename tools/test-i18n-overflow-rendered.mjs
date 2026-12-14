@@ -48,7 +48,7 @@ const SWITCH_PROBE = (label) => `(async () => {
   await sleep(500);
 
   const nav = document.querySelector('nav');
-  const container = [...nav.querySelectorAll('[data-nav-group]')][3];
+  const container = nav.querySelector('[data-nav-group="review"]');
   if (!container) return { error: 'the Review group container was not rendered' };
   const entries = [...container.querySelectorAll('button')];
   if (entries.length !== 5) return { error: 'the Review group rendered ' + entries.length + ' entries' };
