@@ -81,6 +81,11 @@ check('milestone rows carry milestoneKind and contributing lineKeys', () => {
   const ok2s = part1.slice(ok2sStart, ok2sStart + 700);
   assert.ok(ok2s.includes("milestoneKind: 'OK2S'"), 'OK2S milestoneKind missing');
   assert.ok(ok2s.includes('lineKeys: rowKeys'), 'OK2S lineKeys missing');
+  const pbrStart = part1.indexOf('id: `${project.id}-pbr`');
+  assert.ok(pbrStart !== -1, 'PBR milestone row not found');
+  const pbr = part1.slice(pbrStart, pbrStart + 700);
+  assert.ok(pbr.includes("milestoneKind: 'PBR'"), 'PBR milestoneKind missing');
+  assert.ok(pbr.includes('lineKeys: allRowKeys'), 'PBR lineKeys missing');
 });
 
 check('milestones drag with the bar pointer handlers', () => {
@@ -104,6 +109,15 @@ check('milestone drop shifts only the driving field per contributing line', () =
   assert.ok(win.includes("'ok2sEnd'") && win.includes("'oqcEnd'"), 'OK2S driving-field fallback missing');
   assert.ok(win.includes('const shifted = addDaysIso(sched[field], deltaDays)'), 'driving field value not shifted');
   assert.ok(win.includes('[field]: shifted'), 'driving field not shifted alone');
+});
+
+check('PBR drags via the allowlists and shifts only pbr', () => {
+  assert.ok(part3.includes("['BBR', 'BRR', 'OK2S', 'PBR']"), 'drag allowlist missing PBR');
+  const start = part3.indexOf('const finishBarDrag');
+  const win = part3.slice(start, start + 7000);
+  assert.ok(win.includes("'pbr'"), 'PBR driving field missing');
+  assert.ok(win.includes("'mih', 'pbr']"), 'pbr must stay last in FIELD_ORDER');
+  assert.ok(win.includes('if (!sched[field]) return'), 'lines without the driving field must be skipped');
 });
 
 check('drag finish warns once when a dependency link would violate', () => {

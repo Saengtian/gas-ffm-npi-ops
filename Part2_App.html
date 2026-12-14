@@ -2950,6 +2950,8 @@ function App() {
       const driving =
         target.milestoneKind === 'OK2S'
           ? scheduleForm.ok2sEnd || (scheduleForm.oqcEnd ? addDaysIso(scheduleForm.oqcEnd, 1) : null)
+          : target.milestoneKind === 'PBR'
+          ? scheduleForm.pbr || target.milestoneIso || null
           : target.milestoneKind === 'BBR'
           ? scheduleForm.bbr
           : scheduleForm.brrEnd;

@@ -3102,6 +3102,7 @@ function BuildTimelineGanttView({
                     kind: taskRow.kind,
                     customId: taskRow.customId,
                     milestoneKind: taskRow.milestoneKind,
+                    milestoneIso: taskRow.milestoneIso,
                     siblingRows: descriptors,
                     descriptors,
                     meta: ganttTaskMetaFor(ganttTaskMeta, projectArg.id, taskRow.id)
@@ -3112,7 +3113,7 @@ function BuildTimelineGanttView({
                   row.kind === 'line' ||
                   row.kind === 'summary' ||
                   row.kind === 'custom' ||
-                  (row.kind === 'milestone' && ['BBR', 'BRR', 'OK2S'].includes(row.milestoneKind));
+                  (row.kind === 'milestone' && ['BBR', 'BRR', 'OK2S', 'PBR'].includes(row.milestoneKind));
 
                 const handleBarPointerDown = (row) => (e) => {
                   if (e.button !== 0 || !isDraggableBar(row)) return;
@@ -3169,7 +3170,7 @@ function BuildTimelineGanttView({
                     return;
                   }
                   if (row.kind === 'milestone') {
-                    if (!['BBR', 'BRR', 'OK2S'].includes(row.milestoneKind)) return;
+                    if (!['BBR', 'BRR', 'OK2S', 'PBR'].includes(row.milestoneKind)) return;
                     const FIELD_ORDER = ['prepStart', 'bbr', 'brrEnd', 'mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr'];
                     const moves = [];
                     let orderBad = false;
@@ -3182,6 +3183,8 @@ function BuildTimelineGanttView({
                             : 'oqcEnd'
                           : row.milestoneKind === 'BBR'
                           ? 'bbr'
+                          : row.milestoneKind === 'PBR'
+                          ? 'pbr'
                           : 'brrEnd';
                       if (!sched[field]) return;
                       const shifted = addDaysIso(sched[field], deltaDays);
@@ -3658,7 +3661,7 @@ function BuildTimelineGanttView({
                                     ? { transform: `translateX(${barDragOffset.offsetPx}px) rotate(45deg)`, zIndex: 30 }
                                     : {})
                                 }}
-                                className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${['BBR', 'BRR', 'OK2S'].includes(taskRow.milestoneKind) ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${['BBR', 'BRR', 'OK2S', 'PBR'].includes(taskRow.milestoneKind) ? 'cursor-grab active:cursor-grabbing' : ''}`}
                               />
                             ) : rowStartIso && rowEndIso ? (
                               <div

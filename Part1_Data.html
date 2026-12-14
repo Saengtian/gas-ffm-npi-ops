@@ -5088,9 +5088,11 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     kind: 'milestone',
     label: 'PBR',
     depth: 0,
+    milestoneKind: 'PBR',
     milestoneIso: maxPbr,
     gateId: 'pbr',
     primaryLineKey: builds[builds.length - 1].primaryLineKey,
+    lineKeys: allRowKeys,
     rowKeys: allRowKeys,
     hasHold: false
   });

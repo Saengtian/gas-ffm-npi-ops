@@ -309,6 +309,15 @@ check('Part2 handleSaveTask saves meta and warns on dependency violations', () =
   assert.ok(win.includes("'warning'"), 'toast is not warning tone');
 });
 
+check('Part2 milestone warn uses pbr for PBR targets', () => {
+  const start = part2Src.indexOf('const handleSaveTask =');
+  assert.ok(start !== -1, 'handleSaveTask not found');
+  const win = part2Src.slice(start, start + 3000);
+  assert.ok(win.includes("target.milestoneKind === 'PBR'"), 'PBR warn branch missing');
+  assert.ok(win.includes('scheduleForm.pbr'), 'PBR warn does not read scheduleForm.pbr');
+  assert.ok(win.includes('target.milestoneIso'), 'PBR warn lacks milestoneIso fallback');
+});
+
 check('Part2 modal render wires handleSaveTask; task opener enriches meta', () => {
   assert.ok(part2Src.includes('handleSaveTask(editingScheduleTarget'), 'modal submit does not route through handleSaveTask');
   const start = part2Src.indexOf('const handleOpenTask');
