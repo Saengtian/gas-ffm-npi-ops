@@ -7,9 +7,25 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@136` (as of 2026-12-14, build `26c2e4f`) |
+| Version | `@137` (as of 2026-12-15, build `03b49ac`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@137` is release @137: three browser-review batches merged to
+`integration`. The Gantt Days header loses the weekday marker suffix (a
+Saturday reads `S`, not `S w`) and the Shipment ETD and FATP MIH milestone
+diamond buttons are removed from shipment rows. The **Master Calendar
+editor section is removed from Program Setup** — component, `cal.*`
+strings and prop threading gone; the underlying holidays data and
+working-day logic stay, so saved exceptions still shape the schedules.
+**Products gain detail fields** — description/specification,
+characteristics (one per line), weight and a photo link (Google Drive
+file links display through the thumbnail URL) — shown on the Product
+Master cards and edited in the Add/Edit Product dialog. And **clicking a
+day in the Gantt Days header opens a Day setup modal**: mark the date
+Default, Holiday or Working day, add a description, and see the tasks
+scheduled on that date (`day.*` strings in en/th/ja). (clasp created
+version 137 and the deployment serves 137, build `03b49ac`.)
 
 `@136` is release @136: the code-review cleanup branch merged to
 `integration`. View-alias routing for `actions`/`my-actions`/`tasks` is one
