@@ -79,16 +79,15 @@ The header's help button opens **Get to a gate decision** — a four-step summar
 
 ## Views
 
-The sidebar has 17 entries, all of them pages — `Program Setup & Products` included (its products render as cards).
+The sidebar has 16 entries, all of them pages — `Program Setup & Products` included (its products render as cards).
 
 | View | What it is for |
 |---|---|
 | **Program Overview** | KPI tiles (FPY, Final Yield, Line Efficiency, Customer Claims, Annual Cost Saving, Shipment to MIH), build progress, recent production, active gate tasks. |
-| **My Actions** | Every owed signature, blocked gate, late task, stale case and data gap, ranked by urgency. Check it first each day. |
 | **Build Plan & Status** | Program cards and the Multi-Vendor Split Build Matrix (Config × Side). |
 | **Program Setup & Products** | Initialize a program and maintain the Product Master. |
 | **Build Timeline** | Milestone Gantt; drag bars to reschedule, click a bar to open the gate dossier. |
-| **Tasks & AIL** | Task list/Kanban and the Action Item List. |
+| **Tasks & AIL** | Two tabs: **AIL** — the task list/Kanban and the Action Item List; and **My Actions** — every owed signature, blocked gate, late task, stale case and data gap, ranked by urgency (check it first each day; the nav badge shows the urgent count, and the header notification bell has a My Actions shortcut). |
 | **Gate Sign-Off** | The nine gates: exit criteria, linked tasks, cross-functional signatures, Drive evidence, audit trail. |
 | **Sign-off Ledger** | Read-only `SignOffLog` with state reconciliation and CSV export. |
 | **Cpk & Master Specs** | Station × Variable capability matrix and the Master Specifications repository. |
@@ -103,14 +102,15 @@ The sidebar has 17 entries, all of them pages — `Program Setup & Products` inc
 
 ## Common workflows
 
-**Every morning (all roles):** open **My Actions**, pick your owner, clear
+**Every morning (all roles):** open **Tasks & AIL** → **My Actions** tab (or
+the header notification bell's My Actions button), pick your owner, clear
 *Owed signature*, *Blocked gate* and *Overdue task* first.
 
 **NPI engineer:** Program Setup & Products → Build Plan & Status (add Config/Side) →
 Tasks & AIL → Build Timeline → Gate Sign-Off (attach Drive evidence, collect
 signatures) → check Sign-off Ledger.
 
-**Approver:** My Actions → *Owed signature* → Gate Sign-Off → tick exit criteria →
+**Approver:** Tasks & AIL → *My Actions* tab → *Owed signature* → Gate Sign-Off → tick exit criteria →
 record your decision (Approved / Conditional / Rejected) → check Sign-off Ledger.
 
 **Manager:** Program Overview → Reports & Snapshots (FY YTD) → Quality FACA
