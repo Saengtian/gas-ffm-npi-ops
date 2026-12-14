@@ -3064,6 +3064,14 @@ function BuildTimelineGanttView({
                     label: taskRowLabel(r),
                     startIso: depRowStartOf(r),
                     endIso: depRowEndOf(r),
+                    rowKeys:
+                      r.kind === 'custom'
+                        ? []
+                        : r.kind === 'summary' && r.buildItems?.length
+                        ? r.buildItems.flatMap((item) => item.rowKeys || [item.primaryLineKey].filter(Boolean))
+                        : r.kind === 'milestone'
+                        ? r.lineKeys || r.rowKeys || []
+                        : r.rowKeys || [],
                     predecessorKey: ganttTaskMetaFor(ganttTaskMeta, project.id, r.id).predecessorKey || null
                   }));
                 const openTaskModal = (projectArg, taskRow) => {

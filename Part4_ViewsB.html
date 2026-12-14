@@ -2477,7 +2477,7 @@ function ProjectSettingsModal({ project, familyGroups = [], onClose, onSubmit })
  */
 function DeleteProjectModal({ project, impact, onClose, onConfirm }) {
   useModalA11y(onClose);
-  const counts = impact || { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0 };
+  const counts = impact || { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0, ganttTaskMeta: 0 };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
       <div
@@ -2516,6 +2516,7 @@ function DeleteProjectModal({ project, impact, onClose, onConfirm }) {
               <li>{counts.dossiers} gate dossier(s) across 9 gates</li>
               <li>{counts.tasks} task(s) linked to this program</li>
               <li>{counts.scheduleOverrides} Gantt schedule override(s)</li>
+              <li>{counts.ganttTaskMeta || 0} Gantt task setup entr{counts.ganttTaskMeta === 1 ? 'y' : 'ies'} (assignee/status/progress/predecessor)</li>
             </ul>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
@@ -3883,6 +3884,16 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
     initialMeta.progressPct != null ? String(initialMeta.progressPct) : ''
   );
   const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
+  const targetDescriptor = (siblingRows || []).find((s) => s.rowId === target.rowId);
+  const targetRowKeys = targetDescriptor?.rowKeys || target.rowKeys || [];
+  const predecessorOptions = ganttPredecessorOptions(siblingRows || [], target.rowId, targetRowKeys);
+  const predecessorMissing = Boolean(
+    predecessorKey &&
+    !predecessorOptions.some((s) => ganttTaskMetaKey(target.project.id, s.rowId) === predecessorKey)
+  );
+  const missingPredecessorRowId = predecessorMissing
+    ? predecessorKey.slice(predecessorKey.indexOf('::') + 2)
+    : '';
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -3918,6 +3929,11 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
               Scope: {target.label} ({target.rowKeys.length}{' '}
               {target.rowKeys.length === 1 ? 'line' : 'lines'})
             </p>
+            {target.kind === 'milestone' && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
+                {tr('ganttTask.milestoneNote')}
+              </p>
+            )}
           </div>
           <button aria-label={tr('ui.closeDialog')} type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-400">
             <X className="w-4 h-4" />
@@ -4089,9 +4105,9 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
 
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.assignee')}</label>
+              <label htmlFor="gantt-task-assignee" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.assignee')}</label>
               <select
-                aria-label={tr('ganttTask.assignee')}
+                id="gantt-task-assignee"
                 value={assigneeId}
                 onChange={(e) => {
                   const member = (teamMembers || []).find((m) => m.id === e.target.value);
@@ -4107,7 +4123,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                 ))}
               </select>
               <input
-                aria-label={tr('ganttTask.assignee')}
+                aria-label={tr('ganttTask.assigneeName')}
                 value={assigneeName}
                 onChange={(e) => {
                   setAssigneeName(e.target.value);
@@ -4153,11 +4169,12 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               >
                 <option value="">{tr('ganttTask.noPredecessor')}</option>
-                {(siblingRows || [])
-                  .filter((s) => s.rowId !== target.rowId)
-                  .map((s) => (
-                    <option key={s.rowId} value={ganttTaskMetaKey(target.project.id, s.rowId)}>{s.label}</option>
-                  ))}
+                {predecessorMissing && (
+                  <option value={predecessorKey}>{tr('ganttTask.missingPredecessor')} ({missingPredecessorRowId})</option>
+                )}
+                {predecessorOptions.map((s) => (
+                  <option key={s.rowId} value={ganttTaskMetaKey(target.project.id, s.rowId)}>{s.displayLabel || s.label}</option>
+                ))}
               </select>
             </div>
           </div>

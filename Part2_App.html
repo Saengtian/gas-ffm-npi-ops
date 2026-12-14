@@ -2464,7 +2464,7 @@ function App() {
       return;
     }
 
-    const impact = projectDeletionImpact(project.id, tasks, gateRecords, scheduleOverrides);
+    const impact = projectDeletionImpact(project.id, tasks, gateRecords, scheduleOverrides, ganttTaskMeta);
     const pruned = pruneProjectFromWorkspace(project.id, tasks, gateRecords, scheduleOverrides, ganttTaskMeta);
     const remaining = projects.filter((p) => p.id !== project.id);
 
@@ -2496,7 +2496,7 @@ function App() {
 
     setDeletingProject(null);
     showToast(
-      `Deleted ${project.model} ${phaseLabel(project.phase)} · ${impact.lines} line(s), ${impact.dossiers} dossier(s), ${impact.tasks} task(s)`,
+      `Deleted ${project.model} ${phaseLabel(project.phase)} · ${impact.lines} line(s), ${impact.dossiers} dossier(s), ${impact.tasks} task(s)${impact.ganttTaskMeta ? `, ${impact.ganttTaskMeta} Gantt task setup entr${impact.ganttTaskMeta === 1 ? 'y' : 'ies'}` : ''}`,
       'warning'
     );
   };
@@ -2918,6 +2918,9 @@ function App() {
         else entry[field] = value;
       });
       if (entry.predecessorKey === key) delete entry.predecessorKey;
+      const normalizedEntry = normalizeGanttTaskMeta({ [key]: entry })[key] || {};
+      Object.keys(entry).forEach((field) => delete entry[field]);
+      Object.assign(entry, normalizedEntry);
       if (Object.keys(entry).length) next[key] = entry;
       else delete next[key];
       return next;
@@ -6007,7 +6010,8 @@ function App() {
             deletingProject.id,
             tasks,
             gateRecords,
-            scheduleOverrides
+            scheduleOverrides,
+            ganttTaskMeta
           )}
           onClose={() => setDeletingProject(null)}
           onConfirm={() => handleDeleteProject(deletingProject)}

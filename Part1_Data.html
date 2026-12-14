@@ -4273,6 +4273,34 @@ function ganttTaskMetaFor(map, projectId, rowId) {
 }
 
 /**
+ * Predecessor-picker candidates for one row: the row itself excluded, and any
+ * row whose line scope strictly contains or is strictly contained in the
+ * target's (a summary/phase ancestor or one of its child lines) — a dependency
+ * between a rollup and its own child is noise. Rows with no line scope (custom
+ * rows) and rows covering exactly the same lines stay eligible. Duplicate
+ * labels get a start-date suffix so they can be told apart in the picker.
+ */
+function ganttPredecessorOptions(rows, targetRowId, targetRowKeys) {
+  const targetKeys = new Set(Array.isArray(targetRowKeys) ? targetRowKeys : []);
+  const isProperSubset = (smaller, larger) =>
+    smaller.size < larger.size && [...smaller].every((key) => larger.has(key));
+  const kept = (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (!row || row.rowId === targetRowId) return false;
+    const keys = new Set(Array.isArray(row.rowKeys) ? row.rowKeys : []);
+    if (targetKeys.size && keys.size && (isProperSubset(keys, targetKeys) || isProperSubset(targetKeys, keys))) return false;
+    return true;
+  });
+  const labelCounts = {};
+  kept.forEach((row) => {
+    labelCounts[row.label] = (labelCounts[row.label] || 0) + 1;
+  });
+  return kept.map((row) => ({
+    ...row,
+    displayLabel: labelCounts[row.label] > 1 ? `${row.label} · ${row.startIso || row.rowId}` : row.label
+  }));
+}
+
+/**
  * The project PL an untouched task row opens with: owner, then leader, then pm
  * (the chain the app already falls back through), then the product family's
  * registered PL. Roster matches store id + name; off-roster text is kept raw.
@@ -10777,9 +10805,9 @@ function projectFromSettingsForm(project, form) {
  * cost before anything is removed. Production records, cost-saving items and
  * the append-only SignOffLog are history and are deliberately not counted.
  */
-function projectDeletionImpact(projectId, tasks, gateRecords, scheduleOverrides) {
+function projectDeletionImpact(projectId, tasks, gateRecords, scheduleOverrides, ganttTaskMeta) {
   const id = String(projectId || '');
-  if (!id) return { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0 };
+  if (!id) return { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0, ganttTaskMeta: 0 };
   const projectTasks = (tasks || []).filter((task) => task && task.projectId === id);
   const lineMap = (gateRecords && gateRecords[id]) || {};
   const lines = Object.keys(lineMap);
@@ -10790,7 +10818,16 @@ function projectDeletionImpact(projectId, tasks, gateRecords, scheduleOverrides)
   const overrides = Object.keys(scheduleOverrides || {}).filter(
     (key) => key.indexOf(`${id}::`) === 0
   );
-  return { tasks: projectTasks.length, lines: lines.length, dossiers, scheduleOverrides: overrides.length };
+  const metaEntries = Object.keys(ganttTaskMeta || {}).filter(
+    (key) => key.indexOf(`${id}::`) === 0
+  );
+  return {
+    tasks: projectTasks.length,
+    lines: lines.length,
+    dossiers,
+    scheduleOverrides: overrides.length,
+    ganttTaskMeta: metaEntries.length
+  };
 }
 
 /**
@@ -11900,6 +11937,9 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.predecessor': 'Predecessor task',
     'ganttTask.noPredecessor': 'None',
     'ganttTask.depWarn': 'This task starts before its predecessor finishes.',
+    'ganttTask.missingPredecessor': 'Missing predecessor',
+    'ganttTask.milestoneNote': 'Note: milestone edits apply to the first contributing line only.',
+    'ganttTask.assigneeName': 'Assignee name',
     'timeline.outline.id': 'ID',
     'timeline.outline.task': 'Task',
     'timeline.outline.duration': 'Duration',
@@ -13025,6 +13065,9 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.predecessor': 'งานก่อนหน้า',
     'ganttTask.noPredecessor': 'ไม่มี',
     'ganttTask.depWarn': 'งานนี้เริ่มก่อนงานก่อนหน้าจะเสร็จ',
+    'ganttTask.missingPredecessor': 'ไม่พบงานก่อนหน้า',
+    'ganttTask.milestoneNote': 'หมายเหตุ: การแก้ไขหลักไมล์จะมีผลกับบรรทัดแรกที่เกี่ยวข้องเท่านั้น',
+    'ganttTask.assigneeName': 'ชื่อผู้รับผิดชอบ',
     'timeline.outline.id': 'ID',
     'timeline.outline.task': 'งาน',
     'timeline.outline.duration': 'ระยะเวลา',
@@ -14150,6 +14193,9 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.predecessor': '前のタスク',
     'ganttTask.noPredecessor': 'なし',
     'ganttTask.depWarn': 'このタスクは前のタスクの終了前に始まります。',
+    'ganttTask.missingPredecessor': '見つからない前のタスク',
+    'ganttTask.milestoneNote': '注記：マイルストーンの編集は、対象の最初のラインにのみ適用されます。',
+    'ganttTask.assigneeName': '担当者名',
     'timeline.outline.id': 'ID',
     'timeline.outline.task': 'タスク',
     'timeline.outline.duration': '期間',

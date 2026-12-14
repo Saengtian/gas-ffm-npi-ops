@@ -51,13 +51,16 @@ const api = new Function(
     extractOptional(dataSrc, 'defaultGanttAssignee'),
     extractOptional(dataSrc, 'ganttLinkViolation'),
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, pruneProjectFromWorkspace };'
+    extractOptional(dataSrc, 'ganttPredecessorOptions'),
+    extractOptional(dataSrc, 'projectDeletionImpact'),
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, pruneProjectFromWorkspace
+  defaultGanttAssignee, ganttLinkViolation, pruneProjectFromWorkspace,
+  ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
 let checks = 0;
@@ -262,7 +265,10 @@ check('ganttTask i18n keys exist in all three dictionaries', () => {
     'ganttTask.progress',
     'ganttTask.predecessor',
     'ganttTask.noPredecessor',
-    'ganttTask.depWarn'
+    'ganttTask.depWarn',
+    'ganttTask.missingPredecessor',
+    'ganttTask.milestoneNote',
+    'ganttTask.assigneeName'
   ];
   for (const k of keys) {
     const count = dataSrc.split(`'${k}':`).length - 1;
@@ -278,7 +284,7 @@ check('task modal renders assignee/status/progress/predecessor sections', () => 
   assert.ok(modal.includes('TASK_STATUS_OPTIONS'), 'status select does not use TASK_STATUS_OPTIONS');
   assert.ok(modal.includes('progressPct: null'), 'empty progress does not patch progressPct: null');
   assert.ok(modal.includes("predecessorKey === '' ? null"), "'' predecessor does not patch predecessorKey: null");
-  assert.ok(modal.includes('rowId !== target.rowId'), 'predecessor options do not exclude the current row');
+  assert.ok(modal.includes('ganttPredecessorOptions('), 'predecessor options do not come from ganttPredecessorOptions');
   for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.progress', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
     assert.ok(modal.includes(`tr('${key}')`), `modal does not render ${key}`);
   }
@@ -445,6 +451,107 @@ check('F6: section snapshot expands bounded scroll panes in the clone', () => {
   const win = part2Src.slice(start, start + 2000);
   assert.ok(win.includes('max-h-[70vh]'), 'snapshot clone does not expand the Gantt pane');
   assert.ok(win.includes('maxHeight'), 'snapshot clone does not clear pane maxHeight');
+});
+
+// --- Deferred minors (final-review backlog) ---
+
+check('M1: predecessor options exclude self, ancestors and descendants', () => {
+  const rows = [
+    { rowId: 'self-line', label: 'LINE A', startIso: '2026-01-01', rowKeys: ['a'] },
+    { rowId: 'summary', label: 'SUM', startIso: '2026-01-01', rowKeys: ['a', 'b'] },
+    { rowId: 'other-line', label: 'LINE B', startIso: '2026-02-01', rowKeys: ['b'] },
+    { rowId: 'custom-1', label: 'LINE B', startIso: '2026-03-01', rowKeys: [] },
+    { rowId: 'equal', label: 'MILESTONE X', startIso: '2026-01-15', rowKeys: ['a'] }
+  ];
+  const out = ganttPredecessorOptions(rows, 'self-line', ['a']);
+  assert.deepEqual(out.map((o) => o.rowId), ['other-line', 'custom-1', 'equal'],
+    'self and proper-superset summary excluded; unrelated, empty-key custom and equal-scope rows kept');
+  const out2 = ganttPredecessorOptions(
+    [
+      { rowId: 'line', label: 'L', startIso: '2026-01-01', rowKeys: ['a'] },
+      { rowId: 'peer', label: 'P', startIso: '2026-01-01', rowKeys: ['c'] },
+      { rowId: 'anc', label: 'A', startIso: '2026-01-01', rowKeys: ['a', 'b', 'c'] }
+    ],
+    'sum',
+    ['a', 'b']
+  );
+  assert.deepEqual(out2.map((o) => o.rowId), ['peer'],
+    'proper-subset descendant and proper-superset ancestor excluded for a summary target');
+});
+
+check('M1: duplicate predecessor labels are disambiguated with start date', () => {
+  const out = ganttPredecessorOptions(
+    [
+      { rowId: 'r1', label: 'LINE B', startIso: '2026-02-01', rowKeys: ['b'] },
+      { rowId: 'r2', label: 'LINE B', startIso: '2026-03-01', rowKeys: [] },
+      { rowId: 'r3', label: 'UNIQUE', startIso: '2026-04-01', rowKeys: ['d'] }
+    ],
+    'self-line',
+    ['a']
+  );
+  const byId = Object.fromEntries(out.map((o) => [o.rowId, o.displayLabel]));
+  assert.equal(byId.r1, 'LINE B · 2026-02-01');
+  assert.equal(byId.r2, 'LINE B · 2026-03-01');
+  assert.equal(byId.r3, 'UNIQUE', 'un-duplicated labels stay plain');
+});
+
+check('M1: Part3 descriptors carry rowKeys for kinship filtering', () => {
+  const start = part3Src.indexOf('const buildTaskDescriptors');
+  assert.ok(start !== -1, 'buildTaskDescriptors not found');
+  const win = part3Src.slice(start, start + 900);
+  assert.ok(win.includes('rowKeys:'), 'descriptor does not carry rowKeys');
+});
+
+check('M1: modal shows a placeholder option for a stored-but-unavailable predecessor', () => {
+  const modal = modalSlice();
+  assert.ok(modal.includes("tr('ganttTask.missingPredecessor')"), 'missing-predecessor placeholder missing');
+  assert.ok(modal.includes('predecessorMissing'), 'modal does not detect an unavailable stored predecessor');
+});
+
+check('M2: milestone modal notes that edits apply to the first line only', () => {
+  const modal = modalSlice();
+  assert.ok(modal.includes("target.kind === 'milestone'"), 'milestone note not gated on milestone kind');
+  assert.ok(modal.includes("tr('ganttTask.milestoneNote')"), 'milestone note text missing');
+});
+
+check('M3: projectDeletionImpact counts ganttTaskMeta entries per project', () => {
+  assert.deepEqual(
+    projectDeletionImpact('P1', [], {}, {}, { 'P1::R1': {}, 'P1::R2': {}, 'P2::R1': {} }),
+    { tasks: 0, lines: 0, dossiers: 0, scheduleOverrides: 0, ganttTaskMeta: 2 }
+  );
+  assert.equal(projectDeletionImpact('', [], {}, {}, { 'P1::R1': {} }).ganttTaskMeta, 0, 'empty project id counts nothing');
+  assert.equal(projectDeletionImpact('P1', [], {}, {}).ganttTaskMeta, 0, 'callers without a meta map still work');
+});
+
+check('M3: both Part2 delete call sites pass the meta map; modal + toast surface the count', () => {
+  assert.ok(
+    part2Src.includes('projectDeletionImpact(project.id, tasks, gateRecords, scheduleOverrides, ganttTaskMeta)'),
+    'delete flow does not pass ganttTaskMeta to projectDeletionImpact'
+  );
+  const start = part2Src.indexOf('impact={projectDeletionImpact(');
+  assert.ok(start !== -1, 'DeleteProjectModal impact prop not found');
+  const win = part2Src.slice(start, start + 300);
+  assert.ok(win.includes('ganttTaskMeta'), 'modal impact does not pass ganttTaskMeta');
+  const dstart = part4Src.indexOf('function DeleteProjectModal');
+  assert.ok(dstart !== -1, 'DeleteProjectModal not found');
+  const dwin = part4Src.slice(dstart, dstart + 4200);
+  assert.ok(dwin.includes('counts.ganttTaskMeta'), 'delete modal does not list the meta count');
+  assert.ok(dwin.includes('ganttTaskMeta: 0'), 'delete modal default counts lack ganttTaskMeta');
+});
+
+check('M4: handleSaveTaskMeta routes the merged entry through normalizeGanttTaskMeta', () => {
+  const start = part2Src.indexOf('const handleSaveTaskMeta');
+  assert.ok(start !== -1, 'handleSaveTaskMeta not found');
+  const win = part2Src.slice(start, start + 2000);
+  assert.ok(win.includes('normalizeGanttTaskMeta('), 'write-time validation missing');
+});
+
+check('M5: assignee select and name input have distinct, associated labels', () => {
+  const modal = modalSlice();
+  assert.ok(modal.includes('htmlFor="gantt-task-assignee"'), 'visible assignee label is not associated with the select');
+  assert.ok(modal.includes('id="gantt-task-assignee"'), 'assignee select has no id for the label');
+  assert.ok(modal.includes("tr('ganttTask.assigneeName')"), 'name input does not use its own aria-label key');
+  assert.ok(!modal.includes("aria-label={tr('ganttTask.assignee')}"), 'duplicate assignee aria-labels remain');
 });
 
 console.log(`\n${checks} checks passed`);
