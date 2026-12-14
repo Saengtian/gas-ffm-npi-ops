@@ -4277,17 +4277,29 @@ function ganttTaskMetaFor(map, projectId, rowId) {
  * row whose line scope strictly contains or is strictly contained in the
  * target's (a summary/phase ancestor or one of its child lines) — a dependency
  * between a rollup and its own child is noise. Rows with no line scope (custom
- * rows) and rows covering exactly the same lines stay eligible. Duplicate
- * labels get a start-date suffix so they can be told apart in the picker.
+ * rows) and rows covering exactly the same lines stay eligible. Milestones are
+ * the exception on both sides: a milestone candidate, or a milestone target,
+ * is always eligible (a milestone's scope carries no ancestor/descendant
+ * meaning). Equal scope with differing depth also excludes (a phase/summary
+ * ancestor sharing its descendant's exact scope); rows lacking kind/depth keep
+ * the legacy behaviour. Duplicate labels get a start-date suffix so they can
+ * be told apart in the picker.
  */
-function ganttPredecessorOptions(rows, targetRowId, targetRowKeys) {
+function ganttPredecessorOptions(rows, targetRowId, targetRowKeys, targetInfo) {
   const targetKeys = new Set(Array.isArray(targetRowKeys) ? targetRowKeys : []);
+  const targetKind = targetInfo && targetInfo.kind;
+  const targetDepth = targetInfo && Number.isFinite(targetInfo.depth) ? targetInfo.depth : null;
   const isProperSubset = (smaller, larger) =>
     smaller.size < larger.size && [...smaller].every((key) => larger.has(key));
   const kept = (Array.isArray(rows) ? rows : []).filter((row) => {
     if (!row || row.rowId === targetRowId) return false;
+    if (row.kind === 'milestone' || targetKind === 'milestone') return true;
     const keys = new Set(Array.isArray(row.rowKeys) ? row.rowKeys : []);
-    if (targetKeys.size && keys.size && (isProperSubset(keys, targetKeys) || isProperSubset(targetKeys, keys))) return false;
+    if (targetKeys.size && keys.size) {
+      if (isProperSubset(keys, targetKeys) || isProperSubset(targetKeys, keys)) return false;
+      const sameScope = keys.size === targetKeys.size && [...keys].every((key) => targetKeys.has(key));
+      if (sameScope && targetDepth !== null && Number.isFinite(row.depth) && row.depth !== targetDepth) return false;
+    }
     return true;
   });
   const labelCounts = {};
@@ -11940,6 +11952,7 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.noPredecessor': 'None',
     'ganttTask.depWarn': 'This task starts before its predecessor finishes.',
     'ganttTask.missingPredecessor': 'Missing predecessor',
+    'ganttTask.excludedPredecessor': 'Excluded predecessor',
     'ganttTask.milestoneNote': 'Note: milestone edits apply to the first contributing line only.',
     'ganttTask.assigneeName': 'Assignee name',
     'timeline.outline.id': 'ID',
@@ -13068,6 +13081,7 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.noPredecessor': 'ไม่มี',
     'ganttTask.depWarn': 'งานนี้เริ่มก่อนงานก่อนหน้าจะเสร็จ',
     'ganttTask.missingPredecessor': 'ไม่พบงานก่อนหน้า',
+    'ganttTask.excludedPredecessor': 'งานก่อนหน้าที่ถูกยกเว้น',
     'ganttTask.milestoneNote': 'หมายเหตุ: การแก้ไขหลักไมล์จะมีผลกับบรรทัดแรกที่เกี่ยวข้องเท่านั้น',
     'ganttTask.assigneeName': 'ชื่อผู้รับผิดชอบ',
     'timeline.outline.id': 'ID',
@@ -14196,6 +14210,7 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.noPredecessor': 'なし',
     'ganttTask.depWarn': 'このタスクは前のタスクの終了前に始まります。',
     'ganttTask.missingPredecessor': '見つからない前のタスク',
+    'ganttTask.excludedPredecessor': '除外された前のタスク',
     'ganttTask.milestoneNote': '注記：マイルストーンの編集は、対象の最初のラインにのみ適用されます。',
     'ganttTask.assigneeName': '担当者名',
     'timeline.outline.id': 'ID',

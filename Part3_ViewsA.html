@@ -3061,6 +3061,8 @@ function BuildTimelineGanttView({
                 const buildTaskDescriptors = () =>
                   projRows.map((r) => ({
                     rowId: r.id,
+                    kind: r.kind,
+                    depth: r.depth || 0,
                     label: taskRowLabel(r),
                     startIso: depRowStartOf(r),
                     endIso: depRowEndOf(r),

@@ -268,7 +268,8 @@ check('ganttTask i18n keys exist in all three dictionaries', () => {
     'ganttTask.depWarn',
     'ganttTask.missingPredecessor',
     'ganttTask.milestoneNote',
-    'ganttTask.assigneeName'
+    'ganttTask.assigneeName',
+    'ganttTask.excludedPredecessor'
   ];
   for (const k of keys) {
     const count = dataSrc.split(`'${k}':`).length - 1;
@@ -486,6 +487,47 @@ check('M1: predecessor options exclude self, ancestors and descendants', () => {
   );
   assert.deepEqual(out2.map((o) => o.rowId), ['peer'],
     'proper-subset descendant and proper-superset ancestor excluded for a summary target');
+});
+
+check('M1+: milestone candidates and milestone targets are always eligible', () => {
+  const rows = [
+    { rowId: 'line', label: 'L', startIso: '2026-01-01', rowKeys: ['a'] },
+    { rowId: 'ms', label: 'BBR', startIso: '2026-01-02', rowKeys: ['a'], kind: 'milestone', depth: 0 },
+    { rowId: 'anc', label: 'SUM', startIso: '2026-01-01', rowKeys: ['a', 'b'], kind: 'summary', depth: 0 }
+  ];
+  const out = ganttPredecessorOptions(rows, 'line', ['a'], { kind: 'line', depth: 1 });
+  assert.deepEqual(out.map((o) => o.rowId), ['ms'],
+    'milestone kept despite subset/equal scope; summary ancestor still excluded');
+  const out2 = ganttPredecessorOptions(
+    [
+      { rowId: 'ms', label: 'PBR', startIso: '2026-02-01', rowKeys: ['a', 'b'], kind: 'milestone', depth: 0 },
+      { rowId: 'child', label: 'L', startIso: '2026-01-01', rowKeys: ['a'], kind: 'line', depth: 1 }
+    ],
+    'ms', ['a', 'b'], { kind: 'milestone', depth: 0 }
+  );
+  assert.deepEqual(out2.map((o) => o.rowId), ['child'],
+    'subset child stays eligible for a milestone target');
+});
+
+check('M1+: equal scope with differing depth excluded, missing depth keeps legacy behaviour', () => {
+  const rows = [
+    { rowId: 'anc', label: 'A', startIso: '2026-01-01', rowKeys: ['a'], kind: 'summary', depth: 0 },
+    { rowId: 'peer', label: 'P', startIso: '2026-01-01', rowKeys: ['a'], kind: 'summary', depth: 1 },
+    { rowId: 'plain', label: 'X', startIso: '2026-01-01', rowKeys: ['a'] }
+  ];
+  const out = ganttPredecessorOptions(rows, 't', ['a'], { kind: 'line', depth: 1 });
+  assert.deepEqual(out.map((o) => o.rowId), ['peer', 'plain'],
+    'depth mismatch on equal scope excluded; row without depth stays eligible as today');
+});
+
+check('M1+: descriptors carry kind/depth; modal passes targetInfo and splits excluded vs missing', () => {
+  const start = part3Src.indexOf('const buildTaskDescriptors');
+  const win = part3Src.slice(start, start + 900);
+  assert.ok(win.includes('kind: r.kind'), 'descriptor kind missing');
+  assert.ok(win.includes('depth: r.depth'), 'descriptor depth missing');
+  const modal = modalSlice();
+  assert.ok(modal.includes('targetInfo'), 'modal does not pass targetInfo to ganttPredecessorOptions');
+  assert.ok(modal.includes("tr('ganttTask.excludedPredecessor')"), 'excluded-predecessor placeholder missing');
 });
 
 check('M1: duplicate predecessor labels are disambiguated with start date', () => {

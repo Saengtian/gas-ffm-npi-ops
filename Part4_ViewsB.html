@@ -3886,7 +3886,8 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
   const targetDescriptor = (siblingRows || []).find((s) => s.rowId === target.rowId);
   const targetRowKeys = targetDescriptor?.rowKeys || target.rowKeys || [];
-  const predecessorOptions = ganttPredecessorOptions(siblingRows || [], target.rowId, targetRowKeys);
+  const targetInfo = { kind: targetDescriptor?.kind || target.kind, depth: targetDescriptor?.depth ?? target.depth ?? 0 };
+  const predecessorOptions = ganttPredecessorOptions(siblingRows || [], target.rowId, targetRowKeys, targetInfo);
   const predecessorMissing = Boolean(
     predecessorKey &&
     !predecessorOptions.some((s) => ganttTaskMetaKey(target.project.id, s.rowId) === predecessorKey)
@@ -3894,6 +3895,9 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const missingPredecessorRowId = predecessorMissing
     ? predecessorKey.slice(predecessorKey.indexOf('::') + 2)
     : '';
+  const storedPredecessorRow = predecessorMissing
+    ? (siblingRows || []).find((s) => ganttTaskMetaKey(target.project.id, s.rowId) === predecessorKey) || null
+    : null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -4169,9 +4173,11 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               >
                 <option value="">{tr('ganttTask.noPredecessor')}</option>
-                {predecessorMissing && (
+                {predecessorMissing && (storedPredecessorRow ? (
+                  <option value={predecessorKey}>{tr('ganttTask.excludedPredecessor')}: {storedPredecessorRow.label}</option>
+                ) : (
                   <option value={predecessorKey}>{tr('ganttTask.missingPredecessor')} ({missingPredecessorRowId})</option>
-                )}
+                ))}
                 {predecessorOptions.map((s) => (
                   <option key={s.rowId} value={ganttTaskMetaKey(target.project.id, s.rowId)}>{s.displayLabel || s.label}</option>
                 ))}
