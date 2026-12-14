@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@137` (as of 2026-12-15, build `03b49ac`) |
+| Version | `@138` (as of 2026-12-15, build `da60a33`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@138` is release @138: the robustness cleanup branch merged to `integration`. The rendered tests no longer find nav groups by position or by translated label text — test-dark-mode-rendered, test-master-specs-fit-rendered, test-cpk-column-delete-rendered and test-cpk-row-delete-rendered select `[data-nav-group="record"]`, and the i18n-overflow SWITCH_PROBE selects `[data-nav-group="review"]` (the walk probe still iterates every group). The unused `my-actions` view alias is dropped from `tasksTabForView` in Part2_App.html; `actions` (still produced by the notification bell) and `tasks` keep routing to the My Actions and AIL tabs. (clasp created version 138 and the deployment serves 138, build `da60a33`.)
 
 `@137` is release @137: three browser-review batches merged to
 `integration`. The Gantt Days header loses the weekday marker suffix (a
