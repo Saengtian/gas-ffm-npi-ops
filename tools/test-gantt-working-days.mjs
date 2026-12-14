@@ -226,6 +226,7 @@ check('dependency links follow the fixed finish-to-start chain', () => {
 check('holidays persist to a mirror sheet and through the app slice', () => {
   assert.ok(codeSrc.includes("'Holidays'"), 'Code.js never creates the Holidays tab');
   assert.ok(codeSrc.includes("writeTable('Holidays'"), 'Code.js never writes the Holidays tab');
+  assert.ok(part2Src.includes('handleSaveHolidays'), 'App has no holidays saver');
   assert.ok(part2Src.includes('data.holidays'), 'App never hydrates holidays');
 });
 
@@ -235,9 +236,13 @@ check('the Gantt renders segments, dependency arrows and calendar shading', () =
   assert.ok(part3Src.includes('isWorkingDayIso'), 'Gantt shading ignores the master calendar');
 });
 
-check('no master calendar editor, and Add Project entry exists', () => {
+check('no master calendar editor, day-cell setup modal and Add Project entry exist', () => {
   assert.ok(!part5Src.includes('MasterCalendarSection'), 'Master Calendar editor still in Program Setup');
-  assert.ok(!part2Src.includes('onSaveHolidays'), 'App still threads a holidays saver into Program Setup');
+  assert.ok(part3Src.includes('function BuildTimelineGanttView({'), 'Gantt view missing');
+  assert.ok(part3Src.includes('openDayModal'), 'day cells do not open the day setup modal');
+  assert.ok(part3Src.includes("tr('day.tasksOnDate')"), 'day modal has no task list');
+  assert.ok(part3Src.includes('saveDaySetup'), 'day modal cannot save a holiday/working day');
+  assert.ok(part2Src.includes('onSaveHolidays={handleSaveHolidays}'), 'App does not thread the holidays saver into the Gantt');
   assert.ok(part3Src.includes('onAddProject'), 'no Add Project entry in the views');
   assert.ok(part2Src.includes('newProjectModalOpen'), 'App never opens the Add Project modal');
 });

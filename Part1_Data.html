@@ -7679,6 +7679,33 @@ function normalizeAppSettings(raw) {
   };
 }
 
+/** One characteristic per line, blank lines dropped — the shape the card splits back apart. */
+function productCharacteristicsText(value) {
+  return String(value || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * A product photo kept as the link somebody pasted. A Google Drive file link
+ * cannot be used as an <img> src as-is, so it becomes the thumbnail URL for
+ * the same file; any other http(s) link passes through, anything else is ''.
+ */
+function productDisplayPhotoUrl(photoUrl) {
+  const raw = String(photoUrl || '').trim();
+  if (!raw) return '';
+  const driveId =
+    raw.match(/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1] ||
+    raw.match(/drive\.google\.com\/open\?id=([\w-]+)/)?.[1] ||
+    raw.match(/drive\.google\.com\/thumbnail\?id=([\w-]+)/)?.[1] ||
+    raw.match(/drive\.google\.com\/uc\?[^#]*\bid=([\w-]+)/)?.[1] ||
+    '';
+  if (driveId) return `https://drive.google.com/thumbnail?id=${driveId}&sz=w400`;
+  return /^https?:\/\/\S+$/i.test(raw) ? raw : '';
+}
+
 function normalizeProductRegistry(rows) {
   const seen = new Set();
   return (Array.isArray(rows) ? rows : []).reduce((next, row) => {
@@ -7693,7 +7720,11 @@ function normalizeProductRegistry(rows) {
       model,
       familyGroup,
       pl: String(row.pl || '').trim(),
-      pe: String(row.pe || '').trim()
+      pe: String(row.pe || '').trim(),
+      description: String(row.description || '').trim(),
+      characteristics: productCharacteristicsText(row.characteristics),
+      weight: String(row.weight || '').trim(),
+      photoUrl: String(row.photoUrl || '').trim()
     });
     return next;
   }, []);
@@ -7942,9 +7973,19 @@ function saveProductToRegistry(products, form, existingId = null, usageByModel =
   const pl = String(input.pl ?? existing?.pl ?? '').trim();
   const pe = String(input.pe ?? existing?.pe ?? '').trim();
 
+  // The detail fields the product card shows. Same rule: a form that omits a
+  // key keeps the stored value, so partial saves never blank a photo by accident.
+  const description = String(input.description ?? existing?.description ?? '').trim();
+  const characteristics = productCharacteristicsText(input.characteristics ?? existing?.characteristics ?? '');
+  const weight = String(input.weight ?? existing?.weight ?? '').trim();
+  const photoUrl = String(input.photoUrl ?? existing?.photoUrl ?? '').trim();
+  if (photoUrl && !productDisplayPhotoUrl(photoUrl)) {
+    return { ok: false, error: 'Photo must be a valid http(s) image link or a Google Drive file link.' };
+  }
+
   const product = existing
-    ? { ...existing, model, familyGroup, pl, pe }
-    : { id: nextId('PRD-', list), model, familyGroup, pl, pe };
+    ? { ...existing, model, familyGroup, pl, pe, description, characteristics, weight, photoUrl }
+    : { id: nextId('PRD-', list), model, familyGroup, pl, pe, description, characteristics, weight, photoUrl };
   const next = existing
     ? list.map((row) => (row.id === existing.id ? product : row))
     : [...list, product];
@@ -12524,6 +12565,17 @@ const LANGUAGE_MESSAGES = {
     'ui.allStations': 'All Stations / Processes',
     'ui.allTypes': 'All Types (FA / FB / Claim)',
     'ui.today': 'Today',
+    'day.title': 'Day setup — {date}',
+    'day.type': 'Day type',
+    'day.defaultType': 'Default',
+    'day.holiday': 'Holiday',
+    'day.working': 'Working day',
+    'day.description': 'Description',
+    'day.descriptionPlaceholder': 'Holiday name or note…',
+    'day.tasksOnDate': 'Tasks on this date',
+    'day.noTasks': 'No tasks are scheduled on this date.',
+    'day.currentStatus': 'Currently',
+    'day.weekendOff': 'Weekend — off by default',
     'ui.now': 'Now',
     'ui.total': 'Total',
     'ui.none': 'None',
@@ -13644,6 +13696,17 @@ const LANGUAGE_MESSAGES = {
     'ui.allStations': 'สถานี / กระบวนการทั้งหมด',
     'ui.allTypes': 'ทุกประเภท (FA / FB / Claim)',
     'ui.today': 'วันนี้',
+    'day.title': 'ตั้งค่าวันที่ — {date}',
+    'day.type': 'ประเภทวัน',
+    'day.defaultType': 'ตามค่าเริ่มต้น',
+    'day.holiday': 'วันหยุด',
+    'day.working': 'วันทำงาน',
+    'day.description': 'รายละเอียด',
+    'day.descriptionPlaceholder': 'ชื่อวันหยุดหรือหมายเหตุ…',
+    'day.tasksOnDate': 'งานในวันที่นี้',
+    'day.noTasks': 'ไม่มีงานที่กำหนดในวันที่นี้',
+    'day.currentStatus': 'ปัจจุบัน',
+    'day.weekendOff': 'วันหยุดสุดสัปดาห์ — โดยค่าเริ่มต้นหยุด',
     'ui.now': 'ตอนนี้',
     'ui.total': 'รวม',
     'ui.none': 'ไม่มี',
@@ -14764,6 +14827,17 @@ const LANGUAGE_MESSAGES = {
     'ui.allStations': 'すべての工程 / プロセス',
     'ui.allTypes': 'すべての種類（FA / FB / Claim）',
     'ui.today': '今日',
+    'day.title': '日の設定 — {date}',
+    'day.type': '日の種類',
+    'day.defaultType': 'デフォルト',
+    'day.holiday': '休日',
+    'day.working': '稼働日',
+    'day.description': '説明',
+    'day.descriptionPlaceholder': '祝日の名前やメモ…',
+    'day.tasksOnDate': 'この日のタスク',
+    'day.noTasks': 'この日に予定されたタスクはありません。',
+    'day.currentStatus': '現在の状態',
+    'day.weekendOff': '週末 — デフォルト休み',
     'ui.now': '現在',
     'ui.total': '合計',
     'ui.none': 'なし',

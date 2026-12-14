@@ -1084,6 +1084,8 @@ function App() {
     holidays
   });
 
+  const handleSaveHolidays = (list) => setHolidays(normalizeHolidays(list));
+
   const hydrateFromPayload = (data) => {
     if (!data || typeof data !== 'object') return null;
     let frozenLimits = 0;
@@ -5717,6 +5719,7 @@ function App() {
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}
                     holidays={holidays}
+                    onSaveHolidays={handleSaveHolidays}
                     onAddProject={() => setNewProjectModalOpen(true)}
                   />
                 );
