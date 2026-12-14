@@ -143,9 +143,9 @@ check('bar, milestone and pencil clicks open the task modal', () => {
   assert.ok(!win.includes('onEditSchedule({'), 'pencil still calls onEditSchedule');
 });
 
-check('shipment inner gate buttons keep opening gates', () => {
-  assert.ok(part3.includes("onOpenGate(project.id, 'ship', driverLineKey)"), 'shipment ETD gate button changed');
-  assert.ok(part3.includes("onOpenGate(project.id, 'mih', driverLineKey)"), 'MIH gate button changed');
+check('shipment ETD and FATP MIH milestone symbols are removed', () => {
+  assert.ok(!part3.includes("onOpenGate(project.id, 'ship', driverLineKey)"), 'shipment ETD milestone symbol still present');
+  assert.ok(!part3.includes("onOpenGate(project.id, 'mih', driverLineKey)"), 'FATP MIH milestone symbol still present');
 });
 
 check('App threads onOpenTask, onDepWarn and ganttTaskMeta into the timeline view', () => {

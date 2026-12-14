@@ -2949,7 +2949,7 @@ function BuildTimelineGanttView({
                         >
                           <span className="text-[11px] tabular-nums">{d.dayNum}</span>
                           <span className="text-[11px] leading-none text-slate-400 dark:text-slate-500">
-                            {WEEKDAY_LETTERS[d.weekday]}{d.marker ? ` ${d.marker}` : ''}
+                            {WEEKDAY_LETTERS[d.weekday]}
                           </span>
                         </div>
                       ))}
@@ -3751,24 +3751,7 @@ function BuildTimelineGanttView({
                                     {rowMeta.assignee}
                                   </span>
                                 )}
-                                {taskRow.kind === 'shipment' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => onOpenGate(project.id, 'ship', driverLineKey)}
-                                      title={`${project.model} · ETD Shipment: ${formatShortDate(taskRow.startIso)}`}
-                                      style={{ left: `${-dayWidthPx / 2 + 6}px` }}
-                                      className="absolute top-0.5 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => onOpenGate(project.id, 'mih', driverLineKey)}
-                                      title={`${project.model} · FATP MIH Target: ${formatShortDate(taskRow.endIso)}`}
-                                      style={{ left: `${widthPx - 7}px` }}
-                                      className="absolute top-[1px] w-3.5 h-3.5 rotate-45 bg-slate-900 dark:bg-slate-100 border-2 border-white dark:border-slate-900 shadow-sm hover:scale-125 transition-transform z-10"
-                                    />
-                                  </>
-                                )}
+
                               </div>
                             ) : null}
                           </div>
