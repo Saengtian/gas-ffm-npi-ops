@@ -53,16 +53,17 @@ const api = new Function(
     extractOptional(dataSrc, 'ganttLinkViolation'),
     extractOptional(dataSrc, 'ganttSummaryWarnBounds'),
     extractOptional(dataSrc, 'ganttMilestoneWarnIso'),
+    extractOptional(dataSrc, 'ganttKnownDepth'),
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
     extractOptional(dataSrc, 'ganttPredecessorOptions'),
     extractOptional(dataSrc, 'projectDeletionImpact'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, pruneProjectFromWorkspace,
+  defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
   ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
@@ -313,6 +314,15 @@ check('Part2 handleSaveTask saves meta and warns on dependency violations', () =
   assert.ok(win.includes("'warning'"), 'toast is not warning tone');
 });
 
+check('ganttKnownDepth preserves finite depth and keeps unknown depth undefined', () => {
+  assert.equal(ganttKnownDepth(0), 0, 'depth 0 is a real depth and must survive');
+  assert.equal(ganttKnownDepth(2), 2, 'finite depth must survive unchanged');
+  assert.equal(ganttKnownDepth(undefined), undefined, 'missing depth must stay unknown');
+  assert.equal(ganttKnownDepth(null), undefined, 'null depth must stay unknown');
+  assert.equal(ganttKnownDepth('1'), undefined, 'string depth must stay unknown');
+  assert.equal(ganttKnownDepth(NaN), undefined, 'NaN depth must stay unknown');
+});
+
 check('Part2 milestone warn uses the driving milestone date (behavioural)', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
@@ -348,6 +358,16 @@ check('Part2 milestone warn uses the driving milestone date (behavioural)', () =
     '2026-05-01',
     'OK2S must fall back to oqcEnd+1 when ok2sEnd is empty'
   );
+  assert.equal(
+    ganttMilestoneWarnIso('OTHER', { brrEnd: '2026-06-01' }, null),
+    '2026-06-01',
+    'unknown kinds must fall through to brrEnd (prior inline default)'
+  );
+  assert.equal(
+    ganttMilestoneWarnIso('OTHER', {}, null),
+    null,
+    'unknown kinds without brrEnd must warn on no date'
+  );
 });
 
 check('Part2 summary save warn unions form dates with the rendered aggregate', () => {
@@ -357,6 +377,10 @@ check('Part2 summary save warn unions form dates with the rendered aggregate', (
   assert.ok(win.includes("target.kind === 'summary'"), 'summary union gate missing');
   assert.ok(win.includes('d.rowId === target.rowId'), 'own-descriptor lookup missing');
   assert.ok(win.includes('ganttSummaryWarnBounds('), 'summary union helper not used');
+  assert.ok(
+    win.includes('ganttSummaryWarnBounds(newStart, newFinish, selfDesc.startIso || null, selfDesc.endIso || null)'),
+    'summary union must pass form bounds first, then rendered start/end in that order'
+  );
   const union = ganttSummaryWarnBounds('2026-01-10', '2026-01-15', '2026-01-05', '2026-01-20');
   assert.deepEqual(union, { start: '2026-01-05', end: '2026-01-20' }, 'summary bounds must widen to min start / max end');
   const partial = ganttSummaryWarnBounds('2026-01-10', '2026-01-15', '2026-01-12', null);
@@ -578,9 +602,9 @@ check('M1+: equal scope with differing depth excluded, missing depth keeps legac
 check('M1+: UI passes undefined (not 0) when depth is unknown, so legacy path is reachable', () => {
   const start = part3Src.indexOf('const buildTaskDescriptors');
   const win = part3Src.slice(start, start + 900);
-  assert.ok(win.includes('depth: Number.isFinite(r.depth) ? r.depth : undefined'), 'descriptor coerces missing depth to 0');
+  assert.ok(win.includes('depth: ganttKnownDepth(r.depth)'), 'descriptor coerces missing depth to 0');
   const modal = modalSlice();
-  assert.ok(modal.includes('const resolvedDepth ='), 'modal does not compute a resolvedDepth');
+  assert.ok(modal.includes('ganttKnownDepth(targetDescriptor.depth)'), 'modal does not resolve depth via ganttKnownDepth');
   assert.ok(!modal.includes('target.depth ?? 0'), 'modal still defaults unknown depth to 0');
 });
 
@@ -588,7 +612,7 @@ check('M1+: descriptors carry kind/depth; modal passes targetInfo and splits exc
   const start = part3Src.indexOf('const buildTaskDescriptors');
   const win = part3Src.slice(start, start + 900);
   assert.ok(win.includes('kind: r.kind'), 'descriptor kind missing');
-  assert.ok(win.includes('depth: Number.isFinite(r.depth) ? r.depth : undefined'), 'descriptor coerces missing depth to 0');
+  assert.ok(win.includes('depth: ganttKnownDepth(r.depth)'), 'descriptor coerces missing depth to 0');
   const modal = modalSlice();
   assert.ok(modal.includes('targetInfo'), 'modal does not pass targetInfo to ganttPredecessorOptions');
   assert.ok(modal.includes("tr('ganttTask.excludedPredecessor')"), 'excluded-predecessor placeholder missing');

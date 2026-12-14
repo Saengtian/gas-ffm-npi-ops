@@ -3062,7 +3062,7 @@ function BuildTimelineGanttView({
                   projRows.map((r) => ({
                     rowId: r.id,
                     kind: r.kind,
-                    depth: Number.isFinite(r.depth) ? r.depth : undefined,
+                    depth: ganttKnownDepth(r.depth),
                     label: taskRowLabel(r),
                     startIso: depRowStartOf(r),
                     endIso: depRowEndOf(r),

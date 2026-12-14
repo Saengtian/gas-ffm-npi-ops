@@ -932,15 +932,16 @@ function App() {
   const [projectsTab, setProjectsTab] = useState('matrix');
   // Tasks & AIL hosts both the AIL manager and the My Actions queue as tabs.
   const [tasksTab, setTasksTab] = useState('ail');
+  const tasksTabForView = (view) =>
+    view === 'actions' || view === 'my-actions' ? 'myActions' : view === 'tasks' ? 'ail' : null;
   const switchView = (view) => {
     if (view === 'timeline' || view === 'gates' || view === 'ledger') {
       setProjectsTab(view === 'gates' ? 'gate' : view === 'ledger' ? 'ledger' : 'timeline');
       setActiveView('projects');
-    } else if (view === 'actions' || view === 'my-actions') {
-      setTasksTab('myActions');
+    } else if (tasksTabForView(view)) {
+      setTasksTab(tasksTabForView(view));
       setActiveView('tasks');
     } else {
-      if (view === 'tasks') setTasksTab('ail');
       setActiveView(view);
     }
   };
@@ -4813,8 +4814,9 @@ function App() {
       return;
     }
     const targetView = item.view || 'quality';
-    if (targetView === 'actions' || targetView === 'my-actions' || targetView === 'tasks') {
-      setTasksTab(targetView === 'tasks' ? 'ail' : 'myActions');
+    const targetTasksTab = tasksTabForView(targetView);
+    if (targetTasksTab) {
+      setTasksTab(targetTasksTab);
       setActiveView('tasks');
       return;
     }
@@ -4915,6 +4917,9 @@ function App() {
     { id: 'record', label: t('nav.record'), ids: ['setup', 'cpk', 'costs'] },
     { id: 'review', label: t('nav.review'), ids: ['quality', 'forecast', 'team', 'reports', 'settings'] }
   ];
+
+  const tasksTabButtonClass = (active, extra = '') =>
+    `px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${extra} ${active ? 'bg-slate-900 dark:bg-slate-700 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
 
   // The page heading is the navigation label, never a separate longer title:
   // one vocabulary for the rail and the header.
@@ -5724,22 +5729,14 @@ function App() {
                       <button
                         type="button"
                         onClick={() => setTasksTab('ail')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                          tasksTab === 'ail'
-                            ? 'bg-slate-900 dark:bg-slate-700 text-white'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
+                        className={tasksTabButtonClass(tasksTab === 'ail')}
                       >
                         {t('tasks.ailTab')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setTasksTab('myActions')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-2 ${
-                          tasksTab === 'myActions'
-                            ? 'bg-slate-900 dark:bg-slate-700 text-white'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
+                        className={tasksTabButtonClass(tasksTab === 'myActions', 'inline-flex items-center gap-2')}
                       >
                         <span>{t('view.myActions')}</span>
                         {myActions.summary.urgent > 0 && (

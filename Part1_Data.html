@@ -4358,6 +4358,15 @@ function ganttLinkViolation(succStartIso, predFinishIso) {
  * to never under-warn. Missing rendered bounds are ignored and never
  * narrow the form values. Callers gate this to summary rows.
  */
+/**
+ * A finite depth stays itself; anything else (missing, null, non-numeric)
+ * stays undefined so kinship keeps its legacy subset-only behaviour for
+ * rows whose depth is unknown, instead of silently treating them as depth 0.
+ */
+function ganttKnownDepth(value) {
+  return Number.isFinite(value) ? value : undefined;
+}
+
 function ganttSummaryWarnBounds(formStart, formEnd, renderedStart, renderedEnd) {
   let start = formStart || null;
   let end = formEnd || null;
@@ -4370,7 +4379,8 @@ function ganttSummaryWarnBounds(formStart, formEnd, renderedStart, renderedEnd) 
  * The driving ISO date for a milestone row's save-warning: the one field that
  * the row's drag/edit actually moves. OK2S falls back to oqcEnd+1 when ok2sEnd
  * is empty (same rule as the drag path); PBR falls back to the row's rendered
- * milestoneIso when the form field is empty. Unknown kinds return null.
+ * milestoneIso when the form field is empty. Any other kind falls
+ * through to brrEnd, matching the prior inline default.
  */
 function ganttMilestoneWarnIso(milestoneKind, scheduleForm, milestoneIso) {
   const form = scheduleForm || {};
@@ -4380,7 +4390,7 @@ function ganttMilestoneWarnIso(milestoneKind, scheduleForm, milestoneIso) {
   if (milestoneKind === 'PBR') return form.pbr || milestoneIso || null;
   if (milestoneKind === 'BBR') return form.bbr || null;
   if (milestoneKind === 'BRR') return form.brrEnd || null;
-  return null;
+  return form.brrEnd || null;
 }
 
 /**
