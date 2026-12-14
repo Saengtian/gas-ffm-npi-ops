@@ -7,9 +7,23 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@135` (as of 2026-12-14, build `45092cf`) |
+| Version | `@136` (as of 2026-12-14, build `26c2e4f`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@136` is release @136: the code-review cleanup branch merged to
+`integration`. View-alias routing for `actions`/`my-actions`/`tasks` is one
+shared `tasksTabForView` helper used by both `switchView` and `openMyAction`;
+the two Tasks & AIL tab buttons share one `tasksTabButtonClass` builder; the
+finite-depth guard is one `ganttKnownDepth` helper in `Part1_Data.html`, used
+by both the Part3 task descriptors and the Part4 predecessor modal, so
+unknown depth stays `undefined` (never silently 0); and
+`ganttMilestoneWarnIso` again falls through to `brrEnd` for unknown milestone
+kinds, matching the prior inline default. Test guards are tightened too: the
+drag test now counts every `DRAGGABLE_MILESTONE_KINDS` reference (a fourth
+site via `Set`/`indexOf` would fail), and the summary save-warning test pins
+the exact `ganttSummaryWarnBounds(...)` argument order. (clasp created
+version 136 and the deployment serves 136, build `26c2e4f`.)
 
 `@135` is release @135: the review-fix branch merged to `integration`. The
 Tasks & AIL nav badge now shows the **My Actions urgent count only**
@@ -468,12 +482,14 @@ Update this deployment in place (`clasp update-deployment --versionNumber N <id>
 Never `clasp deploy` a second web app: a new deployment means a new URL, and both
 of the pins above would go stale.
 
-As of 2026-12-08 the project also holds eight version-pinned deployments
-(`@83`–`@89`, plus a second `@82`). `tools/deploy.sh` stops at its preflight
-until those are pruned; they were left alone because their URLs may still be in
-use. Deploying straight to the pinned deployment (`clasp deploy
---deploymentId … --versionNumber N`) skips that preflight and was how `@90`
-shipped.
+As of 2026-12-08 the project also held eight version-pinned deployments
+(`@83`–`@89`, plus a second `@82`), and `tools/deploy.sh` stopped at its
+preflight until those were pruned. They are no longer listed: as of
+2026-12-14 `clasp deployments` shows only `@HEAD` and the live deployment
+(`@136`), so the `tools/deploy.sh` preflight passes again. Releases `@90`
+onward shipped by deploying straight to the pinned deployment
+(`clasp deploy --deploymentId … --versionNumber N`), which skips that
+preflight.
 
 ## `@HEAD`
 
