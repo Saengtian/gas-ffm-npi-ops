@@ -237,3 +237,12 @@ code behaviour):
 - Connector colour distinct from stage-chain arrows; warning colour on violations.
 - Assignee shown as small label at the bar's right end when set; status shown in
   the outline cell when set manually.
+
+## Follow-up note (2026-12-14)
+
+Custom rows carry no `subtaskStage` of their own, so a modal Subtasks button
+could only open a parent task's stage checklist — the wrong checklist, removed
+during implementation. Decision: the task modal has **no Subtasks button for
+custom rows**; the footer stays Remove-only. The guard test (no
+`onOpenSubtasks` in the modal) stands. See
+`2026-12-14-gantt-review-followups-design.md` §5.
