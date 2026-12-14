@@ -7,7 +7,7 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@129` (as of 2026-12-14, build `39f7949`) |
+| Version | `@131` (as of 2026-12-14, build `d69c2f0`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
 
@@ -34,6 +34,20 @@ per-kind save-warning dates, violated-connector geometry, assignee
 clearing, milestone neighbour guards, and full-height Gantt snapshots.
 (clasp created version 128 and the deployment then updated to 129 from the
 same pushed code; the deployment serves 129, build `39f7949`.)
+
+`@131` is release @130: the five deferred review minors on the Gantt task
+modal, merged from `task/gantt-deferred-minors`. The **predecessor picker**
+drops the row itself and its ancestors/descendants, suffixes duplicate
+labels with their start date, and shows a `(missing predecessor)`
+placeholder when the stored predecessor no longer exists instead of
+blanking. **Milestone tasks** carry a note that edits apply to the first
+contributing line only. **Program deletion** counts `ganttTaskMeta`
+entries in the confirmation and the deleted toast. **Task-meta saves**
+route through `normalizeGanttTaskMeta` at write time, and the **assignee**
+controls have distinct, properly associated labels. All new text carries
+en/th/ja keys (guarded by `tools/test-gantt-task-meta.mjs`). (clasp
+created version 130 and the deployment then updated to 131 from the same
+pushed code; the deployment serves 131, build `d69c2f0`.)
 
 `@127` is release @126: nine commits merged from `task/subtasks-chip`.
 **Stage checklists open from the Gantt hover cluster** — the Subtasks chip on
