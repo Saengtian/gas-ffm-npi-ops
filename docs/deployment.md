@@ -30,7 +30,7 @@ scheduled on that date (`day.*` strings in en/th/ja). (clasp created
 version 137 and the deployment serves 137, build `03b49ac`.)
 
 `@136` is release @136: the code-review cleanup branch merged to
-`integration`. View-alias routing for `actions`/`my-actions`/`tasks` is one
+`integration`. View-alias routing for `actions`/`tasks` is one
 shared `tasksTabForView` helper used by both `switchView` and `openMyAction`;
 the two Tasks & AIL tab buttons share one `tasksTabButtonClass` builder; the
 finite-depth guard is one `ganttKnownDepth` helper in `Part1_Data.html`, used
