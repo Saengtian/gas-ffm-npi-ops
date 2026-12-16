@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@140` (as of 2026-12-16, build `d0aece6`) |
+| Version | `@142` (as of 2026-12-16, build `6b84d24`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@142` is release @142: **Throughput sort headers wrap naturally in Japanese**. The sortable headers use inline text with the arrow beside it instead of a flex box, so long Japanese labels wrap in 3-4 lines rather than a narrow stack. (clasp created version 141, then the deployment created 142 from the same pushed code; the deployment serves 142, build `6b84d24`.)
 
 `@140` is release @140: **Throughput tab filters and summary**. The tab gains a **date range** filter (inclusive bounds, open when empty, Reset button) and a **Hide partial groups** checkbox. Partial rows name their missing processes under the badge, and the filter leaves hidden groups out of the Total row too. **Output, Throughput FPY and Downtime headers sort the rows** (first click worst first, second click reverses, third click returns to product order). A summary strip shows total input, total output, total downtime and the worst group. (clasp created version 139, then the deployment created 140 from the same pushed code; the deployment serves 140, build `d0aece6`.)
 
