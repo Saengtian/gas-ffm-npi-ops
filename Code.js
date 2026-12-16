@@ -2690,12 +2690,13 @@ function syncMirrorSheets_(ss, payload) {
       const downtimeHr = (downtimeMin / 60).toFixed(2);
       return [
         r.id || '', r.date || '', r.model || '', r.phase || '', r.side || '',
-        r.config || '', r.station || '', inp, planned, fallout, salvage, downtimeHr, fpy, fy
+        r.config || '', r.station || '', inp, planned, fallout, salvage, downtimeHr, fpy, fy,
+        r.createdBy || '', r.createdAt || '', r.updatedBy || '', r.updatedAt || ''
       ];
     });
     writeTable(
       'ProductionRecords',
-      ['ID', 'Date', 'Model', 'Phase', 'Side', 'Config', 'Station', 'InputQty', 'PlannedHr', 'Fallout', 'Salvage', 'DowntimeHr', 'FPY', 'FY'],
+      ['ID', 'Date', 'Model', 'Phase', 'Side', 'Config', 'Station', 'InputQty', 'PlannedHr', 'Fallout', 'Salvage', 'DowntimeHr', 'FPY', 'FY', 'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'],
       rows
     );
   }

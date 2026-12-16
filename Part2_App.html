@@ -3291,6 +3291,10 @@ function App() {
     });
   };
 
+  // One place for the signed-in actor and the current time on a production row.
+  const stampProduction = (rows, oldByStation = null) =>
+    stampProductionRows(rows, oldByStation, cloudSync.userEmail || '', new Date().toISOString());
+
   const firstProductionIssue = (rows, peers, ignoreIds) => {
     const filteredPeers = ignoreIds && ignoreIds.size ? peers.filter((r) => !ignoreIds.has(r.id)) : peers;
     const seen = new Set();
@@ -3305,7 +3309,7 @@ function App() {
   };
 
   const handleAddProductionRecord = (form) => {
-    const newRecs = buildProductionRows(form, null);
+    const newRecs = stampProduction(buildProductionRows(form, null));
     const error = firstProductionIssue(newRecs, productionRecords, null);
     if (error) {
       showToast(error, 'error');
@@ -3340,8 +3344,9 @@ function App() {
         return;
       }
       if (plan.accepted.length > 0) {
+        const acceptedRecs = stampProduction(plan.accepted).map(withCanonicalModelPhase);
         setProductionRecords((prev) => [
-          ...plan.accepted.map(withCanonicalModelPhase),
+          ...acceptedRecs,
           ...prev
         ]);
         registerInternalFacaForRecords(plan.accepted);
@@ -3372,7 +3377,11 @@ function App() {
     const oldGroup = productionSiblings(productionRecords, original);
     const oldIds = new Set(oldGroup.map((r) => r.id));
     const oldByStation = new Map(oldGroup.map((r) => [r.station, r]));
-    const updatedRecs = buildProductionRows(form, oldByStation);
+    const updatedRecs = stampProduction(buildProductionRows(form, oldByStation), oldByStation);
+    // A changed date, model, phase, config or side moves the record. When
+    // another record sits at the new key, other stations merge into it and a
+    // shared station is refused by firstProductionIssue below.
+    const identityChange = productionIdentityChange(productionRecords, original, updatedRecs);
     const error = firstProductionIssue(updatedRecs, productionRecords, oldIds);
     if (error) {
       showToast(error, 'error');
@@ -3389,15 +3398,34 @@ function App() {
     });
     registerInternalFacaForRecords(updatedRecs);
     setEditingProdRecord(null);
-    showToast(`Updated production record for ${updatedRecs[0].model} ${phaseLabel(updatedRecs[0].phase)} (${productionProcessCount(updatedRecs.length)})`);
+    const label = `${updatedRecs[0].model} ${phaseLabel(updatedRecs[0].phase)}`;
+    showToast(
+      identityChange.kind === 'merge'
+        ? `Updated production record for ${label} — merged with the existing record (${productionProcessCount(updatedRecs.length + identityChange.existing.length)})`
+        : `Updated production record for ${label} (${productionProcessCount(updatedRecs.length)})`
+    );
   };
 
   const handleDeleteProductionRecord = (rec) => {
     const siblings = productionSiblings(productionRecords, rec);
     const ids = new Set((siblings.length ? siblings : [rec]).map((r) => r.id));
+    // Keep each removed row with its old position so Undo can put the whole
+    // record back where it was.
+    const removed = productionRecords
+      .map((record, index) => ({ record, index }))
+      .filter((entry) => ids.has(entry.record.id));
     setProductionRecords((prev) => prev.filter((r) => !ids.has(r.id)));
     setDeletingProdRecord(null);
-    showToast(`Deleted production record ${rec.model} ${phaseLabel(rec.phase)} (${rec.config} ${rec.side})`, 'warning');
+    const label = `${rec.model} ${phaseLabel(rec.phase)} (${rec.config} ${rec.side})`;
+    showToast(`Deleted production record ${label}`, 'warning', {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          setProductionRecords((prev) => restoreProductionRows(prev, removed));
+          showToast(`Restored production record ${label}`);
+        }
+      }
+    });
   };
 
   const handleSaveMasterSpec = (form, existingId = null) => {

@@ -6515,6 +6515,23 @@ function ProductionRecordsView({
                   const falloutCount = agg.defects.filter((d) => (Number(d.falloutQty) || 0) > 0).length;
                   const salvageCount = agg.defects.filter((d) => (Number(d.salvageQty) || 0) > 0).length;
                   const r = primary;
+                  const audit = productionRecordAudit(rows);
+                  const auditText = [
+                    audit.loggedBy || audit.loggedAt
+                      ? tr('production.loggedBy', {
+                          name: audit.loggedBy || '—',
+                          time: formatProductionStamp(audit.loggedAt) || '—'
+                        })
+                      : '',
+                    audit.updatedBy || audit.updatedAt
+                      ? tr('production.updatedBy', {
+                          name: audit.updatedBy || '—',
+                          time: formatProductionStamp(audit.updatedAt) || '—'
+                        })
+                      : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
 
                   return (
                     <React.Fragment key={key}>
@@ -6635,6 +6652,9 @@ function ProductionRecordsView({
                       {isExpanded && (
                         <tr className="bg-slate-50/80 dark:bg-slate-800/80">
                           <td colSpan={16} className="px-6 py-4 border-t border-slate-200/80 dark:border-slate-800/80">
+                            {auditText && (
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mb-3">{auditText}</div>
+                            )}
                             <div className="space-y-4">
                               {rows.map((proc) => {
                                 const pm = computeProductionMetrics(proc);

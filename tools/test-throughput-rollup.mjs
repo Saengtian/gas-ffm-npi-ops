@@ -31,8 +31,14 @@ const ledgerGroupSrc = [
   extractFunction(dataSrc, 'normalizeProductionDate'),
   extractFunction(dataSrc, 'productionFieldValue'),
   extractFunction(dataSrc, 'productionDateValue'),
+  extractFunction(dataSrc, 'productionLineKey'),
   extractFunction(dataSrc, 'productionProductKey'),
   extractFunction(dataSrc, 'productionSiblings'),
+  extractFunction(dataSrc, 'productionIdentityChange'),
+  extractFunction(dataSrc, 'restoreProductionRows'),
+  extractFunction(dataSrc, 'productionRowChanged'),
+  extractFunction(dataSrc, 'stampProductionRows'),
+  extractFunction(dataSrc, 'productionRecordAudit'),
   extractFunction(dataSrc, 'groupProductionRecords')
 ].join('\n');
 
@@ -45,13 +51,13 @@ const STATIONS = [
   'Final Inspection (OQC)'
 ];
 
-const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings } = new Function(
+const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit } = new Function(
   'PRODUCTION_STATIONS',
   `${metricsSrc}
   ${csvTextSrc}
   ${ledgerGroupSrc}
   ${dataSrc.slice(begin, end)}
-  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings };`
+  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit };`
 )(STATIONS);
 
 const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
@@ -559,6 +565,56 @@ check('ledger grouping keeps one record per product key in process order and iso
   assert.deepEqual(productionSiblings(all, { id: 'bad1', station: 'Fan Assembly' }), [], 'malformed rows have no siblings');
 });
 
+check('duplicate rule includes phase and an edit merges, moves or blocks an identity change', () => {
+  const row = (id, station, extra = {}) => ({
+    id,
+    model: 'X4151',
+    phase: 'EVT',
+    config: 'ME11',
+    side: 'RHS',
+    date: '2026-11-01',
+    station,
+    ...extra
+  });
+  const evt = row('e1', 'Bearing Assy (FDB)');
+  const dvt = row('d1', 'Bearing Assy (FDB)', { phase: 'DVT' });
+  assert.notEqual(
+    productionLineKey(evt),
+    productionLineKey(dvt),
+    'the same station on the same day in another phase is not a duplicate'
+  );
+  assert.equal(
+    productionLineKey(evt),
+    productionLineKey(row('e2', 'Bearing Assy (FDB)')),
+    'same date, model, phase, config, side and station is a duplicate'
+  );
+  const records = [
+    row('a', 'Bearing Assy (FDB)'),
+    row('b', 'Rotor Assembly'),
+    row('x', 'Fan Assembly', { config: 'ME12' })
+  ];
+  const original = records[0];
+  const updated = (overrides, stations = ['Bearing Assy (FDB)', 'Rotor Assembly']) =>
+    stations.map((station, i) => ({ ...original, ...overrides, id: i === 0 ? 'a' : 'b', station }));
+
+  assert.equal(productionIdentityChange(records, original, updated({})).kind, 'same');
+  const moved = productionIdentityChange(records, original, updated({ date: '2026-11-02' }));
+  assert.equal(moved.kind, 'move', 'a free identity just moves the record');
+  assert.equal(moved.existing.length, 0);
+  const merged = productionIdentityChange(records, original, updated({ config: 'ME12' }));
+  assert.equal(merged.kind, 'merge', 'disjoint stations merge into the existing record');
+  assert.equal(merged.existing.length, 1);
+  const clash = productionIdentityChange(
+    records,
+    original,
+    updated({ config: 'ME12' }, ['Bearing Assy (FDB)', 'Fan Assembly'])
+  );
+  assert.equal(clash.kind, 'clash', 'a shared station blocks the identity change');
+  assert.equal(clash.existing.length, 1);
+  const phaseMoved = productionIdentityChange(records, original, updated({ phase: 'DVT' }));
+  assert.equal(phaseMoved.kind, 'move', 'a phase change is an identity change');
+});
+
 check('every throughput string exists in English, Thai and Japanese', () => {
   const keys = [
     'tab',
@@ -699,6 +755,73 @@ check('the Throughput tab reads the roll-up and names itself in every language',
     /<ThroughputView records=\{records\} onLogInternalFaca=\{onLogInternalFaca\} \/>/,
     'the records view passes the FACA handler to the Throughput tab'
   );
+});
+
+check('the production delete toast offers Undo that puts the whole record back in place', () => {
+  const rows = [
+    { id: 'a', station: 'Bearing Assy (FDB)' },
+    { id: 'x', station: 'Fan Assembly' },
+    { id: 'b', station: 'Rotor Assembly' }
+  ];
+  const removed = [{ record: rows[0], index: 0 }, { record: rows[2], index: 2 }];
+  const restored = restoreProductionRows([rows[1]], removed);
+  assert.deepEqual(restored.map((r) => r.id), ['a', 'x', 'b'], 'rows return in their old order');
+  assert.deepEqual(
+    restoreProductionRows(restored, removed).map((r) => r.id),
+    ['a', 'x', 'b'],
+    'a second undo does not duplicate rows'
+  );
+  const part2 = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  const start = part2.indexOf('const handleDeleteProductionRecord');
+  const end = part2.indexOf('\n  };', start);
+  const handler = part2.slice(start, end);
+  assert.match(handler, /label: 'Undo'/, 'the delete toast carries an Undo action');
+  assert.match(handler, /restoreProductionRows\(prev, removed\)/, 'Undo restores the removed rows through the helper');
+  assert.match(handler, /\.map\(\(record, index\) => \(\{ record, index \}\)\)/, 'the original positions are captured before the delete');
+});
+
+check('production records carry who logged and last updated them, with timestamps', () => {
+  const added = stampProductionRows(
+    [{ id: 'a', station: 'Fan Assembly', input: 100 }, { id: 'b', station: 'Rotor Assembly', input: 100 }],
+    null,
+    'ana@minebea.co.th',
+    '2026-12-16T08:00:00.000Z'
+  );
+  assert.equal(added[0].createdBy, 'ana@minebea.co.th');
+  assert.equal(added[0].createdAt, '2026-12-16T08:00:00.000Z');
+  assert.equal(added[0].updatedBy, 'ana@minebea.co.th');
+  assert.equal(added[0].updatedAt, '2026-12-16T08:00:00.000Z');
+
+  const oldByStation = new Map(added.map((r) => [r.station, r]));
+  const edited = stampProductionRows(
+    [{ id: 'a', station: 'Fan Assembly', input: 100 }, { id: 'b', station: 'Rotor Assembly', input: 90 }],
+    oldByStation,
+    'ben@minebea.co.th',
+    '2026-12-16T09:00:00.000Z'
+  );
+  assert.equal(edited[0].updatedBy, 'ana@minebea.co.th', 'an unchanged row keeps its update stamp');
+  assert.equal(edited[0].updatedAt, '2026-12-16T08:00:00.000Z');
+  assert.equal(edited[1].updatedBy, 'ben@minebea.co.th', 'a changed row names the editor');
+  assert.equal(edited[1].updatedAt, '2026-12-16T09:00:00.000Z');
+  assert.equal(edited[1].createdBy, 'ana@minebea.co.th', 'the creator is kept on edit');
+
+  const addedDuringEdit = stampProductionRows(
+    [{ id: 'c', station: 'Final Inspection (OQC)', input: 80 }],
+    oldByStation,
+    'ben@minebea.co.th',
+    '2026-12-16T09:00:00.000Z'
+  );
+  assert.equal(addedDuringEdit[0].createdBy, 'ben@minebea.co.th', 'a new process row is created by the editor');
+
+  const audit = productionRecordAudit([...edited, addedDuringEdit[0]]);
+  assert.equal(audit.loggedBy, 'ana@minebea.co.th, ben@minebea.co.th');
+  assert.equal(audit.loggedAt, '2026-12-16T08:00:00.000Z');
+  assert.equal(audit.updatedBy, 'ben@minebea.co.th');
+  assert.equal(audit.updatedAt, '2026-12-16T09:00:00.000Z');
+
+  const code = readFileSync(ROOT + '/Code.js', 'utf8');
+  assert.match(code, /'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'/, 'the ProductionRecords mirror carries the audit columns');
+  assert.match(code, /r\.createdBy \|\| '', r\.createdAt \|\| ''/, 'the mirror writes the audit values');
 });
 
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);

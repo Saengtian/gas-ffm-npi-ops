@@ -3183,6 +3183,9 @@ const PRODUCTION_RECORD_ISSUES = {
   NOT_A_RECORD: 'not-a-record'
 };
 
+const PRODUCTION_DUPLICATE_MESSAGE =
+  'This station is already recorded for the same date, model, phase, config and side.';
+
 function productionFieldValue(record, key) {
   const value = record ? record[key] : '';
   return String(value === null || value === undefined ? '' : value).trim().toUpperCase();
@@ -3194,10 +3197,9 @@ function productionDateValue(record) {
   return normalizeProductionDate(raw) || raw;
 }
 
-/** Normalises the fields that name one measurement on one line. */
+/** One process on one line: the product record key plus its station. */
 function productionLineKey(record) {
-  const field = (key) => productionFieldValue(record, key);
-  return [productionDateValue(record), field('model'), field('config'), field('side'), field('station')].join('\u0000');
+  return [productionProductKey(record), productionFieldValue(record, 'station')].join('\u0000');
 }
 
 /** One product record: model x phase (build) x config x side x date, with many processes. */
@@ -3211,6 +3213,104 @@ function productionSiblings(records, record) {
   const key = productionProductKey(record);
   if (key === productionProductKey({})) return [];
   return (Array.isArray(records) ? records : []).filter((r) => productionProductKey(r) === key);
+}
+
+/**
+ * How an edit that changes the record identity (date, model, phase, config or
+ * side) meets the records already on file:
+ * - 'same': the identity did not change.
+ * - 'move': no record exists under the new identity; the record just moves.
+ * - 'merge': a record exists there and has no station in common; the two rows
+ *   sets become one record with the processes of both.
+ * - 'clash': a record exists there and already has a station of this record;
+ *   the edit is refused, because one record cannot hold a station twice.
+ */
+function productionIdentityChange(records, original, updatedRows) {
+  const rows = Array.isArray(updatedRows) ? updatedRows : [];
+  const emptyKey = productionProductKey({});
+  const oldKey = productionProductKey(original);
+  const newKey = rows.length > 0 ? productionProductKey(rows[0]) : oldKey;
+  if (!original || oldKey === emptyKey || newKey === emptyKey || newKey === oldKey) {
+    return { kind: 'same', existing: [] };
+  }
+  const oldIds = new Set(productionSiblings(records, original).map((r) => r.id));
+  const existing = (Array.isArray(records) ? records : []).filter(
+    (r) => r && !oldIds.has(r.id) && productionProductKey(r) === newKey
+  );
+  if (existing.length === 0) return { kind: 'move', existing: [] };
+  const stations = new Set(existing.map((r) => String(r.station || '')));
+  const clash = rows.some((r) => stations.has(String(r.station || '')));
+  return { kind: clash ? 'clash' : 'merge', existing };
+}
+
+/** Puts deleted rows back at their old positions, skipping rows already present. */
+function restoreProductionRows(records, removed) {
+  const list = Array.isArray(records) ? records : [];
+  const present = new Set(list.map((r) => r && r.id));
+  const restored = list.slice();
+  (Array.isArray(removed) ? removed : [])
+    .filter((entry) => entry && entry.record && !present.has(entry.record.id))
+    .sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0))
+    .forEach((entry) => {
+      present.add(entry.record.id);
+      restored.splice(Math.min(Math.max(0, Number(entry.index) || 0), restored.length), 0, entry.record);
+    });
+  return restored;
+}
+
+/** True when two station rows differ in anything except their audit trail. */
+function productionRowChanged(oldRow, newRow) {
+  if (!oldRow) return true;
+  const audit = ['createdBy', 'createdAt', 'updatedBy', 'updatedAt'];
+  const next = newRow || {};
+  const keys = Array.from(new Set([...Object.keys(oldRow), ...Object.keys(next)])).filter(
+    (key) => !audit.includes(key)
+  );
+  return keys.some((key) => JSON.stringify(oldRow[key]) !== JSON.stringify(next[key]));
+}
+
+/**
+ * Stamps who logged and who last updated each station row, with a timestamp.
+ * Existing rows keep their creation stamp; only a row whose data changed gets
+ * a new update stamp. New rows get both stamps.
+ */
+function stampProductionRows(rows, oldByStation, actor, iso) {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    const old = oldByStation ? oldByStation.get(row.station) : null;
+    if (!old) return { ...row, createdBy: actor, createdAt: iso, updatedBy: actor, updatedAt: iso };
+    const created = { createdBy: old.createdBy || actor, createdAt: old.createdAt || iso };
+    if (!productionRowChanged(old, row)) {
+      return { ...row, ...created, updatedBy: old.updatedBy || actor, updatedAt: old.updatedAt || iso };
+    }
+    return { ...row, ...created, updatedBy: actor, updatedAt: iso };
+  });
+}
+
+/** The record-level audit: who logged it first and who changed it last. */
+function productionRecordAudit(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const creators = [];
+  let loggedAt = '';
+  let updatedBy = '';
+  let updatedAt = '';
+  list.forEach((row) => {
+    if (!row) return;
+    if (row.createdBy && !creators.includes(row.createdBy)) creators.push(row.createdBy);
+    if (row.createdAt && (!loggedAt || String(row.createdAt) < loggedAt)) loggedAt = String(row.createdAt);
+    if (row.updatedAt && (!updatedAt || String(row.updatedAt) > updatedAt)) {
+      updatedAt = String(row.updatedAt);
+      updatedBy = row.updatedBy || '';
+    }
+  });
+  return { loggedBy: creators.join(', '), loggedAt, updatedBy, updatedAt };
+}
+
+/** Reads a stored audit timestamp for display; blank when missing. */
+function formatProductionStamp(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return String(value);
+  return date.toLocaleString([], { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 /** Groups the ledger rows of one product record, in process order. */
@@ -3364,7 +3464,7 @@ function productionRecordIssues(record, peers, ignoreId) {
           severity: 'block',
           // The toast already prints "row N · day · line · station" in front of
           // this, so the reason only says what went wrong with the row.
-          message: 'Repeats a record already loaded — the later copy is dropped.'
+          message: PRODUCTION_DUPLICATE_MESSAGE
         });
       }
     }
@@ -3420,7 +3520,7 @@ function sanitizeProductionRecords(records) {
           field: 'date',
           code: PRODUCTION_RECORD_ISSUES.DUPLICATE_LINE,
           severity: 'block',
-          message: 'Repeats a record already loaded — the later copy is dropped.'
+          message: PRODUCTION_DUPLICATE_MESSAGE
         });
       }
       if (blocking.length === 0) {
@@ -12570,6 +12670,9 @@ const LANGUAGE_MESSAGES = {
     'production.processCountOne': '1 process',
     'production.processCount': '{count} processes',
     'production.processSummary': 'Input {input} · Fallout {fallout} · Salvage {salvage} · Planned {planned}h · Downtime {downtime}h · FPY {fpy}% · FY {fy}% · UPH {uph} · Eff. {eff}%',
+    'production.mergeNotice': 'This edit moves the record onto an existing record. Saving merges both records into one record with {count} processes.',
+    'production.loggedBy': 'Logged by {name} · {time}',
+    'production.updatedBy': 'Last updated by {name} · {time}',
     'production.hoursUnit': 'hr',
     'production.calcFpy': 'Calc. FPY',
     'production.calcFy': 'Calc. FY',
@@ -13735,6 +13838,9 @@ const LANGUAGE_MESSAGES = {
     'production.processCountOne': '1 กระบวนการ',
     'production.processCount': '{count} กระบวนการ',
     'production.processSummary': 'อินพุต {input} · ของเสีย {fallout} · ของกู้คืน {salvage} · แผน {planned} ชม. · หยุด {downtime} ชม. · FPY {fpy}% · FY {fy}% · UPH {uph} · ประสิทธิภาพ {eff}%',
+    'production.mergeNotice': 'การแก้ไขนี้ย้ายบันทึกไปยังบันทึกที่มีอยู่แล้ว การบันทึกจะรวมทั้งสองบันทึกเป็นบันทึกเดียวที่มี {count} กระบวนการ',
+    'production.loggedBy': 'บันทึกโดย {name} · {time}',
+    'production.updatedBy': 'แก้ไขล่าสุดโดย {name} · {time}',
     'production.hoursUnit': 'ชม.',
     'production.calcFpy': 'FPY คำนวณ',
     'production.calcFy': 'FY คำนวณ',
@@ -14900,6 +15006,9 @@ const LANGUAGE_MESSAGES = {
     'production.processCountOne': '1 工程',
     'production.processCount': '{count} 工程',
     'production.processSummary': '入力 {input} · 不良 {fallout} · 救済 {salvage} · 計画 {planned}h · 停止 {downtime}h · FPY {fpy}% · FY {fy}% · UPH {uph} · 効率 {eff}%',
+    'production.mergeNotice': 'この編集は記録を既存の記録へ移動します。保存すると両方の記録が {count} 工程の 1 つの記録に統合されます。',
+    'production.loggedBy': '登録者 {name} · {time}',
+    'production.updatedBy': '最終更新者 {name} · {time}',
     'production.hoursUnit': '時間',
     'production.calcFpy': 'FPY 計算',
     'production.calcFy': 'FY 計算',
