@@ -18,6 +18,16 @@ const metricsStart = dataSrc.indexOf('function computeProductionMetrics(rec) {')
 assert.ok(metricsStart !== -1 && metricsStart < begin, 'computeProductionMetrics present above the roll-up block');
 const metricsSrc = dataSrc.slice(metricsStart, begin);
 
+function extractFunction(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  assert.ok(start !== -1, `${name} not found`);
+  const end = src.indexOf('\n}\n', start);
+  assert.ok(end !== -1, `${name} has no closing brace`);
+  return src.slice(start, end + 2);
+}
+
+const csvTextSrc = extractFunction(dataSrc, 'csvText');
+
 const STATIONS = [
   'Bearing Assy (FDB)',
   'Rotor Assembly',
@@ -27,11 +37,12 @@ const STATIONS = [
   'Final Inspection (OQC)'
 ];
 
-const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup } = new Function(
+const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv } = new Function(
   'PRODUCTION_STATIONS',
   `${metricsSrc}
+  ${csvTextSrc}
   ${dataSrc.slice(begin, end)}
-  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup };`
+  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv };`
 )(STATIONS);
 
 const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
@@ -144,6 +155,23 @@ check('downtime adds across processes in range, on each process and in the foote
   close(totals.downtimeHr, 3.5, 'footer downtime in range');
   close(groups[0].stations[0].downtimeHr, 1.5, 'first process downtime');
   close(rollUpThroughput(records, '', '').groups[0].downtimeHr, 6.5, 'full line downtime');
+});
+
+check('downtime rate is downtime over planned time on each process, row and total', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 8, 1.5),
+    rec('X4151', 'Rotor Assembly', 100, 0, 0, 8, 2),
+    rec('X4151', 'Final Inspection (OQC)', 100, 0, 0, 8, 3)
+  ];
+  const { groups, totals } = rollUpThroughput(records, 'Bearing Assy (FDB)', 'Rotor Assembly');
+  close(groups[0].downtimePct, (3.5 / 16) * 100, 'group downtime rate');
+  close(groups[0].stations[0].downtimePct, (1.5 / 8) * 100, 'process downtime rate');
+  close(totals.downtimePct, (3.5 / 16) * 100, 'total downtime rate');
+  const full = rollUpThroughput(records, '', '');
+  close(full.groups[0].downtimePct, (6.5 / 24) * 100, 'full line downtime rate');
+  const noPlan = rollUpThroughput([rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 0, 2)], '', '');
+  assert.equal(noPlan.groups[0].downtimePct, 0, 'no planned time gives zero rate, never NaN');
+  assert.ok(Number.isFinite(noPlan.totals.downtimePct));
 });
 
 check('a range that skips stations is marked partial and names them', () => {
@@ -349,6 +377,68 @@ check('the worst group is the lowest FPY with data; no data returns null', () =>
   assert.equal(worstThroughputGroup([]), null);
 });
 
+check('the CSV export writes combined rows then each process row, with the table figures', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 120, 12, 0, 8, 2),
+    rec('X4151', 'Rotor Assembly', 100, 10, 0, 8, 1),
+    rec('X4151', 'Unlisted', 5, 0, 0, 8, 0)
+  ];
+  const { groups } = rollUpThroughput(records, 'Bearing Assy (FDB)', 'Rotor Assembly');
+  const lines = buildThroughputCsv(groups).split('\n');
+  assert.equal(
+    lines[0],
+    'Program,Phase,Config,Side,RowType,Process,ProcessesCovered,Input,GoodOutput,FPY,FY,DowntimeHours,DowntimeRatePct,UPH,EfficiencyPct'
+  );
+  assert.equal(lines.length, 4, 'header + combined row + two process rows');
+  const combined = lines[1].split(',');
+  assert.equal(combined[0], '"X4151"');
+  assert.equal(combined[4], '"Combined"');
+  assert.equal(combined[5], '""');
+  assert.equal(combined[6], '"2/2"');
+  assert.equal(combined[7], '120', 'combined input');
+  assert.equal(combined[8], '90', 'combined output from the last process');
+  assert.equal(combined[9], '81.00', 'combined FPY');
+  assert.equal(combined[11], '3.00', 'combined downtime hours');
+  assert.equal(combined[12], '18.8', 'combined downtime rate');
+  const process = lines[2].split(',');
+  assert.equal(process[4], '"Process"');
+  assert.equal(process[5], '"Bearing Assy (FDB)"');
+  assert.equal(process[7], '120');
+  assert.equal(process[8], '108');
+  assert.equal(process[11], '2.00');
+  assert.equal(process[12], '25.0');
+  assert.ok(lines[3].startsWith('"X4151","EVT","ME11","RHS","Process","Rotor Assembly"'));
+  assert.ok(!buildThroughputCsv(groups).includes('Unlisted'), 'off-line stations are not in the breakdown');
+});
+
+check('the CSV export guards a formula-like value and keeps a no-data group blank', () => {
+  const groups = [
+    {
+      model: '=CMD()',
+      phase: 'EVT',
+      config: 'ME11',
+      side: 'RHS',
+      hasInput: false,
+      entered: 0,
+      goodOut: 0,
+      throughputFpy: 0,
+      throughputFy: 0,
+      downtimeHr: 0,
+      downtimePct: 0,
+      uph: 0,
+      eff: 0,
+      processes: { covered: 0, total: 2, missing: ['A', 'B'], outOfRange: [] },
+      stations: []
+    }
+  ];
+  const row = buildThroughputCsv(groups).split('\n')[1].split(',');
+  assert.equal(row[0], '"\'=CMD()"', 'formula-like text is prefixed with a quote');
+  assert.equal(row[7], '');
+  assert.equal(row[8], '');
+  assert.equal(row[9], '');
+  assert.equal(buildThroughputCsv([]).split('\n').length, 1, 'no rows gives only the header');
+});
+
 check('every throughput string exists in English, Thai and Japanese', () => {
   const keys = [
     'tab',
@@ -388,6 +478,8 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     'summaryWorst',
     'summaryWorstValue',
     'sortBy',
+    'downtimeRate',
+    'exportCsv',
     'recordsTab',
     'outOfRange',
     'noData'
@@ -439,6 +531,19 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /tr\('throughput\.summaryOutput'\)/, 'summary shows total output');
   assert.match(viewSrc, /tr\('throughput\.summaryDowntime'\)/, 'summary shows total downtime');
   assert.match(viewSrc, /tr\('throughput\.summaryWorst'\)/, 'summary shows the worst group');
+  assert.match(viewSrc, /const downtimeText = /, 'downtime rate has one render helper');
+  assert.match(viewSrc, /downtimeText\(row\.downtimeHr, row\.downtimePct/, 'each row shows its downtime rate');
+  assert.match(
+    viewSrc,
+    /downtimeText\(totals\.downtimeHr, totals\.downtimePct/,
+    'the summary shows the total downtime rate'
+  );
+  assert.match(viewSrc, /downtimeText\(s\.downtimeHr, s\.downtimePct/, 'each process row shows its downtime rate');
+  assert.match(viewSrc, /tr\('throughput\.downtimeRate'\)/, 'the downtime rate has a translated tooltip');
+  assert.match(viewSrc, /buildThroughputCsv\(sortedGroups\)/, 'the export writes the visible sorted rows');
+  assert.match(viewSrc, /tr\('throughput\.exportCsv'\)/, 'the export button label is translated');
+  assert.match(viewSrc, /triggerCsvDownload\(/, 'the export uses the shared CSV download helper');
+  assert.match(viewSrc, /disabled=\{sortedGroups\.length === 0\}/, 'the export is disabled when there are no rows');
   assert.match(viewSrc, /type="date"/, 'the date filter uses date inputs');
   assert.match(viewSrc, /tr\('throughput\.dateRange'\)/, 'the date filter has a translated heading');
   assert.match(viewSrc, /tr\('throughput\.dateFrom'\)/, 'the start date input is translated');

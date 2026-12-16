@@ -2765,6 +2765,11 @@ function isThroughputPartial(processes) {
   );
 }
 
+// Downtime as a share of planned time, in percent. No planned time means zero.
+function throughputDowntimeRate(downtimeHr, plannedHr) {
+  return plannedHr > 0 ? (downtimeHr / plannedHr) * 100 : 0;
+}
+
 // Table ordering for the Throughput tab. A group with no input in range stays at
 // the bottom whatever the column. Equal values fall back to product order.
 function sortThroughputGroups(groups, sortKey, direction) {
@@ -2797,6 +2802,68 @@ function worstThroughputGroup(groups) {
     if (g.throughputFpy !== worst.throughputFpy) return g.throughputFpy < worst.throughputFpy ? g : worst;
     return g.downtimeHr > worst.downtimeHr ? g : worst;
   }, null);
+}
+
+// The Throughput tab export: one Combined row per group, then one Process row per
+// station in its breakdown. Rows carry the same figures the table shows.
+function buildThroughputCsv(groups) {
+  const header = [
+    'Program',
+    'Phase',
+    'Config',
+    'Side',
+    'RowType',
+    'Process',
+    'ProcessesCovered',
+    'Input',
+    'GoodOutput',
+    'FPY',
+    'FY',
+    'DowntimeHours',
+    'DowntimeRatePct',
+    'UPH',
+    'EfficiencyPct'
+  ].join(',');
+  const lines = [header];
+  (Array.isArray(groups) ? groups : []).forEach((g) => {
+    if (!g) return;
+    const keyCells = [g.model, g.phase, g.config, g.side].map(csvText);
+    lines.push(
+      [
+        ...keyCells,
+        csvText('Combined'),
+        csvText(''),
+        csvText(`${g.processes.covered}/${g.processes.total}`),
+        g.hasInput ? g.entered : '',
+        g.hasInput ? g.goodOut : '',
+        g.hasInput ? g.throughputFpy.toFixed(2) : '',
+        g.hasInput ? g.throughputFy.toFixed(2) : '',
+        g.hasInput ? g.downtimeHr.toFixed(2) : '',
+        g.hasInput ? g.downtimePct.toFixed(1) : '',
+        g.hasInput ? g.uph.toFixed(1) : '',
+        g.hasInput ? g.eff.toFixed(1) : ''
+      ].join(',')
+    );
+    (g.stations || []).forEach((s) => {
+      lines.push(
+        [
+          ...keyCells,
+          csvText('Process'),
+          csvText(s.station),
+          csvText(''),
+          s.input,
+          s.good,
+          s.fpy.toFixed(2),
+          s.fy.toFixed(2),
+          s.downtimeHr.toFixed(2),
+          s.downtimePct.toFixed(1),
+          s.uph.toFixed(1),
+          s.eff.toFixed(1)
+        ].join(',')
+      );
+    });
+  });
+  return lines.join('\n');
 }
 
 function rollUpThroughput(records, fromStation, toStation, options) {
@@ -2892,6 +2959,8 @@ function rollUpThroughput(records, fromStation, toStation, options) {
     const lastInput = last ? last.input : 0;
     const goodOut = last ? last.good : 0;
     const downtimeHr = present.reduce((sum, s) => sum + s.downtimeHr, 0);
+    const plannedHr = present.reduce((sum, s) => sum + s.planned, 0);
+    const downtimePct = throughputDowntimeRate(downtimeHr, plannedHr);
     // A yield needs input. With none in range the view shows a dash, never 0%.
     const hasInput = present.some((s) => s.input > 0);
     // Station counts drift; good output does not. Comparing the entered count with
@@ -2911,6 +2980,8 @@ function rollUpThroughput(records, fromStation, toStation, options) {
       goodOut,
       driftPct,
       downtimeHr,
+      plannedHr,
+      downtimePct,
       throughputFpy,
       throughputFy,
       uph,
@@ -2922,6 +2993,7 @@ function rollUpThroughput(records, fromStation, toStation, options) {
         fpy: s.fpy,
         fy: s.fy,
         downtimeHr: s.downtimeHr,
+        downtimePct: throughputDowntimeRate(s.downtimeHr, s.planned),
         uph: s.uph,
         eff: s.eff
       }))
@@ -2933,13 +3005,17 @@ function rollUpThroughput(records, fromStation, toStation, options) {
   const totalsOf = (groupList, pooled) => {
     const entered = groupList.reduce((sum, g) => sum + g.entered, 0);
     const lastInput = groupList.reduce((sum, g) => sum + g.lastInput, 0);
+    const downtimeHr = groupList.reduce((sum, g) => sum + g.downtimeHr, 0);
+    const plannedHr = groupList.reduce((sum, g) => sum + g.plannedHr, 0);
     return {
       ...pooled,
       hasInput: groupList.some((g) => g.hasInput),
       entered,
       lastInput,
       goodOut: groupList.reduce((sum, g) => sum + g.goodOut, 0),
-      downtimeHr: groupList.reduce((sum, g) => sum + g.downtimeHr, 0),
+      downtimeHr,
+      plannedHr,
+      downtimePct: throughputDowntimeRate(downtimeHr, plannedHr),
       driftPct: entered > 0 ? (Math.abs(lastInput - entered) / entered) * 100 : 0
     };
   };
@@ -12389,6 +12465,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.summaryWorst': 'Worst group',
     'throughput.summaryWorstValue': '{group} · FPY {pct}%',
     'throughput.sortBy': 'Sort by {column}',
+    'throughput.downtimeRate': 'Downtime as a share of planned time',
+    'throughput.exportCsv': 'Download CSV',
     'throughput.recordsTab': 'Records',
     'throughput.outOfRange': 'Off the line: {names}',
     'throughput.noData': 'No data',
@@ -13540,6 +13618,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.summaryWorst': 'กลุ่มแย่ที่สุด',
     'throughput.summaryWorstValue': '{group} · ผ่านครั้งแรก {pct}%',
     'throughput.sortBy': 'เรียงตาม {column}',
+    'throughput.downtimeRate': 'เวลาหยุดเครื่องเทียบกับเวลาแผน',
+    'throughput.exportCsv': 'ดาวน์โหลด CSV',
     'throughput.recordsTab': 'บันทึก',
     'throughput.outOfRange': 'นอกสายผลิต: {names}',
     'throughput.noData': 'ไม่มีข้อมูล',
@@ -14691,6 +14771,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.summaryWorst': '最も悪いグループ',
     'throughput.summaryWorstValue': '{group} · 初回通過率 {pct}%',
     'throughput.sortBy': '{column} で並べ替え',
+    'throughput.downtimeRate': '計画時間に対する停止時間の割合',
+    'throughput.exportCsv': 'CSV をダウンロード',
     'throughput.recordsTab': '記録',
     'throughput.outOfRange': 'ライン外: {names}',
     'throughput.noData': 'データなし',
