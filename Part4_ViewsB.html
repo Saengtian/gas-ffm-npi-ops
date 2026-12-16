@@ -3550,7 +3550,7 @@ function DeleteProductionRecordModal({ record, siblings = [], onClose, onConfirm
   );
 }
 
-function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, onSubmit, onRemoveTask }) {
+function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, onSubmit, onRemoveTask, onDeleteTask }) {
   useModalA11y(onClose);
   const [form, setForm] = useState(() => withDerivedBbr({ ...target.schedule }));
   const initialMeta = meta || {};
@@ -3564,6 +3564,9 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
     initialMeta.progressPct != null ? String(initialMeta.progressPct) : ''
   );
   const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
+  const [taskTitle, setTaskTitle] = useState(
+    initialMeta.title || (target.kind === 'custom' ? target.schedule?.title || '' : target.label || '')
+  );
   const targetDescriptor = (siblingRows || []).find((s) => s.rowId === target.rowId);
   const targetRowKeys = targetDescriptor?.rowKeys || target.rowKeys || [];
   const resolvedDepth = targetDescriptor ? ganttKnownDepth(targetDescriptor.depth) : undefined;
@@ -3610,6 +3613,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const handleSubmit = (e) => {
     e.preventDefault();
     const metaPatch = {
+      title: target.kind === 'custom' ? null : taskTitle.trim() || null,
       assigneeId: assigneeId || null,
       assignee: assigneeName.trim() || null,
       status: status || null,
@@ -3663,193 +3667,140 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
         </div>
 
         <div className="p-5 space-y-3.5 overflow-y-auto">
-          {target.kind === 'custom' ? (
-            <div className="space-y-3">
+          <div>
+            <label htmlFor="gantt-task-title" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.taskTitle')}</label>
+            <input
+              id="gantt-task-title"
+              aria-label={tr('ganttTask.taskTitle')}
+              type="text"
+              required={target.kind === 'custom'}
+              value={target.kind === 'custom' ? form.title || '' : taskTitle}
+              onChange={(e) =>
+                target.kind === 'custom'
+                  ? setForm({ ...form, title: e.target.value })
+                  : setTaskTitle(e.target.value)
+              }
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            />
+          </div>
+          {target.kind === 'custom' || target.kind === 'task' ? (
+            <div className={customMilestone ? '' : 'grid grid-cols-2 gap-3'}>
               <div>
-                <label htmlFor="gantt-task-title" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.taskTitle')}</label>
+                <label htmlFor="gantt-task-start" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  {tr(customMilestone ? 'ganttTask.milestoneDate' : 'timeline.outline.start')}
+                </label>
                 <input
-                  id="gantt-task-title"
-                  aria-label={tr('ganttTask.taskTitle')}
-                  type="text"
+                  id="gantt-task-start"
+                  aria-label={tr(customMilestone ? 'ganttTask.milestoneDate' : 'timeline.outline.start')}
+                  type="date"
                   required
-                  value={form.title || ''}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  value={form.startIso || ''}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      startIso: e.target.value,
+                      ...(customMilestone ? { endIso: e.target.value } : {})
+                    })
+                  }
                   className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
                 />
               </div>
-              <div className={customMilestone ? '' : 'grid grid-cols-2 gap-3'}>
+              {!customMilestone && (
                 <div>
-                  <label htmlFor="gantt-task-start" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                    {tr(customMilestone ? 'ganttTask.milestoneDate' : 'timeline.outline.start')}
-                  </label>
+                  <label htmlFor="gantt-task-finish" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.finish')}</label>
                   <input
-                    id="gantt-task-start"
-                    aria-label={tr(customMilestone ? 'ganttTask.milestoneDate' : 'timeline.outline.start')}
+                    id="gantt-task-finish"
+                    aria-label={tr('timeline.outline.finish')}
                     type="date"
                     required
-                    value={form.startIso || ''}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        startIso: e.target.value,
-                        ...(customMilestone ? { endIso: e.target.value } : {})
-                      })
-                    }
+                    value={form.endIso || ''}
+                    onChange={(e) => setForm({ ...form, endIso: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
                   />
                 </div>
-                {!customMilestone && (
-                  <div>
-                    <label htmlFor="gantt-task-finish" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.finish')}</label>
-                    <input
-                      id="gantt-task-finish"
-                      aria-label={tr('timeline.outline.finish')}
-                      type="date"
-                      required
-                      value={form.endIso || ''}
-                      onChange={(e) => setForm({ ...form, endIso: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-                    />
-                  </div>
-                )}
-              </div>
+              )}
             </div>
-          ) : target.kind === 'task' ? null : (
+          ) : (
           <>
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Preparation Start</label>
-              <input aria-label="Preparation Start"
-                type="date"
-                required
-                value={form.prepStart}
-                onChange={(e) => setForm({ ...form, prepStart: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">BBR</label>
-              <input aria-label="BBR"
-                type="date"
-                required
-                value={form.bbr || ''}
-                onChange={(e) => setForm({ ...form, bbr: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">BRR End</label>
-              <input aria-label="BRR End"
-                type="date"
-                required
-                value={form.brrEnd}
-                onChange={(e) => setForm({ ...form, brrEnd: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MBO &amp; OK2B Start</label>
-              <input aria-label="MBO & OK2B Start"
-                type="date"
-                required
-                value={form.mboStart}
-                onChange={(e) => setForm({ ...form, mboStart: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MBO &amp; OK2B End</label>
-              <input aria-label="MBO & OK2B End"
-                type="date"
-                required
-                value={form.mboEnd}
-                onChange={(e) => setForm({ ...form, mboEnd: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Main Build Start</label>
-              <input aria-label="Main Build Start"
-                type="date"
-                required
-                value={form.mainStart}
-                onChange={(e) => setForm({ ...form, mainStart: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Main Build End</label>
-              <input aria-label="Main Build End"
-                type="date"
-                required
-                value={form.mainEnd}
-                onChange={(e) => setForm({ ...form, mainEnd: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Final OQC Start</label>
-              <input aria-label="Final OQC Start"
-                type="date"
-                required
-                value={form.oqcStart}
-                onChange={(e) => setForm({ ...form, oqcStart: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Final OQC End</label>
-              <input aria-label="Final OQC End"
-                type="date"
-                required
-                value={form.oqcEnd}
-                onChange={(e) => setForm({ ...form, oqcEnd: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
-            <div>
-              <label className="font-semibold text-cyan-800 dark:text-cyan-200 block mb-1">ETD Shipment</label>
-              <input aria-label="ETD Shipment"
-                type="date"
-                required
-                value={form.etd}
-                onChange={(e) => setForm({ ...form, etd: e.target.value })}
-                className="w-full px-2.5 py-2 border border-cyan-200 dark:border-cyan-800 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-emerald-800 dark:text-emerald-200 block mb-1">FATP MIH</label>
-              <input aria-label="FATP MIH"
-                type="date"
-                required
-                value={form.mih}
-                onChange={(e) => setForm({ ...form, mih: e.target.value })}
-                className="w-full px-2.5 py-2 border border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/40 rounded-lg font-semibold"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">PBR Target</label>
-              <input aria-label="PBR Target"
-                type="date"
-                required
-                value={form.pbr}
-                onChange={(e) => setForm({ ...form, pbr: e.target.value })}
-                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-          </div>
+                    {[
+            { gateId: 'prep', fields: [{ key: 'prepStart', label: 'Preparation Start' }] },
+            { gateId: 'bbr', fields: [{ key: 'bbr', label: 'BBR' }] },
+            { gateId: 'brr', fields: [{ key: 'brrEnd', label: 'BRR End' }] },
+            {
+              gateId: 'mbo',
+              fields: [
+                { key: 'mboStart', label: 'MBO & OK2B Start' },
+                { key: 'mboEnd', label: 'MBO & OK2B End' }
+              ]
+            },
+            {
+              gateId: 'main',
+              fields: [
+                { key: 'mainStart', label: 'Main Build Start' },
+                { key: 'mainEnd', label: 'Main Build End' }
+              ]
+            },
+            {
+              gateId: 'oqc',
+              fields: [
+                { key: 'oqcStart', label: 'Final OQC Start' },
+                { key: 'oqcEnd', label: 'Final OQC End' }
+              ]
+            },
+            {
+              gateId: 'ship',
+              fields: [
+                {
+                  key: 'etd',
+                  label: 'ETD Shipment',
+                  labelClass: 'text-cyan-800 dark:text-cyan-200',
+                  inputClass: 'border-cyan-200 dark:border-cyan-800'
+                }
+              ]
+            },
+            {
+              gateId: 'mih',
+              fields: [
+                {
+                  key: 'mih',
+                  label: 'FATP MIH',
+                  labelClass: 'text-emerald-800 dark:text-emerald-200',
+                  inputClass: 'border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/40 font-semibold'
+                }
+              ]
+            },
+            { gateId: 'pbr', fields: [{ key: 'pbr', label: 'PBR Target' }] }
+          ].map((section) => {
+            const gate = NPI_GATES.find((g) => g.id === section.gateId);
+            return (
+              <section
+                key={section.gateId}
+                data-gate-section={section.gateId}
+                className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 p-3"
+              >
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  {gate ? `${gate.code} · ${gateShortLabel(gate)}` : section.gateId}
+                </h4>
+                <div className={section.fields.length > 1 ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
+                  {section.fields.map((field) => (
+                    <div key={field.key}>
+                      <label className={`font-semibold block mb-1 ${field.labelClass || 'text-slate-700 dark:text-slate-300'}`}>
+                        {field.label}
+                      </label>
+                      <input
+                        aria-label={field.label}
+                        type="date"
+                        required
+                        value={form[field.key] || ''}
+                        onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
+                        className={`w-full px-2.5 py-2 border rounded-lg ${field.inputClass || 'border-slate-200 dark:border-slate-800'}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
           </>
           )}
 
@@ -3957,12 +3908,14 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
             </div>
           </div>
 
-          {target.kind === 'custom' && (
+          {(target.kind === 'custom' ? onRemoveTask : onDeleteTask) && (
             <div className="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
-                  if (onRemoveTask) onRemoveTask(target.project.id, target.customId);
+                  if (target.kind === 'custom') {
+                    if (onRemoveTask) onRemoveTask(target.project.id, target.customId);
+                  } else if (onDeleteTask) onDeleteTask(target.project.id, target.rowId);
                 }}
                 className="px-3.5 py-2 rounded-lg font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950"
               >{tr('timeline.tasks.remove')}</button>

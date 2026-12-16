@@ -94,7 +94,8 @@ check('the timeline draws BBR and BRR milestone markers opening their gates', ()
 });
 
 check('the schedule editor offers a BBR date', () => {
-  assert.match(viewsBSrc, /aria-label="BBR"/);
+  assert.match(viewsBSrc, /\{ gateId: 'bbr', fields: \[\{ key: 'bbr', label: 'BBR' \}\] \}/);
+  assert.match(viewsBSrc, /aria-label=\{field\.label\}/);
   assert.match(viewsBSrc, /withDerivedBbr\(\{ \.\.\.target\.schedule \}\)/);
 });
 

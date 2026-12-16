@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dataSrc = readFileSync(ROOT + '/Part1_Data.html', 'utf8').replace(/\r\n/g, '\n');
+const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+const viewsSrc = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
+const modalSrc = readFileSync(ROOT + '/Part4_ViewsB.html', 'utf8').replace(/\r\n/g, '\n');
+
+function extractFunction(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  assert.ok(start !== -1, `${name} not found in source`);
+  const end = src.indexOf('\n}\n', start);
+  assert.ok(end !== -1, `${name} has no closing brace`);
+  return src.slice(start, end + 2);
+}
+
+const api = new Function(
+  [
+    "const TASK_STATUS_OPTIONS = ['Open', 'To Do', 'In Progress', 'Blocked', 'Done'];",
+    "function ganttTaskMetaKey(projectId, rowId) { return projectId && rowId ? `${projectId}::${rowId}` : ''; }",
+    extractFunction(dataSrc, 'ganttTaskMetaFor'),
+    extractFunction(dataSrc, 'normalizeGanttTaskMeta'),
+    extractFunction(dataSrc, 'applyGanttTaskOverrides'),
+    extractFunction(dataSrc, 'ganttScheduleWithDateOverride'),
+    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, ganttScheduleWithDateOverride };'
+  ].join('\n')
+)();
+
+let passed = 0;
+function check(label, fn) {
+  fn();
+  passed += 1;
+  console.log(`  ok ${passed}. ${label}`);
+}
+
+check('task meta keeps title, adjusted dates and hidden flag', () => {
+  const out = api.normalizeGanttTaskMeta({
+    'P1::R1': { title: '  New name  ', startIso: '2026-12-01', endIso: '2026-12-05' },
+    'P1::R2': { startIso: 'bad', endIso: '2026-12-05', hidden: true },
+    'P1::R3': { hidden: false }
+  });
+  assert.equal(out['P1::R1'].title, 'New name');
+  assert.equal(out['P1::R1'].startIso, '2026-12-01');
+  assert.equal(out['P1::R1'].endIso, '2026-12-05');
+  assert.equal(out['P1::R2'].startIso, undefined, 'bad date must be dropped');
+  assert.equal(out['P1::R2'].hidden, true);
+  assert.equal(out['P1::R3'], undefined, 'hidden false alone is not an entry');
+});
+
+check('overrides rename, move and hide rows with their children', () => {
+  const rows = [
+    { id: 'A', kind: 'phase', depth: 0, label: 'Preparation', startIso: '2026-11-01', endIso: '2026-12-01' },
+    { id: 'B', kind: 'task', depth: 1, label: 'Prep task', startIso: '2026-11-01', endIso: '2026-11-10' },
+    { id: 'C', kind: 'milestone', depth: 1, label: 'BBR', milestoneIso: '2026-12-01' },
+    { id: 'D', kind: 'task', depth: 0, label: 'Other', startIso: '2026-12-02', endIso: '2026-12-04' }
+  ];
+  const meta = {
+    'P1::A': { title: 'Renamed phase', startIso: '2026-11-03', endIso: '2026-12-02' },
+    'P1::B': { hidden: true },
+    'P1::C': { startIso: '2026-12-05' }
+  };
+  const out = api.applyGanttTaskOverrides(rows, meta, 'P1');
+  assert.deepEqual(out.map((r) => r.id), ['A', 'C', 'D'], 'hidden row and its child are removed');
+  assert.equal(out[0].label, 'Renamed phase');
+  assert.equal(out[0].startIso, '2026-11-03');
+  assert.equal(out[0].endIso, '2026-12-02');
+  assert.equal(out[0].dateOverridden, true);
+  assert.equal(out[1].milestoneIso, '2026-12-05');
+  assert.equal(out[2].label, 'Other', 'untouched row keeps its label');
+  assert.equal(rows[0].label, 'Preparation', 'input rows are not mutated');
+});
+
+check('every timeline row has delete, move and resize controls', () => {
+  const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
+  const view = viewsSrc.slice(viewStart);
+  assert.match(view, /applyGanttTaskOverrides\(/, 'view must apply per-row overrides');
+  assert.match(view, /row\.kind === 'task' \|\|/, 'task rows must be draggable');
+  assert.match(view, /row\.kind === 'shipment' \|\|/, 'shipment rows must be draggable');
+  assert.match(view, /data-resize-handle="start"/, 'bars need a start resize handle');
+  assert.match(view, /data-resize-handle="end"/, 'bars need an end resize handle');
+  assert.match(view, /onUpdateTaskMeta\(/, 'resize and move must save row dates');
+  assert.match(view, /data-task-delete=\{taskRow\.id\}/, 'every row needs a delete button');
+  const matrixStart = viewsSrc.indexOf('function ProjectsMatrixView(');
+  const matrix = viewsSrc.slice(matrixStart, viewStart);
+  assert.ok(matrix.includes('onDeleteTask={onDeleteTask}'), 'matrix view must forward onDeleteTask');
+  assert.ok(matrix.includes('onUpdateTaskMeta={onUpdateTaskMeta}'), 'matrix view must forward onUpdateTaskMeta');
+});
+
+check('the app saves row deletes and date changes with Undo', () => {
+  assert.match(appSrc, /const handleDeleteGanttTask = \(projectId, task\) =>/, 'delete handler missing');
+  assert.match(appSrc, /const handleUpdateTaskDates = \(projectId, rowId, startIso, endIso, options = \{\}\) =>/, 'date handler missing');
+  assert.match(appSrc, /onDeleteTask=\{handleDeleteGanttTask\}/, 'delete handler not wired to timeline');
+  assert.match(appSrc, /onUpdateTaskMeta=\{handleUpdateTaskDates\}/, 'date handler not wired to timeline');
+  const delStart = appSrc.indexOf('const handleDeleteGanttTask');
+  const delWin = appSrc.slice(delStart, delStart + 4000);
+  assert.ok(delWin.includes('hidden: true'), 'built-in delete must hide the row');
+  assert.ok(delWin.includes("label: t('ui.undo')"), 'delete must offer Undo');
+  const dateWin = appSrc.slice(appSrc.indexOf('const handleUpdateTaskDates'), appSrc.indexOf('const handleUpdateTaskDates') + 1600);
+  assert.ok(dateWin.includes('startIso, endIso'), 'date handler must save both dates');
+  assert.ok(dateWin.includes("label: t('ui.undo')"), 'date change must offer Undo');
+});
+
+check('the task modal renames and deletes built-in rows', () => {
+  const modalStart = modalSrc.indexOf('function EditScheduleModal(');
+  const modal = modalSrc.slice(modalStart, modalSrc.indexOf('function ApproverSignOffModal(', modalStart));
+  assert.match(modal, /const \[taskTitle, setTaskTitle\] = useState\(/, 'modal needs a title field for built-in rows');
+  assert.match(modal, /title: target\.kind === 'custom' \? null : taskTitle\.trim\(\) \|\| null/, 'save must send the new title');
+  assert.match(modal, /onDeleteTask\(target\.project\.id, target\.rowId\)/, 'built-in rows need a delete action in the modal');
+});
+
+check('saving the modal updates or clears adjusted bar dates', () => {
+  const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
+  const view = viewsSrc.slice(viewStart);
+  assert.ok(view.includes('taskRow.dateOverridden'), 'modal opener must detect an adjusted bar');
+  assert.ok(view.includes('ganttScheduleWithDateOverride('), 'modal opener must apply the override dates');
+  assert.ok(dataSrc.includes('mboStart: startIso'), 'modal must show the override start date');
+  assert.ok(dataSrc.includes('oqcEnd: endIso'), 'modal must show the override finish date');
+  assert.ok(dataSrc.includes('[field]: startIso'), 'milestone modal must show the override date');
+  assert.ok(view.includes('startIso: depRowStartOf(taskRow)'), 'modal target must carry the shown start date');
+  assert.ok(view.includes('dateOverridden: Boolean(taskRow.dateOverridden)'), 'modal target must carry the override flag');
+  const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch, successorSetup) =>');
+  const saveWin = appSrc.slice(saveStart, saveStart + 2600);
+  assert.ok(saveWin.includes('nextMetaPatch.startIso = startIso;'), 'task rows must update their saved dates');
+  assert.ok(saveWin.includes('nextMetaPatch.startIso = null;'), 'schedule saves must clear stale start override');
+  assert.ok(saveWin.includes('nextMetaPatch.endIso = null;'), 'schedule saves must clear stale end override');
+  const modalStart = modalSrc.indexOf('function EditScheduleModal(');
+  const modal = modalSrc.slice(modalStart, modalSrc.indexOf('function ApproverSignOffModal(', modalStart));
+  assert.ok(modal.includes("value={form.startIso || ''}"), 'task modal needs Start date input');
+  assert.ok(modal.includes("value={form.endIso || ''}"), 'task modal needs Finish date input');
+});
+
+check('deleted built-in rows leave the day popup and pickers, and Undo restores links', () => {
+  const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
+  const view = viewsSrc.slice(viewStart);
+  assert.match(view, /const appliedTaskPlanByProject = useMemo\(\(\) => \{/, 'shared applied plan missing');
+  assert.ok(
+    /appliedTaskPlanByProject = useMemo[\s\S]*?applyGanttTaskOverrides\([\s\S]*?ganttTaskMeta/.test(view),
+    'applied plan must apply ganttTaskMeta overrides'
+  );
+  assert.ok(
+    view.includes('(appliedTaskPlanByProject[project.id] || []).forEach((row) => {'),
+    'day popup must read the applied plan'
+  );
+  assert.ok(
+    view.includes('const projRows = appliedTaskPlanByProject[project.id] || [];'),
+    'outline must read the same applied plan'
+  );
+  const delStart = appSrc.indexOf('const handleDeleteGanttTask');
+  const delWin = appSrc.slice(delStart, delStart + 2800);
+  assert.ok(delWin.includes('priorLinkedKeys.push(metaKey)'), 'delete must snapshot linked rows for Undo');
+  assert.ok(delWin.includes('delete own.predecessorKey;'), 'deleted row must drop its own link');
+  assert.ok(delWin.includes('delete rest.predecessorKey;'), 'successor rows must drop links to the deleted row');
+  assert.ok(delWin.includes('priorOwn'), 'Undo must restore the prior row entry');
+  assert.ok(delWin.includes('next[metaKey] = { ...current, predecessorKey: key };'), 'Undo must restore the saved links');
+});
+
+check('task delete and adjusted date messages are translated', () => {
+  for (const key of ['ganttTask.deleted', 'ganttTask.datesAdjusted', 'ui.undo']) {
+    const count = dataSrc.split(`'${key}'`).length - 1;
+    assert.equal(count, 3, `${key} must exist in English, Thai and Japanese`);
+  }
+  const delStart = appSrc.indexOf('const handleDeleteGanttTask');
+  const delWin = appSrc.slice(delStart, delStart + 4000);
+  assert.ok(delWin.includes("t('ganttTask.deleted', { label })"), 'delete toast must use the translated message');
+  assert.ok(delWin.includes("label: t('ui.undo')"), 'delete Undo must use the translated label');
+  const dateStart = appSrc.indexOf('const handleUpdateTaskDates');
+  const dateWin = appSrc.slice(dateStart, dateStart + 1800);
+  assert.ok(dateWin.includes("t('ganttTask.datesAdjusted', { label: options.label || rowId })"), 'adjusted toast must use the translated message');
+  assert.ok(dateWin.includes("label: t('ui.undo')"), 'adjusted Undo must use the translated label');
+});
+
+check('modal shows adjusted dates for line, summary and milestone rows', () => {
+  const schedule = {
+    mboStart: '2026-12-01', mboEnd: '2026-12-03',
+    mainStart: '2026-12-04', mainEnd: '2026-12-10',
+    oqcStart: '2026-12-11', oqcEnd: '2026-12-12',
+    etd: '2026-12-15', mih: '2026-12-20'
+  };
+  const lineRow = { kind: 'line', dateOverridden: true };
+  const lineOut = api.ganttScheduleWithDateOverride(lineRow, schedule, '2026-11-30', '2026-12-14');
+  assert.equal(lineOut.mboStart, '2026-11-30');
+  assert.equal(lineOut.oqcEnd, '2026-12-14');
+  assert.ok(lineOut.mboEnd >= lineOut.mboStart && lineOut.mboEnd <= lineOut.oqcEnd);
+  assert.ok(lineOut.mainStart >= lineOut.mboStart && lineOut.mainEnd <= lineOut.oqcEnd);
+  assert.equal(schedule.mboStart, '2026-12-01', 'the source schedule is not changed');
+  const msOut = api.ganttScheduleWithDateOverride(
+    { kind: 'milestone', milestoneKind: 'BBR', dateOverridden: true },
+    { bbr: '2026-12-01', brrEnd: '2026-12-10' },
+    '2026-12-04',
+    '2026-12-04'
+  );
+  assert.equal(msOut.bbr, '2026-12-04');
+  assert.equal(msOut.brrEnd, '2026-12-10');
+  assert.equal(api.ganttScheduleWithDateOverride({ kind: 'line' }, schedule, '2026-11-30', '2026-12-14'), schedule);
+});
+
+check('the Gantt review keeps one modal date block and shared route helpers', () => {
+  const modalStart = modalSrc.indexOf('function EditScheduleModal(');
+  const modal = modalSrc.slice(modalStart, modalSrc.indexOf('function ApproverSignOffModal(', modalStart));
+  assert.equal((modal.match(/id="gantt-task-title"/g) || []).length, 1, 'title input is rendered once');
+  assert.equal((modal.match(/id="gantt-task-start"/g) || []).length, 1, 'start date input is rendered once');
+  assert.equal((modal.match(/id="gantt-task-finish"/g) || []).length, 1, 'finish date input is rendered once');
+  assert.equal((modal.match(/timeline\.tasks\.remove/g) || []).length, 1, 'delete footer is rendered once');
+  const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
+  const view = viewsSrc.slice(viewStart);
+  assert.ok(view.includes('const taskRowRowKeys = (r) =>'), 'shared rowKeys helper missing');
+  assert.ok(view.includes('const saveBarDates = (row, startIso, endIso) =>'), 'shared bar date saver missing');
+  assert.ok(view.includes('ganttCycleSafePredecessorOptions('), 'dependency draw must use the shared cycle-safe picker');
+  assert.ok(view.includes('Object.values(appliedTaskPlanByProject).forEach'), 'timeline bounds must use the applied plan');
+  assert.ok(!view.includes('ganttPredecessorOptions(descriptors'), 'draw duplicates the predecessor picker');
+  assert.ok(appSrc.includes('handleSaveTaskMeta(projectId, rowId, { startIso, endIso })'), 'date changes must use one meta writer');
+});
+
+console.log(`\nGantt task CRUD: ${passed} checks passed.`);

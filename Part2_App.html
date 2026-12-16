@@ -2998,6 +2998,86 @@ function App() {
     });
   };
 
+  // Delete any timeline task. Custom rows leave parallelTasks; built-in rows
+  // are hidden in ganttTaskMeta so Undo can bring the row back unchanged.
+  const handleDeleteGanttTask = (projectId, task) => {
+    const target = typeof task === 'string' ? { rowId: task } : task || {};
+    const rowId = target.rowId || target.id || '';
+    if (!projectId || !rowId) return;
+    if (target.kind === 'custom' || target.customId || String(rowId).includes('-custom-')) {
+      handleRemoveParallelTask(projectId, target.customId || rowId);
+      return;
+    }
+    const key = ganttTaskMetaKey(projectId, rowId);
+    if (!key) return;
+    // Snapshot this row and the rows that point to it. Undo restores only the
+    // link pointers, so newer unrelated edits on those rows stay intact.
+    const priorOwn = ganttTaskMeta[key] ? { ...ganttTaskMeta[key] } : null;
+    const priorLinkedKeys = [];
+    Object.keys(ganttTaskMeta || {}).forEach((metaKey) => {
+      if (metaKey === key) return;
+      const entry = ganttTaskMeta[metaKey];
+      if (entry && typeof entry === 'object' && entry.predecessorKey === key) priorLinkedKeys.push(metaKey);
+    });
+    const label = target.label || target.title || rowId;
+    setGanttTaskMeta((prev) => {
+      const next = { ...prev };
+      const own = { ...(next[key] || {}), hidden: true };
+      // A deleted row has no links, and no row may point to it. Dependency
+      // pickers and connectors read this map, so they drop it at once.
+      delete own.predecessorKey;
+      next[key] = own;
+      Object.keys(next).forEach((metaKey) => {
+        if (metaKey === key) return;
+        const entry = next[metaKey];
+        if (!entry || entry.predecessorKey !== key) return;
+        const rest = { ...entry };
+        delete rest.predecessorKey;
+        if (Object.keys(rest).length) next[metaKey] = rest;
+        else delete next[metaKey];
+      });
+      return normalizeGanttTaskMeta(next);
+    });
+    showToast(t('ganttTask.deleted', { label }), 'success', {
+      action: {
+        label: t('ui.undo'),
+        onClick: () =>
+          setGanttTaskMeta((prev) => {
+            const next = { ...prev };
+            if (priorOwn) next[key] = { ...priorOwn };
+            else delete next[key];
+            priorLinkedKeys.forEach((metaKey) => {
+              const current =
+                next[metaKey] && typeof next[metaKey] === 'object' ? { ...next[metaKey] } : {};
+              if (current.predecessorKey) return;
+              if (ganttWouldCreateDependencyCycle(next, projectId, key, metaKey)) return;
+              next[metaKey] = { ...current, predecessorKey: key };
+            });
+            return normalizeGanttTaskMeta(next);
+          })
+      }
+    });
+  };
+
+  // Adjust a bar's start or end dates (or move a row without a schedule
+  // binding). Stored as per-row overrides so every row supports the same edit.
+  const handleUpdateTaskDates = (projectId, rowId, startIso, endIso, options = {}) => {
+    const key = ganttTaskMetaKey(projectId, rowId);
+    if (!key || !startIso || !endIso) return;
+    const prior = ganttTaskMeta[key] || {};
+    handleSaveTaskMeta(projectId, rowId, { startIso, endIso });
+    showToast(t('ganttTask.datesAdjusted', { label: options.label || rowId }), 'success', {
+      action: {
+        label: t('ui.undo'),
+        onClick: () =>
+          handleSaveTaskMeta(projectId, rowId, {
+            startIso: prior.startIso || null,
+            endIso: prior.endIso || null
+          })
+      }
+    });
+  };
+
   // Successor setup: each selected candidate stores this task as its
   // predecessor. A candidate that used to point here but is no longer selected
   // loses that link; unrelated candidates are left alone.
@@ -3090,7 +3170,28 @@ function App() {
     } else {
       setEditingScheduleTarget(null);
     }
-    if (target.rowId) handleSaveTaskMeta(projectId, target.rowId, metaPatch || {});
+    if (target.rowId) {
+      const nextMetaPatch = { ...(metaPatch || {}) };
+      const savesSchedule =
+        target.kind !== 'custom' && target.kind !== 'task' && target.rowKeys && target.rowKeys.length;
+      if (target.kind === 'task') {
+        // Keep the row's date override in step with the modal's Start/Finish.
+        // An unchanged row with no override needs no new override.
+        const startIso = scheduleForm.startIso || null;
+        const endIso = scheduleForm.endIso || null;
+        const datesChanged = startIso !== target.startIso || endIso !== target.endIso;
+        if (startIso && endIso && (target.dateOverridden || datesChanged)) {
+          nextMetaPatch.startIso = startIso;
+          nextMetaPatch.endIso = endIso;
+        }
+      } else if (savesSchedule) {
+        // The saved schedule now carries the dates shown in the modal, so a
+        // bar date override would be stale; clear it.
+        nextMetaPatch.startIso = null;
+        nextMetaPatch.endIso = null;
+      }
+      handleSaveTaskMeta(projectId, target.rowId, nextMetaPatch);
+    }
     if (target.rowId && successorSetup) {
       handleSetTaskSuccessors(projectId, target.rowId, successorSetup.candidateKeys, successorSetup.selectedKeys);
     }
@@ -5923,6 +6024,8 @@ function App() {
                     onRemoveParallelTask={handleRemoveParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
                     onMoveParallelTask={handleMoveParallelTask}
+                    onDeleteTask={handleDeleteGanttTask}
+                    onUpdateTaskMeta={handleUpdateTaskDates}
                     showToast={showToast}
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}
@@ -6340,6 +6443,15 @@ function App() {
           onRemoveTask={(projectId, rowId) => {
             setEditingScheduleTarget(null);
             handleRemoveParallelTask(projectId, rowId);
+          }}
+          onDeleteTask={(projectId, rowId) => {
+            setEditingScheduleTarget(null);
+            handleDeleteGanttTask(projectId, {
+              rowId,
+              kind: editingScheduleTarget?.kind,
+              label: editingScheduleTarget?.label,
+              customId: editingScheduleTarget?.customId
+            });
           }}
         />
       )}

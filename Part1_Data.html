@@ -4702,9 +4702,110 @@ function normalizeGanttTaskMeta(raw) {
     ) {
       next.predecessorKey = predecessorKey;
     }
+    // Per-task overrides that make every timeline row editable: a renamed
+    // title, adjusted bar dates, and a deleted (hidden) row. Undo clears them.
+    const title = String(entry.title || '').trim();
+    if (title) next.title = title.slice(0, 120);
+    const isoPattern = /^\d{4}-\d{2}-\d{2}$/;
+    if (isoPattern.test(String(entry.startIso || ''))) next.startIso = String(entry.startIso);
+    if (isoPattern.test(String(entry.endIso || ''))) next.endIso = String(entry.endIso);
+    if (entry.hidden === true) next.hidden = true;
     if (Object.keys(next).length) cleaned[key] = next;
   });
   return cleaned;
+}
+
+/**
+ * Apply per-row overrides stored in ganttTaskMeta to a task plan: renamed
+ * titles replace the row label, adjusted bars move start/end (or the milestone
+ * date), and deleted rows are removed with their children. The input plan is
+ * never changed; a row without overrides keeps its original object.
+ */
+function applyGanttTaskOverrides(rows, metaMap, projectId) {
+  const out = [];
+  let hiddenDepth = null;
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    if (!row) return;
+    const depth = row.depth || 0;
+    if (hiddenDepth !== null) {
+      if (depth > hiddenDepth) return;
+      hiddenDepth = null;
+    }
+    const meta = ganttTaskMetaFor(metaMap, projectId, row.id);
+    if (meta.hidden) {
+      hiddenDepth = depth;
+      return;
+    }
+    const hasTitle = Boolean(meta.title);
+    const hasStart = Boolean(meta.startIso);
+    const hasEnd = Boolean(meta.endIso);
+    if (!hasTitle && !hasStart && !hasEnd) {
+      out.push(row);
+      return;
+    }
+    const next = { ...row };
+    if (hasTitle) {
+      next.label = meta.title;
+      delete next.labelKey;
+    }
+    if (row.kind === 'milestone' && hasStart) {
+      next.milestoneIso = meta.startIso;
+      next.dateOverridden = true;
+    } else if (hasStart || hasEnd) {
+      if (hasStart) next.startIso = meta.startIso;
+      if (hasEnd) next.endIso = meta.endIso;
+      if (hasStart && !hasEnd && (!next.endIso || next.endIso < meta.startIso)) {
+        next.endIso = meta.startIso;
+      }
+      if (hasEnd && !hasStart && (!next.startIso || next.startIso > meta.endIso)) {
+        next.startIso = meta.endIso;
+      }
+      next.dateOverridden = true;
+    }
+    out.push(next);
+  });
+  return out;
+}
+
+/**
+ * The schedule a row opens in the Task details modal. When a bar has adjusted
+ * dates, the modal shows those dates too: a milestone moves its own field, and
+ * a line or build summary moves MBO start and OQC end with the dates between
+ * clamped inside them, so the form matches the drawn bar.
+ */
+function ganttScheduleWithDateOverride(row, schedule, startIso, endIso) {
+  if (!row || row.kind === 'gate') return schedule;
+  if (!row.dateOverridden) return schedule;
+  const safeSchedule = schedule || {};
+  if (row.kind === 'milestone') {
+    const field =
+      row.milestoneKind === 'BBR'
+        ? 'bbr'
+        : row.milestoneKind === 'BRR'
+        ? 'brrEnd'
+        : row.milestoneKind === 'PBR'
+        ? 'pbr'
+        : row.milestoneKind === 'OK2S'
+        ? 'ok2sEnd'
+        : null;
+    return field && startIso ? { ...safeSchedule, [field]: startIso } : schedule;
+  }
+  if ((row.kind !== 'line' && row.kind !== 'summary') || !startIso || !endIso) return schedule;
+  const clampIso = (iso, lo, hi) => {
+    if (!iso) return iso;
+    return iso < lo ? lo : iso > hi ? hi : iso;
+  };
+  return {
+    ...safeSchedule,
+    mboStart: startIso,
+    mboEnd: clampIso(safeSchedule.mboEnd, startIso, endIso),
+    mainStart: clampIso(safeSchedule.mainStart, startIso, endIso),
+    mainEnd: clampIso(safeSchedule.mainEnd, startIso, endIso),
+    pct200Start: clampIso(safeSchedule.pct200Start, startIso, endIso),
+    pct200End: clampIso(safeSchedule.pct200End, startIso, endIso),
+    oqcStart: clampIso(safeSchedule.oqcStart, startIso, endIso),
+    oqcEnd: endIso
+  };
 }
 
 function ganttTaskMetaFor(map, projectId, rowId) {
@@ -5120,6 +5221,135 @@ function lineProcessSegments(schedule) {
     seg('ok2s', ok2sStart, ok2sEnd)
   ].filter((s) => s.startIso && s.endIso && isoDateParts(s.startIso) && isoDateParts(s.endIso) && s.startIso <= s.endIso);
 }
+
+// Gates shown in the Build Plan & Status outline, in order. Custom parallel
+// rows form their own group so a gate heading always names real gate work.
+const TASK_GATE_CUSTOM = { id: 'custom', code: '', short: 'Parallel tasks', label: 'Parallel tasks' };
+
+// Gate for one task-plan row. The phase header and its preparation tasks sit in
+// Preparing, the build summaries in MBO & OK2B, line workstreams in Main Build,
+// Data rows in Final Inspection and OK2S rows in Shipment.
+function taskRowGateId(row) {
+  if (!row) return 'prep';
+  if (row.gateId && NPI_GATES.some((g) => g.id === row.gateId)) return row.gateId;
+  if (row.kind === 'custom') return TASK_GATE_CUSTOM.id;
+  if (row.kind === 'phase' || String(row.id || '').includes('-prep-')) return 'prep';
+  if (row.kind === 'task' && row.stepKey) return row.stepKey === 'ok2s' ? 'ship' : 'oqc';
+  return 'prep';
+}
+
+function taskGateMeta(gateId) {
+  return NPI_GATES.find((g) => g.id === gateId) || TASK_GATE_CUSTOM;
+}
+
+// Gate names shown in Build Plan & Status in the reader's language. The gate
+// code (G1..G9) stays as-is; the short name and full label follow the table.
+function gateLanguageLabel(gate, suffix) {
+  if (!gate) return '';
+  const key = `gateName.${gate.id}.${suffix}`;
+  const text = tr(key);
+  if (text && text !== key) return text;
+  if (suffix === 'short') return gate.short || gate.id || '';
+  return gate.label || gate.short || gate.id || '';
+}
+
+function gateShortLabel(gate) {
+  return gateLanguageLabel(gate, 'short');
+}
+
+function gateFullLabel(gate) {
+  return gateLanguageLabel(gate, 'label');
+}
+
+// Gate sections of one task bar. A line or build-summary bar runs through
+// MBO & OK2B, Main Build, Final Inspection and OK2S & Shipment, so it is cut
+// into contiguous gate segments; simpler rows keep one segment for their gate.
+const TASK_BAR_SEGMENT_GATES = {
+  mbo: 'mbo',
+  main: 'main',
+  pct200: 'main',
+  oqc: 'oqc',
+  data: 'oqc',
+  ok2s: 'ship'
+};
+
+function taskBarGateSegments(row) {
+  if (!row || row.kind === 'gate') return [];
+  const schedules = [];
+  if (row.kind === 'summary' && Array.isArray(row.buildItems)) {
+    row.buildItems.forEach((item) => {
+      if (item && item.schedule) schedules.push(item.schedule);
+    });
+  } else if (row.schedule) {
+    schedules.push(row.schedule);
+  }
+  if (schedules.length && !row.dateOverridden && (row.kind === 'line' || row.kind === 'summary')) {
+    const raw = [];
+    schedules.forEach((schedule) => {
+      lineProcessSegments(schedule).forEach((seg) => {
+        const gateId = TASK_BAR_SEGMENT_GATES[seg.key] || 'main';
+        if (!seg.startIso || !seg.endIso) return;
+        raw.push({ gateId, startIso: seg.startIso, endIso: seg.endIso });
+      });
+    });
+    raw.sort(
+      (a, b) => a.startIso.localeCompare(b.startIso) || a.endIso.localeCompare(b.endIso)
+    );
+    const merged = [];
+    raw.forEach((seg) => {
+      const last = merged[merged.length - 1];
+      if (last && last.gateId === seg.gateId && seg.startIso <= addDaysIso(last.endIso, 1)) {
+        if (seg.endIso > last.endIso) last.endIso = seg.endIso;
+      } else {
+        merged.push({ ...seg });
+      }
+    });
+    if (merged.length > 0) {
+      // Segments always tile the row's full span [startIso, endIso]: anything
+      // outside the row bar is clipped, and any gap between schedule dates is
+      // given to the segment before it, so widths add up at every zoom level.
+      const spanStart = row.startIso || merged[0].startIso;
+      const spanEnd = row.endIso || merged[merged.length - 1].endIso;
+      const clipped = [];
+      merged.forEach((seg) => {
+        const startIso = seg.startIso < spanStart ? spanStart : seg.startIso;
+        const endIso = seg.endIso > spanEnd ? spanEnd : seg.endIso;
+        if (startIso <= endIso) clipped.push({ ...seg, startIso, endIso });
+      });
+      const tiled = [];
+      let cursor = spanStart;
+      clipped.forEach((seg) => {
+        if (seg.endIso < cursor) return;
+        let startIso = seg.startIso;
+        if (startIso > cursor) {
+          if (tiled.length) tiled[tiled.length - 1].endIso = addDaysIso(startIso, -1);
+          else startIso = cursor;
+        }
+        if (startIso < cursor) startIso = cursor;
+        if (startIso > seg.endIso) return;
+        const last = tiled[tiled.length - 1];
+        if (last && last.gateId === seg.gateId && startIso <= addDaysIso(last.endIso, 1)) {
+          if (seg.endIso > last.endIso) last.endIso = seg.endIso;
+        } else {
+          tiled.push({ gateId: seg.gateId, startIso, endIso: seg.endIso });
+        }
+        cursor = addDaysIso(seg.endIso, 1);
+      });
+      if (tiled.length > 0) {
+        const last = tiled[tiled.length - 1];
+        if (last.endIso < spanEnd) last.endIso = spanEnd;
+        return tiled.map((seg) => ({ ...seg, gate: taskGateMeta(seg.gateId) }));
+      }
+    }
+  }
+  const gateId = taskRowGateId(row);
+  const milestoneIso = row.kind === 'milestone' || row.customMilestone ? row.milestoneIso : null;
+  const startIso = milestoneIso || row.startIso || null;
+  const endIso = milestoneIso || row.endIso || null;
+  if (!startIso || !endIso) return [];
+  return [{ gateId, gate: taskGateMeta(gateId), startIso, endIso }];
+}
+
 
 /**
  * The BBR date on a schedule that predates BBR as a field of its own: the
@@ -12586,6 +12816,26 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.collapse': 'Collapse',
     'timeline.tasks.expand': 'Expand',
     'timeline.phasePreparation': 'Preparation',
+    'gateName.prep.short': 'Preparing',
+    'gateName.prep.label': 'Preparing (Pre-BBR)',
+    'gateName.bbr.short': 'BBR',
+    'gateName.bbr.label': 'Before Build Review (BBR)',
+    'gateName.brr.short': 'BRR',
+    'gateName.brr.label': 'Build Readiness Review (BRR)',
+    'gateName.mbo.short': 'MBO & OK2B',
+    'gateName.mbo.label': 'MBO & OK2B Pilot Release',
+    'gateName.main.short': 'Main Build',
+    'gateName.main.label': 'Main Build Execution',
+    'gateName.oqc.short': 'Final Insp.',
+    'gateName.oqc.label': 'Final Inspection (OQC & PPBR)',
+    'gateName.ship.short': 'Shipment',
+    'gateName.ship.label': 'OK2S & ETD Shipment',
+    'gateName.mih.short': 'FATP MIH',
+    'gateName.mih.label': 'FATP Material In-House (MIH)',
+    'gateName.pbr.short': 'PBR',
+    'gateName.pbr.label': 'Post Build Review (PBR)',
+    'gateName.custom.short': 'Parallel tasks',
+    'gateName.custom.label': 'Parallel tasks',
     'ganttTask.title': 'Task details',
     'ganttTask.taskTitle': 'Task name',
     'ganttTask.milestoneDate': 'Milestone date',
@@ -12601,6 +12851,8 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.excludedPredecessor': 'Excluded predecessor',
     'ganttTask.milestoneNote': 'Note: milestone edits apply to the first contributing line only.',
     'ganttTask.assigneeName': 'Assignee name',
+    'ganttTask.deleted': 'Deleted "{label}"',
+    'ganttTask.datesAdjusted': 'Adjusted "{label}" dates',
     'timeline.outline.id': 'ID',
     'timeline.outline.task': 'Task',
     'timeline.outline.duration': 'Duration',
@@ -13126,6 +13378,7 @@ const LANGUAGE_MESSAGES = {
     'ui.unit': 'Unit',
     'ui.save': 'Save',
     'ui.cancel': 'Cancel',
+    'ui.undo': 'Undo',
     'ui.close': 'Close',
     'ui.closeDialog': 'Close dialog',
     'ui.add': 'Add',
@@ -13759,6 +14012,26 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.collapse': 'ย่อ',
     'timeline.tasks.expand': 'ขยาย',
     'timeline.phasePreparation': 'การเตรียมการ',
+    'gateName.prep.short': 'การเตรียมการ',
+    'gateName.prep.label': 'การเตรียมการ (ก่อน BBR)',
+    'gateName.bbr.short': 'BBR',
+    'gateName.bbr.label': 'การทบทวนก่อนการสร้าง (BBR)',
+    'gateName.brr.short': 'BRR',
+    'gateName.brr.label': 'การทบทวนความพร้อมในการสร้าง (BRR)',
+    'gateName.mbo.short': 'MBO & OK2B',
+    'gateName.mbo.label': 'การปล่อยนำร่อง MBO & OK2B',
+    'gateName.main.short': 'การสร้างหลัก',
+    'gateName.main.label': 'การดำเนินการสร้างหลัก',
+    'gateName.oqc.short': 'ตรวจสอบสุดท้าย',
+    'gateName.oqc.label': 'การตรวจสอบสุดท้าย (OQC & PPBR)',
+    'gateName.ship.short': 'จัดส่ง',
+    'gateName.ship.label': 'OK2S และการจัดส่ง ETD',
+    'gateName.mih.short': 'FATP MIH',
+    'gateName.mih.label': 'การรับวัสดุเข้า FATP (MIH)',
+    'gateName.pbr.short': 'PBR',
+    'gateName.pbr.label': 'การทบทวนหลังการสร้าง (PBR)',
+    'gateName.custom.short': 'งานขนาน',
+    'gateName.custom.label': 'งานขนาน',
     'ganttTask.title': 'รายละเอียดงาน',
     'ganttTask.taskTitle': 'ชื่องาน',
     'ganttTask.milestoneDate': 'วันที่เหตุการณ์สำคัญ',
@@ -13774,6 +14047,8 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.excludedPredecessor': 'งานก่อนหน้าที่ถูกยกเว้น',
     'ganttTask.milestoneNote': 'หมายเหตุ: การแก้ไขหลักไมล์จะมีผลกับบรรทัดแรกที่เกี่ยวข้องเท่านั้น',
     'ganttTask.assigneeName': 'ชื่อผู้รับผิดชอบ',
+    'ganttTask.deleted': 'ลบ "{label}" แล้ว',
+    'ganttTask.datesAdjusted': 'ปรับวันที่ของ "{label}" แล้ว',
     'timeline.outline.id': 'ID',
     'timeline.outline.task': 'งาน',
     'timeline.outline.duration': 'ระยะเวลา',
@@ -14299,6 +14574,7 @@ const LANGUAGE_MESSAGES = {
     'ui.unit': 'หน่วย',
     'ui.save': 'บันทึก',
     'ui.cancel': 'ยกเลิก',
+    'ui.undo': 'เลิกทำ',
     'ui.close': 'ปิด',
     'ui.closeDialog': 'ปิดกล่องโต้ตอบ',
     'ui.add': 'เพิ่ม',
@@ -14932,6 +15208,26 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.collapse': '折りたたむ',
     'timeline.tasks.expand': '展開',
     'timeline.phasePreparation': '準備',
+    'gateName.prep.short': '準備',
+    'gateName.prep.label': '準備（BBR 前）',
+    'gateName.bbr.short': 'BBR',
+    'gateName.bbr.label': 'ビルド前レビュー（BBR）',
+    'gateName.brr.short': 'BRR',
+    'gateName.brr.label': 'ビルド準備レビュー（BRR）',
+    'gateName.mbo.short': 'MBO & OK2B',
+    'gateName.mbo.label': 'MBO & OK2B パイロットリリース',
+    'gateName.main.short': 'メインビルド',
+    'gateName.main.label': 'メインビルド実施',
+    'gateName.oqc.short': '最終検査',
+    'gateName.oqc.label': '最終検査（OQC & PPBR）',
+    'gateName.ship.short': '出荷',
+    'gateName.ship.label': 'OK2S と ETD 出荷',
+    'gateName.mih.short': 'FATP MIH',
+    'gateName.mih.label': 'FATP 材料受入（MIH）',
+    'gateName.pbr.short': 'PBR',
+    'gateName.pbr.label': 'ビルド後レビュー（PBR）',
+    'gateName.custom.short': '並行タスク',
+    'gateName.custom.label': '並行タスク',
     'ganttTask.title': 'タスクの詳細',
     'ganttTask.taskTitle': 'タスク名',
     'ganttTask.milestoneDate': 'マイルストーン日',
@@ -14947,6 +15243,8 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.excludedPredecessor': '除外された前のタスク',
     'ganttTask.milestoneNote': '注記：マイルストーンの編集は、対象の最初のラインにのみ適用されます。',
     'ganttTask.assigneeName': '担当者名',
+    'ganttTask.deleted': '「{label}」を削除しました',
+    'ganttTask.datesAdjusted': '「{label}」の日付を調整しました',
     'timeline.outline.id': 'ID',
     'timeline.outline.task': 'タスク',
     'timeline.outline.duration': '期間',
@@ -15472,6 +15770,7 @@ const LANGUAGE_MESSAGES = {
     'ui.unit': '単位',
     'ui.save': '保存',
     'ui.cancel': 'キャンセル',
+    'ui.undo': '元に戻す',
     'ui.close': '閉じる',
     'ui.closeDialog': 'ダイアログを閉じる',
     'ui.add': '追加',

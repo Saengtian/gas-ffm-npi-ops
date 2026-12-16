@@ -784,15 +784,14 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
   assert.ok(part3Src.includes('findDepSnap('), 'dependency drag has no snap search');
   assert.ok(part3Src.includes('onAddDependency(project.id, sourceRow.id, active.targetId'), 'drop does not save the dependency');
   assert.ok(part3Src.includes('activeDepDraw && depDrawPath'), 'no preview path while drawing');
-  assert.ok(part3Src.includes('ganttWouldCreateDependencyCycle'), 'snap does not exclude circular targets');
+  assert.ok(part3Src.includes('ganttCycleSafePredecessorOptions'), 'snap does not exclude circular targets');
   const candStart = part3Src.indexOf('const depCandidateIds');
   const candEnd = part3Src.indexOf('const findDepSnap', candStart);
   assert.ok(candStart !== -1 && candEnd !== -1, 'depCandidateIds block missing');
   const candSrc = part3Src.slice(candStart, candEnd);
   assert.ok(
-    candSrc.indexOf('ganttWouldCreateDependencyCycle') !== -1 &&
-      candSrc.indexOf('ganttWouldCreateDependencyCycle') < candSrc.indexOf('.map((o) => o.rowId)'),
-    'depCandidateIds does not filter cycle candidates'
+    candSrc.includes('ganttCycleSafePredecessorOptions(') && candSrc.includes('.map((o) => o.rowId)'),
+    'depCandidateIds must use the shared cycle-safe predecessor picker'
   );
   assert.ok(part3Src.includes('active.pointerId === e.pointerId'), 'dependency draw does not track the pointer');
   assert.ok(part3Src.includes('findDepSnap(point.x, point.y, active.candidateIds)'), 'snap does not use precomputed candidates');
