@@ -4342,6 +4342,30 @@ function defaultGanttAssignee(project, teamMembers) {
 }
 
 /**
+ * True when making `fromKey` the predecessor of `toKey` would close a loop:
+ * follow the predecessor chain up from the source. If it reaches the target,
+ * the target already depends on the source (directly or indirectly).
+ */
+function ganttWouldCreateDependencyCycle(meta, projectId, fromKey, toKey) {
+  const prefix = `${projectId || ''}::`;
+  const from = String(fromKey || '');
+  const to = String(toKey || '');
+  if (!projectId || !from.startsWith(prefix) || !to.startsWith(prefix)) return false;
+  if (from === to) return true;
+  const seen = new Set();
+  let cursor = from;
+  while (cursor && !seen.has(cursor)) {
+    if (cursor === to) return true;
+    seen.add(cursor);
+    const entry = meta && typeof meta === 'object' ? meta[cursor] : null;
+    const next = entry && typeof entry === 'object' ? String(entry.predecessorKey || '').trim() : '';
+    if (!next || !next.startsWith(prefix)) break;
+    cursor = next;
+  }
+  return false;
+}
+
+/**
  * True when a successor starts strictly before its predecessor finishes — the
  * warn-only dependency check. Missing dates never warn.
  */
@@ -4569,64 +4593,6 @@ function realignScheduleToStandard(schedule) {
   return realigned;
 }
 
-/**
- * Standard subtasks inside a main stage, per program. The lists are the
- * team's fixed preparation steps; the equipment list is the workstream some
- * programs run before the same stages. Stages without a template (MBO, Main,
- * OQC for now) start empty and are filled in through the panel's Add more.
- * Owners are the roles named with each item; equipment owners were not
- * specified, so they stay blank until a program fills them in.
- */
-const STAGE_SUBTASK_TEMPLATES = {
-  prep: [
-    { id: 'prep-1', title: 'Release Build matrix', owner: 'Customer', done: false },
-    { id: 'prep-2', title: 'Release production requirement and build schedule', owner: 'PL (Factory)', done: false },
-    { id: 'prep-3', title: 'Release DFM/DWG/BOM', owner: 'PM (MTCE)', done: false },
-    { id: 'prep-4', title: 'Sample Request sheet', owner: 'PL', done: false },
-    { id: 'prep-5', title: 'Materials order and delivery for each part', owner: 'PCMC', done: false }
-  ],
-  equipment: [
-    { id: 'equipment-1', title: 'Design concept and review', owner: '', done: false },
-    { id: 'equipment-2', title: 'DFM review', owner: '', done: false },
-    { id: 'equipment-3', title: 'Issue AOE until approval', owner: '', done: false },
-    { id: 'equipment-4', title: 'Equipment making until delivery', owner: '', done: false },
-    { id: 'equipment-5', title: 'Setup and debug', owner: '', done: false },
-    { id: 'equipment-6', title: 'SAT / OK2Use', owner: '', done: false }
-  ]
-};
-
-function stageSubtaskKey(projectId, stageId) {
-  return `${projectId}::${stageId}`;
-}
-
-/**
- * The checklist to show for one program and stage: the stored list when the
- * program has one, otherwise a fresh copy of the standard template. The copy
- * is display-only — the first tick, addition or removal stores the whole
- * list, so edits (including deleting a template item) persist from then on.
- */
-function stageSubtaskListFor(stageSubtasks, projectId, stageId) {
-  const stored = stageSubtasks ? stageSubtasks[stageSubtaskKey(projectId, stageId)] : null;
-  if (Array.isArray(stored)) return stored;
-  const template = STAGE_SUBTASK_TEMPLATES[stageId];
-  return template ? template.map((item) => ({ ...item })) : [];
-}
-
-function stageSubtaskProgress(items) {
-  const list = Array.isArray(items) ? items : [];
-  return { done: list.filter((item) => item && item.done).length, total: list.length };
-}
-
-/**
- * Whether a stage bar should carry the subtask chip: Preparation always (it
- * starts from its template), any other stage once the program has stored a
- * checklist for it.
- */
-function stageHasSubtaskList(stageSubtasks, projectId, stageId) {
-  if (stageSubtasks && Array.isArray(stageSubtasks[stageSubtaskKey(projectId, stageId)])) return true;
-  return !!STAGE_SUBTASK_TEMPLATES[stageId];
-}
-
 // The twelve dates the Gantt draws, in the order the timeline reads them.
 const SCHEDULE_TIMELINE_FIELDS = [
   'prepStart',
@@ -4841,12 +4807,12 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
  * release tasks overlap the way the work does.
  */
 const MODEL_PHASE_PREP_TASKS = [
-  { id: 'release-build-matrix', label: 'Release Build matrix', startPct: 0, endPct: 20, subtaskStage: 'prep', subtaskIndex: 0 },
-  { id: 'release-production-schedule', label: 'Release production requirement and build schedule', startPct: 10, endPct: 40, subtaskStage: 'prep', subtaskIndex: 1 },
-  { id: 'release-dfm-dwg-bom', label: 'Release DFM/DWG/BOM', startPct: 20, endPct: 60, subtaskStage: 'prep', subtaskIndex: 2 },
-  { id: 'sample-request', label: 'Sample Request sheet', startPct: 30, endPct: 70, subtaskStage: 'prep', subtaskIndex: 3 },
-  { id: 'materials-order-delivery', label: 'Materials order and delivery for each parts', startPct: 40, endPct: 100, subtaskStage: 'prep', subtaskIndex: 4 },
-  { id: 'equipment-prep-line-setup', label: 'Equipment preparation and line setup plan', startPct: 50, endPct: 100, subtaskStage: 'equipment', subtaskIndex: null }
+  { id: 'release-build-matrix', label: 'Release Build matrix', startPct: 0, endPct: 20 },
+  { id: 'release-production-schedule', label: 'Release production requirement and build schedule', startPct: 10, endPct: 40 },
+  { id: 'release-dfm-dwg-bom', label: 'Release DFM/DWG/BOM', startPct: 20, endPct: 60 },
+  { id: 'sample-request', label: 'Sample Request sheet', startPct: 30, endPct: 70 },
+  { id: 'materials-order-delivery', label: 'Materials order and delivery for each parts', startPct: 40, endPct: 100 },
+  { id: 'equipment-prep-line-setup', label: 'Equipment preparation and line setup plan', startPct: 50, endPct: 100 }
 ];
 
 /** The startPct..endPct slice of a window, inclusive at both ends. */
@@ -4989,11 +4955,8 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     depth: 0,
     startIso: prepStart,
     endIso: brrEnd,
-    gateId: 'prep',
     primaryLineKey: firstPrimary,
     rowKeys: allRowKeys,
-    subtaskStage: 'prep',
-    subtaskIndex: null,
     hasHold: false
   });
 
@@ -5006,11 +4969,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       depth: 1,
       startIso: slice.startIso,
       endIso: slice.endIso,
-      gateId: 'prep',
       primaryLineKey: firstPrimary,
-      rowKeys: allRowKeys,
-      subtaskStage: task.subtaskStage,
-      subtaskIndex: task.subtaskIndex,
       hasHold: false
     });
   });
@@ -5056,9 +5015,10 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     const primaryLineKey = buildItemsInSet[0].primaryLineKey;
     const hasHold = buildItemsInSet.some((item) => item.hasHold);
 
-    // One row per line: its bar runs from MBO start through the six build
-    // processes to the OK2S review finish. Lines read side-major — RHS
-    // lines first, then LHS, config sequence order within each side.
+    // One row per line is the workstream (MBO through OQC) on a single bar,
+    // followed by its Data summary and OK2S review as separate task rows.
+    // Lines read side-major — RHS lines first, then LHS, config sequence
+    // order within each side.
     const lineItems = [...buildItemsInSet].sort((a, b) => {
       const sideRank = (item) => (item.sideBadge === 'LHS' ? 1 : 0);
       if (sideRank(a) !== sideRank(b)) return sideRank(a) - sideRank(b);
@@ -5071,21 +5031,43 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
         .sort();
       return candidates.length ? candidates[candidates.length - 1] : dataStart;
     };
-    const lineRows = lineItems.map((item) => ({
-      id: `${project.id}_b${buildNo}_${item.label}_${item.sideBadge || 'RHS'}`,
-      kind: 'line',
-      label: item.primaryLineKey,
-      depth: 1,
-      buildNo,
-      startIso: item.schedule.mboStart || item.schedule.mainStart,
-      endIso: item.schedule.ok2sEnd || lineDataEndOf(item),
-      segments: lineProcessSegments(item.schedule),
-      gateId: 'main',
-      primaryLineKey: item.primaryLineKey,
-      rowKeys: item.rowKeys || [item.primaryLineKey],
-      schedule: item.schedule,
-      hasHold: Boolean(item.hasHold)
-    }));
+    const lineStepLabels = { data: 'Data', ok2s: 'OK2S' };
+    const lineRows = lineItems.flatMap((item) => {
+      const lineRowId = `${project.id}_b${buildNo}_${item.label}_${item.sideBadge || 'RHS'}`;
+      const segments = lineProcessSegments(item.schedule);
+      const oqcEnd = (segments.find((seg) => seg.key === 'oqc') || {}).endIso || item.schedule.oqcEnd;
+      const lineRow = {
+        id: lineRowId,
+        kind: 'line',
+        label: item.primaryLineKey,
+        depth: 1,
+        buildNo,
+        startIso: item.schedule.mboStart || item.schedule.mainStart,
+        endIso: oqcEnd || item.schedule.ok2sEnd || lineDataEndOf(item),
+        gateId: 'main',
+        primaryLineKey: item.primaryLineKey,
+        rowKeys: item.rowKeys || [item.primaryLineKey],
+        schedule: item.schedule,
+        hasHold: Boolean(item.hasHold)
+      };
+      const stepRows = segments
+        .filter((seg) => seg.key === 'data' || seg.key === 'ok2s')
+        .map((seg) => ({
+          id: `${lineRowId}-${seg.key}`,
+          kind: 'task',
+          label: lineStepLabels[seg.key] || seg.key,
+          stepKey: seg.key,
+          depth: 2,
+          buildNo,
+          parentId: lineRowId,
+          startIso: seg.startIso,
+          endIso: seg.endIso,
+          primaryLineKey: item.primaryLineKey,
+          rowKeys: item.rowKeys || [item.primaryLineKey],
+          hasHold: Boolean(item.hasHold)
+        }));
+      return [lineRow, ...stepRows];
+    });
     const buildDataEnd = lineRows.map((row) => row.endIso).filter(Boolean).sort().pop() || null;
 
     rows.push({
@@ -5158,10 +5140,12 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
 
 /**
  * The fixed finish-to-start chain of one program's plan, as row-id links the
- * timeline draws as direction arrows: BBR -> BRR -> first build, each line ->
- * its build's OK2S -> that build's Shipment, and the last build's Shipment ->
- * PBR. Only links whose rows both exist are returned, so a collapsed parent or
- * a single-build program simply yields fewer arrows.
+ * timeline draws as direction arrows: preparation task 1 -> task 2 -> ... ->
+ * last preparation task -> BBR -> BRR -> first build, each line workstream ->
+ * its Data summary -> its OK2S review -> its build's OK2S -> that build's
+ * Shipment, and the last build's Shipment -> PBR. Only links whose rows both
+ * exist are returned, so a collapsed parent or a single-build program simply
+ * yields fewer arrows.
  */
 function taskDependencyLinks(rows) {
   const list = rows || [];
@@ -5175,11 +5159,25 @@ function taskDependencyLinks(rows) {
   const add = (fromId, toId) => {
     if (fromId !== toId && byId.has(fromId) && byId.has(toId)) links.push({ fromId, toId });
   };
+  const prepTasks = list.filter(
+    (row) => row.kind === 'task' && String(row.id || '').startsWith(`${pid}-prep-`)
+  );
+  for (let i = 1; i < prepTasks.length; i += 1) add(prepTasks[i - 1].id, prepTasks[i].id);
+  if (prepTasks.length) add(prepTasks[prepTasks.length - 1].id, `${pid}-bbr`);
   add(`${pid}-bbr`, `${pid}-brr`);
   add(`${pid}-brr`, `${pid}-build-1`);
   let maxBuildNo = 0;
   list.forEach((row) => {
-    if (row.kind === 'line') add(row.id, `${pid}_b${row.buildNo}_ok2s`);
+    if (row.kind === 'line') {
+      const steps = list.filter((r) => r.kind === 'task' && r.parentId === row.id);
+      if (steps.length) {
+        add(row.id, steps[0].id);
+        for (let i = 1; i < steps.length; i += 1) add(steps[i - 1].id, steps[i].id);
+        add(steps[steps.length - 1].id, `${pid}_b${row.buildNo}_ok2s`);
+      } else {
+        add(row.id, `${pid}_b${row.buildNo}_ok2s`);
+      }
+    }
     if (row.kind === 'milestone' && row.label === 'OK2S') {
       add(row.id, `${pid}_b${row.buildNo}_shipment`);
       maxBuildNo = Math.max(maxBuildNo, Number(row.buildNo) || 0);
@@ -12017,23 +12015,18 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addBelow': 'Add task below',
     'timeline.tasks.addSubtask': 'Add subtask',
     'timeline.tasks.move': 'Drag to reorder',
+    'timeline.tasks.dragDependency': 'Drag to link dependency',
     'timeline.tasks.collapse': 'Collapse',
     'timeline.tasks.expand': 'Expand',
-    'timeline.subtasks': 'Subtasks',
     'timeline.phasePreparation': 'Preparation',
-    'timeline.subtasks.done': '{done} of {total} done',
-    'timeline.subtasks.addPlaceholder': 'Add a subtask…',
-    'timeline.subtasks.ownerPlaceholder': 'Owner (e.g. PL)',
-    'timeline.subtasks.add': 'Add',
-    'timeline.subtasks.remove': 'Remove subtask',
-    'timeline.subtasks.equipmentToggle': 'Equipment preparation applies to this program',
-    'timeline.subtasks.equipment': 'Equipment preparation',
     'ganttTask.title': 'Task details',
     'ganttTask.assignee': 'Assignee',
     'ganttTask.status': 'Status',
     'ganttTask.progress': 'Progress %',
     'ganttTask.predecessor': 'Predecessor task',
     'ganttTask.noPredecessor': 'None',
+    'ganttTask.successor': 'Successor tasks',
+    'ganttTask.noSuccessorOptions': 'No other task available',
     'ganttTask.depWarn': 'This task starts before its predecessor finishes.',
     'ganttTask.missingPredecessor': 'Missing predecessor',
     'ganttTask.excludedPredecessor': 'Excluded predecessor',
@@ -13148,23 +13141,18 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addBelow': 'เพิ่มงานด้านล่าง',
     'timeline.tasks.addSubtask': 'เพิ่มงานย่อย',
     'timeline.tasks.move': 'ลากเพื่อจัดลำดับใหม่',
+    'timeline.tasks.dragDependency': 'ลากเพื่อเชื่อมความสัมพันธ์งาน',
     'timeline.tasks.collapse': 'ย่อ',
     'timeline.tasks.expand': 'ขยาย',
-    'timeline.subtasks': 'งานย่อย',
     'timeline.phasePreparation': 'การเตรียมการ',
-    'timeline.subtasks.done': 'เสร็จ {done} จาก {total} รายการ',
-    'timeline.subtasks.addPlaceholder': 'เพิ่มงานย่อย…',
-    'timeline.subtasks.ownerPlaceholder': 'ผู้รับผิดชอบ (เช่น PL)',
-    'timeline.subtasks.add': 'เพิ่ม',
-    'timeline.subtasks.remove': 'ลบงานย่อย',
-    'timeline.subtasks.equipmentToggle': 'โปรแกรมนี้มีงานเตรียมอุปกรณ์',
-    'timeline.subtasks.equipment': 'การเตรียมอุปกรณ์',
     'ganttTask.title': 'รายละเอียดงาน',
     'ganttTask.assignee': 'ผู้รับผิดชอบ',
     'ganttTask.status': 'สถานะ',
     'ganttTask.progress': 'ความคืบหน้า %',
     'ganttTask.predecessor': 'งานก่อนหน้า',
     'ganttTask.noPredecessor': 'ไม่มี',
+    'ganttTask.successor': 'งานถัดไป',
+    'ganttTask.noSuccessorOptions': 'ไม่มีงานอื่นให้เลือก',
     'ganttTask.depWarn': 'งานนี้เริ่มก่อนงานก่อนหน้าจะเสร็จ',
     'ganttTask.missingPredecessor': 'ไม่พบงานก่อนหน้า',
     'ganttTask.excludedPredecessor': 'งานก่อนหน้าที่ถูกยกเว้น',
@@ -14279,23 +14267,18 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addBelow': '下にタスクを追加',
     'timeline.tasks.addSubtask': 'サブタスクを追加',
     'timeline.tasks.move': 'ドラッグで並べ替え',
+    'timeline.tasks.dragDependency': 'ドラッグして依存関係をリンク',
     'timeline.tasks.collapse': '折りたたむ',
     'timeline.tasks.expand': '展開',
-    'timeline.subtasks': 'サブタスク',
     'timeline.phasePreparation': '準備',
-    'timeline.subtasks.done': '{total} 件中 {done} 件完了',
-    'timeline.subtasks.addPlaceholder': 'サブタスクを追加…',
-    'timeline.subtasks.ownerPlaceholder': '担当者（例：PL）',
-    'timeline.subtasks.add': '追加',
-    'timeline.subtasks.remove': 'サブタスクを削除',
-    'timeline.subtasks.equipmentToggle': 'このプログラムには設備準備があります',
-    'timeline.subtasks.equipment': '設備準備',
     'ganttTask.title': 'タスクの詳細',
     'ganttTask.assignee': '担当者',
     'ganttTask.status': 'ステータス',
     'ganttTask.progress': '進捗 %',
     'ganttTask.predecessor': '前のタスク',
     'ganttTask.noPredecessor': 'なし',
+    'ganttTask.successor': '後続タスク',
+    'ganttTask.noSuccessorOptions': '選択できる他のタスクはありません',
     'ganttTask.depWarn': 'このタスクは前のタスクの終了前に始まります。',
     'ganttTask.missingPredecessor': '見つからない前のタスク',
     'ganttTask.excludedPredecessor': '除外された前のタスク',

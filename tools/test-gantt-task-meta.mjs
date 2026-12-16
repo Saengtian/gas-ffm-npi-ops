@@ -51,19 +51,20 @@ const api = new Function(
     extractOptional(dataSrc, 'ganttTaskMetaFor'),
     extractOptional(dataSrc, 'defaultGanttAssignee'),
     extractOptional(dataSrc, 'ganttLinkViolation'),
+    extractOptional(dataSrc, 'ganttWouldCreateDependencyCycle'),
     extractOptional(dataSrc, 'ganttSummaryWarnBounds'),
     extractOptional(dataSrc, 'ganttMilestoneWarnIso'),
     extractOptional(dataSrc, 'ganttKnownDepth'),
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
     extractOptional(dataSrc, 'ganttPredecessorOptions'),
     extractOptional(dataSrc, 'projectDeletionImpact'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttWouldCreateDependencyCycle, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
+  defaultGanttAssignee, ganttLinkViolation, ganttWouldCreateDependencyCycle, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
   ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
@@ -252,7 +253,7 @@ check('Part2 custom-row remove also clears meta and successor predecessor links'
 // Ruling: the modal submits once as onSubmit(schedule, metaPatch) instead of a
 // separate onSaveMeta prop — Part2's handleSaveTask must see both halves to run
 // the warn-only dependency check. Footer strings reuse the existing
-// 'timeline.subtasks' / 'timeline.tasks.remove' keys instead of new duplicates.
+// 'timeline.tasks.remove' key instead of a new duplicate.
 
 const modalSlice = () => {
   const start = part4Src.indexOf('function EditScheduleModal');
@@ -279,7 +280,7 @@ check('ganttTask i18n keys exist in all three dictionaries', () => {
     const count = dataSrc.split(`'${k}':`).length - 1;
     assert.equal(count, 3, `${k} should exist in en/th/ja (found ${count})`);
   }
-  assert.equal(dataSrc.split(`'timeline.subtasks':`).length - 1, 3, 'timeline.subtasks reused ×3');
+  assert.equal(dataSrc.split(`'timeline.subtasks':`).length - 1, 0, 'stage subtask strings removed');
   assert.equal(dataSrc.split(`'timeline.tasks.remove':`).length - 1, 3, 'timeline.tasks.remove reused ×3');
 });
 
@@ -494,17 +495,27 @@ check('F2: warn dates derived per kind (milestone driving field, line span)', ()
   assert.ok(win.includes('ok2sEnd'), 'line warn does not use rendered ok2sEnd');
 });
 
-check('F3: meta connectors use a midpoint lane and reach the successor', () => {
+check('F3: connectors route around valid task bars and reach the successor', () => {
+  assert.ok(part3Src.includes('const depArrowPath = ('), 'arrow router missing');
+  assert.ok(part3Src.includes('rowBarBoxes'), 'arrow router has no bar obstacle list');
+  const helper = part3Src.slice(part3Src.indexOf('const depArrowPath = ('), part3Src.indexOf('const depRowStartOf'));
+  assert.ok(helper.includes('H ${xOut} V ${corridorY} H ${laneX} V ${y2} H ${x2}'), 'router path shape changed');
+  assert.ok(helper.includes('merged'), 'router does not skip intermediate bar spans');
+  assert.ok(part3Src.includes('group flex h-[37px] border-b'), 'row height must match the 37px arrow layout');
   const build = part3Src.indexOf('const metaLinks');
   assert.ok(build !== -1, 'metaLinks build not found');
-  const bwin = part3Src.slice(build, build + 2000);
-  assert.ok(bwin.includes('laneX'), 'connector lane not computed');
-  assert.ok(bwin.includes('(x1 + x2) / 2'), 'lane is not the true midpoint');
+  const bwin = part3Src.slice(build, build + 2200);
+  assert.ok(bwin.includes('depArrowPath('), 'connectors do not use the arrow router');
   const render = part3Src.indexOf('metaLinks.map(');
-  const rwin = part3Src.slice(render, render + 1200);
-  assert.ok(rwin.includes('l.laneX'), 'connector path does not use laneX');
-  assert.ok(!rwin.includes('Math.max(l.x1 + 13'), 'connector still stubs right of predecessor');
+  const rwin = part3Src.slice(render, render + 800);
+  assert.ok(rwin.includes('d={l.d}'), 'connector path does not use the routed path');
+  assert.ok(!rwin.includes('l.x2 - 2'), 'connector still stops short of the successor');
   assert.ok(part3Src.includes('depMarkerId}-rose'), 'no rose marker for violated connectors');
+  assert.ok(part3Src.includes('strokeDasharray="4 3"'), 'dependency lines are not small dashed lines');
+  const depBuild = part3Src.indexOf('const depPaths =');
+  const dwin = part3Src.slice(depBuild, depBuild + 1600);
+  assert.ok(dwin.includes('depArrowPath('), 'stage arrow does not use the arrow router');
+  assert.ok(dwin.includes('d: depArrowPath('), 'stage arrow does not store the routed path');
 });
 
 check('F4: clearing the assignee select clears the stored name too', () => {
@@ -691,6 +702,130 @@ check('M5: assignee select and name input have distinct, associated labels', () 
   assert.ok(modal.includes('id="gantt-task-assignee"'), 'assignee select has no id for the label');
   assert.ok(modal.includes("tr('ganttTask.assigneeName')"), 'name input does not use its own aria-label key');
   assert.ok(!modal.includes("aria-label={tr('ganttTask.assignee')}"), 'duplicate assignee aria-labels remain');
+});
+
+check('successor setup: modal lists eligible successors and saves checked rows', () => {
+  for (const key of ['ganttTask.successor', 'ganttTask.noSuccessorOptions']) {
+    const count = dataSrc.split(`'${key}':`).length - 1;
+    assert.equal(count, 3, `${key} should exist in en/th/ja (found ${count})`);
+  }
+  const modal = modalSlice();
+  assert.ok(modal.includes("tr('ganttTask.successor')"), 'modal does not render the successor label');
+  assert.ok(modal.includes('successorOptions'), 'modal does not derive successor candidates');
+  assert.ok(modal.includes('successorKeys'), 'modal does not keep the selected successors');
+  assert.ok(modal.includes('type="checkbox"'), 'successor picker does not use checkboxes');
+  assert.ok(modal.includes('candidateKeys') && modal.includes('selectedKeys'), 'modal does not pass the successor setup');
+  assert.ok(part2Src.includes('handleSetTaskSuccessors(projectId, target.rowId'), 'handleSaveTask does not save successors');
+  const start = part2Src.indexOf('const handleSetTaskSuccessors');
+  assert.ok(start !== -1, 'handleSetTaskSuccessors not found');
+  const end = part2Src.indexOf('// Task modal save', start);
+  const factory = new Function(
+    'ganttTaskMetaKey',
+    'normalizeGanttTaskMeta',
+    'setGanttTaskMeta',
+    `${part2Src.slice(start, end)}; return handleSetTaskSuccessors;`
+  );
+  let stored = {
+    'P1::R2': { assignee: 'Ann', predecessorKey: 'P1::R1' },
+    'P1::R3': { predecessorKey: 'P1::R1' },
+    'P1::R4': { status: 'To Do' }
+  };
+  const setMeta = (updater) => { stored = updater(stored); };
+  const save = factory(ganttTaskMetaKey, normalizeGanttTaskMeta, setMeta);
+  save('P1', 'R1', ['P1::R2', 'P1::R3', 'P1::R4'], ['P1::R3', 'P1::R4']);
+  assert.equal(stored['P1::R2'].predecessorKey, undefined, 'unchecked successor keeps no link');
+  assert.equal(stored['P1::R2'].assignee, 'Ann', 'unchecked successor keeps other fields');
+  assert.equal(stored['P1::R3'].predecessorKey, 'P1::R1', 'checked successor links back');
+  assert.equal(stored['P1::R4'].predecessorKey, 'P1::R1', 'new successor gets the link');
+  assert.equal(stored['P1::R4'].status, 'To Do', 'new successor keeps its fields');
+});
+
+check('dependency lines can be drawn by dragging a bar handle and snap to target rows', () => {
+  assert.ok(part2Src.includes('handleAddDependency'), 'Part2 has no dependency handler');
+  assert.ok(part2Src.includes('onAddDependency={handleAddDependency}'), 'dependency handler not passed to views');
+  for (const key of ['timeline.tasks.dragDependency']) {
+    const count = dataSrc.split(`'${key}':`).length - 1;
+    assert.equal(count, 3, `${key} should exist in en/th/ja (found ${count})`);
+  }
+  assert.ok(part3Src.includes('onAddDependency,'), 'Gantt props miss onAddDependency');
+  assert.ok(part3Src.includes('data-dep-handle={taskRow.id}'), 'bar has no dependency drag handle');
+  assert.ok(part3Src.includes('data-dep-canvas={project.id}'), 'row canvas has no drag coordinate anchor');
+  assert.ok(part3Src.includes('data-gantt-chart={project.id}'), 'row chart pane has no coordinate marker');
+  assert.ok(part3Src.includes('const GANTT_CHART_LEFT_PX = 488;'), 'shared chart offset constant missing');
+  assert.ok(!part3Src.includes('clientX - rect.left - 488'), 'dependency draw still uses the hardcoded 488 offset');
+  const depPointStart = part3Src.indexOf('const depEventPoint');
+  const depPointEnd = part3Src.indexOf('const findDepSnap', depPointStart);
+  assert.ok(depPointStart !== -1 && depPointEnd !== -1, 'depEventPoint block missing');
+  const depPointSrc = part3Src.slice(depPointStart, depPointEnd);
+  assert.ok(depPointSrc.includes('getBoundingClientRect().left'), 'dependency draw does not measure the chart start');
+  assert.ok(depPointSrc.includes("closest('[data-gantt-chart]')"), 'dependency draw does not find the chart pane');
+  assert.ok(part3Src.includes('startDepDraw('), 'dependency drag does not start');
+  assert.ok(part3Src.includes('findDepSnap('), 'dependency drag has no snap search');
+  assert.ok(part3Src.includes('onAddDependency(project.id, sourceRow.id, active.targetId'), 'drop does not save the dependency');
+  assert.ok(part3Src.includes('activeDepDraw && depDrawPath'), 'no preview path while drawing');
+  assert.ok(part3Src.includes('ganttWouldCreateDependencyCycle'), 'snap does not exclude circular targets');
+  const candStart = part3Src.indexOf('const depCandidateIds');
+  const candEnd = part3Src.indexOf('const findDepSnap', candStart);
+  assert.ok(candStart !== -1 && candEnd !== -1, 'depCandidateIds block missing');
+  const candSrc = part3Src.slice(candStart, candEnd);
+  assert.ok(
+    candSrc.indexOf('ganttWouldCreateDependencyCycle') !== -1 &&
+      candSrc.indexOf('ganttWouldCreateDependencyCycle') < candSrc.indexOf('.map((o) => o.rowId)'),
+    'depCandidateIds does not filter cycle candidates'
+  );
+  assert.ok(part3Src.includes('active.pointerId === e.pointerId'), 'dependency draw does not track the pointer');
+  assert.ok(part3Src.includes('findDepSnap(point.x, point.y, active.candidateIds)'), 'snap does not use precomputed candidates');
+  const finishStart = part3Src.indexOf('const finishDepDraw');
+  const finishEnd = part3Src.indexOf('const cancelDepDraw', finishStart);
+  const finishSrc = part3Src.slice(finishStart, finishEnd);
+  assert.ok(finishSrc.includes('predEndIso: depRowEndOf(sourceRow)'), 'drop does not pass predecessor finish');
+  assert.ok(finishSrc.includes('succStartIso:'), 'drop does not pass successor start');
+  const start = part2Src.indexOf('const handleAddDependency');
+  assert.ok(start !== -1, 'handleAddDependency not found');
+  const end = part2Src.indexOf('// Task modal save', start);
+  let stored = { 'P1::B': { status: 'To Do' } };
+  let toasts = [];
+  const makeHandler = () =>
+    new Function(
+      'ganttTaskMetaKey',
+      'normalizeGanttTaskMeta',
+      'ganttWouldCreateDependencyCycle',
+      'ganttLinkViolation',
+      't',
+      'showToast',
+      'ganttTaskMeta',
+      'setGanttTaskMeta',
+      `${part2Src.slice(start, end)}; return handleAddDependency;`
+    )(
+      ganttTaskMetaKey,
+      normalizeGanttTaskMeta,
+      ganttWouldCreateDependencyCycle,
+      ganttLinkViolation,
+      (key) => key,
+      (message, tone, options) => toasts.push({ message, tone, options }),
+      stored,
+      (updater) => { stored = updater(stored); }
+    );
+  makeHandler()('P1', 'A', 'B');
+  assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'drawn link does not set predecessor');
+  assert.equal(stored['P1::B'].status, 'To Do', 'drawn link loses other task fields');
+  assert.equal(toasts.length, 0, 'valid drawn link must not warn');
+  makeHandler()('P1', 'B', 'A');
+  assert.equal(stored['P1::A'], undefined, 'reverse drawn link must be rejected as a cycle');
+  assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'rejected cycle must not change scaffold');
+  makeHandler()('P1', 'B', 'C');
+  assert.equal(stored['P1::C'].predecessorKey, 'P1::B', 'chained drawn link must save');
+  makeHandler()('P1', 'C', 'A');
+  assert.equal(stored['P1::A'], undefined, 'indirect cycle must be rejected');
+  makeHandler()('P1', 'A', 'A');
+  assert.equal(stored['P1::A'], undefined, 'self dependency must be ignored');
+  makeHandler()('P1', 'A', 'D', { predEndIso: '2026-12-20', succStartIso: '2026-12-18' });
+  assert.equal(stored['P1::D'].predecessorKey, 'P1::A', 'violating drawn link must still save');
+  assert.equal(toasts.length, 1, 'violating drawn link must show one warning toast');
+  assert.equal(toasts[0].message, 'ganttTask.depWarn', 'warning toast must use the dependency warning text');
+  assert.equal(toasts[0].tone, 'warning', 'drawn dependency warning must use warning tone');
+  makeHandler()('P1', 'A', 'E', { predEndIso: '2026-12-18', succStartIso: '2026-12-18' });
+  assert.equal(toasts.length, 1, 'link starting when predecessor finishes must not warn');
 });
 
 console.log(`\n${checks} checks passed`);

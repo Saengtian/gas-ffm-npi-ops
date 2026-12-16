@@ -135,7 +135,13 @@ function createToastController(options) {
       const id = nextId++;
       activeId = id;
       activeTone = tone;
-      onChange({ id, message, tone });
+      // An optional action (for example Undo) travels with the message, so its
+      // label and callback always belong to the toast on screen.
+      const action =
+        options.action && typeof options.action.onClick === 'function' && options.action.label
+          ? { label: String(options.action.label), onClick: options.action.onClick }
+          : null;
+      onChange({ id, message, tone, action });
       const wait = Number(options.durationMs) > 0 ? Number(options.durationMs) : durationMs;
       timerId = setTimeoutFn(() => {
         timerId = null;
@@ -882,30 +888,9 @@ function App() {
   const [matrixModalState, setMatrixModalState] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [ganttTaskMeta, setGanttTaskMeta] = useState({});
-  // Local preview has no Sheet to save to, so mirror the subtask map to
-  // localStorage the way teamMembers are mirrored below; the live app
-  // persists it as a workspace slice instead. Read back in the initializer
-  // (like previewActorId): a mount effect would race the persist effect,
-  // which writes the initial {} over the stored map before the load lands.
-  const [stageSubtasks, setStageSubtasks] = useState(() => {
-    if (typeof window !== 'undefined' && !isGasEnv) {
-      try {
-        const stored = localStorage.getItem('stageSubtasks');
-        if (stored) return JSON.parse(stored);
-      } catch (e) { /* ignore */ }
-    }
-    return {};
-  });
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !isGasEnv) {
-      try {
-        localStorage.setItem('stageSubtasks', JSON.stringify(stageSubtasks));
-      } catch (e) { /* ignore */ }
-    }
-  }, [stageSubtasks]);
   // User-added parallel task rows on the Model × phase timeline plan, per
   // program: { [projectId]: [{ id, title, startIso, endIso }] }. Mirrored to
-  // localStorage in preview like stageSubtasks; persisted live as a slice.
+  // localStorage in preview; persisted live as a slice.
   const [parallelTasks, setParallelTasks] = useState(() => {
     if (typeof window !== 'undefined' && !isGasEnv) {
       try {
@@ -922,8 +907,6 @@ function App() {
       } catch (e) { /* ignore */ }
     }
   }, [parallelTasks]);
-  // The stage checklist panel, when open: { projectId, stageId }.
-  const [subtasksPanel, setSubtasksPanel] = useState(null);
   const [editingScheduleTarget, setEditingScheduleTarget] = useState(null);
   // Build Plan & Status tab ('matrix' | 'timeline' | 'dependency' | 'gate' |
   // 'ledger'); the Gantt, the Portfolio Dependency Matrix, the Gate Sign-Off
@@ -979,6 +962,9 @@ function App() {
   const [signOffModal, setSignOffModal] = useState(null);
   const [toast, setToast] = useState(null);
   const toastControllerRef = useRef(null);
+  // The Undo action runs a render or more after the save closure was built,
+  // so it calls the newest restore function instead of a stale one.
+  const scheduleUndoRef = useRef(null);
   if (!toastControllerRef.current) {
     toastControllerRef.current = createToastController({ onChange: (value) => setToast(value) });
   }
@@ -1079,7 +1065,6 @@ function App() {
     settings: appSettings,
     scheduleOverrides,
     ganttTaskMeta,
-    stageSubtasks,
     parallelTasks,
     holidays
   });
@@ -1160,7 +1145,6 @@ function App() {
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
       setGanttTaskMeta(normalizeGanttTaskMeta(data.ganttTaskMeta));
-      if (data.stageSubtasks && typeof data.stageSubtasks === 'object') setStageSubtasks(data.stageSubtasks);
       if (data.parallelTasks && typeof data.parallelTasks === 'object') setParallelTasks(data.parallelTasks);
       if (Array.isArray(data.holidays)) setHolidays(normalizeHolidays(data.holidays));
     } catch (err) {
@@ -1490,7 +1474,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, stageSubtasks, parallelTasks, holidays, ganttTaskMeta]);
+  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttTaskMeta]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -2490,14 +2474,6 @@ function App() {
     setGateRecords(pruned.gateRecords);
     setScheduleOverrides(pruned.scheduleOverrides);
     setGanttTaskMeta(pruned.ganttTaskMeta);
-    setStageSubtasks((prev) => {
-      const prefix = `${project.id}::`;
-      const nextSubtasks = { ...prev };
-      Object.keys(nextSubtasks).forEach((key) => {
-        if (key.startsWith(prefix)) delete nextSubtasks[key];
-      });
-      return nextSubtasks;
-    });
 
     if (activeTaskDrawerId && !pruned.tasks.some((task) => task.id === activeTaskDrawerId)) {
       setActiveTaskDrawerId(null);
@@ -2737,49 +2713,6 @@ function App() {
     );
   };
 
-  // Stage subtask checklists: one per program per stage. Every mutation starts
-  // from the list currently shown (stored, or the standard template) and stores
-  // the whole list back, so the first tick on a fresh program also fixes its
-  // template items — and removing one stays removed.
-  const handleToggleStageSubtask = (projectId, stageId, itemId) => {
-    const key = stageSubtaskKey(projectId, stageId);
-    const current = stageSubtaskListFor(stageSubtasks, projectId, stageId);
-    setStageSubtasks((prev) => ({
-      ...prev,
-      [key]: current.map((item) => (item.id === itemId ? { ...item, done: !item.done } : item))
-    }));
-  };
-
-  const handleAddStageSubtask = (projectId, stageId, title, owner) => {
-    const cleanTitle = String(title || '').trim();
-    if (!cleanTitle) return;
-    const key = stageSubtaskKey(projectId, stageId);
-    const current = stageSubtaskListFor(stageSubtasks, projectId, stageId);
-    const item = { id: `custom-${Date.now()}`, title: cleanTitle, owner: String(owner || '').trim(), done: false };
-    setStageSubtasks((prev) => ({ ...prev, [key]: [...current, item] }));
-  };
-
-  const handleRemoveStageSubtask = (projectId, stageId, itemId) => {
-    const key = stageSubtaskKey(projectId, stageId);
-    const current = stageSubtaskListFor(stageSubtasks, projectId, stageId);
-    setStageSubtasks((prev) => ({
-      ...prev,
-      [key]: current.filter((item) => item.id !== itemId)
-    }));
-  };
-
-  // The equipment entry's existence is the toggle: off removes the stored
-  // list (its ticks with it), on reseeds the standard equipment checklist.
-  const handleSetEquipmentSubtasks = (projectId, enabled) => {
-    const key = stageSubtaskKey(projectId, 'equipment');
-    setStageSubtasks((prev) => {
-      const next = { ...prev };
-      if (enabled) next[key] = STAGE_SUBTASK_TEMPLATES.equipment.map((item) => ({ ...item }));
-      else delete next[key];
-      return next;
-    });
-  };
-
   const handleAddParallelTask = (projectId, task) => {
     const title = String(task?.title || '').trim();
     const startIso = task?.startIso;
@@ -2828,21 +2761,46 @@ function App() {
     }
   };
 
-  const handleMoveParallelTask = (projectId, taskId, startIso, endIso) =>
+  const handleMoveParallelTask = (projectId, taskId, startIso, endIso, options = {}) => {
+    const prior = (parallelTasks[projectId] || []).find((item) => item.id === taskId);
     setParallelTasks((prev) => ({
       ...prev,
       [projectId]: (prev[projectId] || []).map((item) =>
         item.id === taskId ? { ...item, startIso, endIso } : item
       )
     }));
+    const changed = prior && (prior.startIso !== startIso || prior.endIso !== endIso);
+    if (!changed || options.undoOf) return;
+    showToast(`Moved "${prior.title}" dates`, 'success', {
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          handleMoveParallelTask(projectId, taskId, prior.startIso, prior.endIso, { undoOf: true })
+      }
+    });
+  };
 
-  const applyScheduleMoves = (projectId, moves) => {
+  const applyScheduleMoves = (projectId, moves, options = {}) => {
     const project = projectMap[projectId];
     if (!project) return;
     const next = { ...scheduleOverrides };
     const movedKeys = [];
     const clearedKeys = [];
     const mihByKey = {}; // rowKey -> mih value from the move that moved it
+    // Prior effective schedule and FATP MIH per line, captured before the
+    // move so the toast's Undo can put them back through this same path.
+    const priorByKey = {};
+    (Array.isArray(moves) ? moves : []).forEach((move) => {
+      const keys = Array.isArray(move.rowKeys) ? move.rowKeys : [move.rowKeys];
+      keys.forEach((k) => {
+        if (priorByKey[k]) return;
+        const row = project.buildMatrix.find((r) => `${r.config}-${r.side || 'RHS'}` === k);
+        priorByKey[k] = {
+          schedule: { ...lineGateSchedule(project, k, scheduleOverrides) },
+          fatpMih: row ? row.fatpMih : undefined
+        };
+      });
+    });
 
     (Array.isArray(moves) ? moves : []).forEach((move) => {
       const scheduleForm = move.schedule || {};
@@ -2899,8 +2857,46 @@ function App() {
     if (clearedKeys.length > 0) {
       parts.push(`${clearedKeys.length} ${clearedKeys.length === 1 ? 'override' : 'overrides'} cleared`);
     }
-    showToast(`Updated Gantt timeline for ${project.model} (${parts.join(', ')})`);
+    if (options.undoOf) {
+      showToast(`Restored Gantt timeline for ${project.model}`);
+      return;
+    }
+    showToast(`Updated Gantt timeline for ${project.model} (${parts.join(', ')})`, 'success', {
+      action: {
+        label: 'Undo',
+        onClick: () => scheduleUndoRef.current && scheduleUndoRef.current(projectId, priorByKey)
+      }
+    });
   };
+
+  // Undo for one timeline save: re-apply each line's prior schedule through
+  // applyScheduleMoves, so overrides and the sheet save follow the normal path.
+  const restoreScheduleSnapshot = (projectId, priorByKey) => {
+    const keys = Object.keys(priorByKey || {});
+    if (!keys.length) return;
+    const moves = keys.map((k) => ({ rowKeys: [k], schedule: priorByKey[k].schedule }));
+    applyScheduleMoves(projectId, moves, { undoOf: true });
+    // The inverse move writes a FATP MIH only when it is truthy, so put the
+    // prior value back here too when the forward move had set one.
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id !== projectId) return p;
+        const touched = p.buildMatrix.some((r) => {
+          const entry = priorByKey[`${r.config}-${r.side || 'RHS'}`];
+          return entry && r.fatpMih !== entry.fatpMih;
+        });
+        if (!touched) return p;
+        return {
+          ...p,
+          buildMatrix: p.buildMatrix.map((r) => {
+            const entry = priorByKey[`${r.config}-${r.side || 'RHS'}`];
+            return entry ? { ...r, fatpMih: entry.fatpMih } : r;
+          })
+        };
+      })
+    );
+  };
+  scheduleUndoRef.current = restoreScheduleSnapshot;
 
   // The schedule-edit modal saves one schedule for one set of lines; a bar drag
   // saves one shifted schedule per affected line. Same core, one move vs many.
@@ -2944,11 +2940,56 @@ function App() {
     });
   };
 
+  // Successor setup: each selected candidate stores this task as its
+  // predecessor. A candidate that used to point here but is no longer selected
+  // loses that link; unrelated candidates are left alone.
+  const handleSetTaskSuccessors = (projectId, rowId, candidateKeys, selectedKeys) => {
+    const selfKey = ganttTaskMetaKey(projectId, rowId);
+    if (!selfKey || !Array.isArray(candidateKeys)) return;
+    const prefix = `${projectId}::`;
+    const candidates = new Set(
+      candidateKeys.filter((key) => typeof key === 'string' && key.indexOf(prefix) === 0 && key !== selfKey && key.slice(prefix.length))
+    );
+    const selected = new Set((Array.isArray(selectedKeys) ? selectedKeys : []).filter((key) => candidates.has(key)));
+    setGanttTaskMeta((prev) => {
+      const next = { ...prev };
+      candidates.forEach((key) => {
+        const entry = { ...(next[key] || {}) };
+        if (selected.has(key)) entry.predecessorKey = selfKey;
+        else if (entry.predecessorKey === selfKey) delete entry.predecessorKey;
+        else return;
+        if (Object.keys(entry).length) next[key] = entry;
+        else delete next[key];
+      });
+      return normalizeGanttTaskMeta(next);
+    });
+  };
+
+  // Drawn dependency link: the target task stores the source task as its
+  // predecessor, the same field the task dialog edits. A link that would close
+  // a loop (the source already depends on the target) is rejected. A valid link
+  // whose successor starts before its predecessor finishes still saves and
+  // shows the same warning toast as the task dialog.
+  const handleAddDependency = (projectId, fromRowId, toRowId, linkDates) => {
+    const fromKey = ganttTaskMetaKey(projectId, fromRowId);
+    const toKey = ganttTaskMetaKey(projectId, toRowId);
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    if (ganttWouldCreateDependencyCycle(ganttTaskMeta, projectId, fromKey, toKey)) return;
+    setGanttTaskMeta((prev) => {
+      if (ganttWouldCreateDependencyCycle(prev, projectId, fromKey, toKey)) return prev;
+      return normalizeGanttTaskMeta({ ...prev, [toKey]: { ...(prev[toKey] || {}), predecessorKey: fromKey } });
+    });
+    const dates = linkDates || {};
+    if (ganttLinkViolation(dates.succStartIso, dates.predEndIso)) {
+      showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
+    }
+  };
+
   // Task modal save: schedule dates (existing path) + meta patch, then a
   // warn-only dependency check — the saved row's incoming link and any
   // dependent's link against the saved row's new finish. Nothing is blocked;
   // render-time badges (Task 6) are the exact backstop.
-  const handleSaveTask = (target, scheduleForm, metaPatch) => {
+  const handleSaveTask = (target, scheduleForm, metaPatch, successorSetup) => {
     const projectId = target.project.id;
     if (target.kind === 'custom') {
       handleMoveParallelTask(projectId, target.customId, scheduleForm.startIso, scheduleForm.endIso);
@@ -2958,9 +2999,12 @@ function App() {
       setEditingScheduleTarget(null);
     }
     if (target.rowId) handleSaveTaskMeta(projectId, target.rowId, metaPatch || {});
+    if (target.rowId && successorSetup) {
+      handleSetTaskSuccessors(projectId, target.rowId, successorSetup.candidateKeys, successorSetup.selectedKeys);
+    }
     let newStart = null;
     let newFinish = null;
-    if (target.kind === 'custom') {
+    if (target.kind === 'custom' || target.kind === 'task') {
       newStart = scheduleForm.startIso || null;
       newFinish = scheduleForm.endIso || null;
     } else if (target.kind === 'milestone') {
@@ -2997,6 +3041,12 @@ function App() {
     if (!violated && selfKey && newFinish) {
       violated = descriptors.some(
         (d) => d.predecessorKey === selfKey && ganttLinkViolation(d.startIso, newFinish)
+      );
+    }
+    if (!violated && newFinish && successorSetup && Array.isArray(successorSetup.selectedKeys)) {
+      const picked = new Set(successorSetup.selectedKeys);
+      violated = descriptors.some(
+        (d) => picked.has(ganttTaskMetaKey(projectId, d.rowId)) && ganttLinkViolation(d.startIso, newFinish)
       );
     }
     if (violated) showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
@@ -5701,6 +5751,7 @@ function App() {
                     activeTab={projectsTab}
                     onTabChange={setProjectsTab}
                     onOpenTask={handleOpenTask}
+                    onAddDependency={handleAddDependency}
                     onDepWarn={() => showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 })}
                     ganttTaskMeta={ganttTaskMeta}
                     onReschedule={({ project, rowKeys, schedule }) =>
@@ -5708,14 +5759,12 @@ function App() {
                     }
                     onRescheduleMoves={handleDragReschedule}
                     onRealignSchedules={handleRealignSchedules}
-                    stageSubtasks={stageSubtasks}
                     parallelTasks={parallelTasks}
                     onAddParallelTask={handleAddParallelTask}
                     onRemoveParallelTask={handleRemoveParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
                     onMoveParallelTask={handleMoveParallelTask}
                     showToast={showToast}
-                    onOpenSubtasks={(projectId, stageId) => setSubtasksPanel({ projectId, stageId })}
                     gateView={gateDossierView}
                     gateBadge={globalStats.pendingSignOffs}
                     holidays={holidays}
@@ -6088,18 +6137,6 @@ function App() {
       )}
 
       {/* Build Matrix Row Create / Edit Modal */}
-      {subtasksPanel && projectMap[subtasksPanel.projectId] && (
-        <StageSubtasksPanel
-          project={projectMap[subtasksPanel.projectId]}
-          stageId={subtasksPanel.stageId}
-          stageSubtasks={stageSubtasks}
-          onClose={() => setSubtasksPanel(null)}
-          onToggle={(stageId, itemId) => handleToggleStageSubtask(subtasksPanel.projectId, stageId, itemId)}
-          onAdd={(stageId, title, owner) => handleAddStageSubtask(subtasksPanel.projectId, stageId, title, owner)}
-          onRemove={(stageId, itemId) => handleRemoveStageSubtask(subtasksPanel.projectId, stageId, itemId)}
-          onSetEquipment={(enabled) => handleSetEquipmentSubtasks(subtasksPanel.projectId, enabled)}
-        />
-      )}
       {matrixModalState && (
         <BuildMatrixRowModal
           project={matrixModalState.project}
@@ -6137,8 +6174,8 @@ function App() {
           siblingRows={editingScheduleTarget.siblingRows || []}
           teamMembers={teamMembers}
           onClose={() => setEditingScheduleTarget(null)}
-          onSubmit={(scheduleForm, metaPatch) =>
-            handleSaveTask(editingScheduleTarget, scheduleForm, metaPatch)
+          onSubmit={(scheduleForm, metaPatch, successorSetup) =>
+            handleSaveTask(editingScheduleTarget, scheduleForm, metaPatch, successorSetup)
           }
           onRemoveTask={(projectId, rowId) => {
             setEditingScheduleTarget(null);
@@ -6527,6 +6564,19 @@ function App() {
             <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-400 shrink-0" />
           )}
           <span className="whitespace-pre-line">{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                const action = toast.action;
+                toastControllerRef.current.hide();
+                action.onClick();
+              }}
+              className="ml-1 p-1.5 rounded font-bold underline hover:text-current shrink-0"
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => toastControllerRef.current.hide()}

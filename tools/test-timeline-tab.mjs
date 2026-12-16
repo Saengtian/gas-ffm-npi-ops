@@ -50,12 +50,12 @@ check("case 'projects' hands the embedded Gantt its props", () => {
     'onTabChange={setProjectsTab}',
     'onOpenTask={handleOpenTask}',
     'onReschedule',
-    'onRealignSchedules={handleRealignSchedules}',
-    'stageSubtasks',
-    'onOpenSubtasks'
+    'onRealignSchedules={handleRealignSchedules}'
   ]) {
     assert.ok(projectsCaseSrc.includes(prop), `case 'projects' no longer passes ${prop}`);
   }
+  assert.ok(!projectsCaseSrc.includes('stageSubtasks'), "case 'projects' still passes stageSubtasks");
+  assert.ok(!projectsCaseSrc.includes('onOpenSubtasks'), "case 'projects' still passes onOpenSubtasks");
 });
 
 check('ProjectsMatrixView renders the Gantt behind its Timeline tab', () => {

@@ -106,7 +106,6 @@ const PERSISTED_SLICES = [
   'internalFaca',
   'scheduleOverrides',
   'ganttTaskMeta',
-  'stageSubtasks',
   'parallelTasks',
   'teamMembers',
   'products',

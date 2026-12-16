@@ -68,6 +68,7 @@ const plan = buildModelPhaseTaskPlan(project, items, custom);
 const labels = plan.map((r) => r.label);
 
 check('row order follows the requested main-task list', () => {
+  const steps = ['Data', 'OK2S'];
   assert.deepEqual(labels, [
     'Preparation',
     'Release Build matrix',
@@ -79,23 +80,23 @@ check('row order follows the requested main-task list', () => {
     'BBR',
     'BRR',
     '1st Build',
-    'ME11-RHS',
-    'ME11-LHS',
+    'ME11-RHS', ...steps,
+    'ME11-LHS', ...steps,
     'OK2S',
     'Shipment ETD - MIH',
     '2nd Build',
-    'ME13-RHS',
-    'ME13-LHS',
+    'ME13-RHS', ...steps,
+    'ME13-LHS', ...steps,
     'OK2S',
     'Shipment ETD - MIH',
     'PBR',
     'Extra parallel check'
   ]);
-  assert.equal(plan.length, 21);
+  assert.equal(plan.length, 29);
 });
 
 check('preparation tasks tile the window without overlapping', () => {
-  const prep = plan.filter((r) => r.kind === 'task' && r.gateId === 'prep');
+  const prep = plan.filter((r) => r.kind === 'task' && String(r.id).startsWith('PRJ-XTEST-prep-'));
   assert.equal(prep.length, 6);
   const bbrIso = plan.find((r) => r.label === 'BBR').milestoneIso;
   assert.equal(prep[prep.length - 1].endIso, bbrIso, 'last prep task ends at BBR');
@@ -113,8 +114,15 @@ check('BBR and BRR are children of the Preparation row', () => {
   const parent = plan.find((r) => r.kind === 'phase');
   assert.equal(parent.label, 'Preparation');
   assert.equal(parent.depth, 0);
-  assert.equal(parent.gateId, 'prep');
+  assert.equal(parent.gateId, undefined, 'Preparation header must not link to the Preparation gate');
+  assert.equal(parent.subtaskStage, undefined, 'Preparation header must not link to subtasks');
   assert.equal(plan.indexOf(parent), 0);
+  plan
+    .filter((r) => r.kind === 'task' && String(r.id).startsWith('PRJ-XTEST-prep-'))
+    .forEach((row) => {
+      assert.equal(row.gateId, undefined, `${row.label} must not link to the Preparation gate`);
+      assert.equal(row.subtaskStage, undefined, `${row.label} must not link to subtasks`);
+    });
   const bbr = plan.find((r) => r.label === 'BBR');
   const brr = plan.find((r) => r.label === 'BRR');
   assert.equal(bbr.depth, 1);
@@ -153,17 +161,25 @@ check('milestones order BBR before BRR before the first MBO', () => {
   assert.equal(brr.kind, 'milestone');
 });
 
-check('each build carries one row per line from MBO start to its OK2S-review finish', () => {
+check('each build carries one workstream line row per line with Data and OK2S step rows', () => {
   const lines1 = plan.filter((r) => r.kind === 'line' && r.buildNo === 1);
   assert.equal(lines1.length, 2);
   assert.deepEqual(lines1.map((r) => r.label), ['ME11-RHS', 'ME11-LHS']);
   lines1.forEach((row) => {
     const item = items.find((i) => i.primaryLineKey === row.label);
     assert.equal(row.startIso, item.schedule.mboStart, `${row.label} start`);
-    const expectedEnd = item.schedule.ok2sEnd;
-    assert.equal(row.endIso, expectedEnd, `${row.label} end`);
+    assert.equal(row.endIso, item.schedule.oqcEnd, `${row.label} workstream ends at OQC`);
     assert.equal(row.gateId, 'main');
     assert.deepEqual(row.rowKeys, item.rowKeys);
+    const steps = plan.filter((r) => r.kind === 'task' && r.parentId === row.id);
+    assert.equal(steps.length, 2);
+    assert.deepEqual(steps.map((r) => r.label), ['Data', 'OK2S']);
+    assert.equal(steps[0].startIso, item.schedule.dataStart);
+    assert.equal(steps[1].endIso, item.schedule.ok2sEnd);
+    steps.forEach((step) => {
+      assert.equal(step.depth, 2);
+      assert.equal(step.gateId, undefined);
+    });
   });
   const lines2 = plan.filter((r) => r.kind === 'line' && r.buildNo === 2);
   assert.deepEqual(lines2.map((r) => r.label), ['ME13-RHS', 'ME13-LHS']);
@@ -194,7 +210,7 @@ check('lines read side-major: RHS lines first, config order within each side', (
 });
 
 check('each build has its own OK2S at its last OK2S-review finish', () => {
-  const ok2sRows = plan.filter((r) => r.label === 'OK2S');
+  const ok2sRows = plan.filter((r) => r.kind === 'milestone' && r.label === 'OK2S');
   assert.equal(ok2sRows.length, 2);
   const first = ok2sRows.find((r) => r.buildNo === 1);
   assert.equal(first.kind, 'milestone');
@@ -288,7 +304,7 @@ check('a single-config model shows only the 1st build with its lines', () => {
     single.filter((r) => r.kind === 'line').map((r) => r.label),
     ['ME11-RHS', 'ME11-LHS']
   );
-  assert.equal(single.filter((r) => r.label === 'OK2S').length, 1);
+  assert.equal(single.filter((r) => r.kind === 'milestone' && r.label === 'OK2S').length, 1);
   assert.equal(single.filter((r) => r.kind === 'shipment').length, 1);
 });
 
