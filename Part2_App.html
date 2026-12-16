@@ -2715,10 +2715,12 @@ function App() {
 
   const handleAddParallelTask = (projectId, task) => {
     const title = String(task?.title || '').trim();
+    const isMilestone = task?.kind === 'milestone';
     const startIso = task?.startIso;
-    const endIso = task?.endIso;
+    const endIso = isMilestone ? startIso : task?.endIso;
     if (!title || !startIso || !endIso || diffDaysIso(startIso, endIso) < 0) return;
     const item = { id: `custom-${Date.now()}`, title, startIso, endIso };
+    if (isMilestone) item.kind = 'milestone';
     // Outline placement (@117): parentId nests the row as a subtask, afterId
     // anchors it after that row ('' = top). Absent = appended, as before.
     if (typeof task.parentId === 'string' && task.parentId) item.parentId = task.parentId;
@@ -2735,17 +2737,49 @@ function App() {
     }));
   };
 
+  const restoreParallelTask = (projectId, customId, priorItem, priorIndex, priorMeta) => {
+    setParallelTasks((prev) => {
+      const list = prev[projectId] || [];
+      if (list.some((item) => item.id === customId)) return prev;
+      const nextList = [...list];
+      const at = Number.isInteger(priorIndex)
+        ? Math.min(Math.max(priorIndex, 0), nextList.length)
+        : nextList.length;
+      nextList.splice(at, 0, priorItem);
+      return { ...prev, [projectId]: nextList };
+    });
+    if (priorMeta && Object.keys(priorMeta).length) {
+      setGanttTaskMeta((prev) => {
+        const next = { ...prev };
+        Object.entries(priorMeta).forEach(([key, entry]) => {
+          next[key] = { ...(next[key] || {}), ...entry };
+        });
+        return normalizeGanttTaskMeta(next);
+      });
+    }
+  };
+
   const handleRemoveParallelTask = (projectId, taskId) => {
     const customId = String(taskId || '').includes('-custom-')
       ? String(taskId).split('-custom-').pop()
       : taskId;
+    const list = parallelTasks[projectId] || [];
+    const priorIndex = list.findIndex((item) => item.id === customId);
+    const priorItem = priorIndex >= 0 ? list[priorIndex] : null;
     setParallelTasks((prev) => ({
       ...prev,
       [projectId]: (prev[projectId] || []).filter((item) => item.id !== customId)
     }));
     // The removed row's task meta goes with it, and successors lose their link.
     const removedKey = ganttTaskMetaKey(projectId, `${projectId}-custom-${customId}`);
+    const priorMeta = {};
     if (removedKey) {
+      if (ganttTaskMeta[removedKey]) priorMeta[removedKey] = { ...ganttTaskMeta[removedKey] };
+      Object.keys(ganttTaskMeta).forEach((key) => {
+        if (ganttTaskMeta[key] && ganttTaskMeta[key].predecessorKey === removedKey) {
+          priorMeta[key] = { ...ganttTaskMeta[key] };
+        }
+      });
       setGanttTaskMeta((prev) => {
         const next = { ...prev };
         delete next[removedKey];
@@ -2759,23 +2793,38 @@ function App() {
         return next;
       });
     }
+    if (!priorItem) return;
+    showToast(`Deleted "${priorItem.title}"`, 'success', {
+      action: {
+        label: 'Undo',
+        onClick: () => restoreParallelTask(projectId, customId, priorItem, priorIndex, priorMeta)
+      }
+    });
   };
 
   const handleMoveParallelTask = (projectId, taskId, startIso, endIso, options = {}) => {
     const prior = (parallelTasks[projectId] || []).find((item) => item.id === taskId);
+    const nextTitle = options.title !== undefined ? String(options.title || '').trim() : '';
+    const titleChanged = Boolean(prior && nextTitle && prior.title !== nextTitle);
+    const datesChanged = Boolean(prior && (prior.startIso !== startIso || prior.endIso !== endIso));
+    if (!datesChanged && !titleChanged) return;
     setParallelTasks((prev) => ({
       ...prev,
       [projectId]: (prev[projectId] || []).map((item) =>
-        item.id === taskId ? { ...item, startIso, endIso } : item
+        item.id === taskId
+          ? { ...item, startIso, endIso, ...(titleChanged ? { title: nextTitle } : {}) }
+          : item
       )
     }));
-    const changed = prior && (prior.startIso !== startIso || prior.endIso !== endIso);
-    if (!changed || options.undoOf) return;
-    showToast(`Moved "${prior.title}" dates`, 'success', {
+    if (options.undoOf) return;
+    showToast(datesChanged ? `Moved "${prior.title}" dates` : `Renamed "${prior.title}"`, 'success', {
       action: {
         label: 'Undo',
         onClick: () =>
-          handleMoveParallelTask(projectId, taskId, prior.startIso, prior.endIso, { undoOf: true })
+          handleMoveParallelTask(projectId, taskId, prior.startIso, prior.endIso, {
+            undoOf: true,
+            ...(titleChanged ? { title: prior.title } : {})
+          })
       }
     });
   };
@@ -2931,6 +2980,15 @@ function App() {
         else entry[field] = value;
       });
       if (entry.predecessorKey === key) delete entry.predecessorKey;
+      if (
+        entry.predecessorKey &&
+        entry.predecessorKey !== key &&
+        ganttWouldCreateDependencyCycle(prev, projectId, entry.predecessorKey, key)
+      ) {
+        // Reject a circular predecessor choice; keep any previous valid link.
+        if (prev[key] && prev[key].predecessorKey) entry.predecessorKey = prev[key].predecessorKey;
+        else delete entry.predecessorKey;
+      }
       const normalizedEntry = normalizeGanttTaskMeta({ [key]: entry })[key] || {};
       Object.keys(entry).forEach((field) => delete entry[field]);
       Object.assign(entry, normalizedEntry);
@@ -2955,8 +3013,10 @@ function App() {
       const next = { ...prev };
       candidates.forEach((key) => {
         const entry = { ...(next[key] || {}) };
-        if (selected.has(key)) entry.predecessorKey = selfKey;
-        else if (entry.predecessorKey === selfKey) delete entry.predecessorKey;
+        if (selected.has(key)) {
+          if (ganttWouldCreateDependencyCycle(next, projectId, selfKey, key)) return;
+          entry.predecessorKey = selfKey;
+        } else if (entry.predecessorKey === selfKey) delete entry.predecessorKey;
         else return;
         if (Object.keys(entry).length) next[key] = entry;
         else delete next[key];
@@ -2985,6 +3045,35 @@ function App() {
     }
   };
 
+  // Remove one drawn dependency link: only when the stored link still matches
+  // the selected source and target, so a stale selection cannot clear a newer
+  // predecessor the user picked in the task dialog.
+  const handleRemoveDependency = (projectId, fromRowId, toRowId) => {
+    const fromKey = ganttTaskMetaKey(projectId, fromRowId);
+    const toKey = ganttTaskMetaKey(projectId, toRowId);
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const current = ganttTaskMetaFor(ganttTaskMeta, projectId, toRowId);
+    if (current.predecessorKey !== fromKey) return;
+    handleSaveTaskMeta(projectId, toRowId, { predecessorKey: null });
+    showToast('Deleted dependency link', 'success', {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          setGanttTaskMeta((prev) => {
+            // Keep a newer predecessor chosen after the delete, and reject a
+            // restore that would now close a dependency loop.
+            if (prev[toKey]?.predecessorKey) return prev;
+            if (ganttWouldCreateDependencyCycle(prev, projectId, fromKey, toKey)) return prev;
+            return normalizeGanttTaskMeta({
+              ...prev,
+              [toKey]: { ...(prev[toKey] || {}), predecessorKey: fromKey }
+            });
+          });
+        }
+      }
+    });
+  };
+
   // Task modal save: schedule dates (existing path) + meta patch, then a
   // warn-only dependency check — the saved row's incoming link and any
   // dependent's link against the saved row's new finish. Nothing is blocked;
@@ -2992,7 +3081,10 @@ function App() {
   const handleSaveTask = (target, scheduleForm, metaPatch, successorSetup) => {
     const projectId = target.project.id;
     if (target.kind === 'custom') {
-      handleMoveParallelTask(projectId, target.customId, scheduleForm.startIso, scheduleForm.endIso);
+      handleMoveParallelTask(projectId, target.customId, scheduleForm.startIso, scheduleForm.endIso, {
+        title: scheduleForm.title
+      });
+      setEditingScheduleTarget(null);
     } else if (target.rowKeys && target.rowKeys.length) {
       handleSaveScheduleOverride(projectId, target.rowKeys, scheduleForm);
     } else {
@@ -3029,10 +3121,17 @@ function App() {
       newFinish = union.end;
     }
     const selfKey = target.rowId ? ganttTaskMetaKey(projectId, target.rowId) : null;
+    const previousPredKey = (target.meta && target.meta.predecessorKey) || null;
+    const requestedPredKey =
+      metaPatch && metaPatch.predecessorKey !== undefined ? metaPatch.predecessorKey : previousPredKey;
+    // Mirror the saved result: a circular picker choice is rejected, so the
+    // warning check reads the predecessor that is actually stored.
     const predKey =
-      metaPatch && metaPatch.predecessorKey !== undefined
-        ? metaPatch.predecessorKey
-        : (target.meta && target.meta.predecessorKey) || null;
+      requestedPredKey &&
+      selfKey &&
+      ganttWouldCreateDependencyCycle(ganttTaskMeta, projectId, requestedPredKey, selfKey)
+        ? previousPredKey
+        : requestedPredKey;
     let violated = false;
     if (predKey && newStart) {
       const pred = descriptors.find((d) => ganttTaskMetaKey(projectId, d.rowId) === predKey);
@@ -3044,9 +3143,24 @@ function App() {
       );
     }
     if (!violated && newFinish && successorSetup && Array.isArray(successorSetup.selectedKeys)) {
+      const effectiveMeta = { ...ganttTaskMeta };
+      if (selfKey) {
+        if (predKey) effectiveMeta[selfKey] = { ...(effectiveMeta[selfKey] || {}), predecessorKey: predKey };
+        else if (effectiveMeta[selfKey]) {
+          const rest = { ...effectiveMeta[selfKey] };
+          delete rest.predecessorKey;
+          effectiveMeta[selfKey] = rest;
+        }
+      }
       const picked = new Set(successorSetup.selectedKeys);
       violated = descriptors.some(
-        (d) => picked.has(ganttTaskMetaKey(projectId, d.rowId)) && ganttLinkViolation(d.startIso, newFinish)
+        (d) => {
+          if (!picked.has(ganttTaskMetaKey(projectId, d.rowId))) return false;
+          if (selfKey && ganttWouldCreateDependencyCycle(effectiveMeta, projectId, selfKey, ganttTaskMetaKey(projectId, d.rowId))) {
+            return false;
+          }
+          return ganttLinkViolation(d.startIso, newFinish);
+        }
       );
     }
     if (violated) showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
@@ -5752,6 +5866,7 @@ function App() {
                     onTabChange={setProjectsTab}
                     onOpenTask={handleOpenTask}
                     onAddDependency={handleAddDependency}
+                    onRemoveDependency={handleRemoveDependency}
                     onDepWarn={() => showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 })}
                     ganttTaskMeta={ganttTaskMeta}
                     onReschedule={({ project, rowKeys, schedule }) =>

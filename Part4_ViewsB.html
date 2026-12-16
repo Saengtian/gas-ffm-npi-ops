@@ -3715,11 +3715,29 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const targetRowKeys = targetDescriptor?.rowKeys || target.rowKeys || [];
   const resolvedDepth = targetDescriptor ? ganttKnownDepth(targetDescriptor.depth) : undefined;
   const targetInfo = { kind: targetDescriptor?.kind || target.kind, depth: resolvedDepth };
-  const predecessorOptions = ganttPredecessorOptions(siblingRows || [], target.rowId, targetRowKeys, targetInfo);
-  // Both pickers share the same eligible rows; a candidate is a successor when
-  // its stored predecessor is this task.
+  const customMilestone = target.kind === 'custom' && Boolean(target.customMilestone);
   const selfMetaKey = target.rowId ? ganttTaskMetaKey(target.project.id, target.rowId) : '';
-  const successorOptions = predecessorOptions;
+  // Both pickers share the structural eligible rows, minus candidates that
+  // would close a dependency loop. Successor choices also account for the
+  // predecessor picked above in this dialog.
+  const cycleMeta = ganttMetaFromDescriptorRows(siblingRows || [], target.project.id);
+  const predecessorOptions = ganttCycleSafePredecessorOptions(
+    siblingRows || [],
+    target.rowId,
+    targetRowKeys,
+    targetInfo,
+    cycleMeta,
+    target.project.id
+  );
+  const successorOptions = ganttCycleSafeSuccessorOptions(
+    siblingRows || [],
+    target.rowId,
+    targetRowKeys,
+    targetInfo,
+    cycleMeta,
+    target.project.id,
+    predecessorKey
+  );
   const [successorKeys, setSuccessorKeys] = useState(() =>
     successorOptions
       .filter((s) => selfMetaKey && s.predecessorKey === selfMetaKey)
@@ -3749,10 +3767,13 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
       const pct = Math.min(100, Math.max(0, Math.round(Number(progressText))));
       metaPatch.progressPct = Number.isFinite(pct) ? pct : null;
     }
+    const allowedSuccessorKeys = new Set(
+      successorOptions.map((s) => ganttTaskMetaKey(target.project.id, s.rowId))
+    );
     const successorSetup = target.rowId
       ? {
-          candidateKeys: successorOptions.map((s) => ganttTaskMetaKey(target.project.id, s.rowId)),
-          selectedKeys: successorKeys
+          candidateKeys: [...allowedSuccessorKeys],
+          selectedKeys: successorKeys.filter((key) => allowedSuccessorKeys.has(key))
         }
       : null;
     onSubmit(form, metaPatch, successorSetup);
@@ -3790,26 +3811,54 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
 
         <div className="p-5 space-y-3.5 overflow-y-auto">
           {target.kind === 'custom' ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.start')}</label>
-                <input aria-label={tr('timeline.outline.start')}
-                  type="date"
+                <label htmlFor="gantt-task-title" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.taskTitle')}</label>
+                <input
+                  id="gantt-task-title"
+                  aria-label={tr('ganttTask.taskTitle')}
+                  type="text"
                   required
-                  value={form.startIso || ''}
-                  onChange={(e) => setForm({ ...form, startIso: e.target.value })}
+                  value={form.title || ''}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
                 />
               </div>
-              <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.finish')}</label>
-                <input aria-label={tr('timeline.outline.finish')}
-                  type="date"
-                  required
-                  value={form.endIso || ''}
-                  onChange={(e) => setForm({ ...form, endIso: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-                />
+              <div className={customMilestone ? '' : 'grid grid-cols-2 gap-3'}>
+                <div>
+                  <label htmlFor="gantt-task-start" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                    {tr(customMilestone ? 'ganttTask.milestoneDate' : 'timeline.outline.start')}
+                  </label>
+                  <input
+                    id="gantt-task-start"
+                    aria-label={tr(customMilestone ? 'ganttTask.milestoneDate' : 'timeline.outline.start')}
+                    type="date"
+                    required
+                    value={form.startIso || ''}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        startIso: e.target.value,
+                        ...(customMilestone ? { endIso: e.target.value } : {})
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                  />
+                </div>
+                {!customMilestone && (
+                  <div>
+                    <label htmlFor="gantt-task-finish" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('timeline.outline.finish')}</label>
+                    <input
+                      id="gantt-task-finish"
+                      aria-label={tr('timeline.outline.finish')}
+                      type="date"
+                      required
+                      value={form.endIso || ''}
+                      onChange={(e) => setForm({ ...form, endIso: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           ) : target.kind === 'task' ? null : (

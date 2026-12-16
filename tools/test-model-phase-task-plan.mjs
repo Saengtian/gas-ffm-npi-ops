@@ -308,4 +308,18 @@ check('a single-config model shows only the 1st build with its lines', () => {
   assert.equal(single.filter((r) => r.kind === 'shipment').length, 1);
 });
 
+check('a custom milestone row renders as a milestone with one date', () => {
+  const p = buildModelPhaseTaskPlan(project, items, [
+    { id: 'm1', title: 'Customer sign-off', startIso: '2026-12-18', endIso: '2026-12-18', kind: 'milestone' }
+  ]);
+  const row = p.find((r) => r.customId === 'm1');
+  assert.ok(row, 'custom milestone row missing');
+  assert.equal(row.kind, 'custom');
+  assert.equal(row.customMilestone, true);
+  assert.equal(row.milestoneIso, '2026-12-18');
+  assert.equal(row.startIso, '2026-12-18');
+  assert.equal(row.endIso, '2026-12-18');
+  assert.equal(row.label, 'Customer sign-off');
+});
+
 console.log(`\ntest-model-phase-task-plan: ${passed} checks passed`);

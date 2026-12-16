@@ -51,20 +51,24 @@ const api = new Function(
     extractOptional(dataSrc, 'ganttTaskMetaFor'),
     extractOptional(dataSrc, 'defaultGanttAssignee'),
     extractOptional(dataSrc, 'ganttLinkViolation'),
+    extractOptional(dataSrc, 'ganttCriticalPathInfo'),
     extractOptional(dataSrc, 'ganttWouldCreateDependencyCycle'),
+    extractOptional(dataSrc, 'ganttMetaFromDescriptorRows'),
+    extractOptional(dataSrc, 'ganttCycleSafePredecessorOptions'),
+    extractOptional(dataSrc, 'ganttCycleSafeSuccessorOptions'),
     extractOptional(dataSrc, 'ganttSummaryWarnBounds'),
     extractOptional(dataSrc, 'ganttMilestoneWarnIso'),
     extractOptional(dataSrc, 'ganttKnownDepth'),
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
     extractOptional(dataSrc, 'ganttPredecessorOptions'),
     extractOptional(dataSrc, 'projectDeletionImpact'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttWouldCreateDependencyCycle, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttCycleSafeSuccessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, ganttWouldCreateDependencyCycle, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
+  defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttCycleSafeSuccessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
   ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
@@ -244,7 +248,7 @@ check('Part2 project delete prunes ganttTaskMeta', () => {
 check('Part2 custom-row remove also clears meta and successor predecessor links', () => {
   const start = part2Src.indexOf('const handleRemoveParallelTask');
   assert.ok(start !== -1, 'handleRemoveParallelTask not found');
-  const win = part2Src.slice(start, start + 3000);
+  const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes('setGanttTaskMeta'), 'remove handler does not touch meta state');
   assert.ok(win.includes('predecessorKey'), 'remove handler does not clear successor predecessorKey');
 });
@@ -290,7 +294,7 @@ check('task modal renders assignee/status/progress/predecessor sections', () => 
   assert.ok(modal.includes('TASK_STATUS_OPTIONS'), 'status select does not use TASK_STATUS_OPTIONS');
   assert.ok(modal.includes('progressPct: null'), 'empty progress does not patch progressPct: null');
   assert.ok(modal.includes("predecessorKey === '' ? null"), "'' predecessor does not patch predecessorKey: null");
-  assert.ok(modal.includes('ganttPredecessorOptions('), 'predecessor options do not come from ganttPredecessorOptions');
+  assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'predecessor options do not come from the cycle-safe predecessor filter');
   for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.progress', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
     assert.ok(modal.includes(`tr('${key}')`), `modal does not render ${key}`);
   }
@@ -308,7 +312,7 @@ check('task modal custom footer removes by customId and has no subtasks button',
 check('Part2 handleSaveTask saves meta and warns on dependency violations', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 3000);
+  const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes('handleSaveTaskMeta('), 'does not save meta');
   assert.ok(win.includes('ganttLinkViolation('), 'does not check violations');
   assert.ok(win.includes("t('ganttTask.depWarn')"), 'no localized depWarn toast');
@@ -327,7 +331,7 @@ check('ganttKnownDepth preserves finite depth and keeps unknown depth undefined'
 check('Part2 milestone warn uses the driving milestone date (behavioural)', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 3000);
+  const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes('ganttMilestoneWarnIso('), 'milestone warn helper not used');
   assert.equal(
     ganttMilestoneWarnIso('PBR', { pbr: '2026-02-10' }, '2026-02-01'),
@@ -374,7 +378,7 @@ check('Part2 milestone warn uses the driving milestone date (behavioural)', () =
 check('Part2 summary save warn unions form dates with the rendered aggregate', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 3000);
+  const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes("target.kind === 'summary'"), 'summary union gate missing');
   assert.ok(win.includes('d.rowId === target.rowId'), 'own-descriptor lookup missing');
   assert.ok(win.includes('ganttSummaryWarnBounds('), 'summary union helper not used');
@@ -480,15 +484,18 @@ check('F1: remove handler derives customId and meta key from either id form', ()
 check('F1/F2: save routes custom rows to the parallel-task move with real dates', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 3500);
+  const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes('handleMoveParallelTask('), 'custom save does not move parallel task');
   assert.ok(win.includes('target.customId'), 'custom save does not use customId');
   assert.ok(!win.includes('Object.values(scheduleForm)'), 'warn dates still derived from all form fields');
+  const customStart = win.indexOf("if (target.kind === 'custom')");
+  const customBranch = win.slice(customStart, win.indexOf('} else if (target.rowKeys', customStart));
+  assert.ok(customBranch.includes('setEditingScheduleTarget(null)'), 'custom save does not close the task dialog');
 });
 
 check('F2: warn dates derived per kind (milestone driving field, line span)', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
-  const win = part2Src.slice(start, start + 3500);
+  const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes("target.kind === 'milestone'"), 'no milestone warn branch');
   assert.ok(win.includes('target.milestoneKind'), 'milestone warn does not use milestoneKind');
   assert.ok(win.includes('mboStart'), 'line warn does not use rendered mboStart');
@@ -498,7 +505,7 @@ check('F2: warn dates derived per kind (milestone driving field, line span)', ()
 check('F3: connectors route around valid task bars and reach the successor', () => {
   assert.ok(part3Src.includes('const depArrowPath = ('), 'arrow router missing');
   assert.ok(part3Src.includes('rowBarBoxes'), 'arrow router has no bar obstacle list');
-  const helper = part3Src.slice(part3Src.indexOf('const depArrowPath = ('), part3Src.indexOf('const depRowStartOf'));
+  const helper = part3Src.slice(part3Src.indexOf('const depArrowPath = ('), part3Src.indexOf('const depPaths ='));
   assert.ok(helper.includes('H ${xOut} V ${corridorY} H ${laneX} V ${y2} H ${x2}'), 'router path shape changed');
   assert.ok(helper.includes('merged'), 'router does not skip intermediate bar spans');
   assert.ok(part3Src.includes('group flex h-[37px] border-b'), 'row height must match the 37px arrow layout');
@@ -722,6 +729,7 @@ check('successor setup: modal lists eligible successors and saves checked rows',
   const factory = new Function(
     'ganttTaskMetaKey',
     'normalizeGanttTaskMeta',
+    'ganttWouldCreateDependencyCycle',
     'setGanttTaskMeta',
     `${part2Src.slice(start, end)}; return handleSetTaskSuccessors;`
   );
@@ -731,13 +739,17 @@ check('successor setup: modal lists eligible successors and saves checked rows',
     'P1::R4': { status: 'To Do' }
   };
   const setMeta = (updater) => { stored = updater(stored); };
-  const save = factory(ganttTaskMetaKey, normalizeGanttTaskMeta, setMeta);
+  const save = factory(ganttTaskMetaKey, normalizeGanttTaskMeta, ganttWouldCreateDependencyCycle, setMeta);
   save('P1', 'R1', ['P1::R2', 'P1::R3', 'P1::R4'], ['P1::R3', 'P1::R4']);
   assert.equal(stored['P1::R2'].predecessorKey, undefined, 'unchecked successor keeps no link');
   assert.equal(stored['P1::R2'].assignee, 'Ann', 'unchecked successor keeps other fields');
   assert.equal(stored['P1::R3'].predecessorKey, 'P1::R1', 'checked successor links back');
   assert.equal(stored['P1::R4'].predecessorKey, 'P1::R1', 'new successor gets the link');
   assert.equal(stored['P1::R4'].status, 'To Do', 'new successor keeps its fields');
+  stored = { 'P1::R1': { predecessorKey: 'P1::R2' }, 'P1::R2': { status: 'To Do' } };
+  save('P1', 'R1', ['P1::R2'], ['P1::R2']);
+  assert.equal(stored['P1::R2'].predecessorKey, undefined, 'circular successor link must be rejected');
+  assert.equal(stored['P1::R2'].status, 'To Do', 'rejected successor keeps other fields');
 });
 
 check('dependency lines can be drawn by dragging a bar handle and snap to target rows', () => {
@@ -751,7 +763,7 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
   assert.ok(part3Src.includes('data-dep-handle={taskRow.id}'), 'bar has no dependency drag handle');
   assert.ok(part3Src.includes('data-dep-canvas={project.id}'), 'row canvas has no drag coordinate anchor');
   assert.ok(part3Src.includes('data-gantt-chart={project.id}'), 'row chart pane has no coordinate marker');
-  assert.ok(part3Src.includes('const GANTT_CHART_LEFT_PX = 488;'), 'shared chart offset constant missing');
+  assert.ok(part3Src.includes('const GANTT_CHART_LEFT_PX = 520;'), 'shared chart offset constant missing');
   assert.ok(!part3Src.includes('clientX - rect.left - 488'), 'dependency draw still uses the hardcoded 488 offset');
   const depPointStart = part3Src.indexOf('const depEventPoint');
   const depPointEnd = part3Src.indexOf('const findDepSnap', depPointStart);
@@ -826,6 +838,328 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
   assert.equal(toasts[0].tone, 'warning', 'drawn dependency warning must use warning tone');
   makeHandler()('P1', 'A', 'E', { predEndIso: '2026-12-18', succStartIso: '2026-12-18' });
   assert.equal(toasts.length, 1, 'link starting when predecessor finishes must not warn');
+});
+
+
+check('custom milestones support create, update and delete', () => {
+  const addStart = part2Src.indexOf('const handleAddParallelTask');
+  const addWin = part2Src.slice(addStart, addStart + 1200);
+  assert.ok(addWin.includes("task?.kind === 'milestone'"), 'add handler does not accept milestone kind');
+  assert.ok(addWin.includes("item.kind = 'milestone'"), 'new milestone does not store its kind');
+  assert.ok(!part2Src.includes('handleRenameParallelTask'), 'separate rename handler should be removed');
+  const saveStart = part2Src.indexOf('const handleSaveTask =');
+  const saveWin = part2Src.slice(saveStart, saveStart + 6000);
+  assert.ok(saveWin.includes('title: scheduleForm.title'), 'save does not send the new title to the move handler');
+  assert.ok(part3Src.includes("tr('timeline.tasks.addMilestone')"), 'add milestone control missing');
+  assert.ok(part3Src.split("tr('timeline.tasks.addMilestone')").length - 1 >= 2, 'add milestone control should exist on both add rows');
+  assert.ok(part3Src.includes('customMilestone: Boolean(taskRow.customMilestone)'), 'task opener does not carry customMilestone');
+  const modal = modalSlice();
+  assert.ok(modal.includes("'ganttTask.milestoneDate'"), 'modal has no custom milestone date input');
+  assert.ok(modal.includes('customMilestone'), 'modal does not branch on a custom milestone');
+  assert.ok(modal.includes('endIso: e.target.value'), 'milestone date does not sync start and finish');
+  assert.ok(modal.includes("tr('ganttTask.taskTitle')"), 'modal cannot edit custom task title');
+  assert.ok(part3Src.includes('isMilestone = depRowIsMilestone(taskRow)'), 'custom milestone not rendered as diamond');
+  for (const key of ['timeline.tasks.addMilestone', 'timeline.deps.remove', 'ganttTask.taskTitle', 'ganttTask.milestoneDate']) {
+    const count = dataSrc.split(`'${key}':`).length - 1;
+    assert.equal(count, 3, `${key} should exist in en/th/ja (found ${count})`);
+  }
+});
+
+check('add and move handlers create milestones and rename through one call', () => {
+  const addStart = part2Src.indexOf('const handleAddParallelTask');
+  const addEnd = part2Src.indexOf('const handleReorderParallelTask', addStart);
+  assert.ok(addStart !== -1 && addEnd !== -1, 'handleAddParallelTask block not found');
+  let lists = {};
+  const add = new Function(
+    'diffDaysIso',
+    'parallelTasks',
+    'setParallelTasks',
+    `${part2Src.slice(addStart, addEnd)}; return handleAddParallelTask;`
+  )(
+    (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000),
+    lists,
+    (updater) => {
+      const next = updater(lists);
+      Object.keys(lists).forEach((key) => delete lists[key]);
+      Object.assign(lists, next);
+    }
+  );
+  add('P1', { title: 'Sign-off', startIso: '2026-12-18', kind: 'milestone', parentId: 'PRJ-1-custom-parent', afterId: '' });
+  assert.equal(lists.P1.length, 1, 'milestone was not added');
+  const ms = lists.P1[0];
+  assert.equal(ms.kind, 'milestone', 'milestone kind not stored');
+  assert.equal(ms.startIso, '2026-12-18', 'milestone start not stored');
+  assert.equal(ms.endIso, '2026-12-18', 'milestone finish should match its single date');
+  assert.equal(ms.parentId, 'PRJ-1-custom-parent', 'parentId not kept');
+  assert.equal(ms.afterId, '', 'empty afterId not kept');
+  add('P1', { title: 'Build', startIso: '2026-12-20', endIso: '2026-12-22' });
+  const task = lists.P1[1];
+  assert.equal(task.kind, undefined, 'plain task should not store milestone kind');
+  assert.equal(task.endIso, '2026-12-22', 'plain task finish not stored');
+  add('P1', { title: 'Bad', startIso: '2026-12-22', endIso: '2026-12-20' });
+  add('P1', { title: '', startIso: '2026-12-20', endIso: '2026-12-21' });
+  assert.equal(lists.P1.length, 2, 'invalid custom rows must be ignored');
+
+  const moveStart = part2Src.indexOf('const handleMoveParallelTask');
+  const moveEnd = part2Src.indexOf('const applyScheduleMoves', moveStart);
+  assert.ok(moveStart !== -1 && moveEnd !== -1, 'handleMoveParallelTask block not found');
+  let rows = { P1: [{ id: 'custom-1', title: 'Old name', startIso: '2026-12-20', endIso: '2026-12-22' }] };
+  let toast = null;
+  const move = new Function(
+    'parallelTasks',
+    'setParallelTasks',
+    'showToast',
+    `${part2Src.slice(moveStart, moveEnd)}; return handleMoveParallelTask;`
+  )(
+    rows,
+    (updater) => {
+      const next = updater(rows);
+      Object.keys(rows).forEach((key) => delete rows[key]);
+      Object.assign(rows, next);
+    },
+    (message, tone, options) => { toast = { message, tone, options }; }
+  );
+  move('P1', 'custom-1', '2026-12-21', '2026-12-23', { title: 'New name' });
+  assert.equal(rows.P1[0].title, 'New name', 'title not updated by the move call');
+  assert.equal(rows.P1[0].startIso, '2026-12-21', 'start not updated by the move call');
+  assert.equal(rows.P1[0].endIso, '2026-12-23', 'finish not updated by the move call');
+  assert.ok(toast && toast.options && toast.options.action && toast.options.action.label === 'Undo', 'move toast has no Undo action');
+  toast.options.action.onClick();
+  assert.equal(rows.P1[0].title, 'Old name', 'Undo must restore the old title');
+  assert.equal(rows.P1[0].startIso, '2026-12-20', 'Undo must restore the old start');
+  assert.equal(rows.P1[0].endIso, '2026-12-22', 'Undo must restore the old finish');
+  move('P1', 'custom-1', '2026-12-20', '2026-12-22', { title: 'Renamed' });
+  assert.equal(rows.P1[0].title, 'Renamed', 'rename-only call must update the title');
+  assert.ok(toast.message.startsWith('Renamed'), 'rename-only call should show a rename toast');
+  toast.options.action.onClick();
+  assert.equal(rows.P1[0].title, 'Old name', 'rename Undo must restore the old title');
+  toast = null;
+  move('P1', 'custom-1', '2026-12-20', '2026-12-22', { title: '  ' });
+  assert.equal(rows.P1[0].title, 'Old name', 'empty title must not rename');
+  assert.equal(toast, null, 'no-op move must not toast');
+});
+
+check('drawn dependency lines can be selected and deleted', () => {
+  assert.ok(part3Src.includes('data-dep-delete='), 'no delete control for a selected dependency');
+  assert.ok(part3Src.includes('setSelectedDepLink('), 'dependency selection state missing');
+  assert.ok(part3Src.includes("e.key !== 'Delete'"), 'Delete handler missing');
+  assert.ok(part3Src.includes("e.key !== 'Backspace'"), 'Backspace handler missing');
+  assert.ok(part3Src.includes("style={{ pointerEvents: 'stroke', cursor: 'pointer' }}"), 'dependency hit target not clickable');
+  assert.ok(part2Src.includes('onRemoveDependency={handleRemoveDependency}'), 'remove handler not passed from App');
+  assert.ok(part3Src.includes('onRemoveDependency={onRemoveDependency}'), 'remove handler not passed to Gantt view');
+  const start = part2Src.indexOf('const handleRemoveDependency');
+  assert.ok(start !== -1, 'handleRemoveDependency not found');
+  const end = part2Src.indexOf('// Task modal save', start);
+  let stored = { 'P1::B': { predecessorKey: 'P1::A', status: 'To Do' } };
+  let toast = null;
+  const makeHandler = () =>
+    new Function(
+      'ganttTaskMetaKey',
+      'ganttTaskMetaFor',
+      'ganttTaskMeta',
+      'handleSaveTaskMeta',
+      'showToast',
+      'setGanttTaskMeta',
+      'ganttWouldCreateDependencyCycle',
+      'normalizeGanttTaskMeta',
+      `${part2Src.slice(start, end)}; return handleRemoveDependency;`
+    )(
+      ganttTaskMetaKey,
+      ganttTaskMetaFor,
+      stored,
+      (projectId, rowId, patch) => {
+        const key = ganttTaskMetaKey(projectId, rowId);
+        const entry = { ...(stored[key] || {}) };
+        Object.entries(patch || {}).forEach(([field, value]) => {
+          if (value === null || value === undefined || value === '') delete entry[field];
+          else entry[field] = value;
+        });
+        if (Object.keys(entry).length) stored[key] = entry;
+        else delete stored[key];
+      },
+      (message, tone, options) => { toast = { message, tone, options }; },
+      (updater) => {
+        const next = { ...updater(stored) };
+        Object.keys(stored).forEach((key) => delete stored[key]);
+        Object.assign(stored, next);
+      },
+      ganttWouldCreateDependencyCycle,
+      normalizeGanttTaskMeta
+    );
+  makeHandler()('P1', 'C', 'B');
+  assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'wrong source must not clear the link');
+  makeHandler()('P1', 'A', 'B');
+  assert.equal(stored['P1::B'].predecessorKey, undefined, 'matching source must clear predecessor');
+  assert.equal(stored['P1::B'].status, 'To Do', 'delete must keep other task fields');
+  assert.ok(toast && toast.options && toast.options.action && toast.options.action.label === 'Undo', 'delete toast has no Undo action');
+  toast.options.action.onClick();
+  assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'Undo must restore the deleted predecessor');
+  assert.equal(stored['P1::B'].status, 'To Do', 'Undo must keep other task fields');
+  // A newer predecessor picked after the delete must not be overwritten.
+  makeHandler()('P1', 'A', 'B');
+  stored['P1::B'] = { predecessorKey: 'P1::C', status: 'To Do' };
+  toast.options.action.onClick();
+  assert.equal(stored['P1::B'].predecessorKey, 'P1::C', 'Undo must not overwrite a newer predecessor');
+});
+
+
+check('deleting custom tasks and milestones offers Undo that restores order and links', () => {
+  const start = part2Src.indexOf('const restoreParallelTask');
+  const end = part2Src.indexOf('const handleMoveParallelTask', start);
+  assert.ok(start !== -1 && end !== -1, 'remove/restore handlers not found');
+  let lists = {
+    P1: [
+      { id: 'custom-a', title: 'Task A', kind: 'task' },
+      { id: 'custom-m', title: 'Milestone M', kind: 'milestone' },
+      { id: 'custom-b', title: 'Task B', kind: 'task' }
+    ]
+  };
+  let meta = {
+    'P1::P1-custom-custom-a': { assignee: 'Ann', predecessorKey: 'P1::P1-custom-custom-b' },
+    'P1::P1-custom-custom-b': { predecessorKey: 'P1::P1-custom-custom-a' }
+  };
+  let toast = null;
+  const handler = new Function(
+    'ganttTaskMetaKey',
+    'normalizeGanttTaskMeta',
+    'parallelTasks',
+    'ganttTaskMeta',
+    'setParallelTasks',
+    'setGanttTaskMeta',
+    'showToast',
+    `${part2Src.slice(start, end)}; return handleRemoveParallelTask;`
+  )(
+    ganttTaskMetaKey,
+    normalizeGanttTaskMeta,
+    lists,
+    meta,
+    (updater) => {
+      const next = updater(lists);
+      Object.keys(lists).forEach((key) => delete lists[key]);
+      Object.assign(lists, next);
+    },
+    (updater) => {
+      const next = { ...updater(meta) };
+      Object.keys(meta).forEach((key) => delete meta[key]);
+      Object.assign(meta, next);
+    },
+    (message, tone, options) => { toast = { message, tone, options }; }
+  );
+  handler('P1', 'P1-custom-custom-a');
+  assert.deepEqual(lists.P1.map((item) => item.id), ['custom-m', 'custom-b'], 'delete must remove the task');
+  assert.equal(meta['P1::P1-custom-custom-a'], undefined, 'delete must clear removed task meta');
+  assert.equal((meta['P1::P1-custom-custom-b'] || {}).predecessorKey, undefined, 'delete must clear successor link');
+  assert.ok(toast && toast.options && toast.options.action && toast.options.action.label === 'Undo', 'task delete toast has no Undo action');
+  toast.options.action.onClick();
+  assert.deepEqual(lists.P1.map((item) => item.id), ['custom-a', 'custom-m', 'custom-b'], 'Undo must restore the task at its original position');
+  assert.equal(meta['P1::P1-custom-custom-a'].assignee, 'Ann', 'Undo must restore task meta');
+  assert.equal(meta['P1::P1-custom-custom-a'].predecessorKey, 'P1::P1-custom-custom-b', 'Undo must restore the task predecessor');
+  assert.equal(meta['P1::P1-custom-custom-b'].predecessorKey, 'P1::P1-custom-custom-a', 'Undo must restore the successor link');
+  handler('P1', 'P1-custom-custom-m');
+  assert.deepEqual(lists.P1.map((item) => item.id), ['custom-a', 'custom-b'], 'delete must remove the milestone');
+  toast.options.action.onClick();
+  assert.deepEqual(lists.P1.map((item) => item.id), ['custom-a', 'custom-m', 'custom-b'], 'Undo must restore the milestone');
+});
+
+check('modal pickers reject circular predecessors and successors', () => {
+  const rows = [
+    { rowId: 'A', label: 'A', rowKeys: [] },
+    { rowId: 'B', label: 'B', rowKeys: [], predecessorKey: 'P1::A' },
+    { rowId: 'C', label: 'C', rowKeys: [], predecessorKey: 'P1::B' },
+    { rowId: 'D', label: 'D', rowKeys: [] }
+  ];
+  const meta = ganttMetaFromDescriptorRows(rows, 'P1');
+  const preds = ganttCycleSafePredecessorOptions(rows, 'A', [], { kind: 'custom' }, meta, 'P1').map((r) => r.rowId);
+  assert.ok(!preds.includes('B'), 'direct cycle predecessor not rejected');
+  assert.ok(!preds.includes('C'), 'indirect cycle predecessor not rejected');
+  assert.ok(preds.includes('D'), 'valid predecessor removed');
+  const succs = ganttCycleSafeSuccessorOptions(rows, 'C', [], { kind: 'custom' }, meta, 'P1', 'P1::B').map((r) => r.rowId);
+  assert.ok(!succs.includes('B'), 'direct cycle successor not rejected');
+  assert.ok(!succs.includes('A'), 'indirect cycle successor not rejected');
+  assert.ok(succs.includes('D'), 'valid successor removed');
+  const chosen = ganttCycleSafeSuccessorOptions(rows, 'D', [], { kind: 'custom' }, meta, 'P1', 'P1::B').map((r) => r.rowId);
+  assert.ok(!chosen.includes('B'), 'chosen predecessor offered as successor');
+  const modal = modalSlice();
+  assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'modal does not filter circular predecessors');
+  assert.ok(modal.includes('ganttCycleSafeSuccessorOptions('), 'modal does not filter circular successors');
+  assert.ok(modal.includes('allowedSuccessorKeys'), 'modal does not drop cyclic checked successors on submit');
+  assert.ok(part2Src.includes('ganttWouldCreateDependencyCycle(prev, projectId, entry.predecessorKey, key)'), 'meta save has no cycle guard');
+  assert.ok(part2Src.includes('ganttWouldCreateDependencyCycle(next, projectId, selfKey, key)'), 'successor save has no cycle guard');
+});
+
+check('milestone diamonds start dependency links with the same handle', () => {
+  const msStart = part3Src.indexOf('{isMilestone && taskRow.milestoneIso ? (');
+  const msEnd = part3Src.indexOf(") : taskRow.kind === 'phase' ? null : rowStartIso && rowEndIso ? (", msStart);
+  assert.ok(msStart !== -1 && msEnd !== -1, 'milestone branch not found');
+  const win = part3Src.slice(msStart, msEnd);
+  assert.ok(win.includes('data-dep-handle={taskRow.id}'), 'milestone has no dependency drag handle');
+  assert.ok(win.includes('startDepDraw(e, taskRow, taskIdx'), 'milestone handle does not start dependency draw');
+  assert.ok(win.includes('moveDepDraw'), 'milestone handle does not move dependency draw');
+  assert.ok(win.includes('finishDepDraw(taskRow)'), 'milestone handle does not finish dependency draw');
+  assert.ok(win.includes('cancelDepDraw'), 'milestone handle does not cancel dependency draw');
+  assert.ok(win.includes('onAddDependency &&'), 'milestone handle ignores onAddDependency');
+  assert.ok(win.includes("tr('timeline.tasks.dragDependency')"), 'milestone handle lacks label');
+});
+
+check('Gantt highlights the critical path and shows float per row', () => {
+  const chain = [
+    { id: 'A', startIso: '2026-12-01', endIso: '2026-12-02' },
+    { id: 'B', startIso: '2026-12-03', endIso: '2026-12-04' },
+    { id: 'C', startIso: '2026-12-05', endIso: '2026-12-06' },
+    { id: 'M', kind: 'milestone', milestoneIso: '2026-12-07' },
+    { id: 'D', startIso: '2026-12-01', endIso: '2026-12-03' },
+    { id: 'P', kind: 'phase' }
+  ];
+  const meta = {
+    'P1::B': { predecessorKey: 'P1::A' },
+    'P1::C': { predecessorKey: 'P1::B' },
+    'P1::M': { predecessorKey: 'P1::C' }
+  };
+  const info = ganttCriticalPathInfo(chain, meta, 'P1');
+  for (const id of ['A', 'B', 'C', 'M']) {
+    assert.equal(info[id].floatDays, 0, `${id} should have zero float`);
+    assert.equal(info[id].critical, true, `${id} should be critical`);
+  }
+  assert.equal(info.D.floatDays, 4, 'unlinked row float runs to the project finish');
+  assert.equal(info.D.critical, false, 'row with float must not be critical');
+  assert.equal(info.P.floatDays, null, 'row without dates has no float');
+  assert.equal(info.P.critical, false, 'row without dates is not critical');
+
+  const gap = ganttCriticalPathInfo(
+    [
+      { id: 'A', startIso: '2026-12-01', endIso: '2026-12-02' },
+      { id: 'B', startIso: '2026-12-05', endIso: '2026-12-06' }
+    ],
+    { 'P1::B': { predecessorKey: 'P1::A' } },
+    'P1'
+  );
+  assert.equal(gap.A.floatDays, 2, 'predecessor float follows the gap before its successor');
+  assert.equal(gap.A.critical, false, 'predecessor with slack is not critical');
+  assert.equal(gap.B.floatDays, 0, 'successor at the project finish is critical');
+
+  const loop = ganttCriticalPathInfo(
+    [
+      { id: 'A', startIso: '2026-12-01', endIso: '2026-12-02' },
+      { id: 'B', startIso: '2026-12-01', endIso: '2026-12-05' }
+    ],
+    { 'P1::A': { predecessorKey: 'P1::B' }, 'P1::B': { predecessorKey: 'P1::A' } },
+    'P1'
+  );
+  assert.equal(loop.A.floatDays, 3, 'loop links are ignored safely');
+  assert.equal(loop.B.floatDays, 0, 'loop node still gets a finite float');
+
+  assert.ok(part3Src.includes('ganttCriticalPathInfo(projRows, ganttTaskMeta, project.id)'), 'Gantt does not compute float per project');
+  assert.ok(part3Src.includes('pathInfo[taskRow.id]'), 'row does not read its float');
+  assert.ok(part3Src.includes("tr('timeline.outline.float')"), 'float column header missing');
+  assert.ok(part3Src.includes("tr('timeline.criticalPath')"), 'critical path legend missing');
+  assert.ok(part3Src.includes('data-critical-path'), 'critical rows are not marked');
+  assert.ok(part3Src.includes('ring-rose-500'), 'critical rows are not highlighted');
+  assert.ok(part3Src.includes("isCritical ? ' bg-rose-50/50 dark:bg-rose-950/25'"), 'critical row tint missing');
+  assert.ok(part3Src.includes('critical: Boolean(pathInfo[pred.id]?.critical && pathInfo[r.id]?.critical)'), 'critical dependency link flag missing');
+  for (const key of ['timeline.outline.float', 'timeline.criticalPath', 'timeline.criticalPathHint']) {
+    const count = dataSrc.split(`'${key}':`).length - 1;
+    assert.equal(count, 3, `${key} should exist in en/th/ja (found ${count})`);
+  }
 });
 
 console.log(`\n${checks} checks passed`);

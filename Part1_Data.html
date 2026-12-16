@@ -4366,6 +4366,63 @@ function ganttWouldCreateDependencyCycle(meta, projectId, fromKey, toKey) {
 }
 
 /**
+ * Minimal meta map from descriptor rows (which carry predecessorKey), so a
+ * picker can run the same cycle check as the drawn-dependency path.
+ */
+function ganttMetaFromDescriptorRows(rows, projectId) {
+  const map = {};
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    const key = ganttTaskMetaKey(projectId, row && row.rowId);
+    const predecessorKey = String((row && row.predecessorKey) || '').trim();
+    if (key && predecessorKey) map[key] = { predecessorKey };
+  });
+  return map;
+}
+
+/**
+ * Predecessor-picker options with circular choices removed: the structural
+ * eligibility from ganttPredecessorOptions minus any candidate that already
+ * depends on the target (directly or through a chain).
+ */
+function ganttCycleSafePredecessorOptions(rows, targetRowId, targetRowKeys, targetInfo, meta, projectId) {
+  const options = ganttPredecessorOptions(rows, targetRowId, targetRowKeys, targetInfo);
+  const selfKey = ganttTaskMetaKey(projectId, targetRowId);
+  if (!selfKey) return options;
+  return options.filter((row) => {
+    const candidateKey = ganttTaskMetaKey(projectId, row.rowId);
+    return !candidateKey || !ganttWouldCreateDependencyCycle(meta, projectId, candidateKey, selfKey);
+  });
+}
+
+/**
+ * Successor-picker options with circular choices removed, using the
+ * predecessor picked in the same dialog so a combined edit cannot loop.
+ */
+function ganttCycleSafeSuccessorOptions(
+  rows,
+  targetRowId,
+  targetRowKeys,
+  targetInfo,
+  meta,
+  projectId,
+  chosenPredecessorKey
+) {
+  const options = ganttPredecessorOptions(rows, targetRowId, targetRowKeys, targetInfo);
+  const selfKey = ganttTaskMetaKey(projectId, targetRowId);
+  if (!selfKey) return options;
+  const effective = { ...(meta || {}) };
+  if (chosenPredecessorKey) {
+    effective[selfKey] = { ...(effective[selfKey] || {}), predecessorKey: chosenPredecessorKey };
+  } else {
+    delete effective[selfKey];
+  }
+  return options.filter((row) => {
+    const candidateKey = ganttTaskMetaKey(projectId, row.rowId);
+    return !candidateKey || !ganttWouldCreateDependencyCycle(effective, projectId, selfKey, candidateKey);
+  });
+}
+
+/**
  * True when a successor starts strictly before its predecessor finishes — the
  * warn-only dependency check. Missing dates never warn.
  */
@@ -4373,6 +4430,86 @@ function ganttLinkViolation(succStartIso, predFinishIso) {
   const start = firstIsoDateIn(succStartIso);
   const finish = firstIsoDateIn(predFinishIso);
   return Boolean(start && finish && start < finish);
+}
+
+/**
+ * Total float and critical flag per row, from the stored dependency links
+ * (`ganttTaskMeta[...].predecessorKey`) only. Dated rows form a finish-to-start
+ * network; total float is the number of calendar days a row can slip before it
+ * delays a successor or the project finish. Rows with zero or negative float
+ * are critical. Missing dates and stored links in a loop are skipped safely.
+ */
+function ganttCriticalPathInfo(rows, meta, projectId) {
+  const info = {};
+  const nodes = new Map();
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    if (!row || !row.id) return;
+    const milestoneIso = row.kind === 'milestone' || row.customMilestone ? row.milestoneIso : null;
+    const startIso = firstIsoDateIn(milestoneIso || row.startIso);
+    const endIso = firstIsoDateIn(milestoneIso || row.endIso);
+    if (!startIso || !endIso) {
+      info[row.id] = { floatDays: null, critical: false };
+      return;
+    }
+    const startMs = parseIsoDate(startIso).getTime();
+    const endMs = Math.max(startMs, parseIsoDate(endIso).getTime());
+    const startDay = Math.round(startMs / 86400000);
+    const endDay = Math.round(endMs / 86400000);
+    nodes.set(row.id, { endDay, duration: endDay - startDay + 1 });
+  });
+  if (!nodes.size) return info;
+  const projectEndDay = Math.max(...[...nodes.values()].map((node) => node.endDay));
+  const prefix = `${projectId || ''}::`;
+  const predecessorOf = (rowId) => {
+    if (!projectId) return null;
+    const key = ganttTaskMetaFor(meta, projectId, rowId).predecessorKey;
+    const predId = key && key.indexOf(prefix) === 0 ? key.slice(prefix.length) : '';
+    return predId && predId !== rowId && nodes.has(predId) ? predId : null;
+  };
+  const resolvedPred = new Map();
+  nodes.forEach((_, id) => {
+    const predId = predecessorOf(id);
+    if (!predId) return;
+    // Ignore a stored link that would close a loop.
+    const seen = new Set();
+    let cursor = predId;
+    while (cursor && !seen.has(cursor)) {
+      if (cursor === id) return;
+      seen.add(cursor);
+      cursor = predecessorOf(cursor);
+    }
+    resolvedPred.set(id, predId);
+  });
+  const successors = new Map([...nodes.keys()].map((id) => [id, []]));
+  const indegree = new Map([...nodes.keys()].map((id) => [id, 0]));
+  resolvedPred.forEach((predId, id) => {
+    successors.get(predId).push(id);
+    indegree.set(id, indegree.get(id) + 1);
+  });
+  const queue = [...nodes.keys()].filter((id) => indegree.get(id) === 0);
+  const order = [];
+  for (let i = 0; i < queue.length; i += 1) {
+    const id = queue[i];
+    order.push(id);
+    successors.get(id).forEach((succId) => {
+      const next = indegree.get(succId) - 1;
+      indegree.set(succId, next);
+      if (next === 0) queue.push(succId);
+    });
+  }
+  const latestStart = new Map();
+  for (let i = order.length - 1; i >= 0; i -= 1) {
+    const id = order[i];
+    const node = nodes.get(id);
+    const succIds = successors.get(id);
+    const latestFinish = succIds.length
+      ? Math.min(...succIds.map((succId) => latestStart.get(succId) - 1))
+      : projectEndDay;
+    latestStart.set(id, latestFinish - node.duration + 1);
+    const floatDays = latestFinish - node.endDay;
+    info[id] = { floatDays, critical: floatDays <= 0 };
+  }
+  return info;
 }
 
 /**
@@ -4878,7 +5015,9 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   // afterId is the only way a row moves; a subtask with no afterId lands after
   // its parent's last existing descendant.
   const insertCustoms = () => {
-    const valid = (customTasks || []).filter((task) => task && task.title && task.startIso && task.endIso);
+    const valid = (customTasks || []).filter(
+      (task) => task && task.title && task.startIso && task.endIso
+    );
     const rowById = new Map(rows.map((row) => [row.id, row]));
     const anchorOffset = new Map();
     valid.forEach((task) => {
@@ -4895,6 +5034,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
         primaryLineKey: firstPrimary,
         rowKeys: [],
         customId: task.id,
+        ...(task.kind === 'milestone' ? { customMilestone: true, milestoneIso: task.startIso } : {}),
         hasHold: false
       };
       let insertAt;
@@ -12010,16 +12150,22 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomDays': 'Days',
     'timeline.conversions': 'Conversions',
     'timeline.tasks.addParallel': 'Add parallel task',
+    'timeline.tasks.addMilestone': 'Add milestone',
     'timeline.tasks.titlePlaceholder': 'Parallel task name…',
     'timeline.tasks.remove': 'Remove parallel task',
     'timeline.tasks.addBelow': 'Add task below',
     'timeline.tasks.addSubtask': 'Add subtask',
     'timeline.tasks.move': 'Drag to reorder',
     'timeline.tasks.dragDependency': 'Drag to link dependency',
+    'timeline.deps.remove': 'Delete dependency',
+    'timeline.criticalPath': 'Critical path',
+    'timeline.criticalPathHint': 'Rose rows and links have zero float in the stored dependency links.',
     'timeline.tasks.collapse': 'Collapse',
     'timeline.tasks.expand': 'Expand',
     'timeline.phasePreparation': 'Preparation',
     'ganttTask.title': 'Task details',
+    'ganttTask.taskTitle': 'Task name',
+    'ganttTask.milestoneDate': 'Milestone date',
     'ganttTask.assignee': 'Assignee',
     'ganttTask.status': 'Status',
     'ganttTask.progress': 'Progress %',
@@ -12037,6 +12183,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.duration': 'Duration',
     'timeline.outline.start': 'Start',
     'timeline.outline.finish': 'Finish',
+    'timeline.outline.float': 'Float',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'The shaded rose column marks Today ({date}).',
     'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to open its Gate Sign-Off dossier; use the pencil on a build to edit its line dates. Drag a custom row by its grip to reorder it; hover a row to add a task below or a subtask, or to open a stage checklist.',
@@ -13136,16 +13283,22 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomDays': 'วัน',
     'timeline.conversions': 'การเปลี่ยนไลน์',
     'timeline.tasks.addParallel': 'เพิ่มงานขนาน',
+    'timeline.tasks.addMilestone': 'เพิ่มเหตุการณ์สำคัญ',
     'timeline.tasks.titlePlaceholder': 'ชื่องานขนาน…',
     'timeline.tasks.remove': 'ลบงานขนาน',
     'timeline.tasks.addBelow': 'เพิ่มงานด้านล่าง',
     'timeline.tasks.addSubtask': 'เพิ่มงานย่อย',
     'timeline.tasks.move': 'ลากเพื่อจัดลำดับใหม่',
     'timeline.tasks.dragDependency': 'ลากเพื่อเชื่อมความสัมพันธ์งาน',
+    'timeline.deps.remove': 'ลบความสัมพันธ์งาน',
+    'timeline.criticalPath': 'เส้นทางวิกฤต',
+    'timeline.criticalPathHint': 'แถวและเส้นที่สีชมพูมีเวลาเผื่อเป็นศูนย์ตามความสัมพันธ์งานที่บันทึกไว้',
     'timeline.tasks.collapse': 'ย่อ',
     'timeline.tasks.expand': 'ขยาย',
     'timeline.phasePreparation': 'การเตรียมการ',
     'ganttTask.title': 'รายละเอียดงาน',
+    'ganttTask.taskTitle': 'ชื่องาน',
+    'ganttTask.milestoneDate': 'วันที่เหตุการณ์สำคัญ',
     'ganttTask.assignee': 'ผู้รับผิดชอบ',
     'ganttTask.status': 'สถานะ',
     'ganttTask.progress': 'ความคืบหน้า %',
@@ -13163,6 +13316,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.duration': 'ระยะเวลา',
     'timeline.outline.start': 'เริ่ม',
     'timeline.outline.finish': 'สิ้นสุด',
+    'timeline.outline.float': 'เวลาเผื่อ',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'แถบสีชมพูที่แรเงาคือวันนี้ ({date})',
     'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อเปิดแฟ้ม Gate Sign-Off ใช้ไอคอนดินสอที่ build เพื่อแก้วันที่ของไลน์ ลากแถวที่เพิ่มเองด้วยที่จับเพื่อจัดลำดับใหม่ วางเมาส์เหนือแถวเพื่อเพิ่มงานด้านล่างหรืองานย่อย หรือเปิดเช็กลิสต์ของสเตจ',
@@ -14262,16 +14416,22 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomDays': '日',
     'timeline.conversions': 'ライン変換',
     'timeline.tasks.addParallel': '並行タスクを追加',
+    'timeline.tasks.addMilestone': 'マイルストーンを追加',
     'timeline.tasks.titlePlaceholder': '並行タスク名…',
     'timeline.tasks.remove': '並行タスクを削除',
     'timeline.tasks.addBelow': '下にタスクを追加',
     'timeline.tasks.addSubtask': 'サブタスクを追加',
     'timeline.tasks.move': 'ドラッグで並べ替え',
     'timeline.tasks.dragDependency': 'ドラッグして依存関係をリンク',
+    'timeline.deps.remove': '依存関係を削除',
+    'timeline.criticalPath': 'クリティカルパス',
+    'timeline.criticalPathHint': 'ローズ色の行とリンクは、保存された依存関係で余裕日数が 0 です。',
     'timeline.tasks.collapse': '折りたたむ',
     'timeline.tasks.expand': '展開',
     'timeline.phasePreparation': '準備',
     'ganttTask.title': 'タスクの詳細',
+    'ganttTask.taskTitle': 'タスク名',
+    'ganttTask.milestoneDate': 'マイルストーン日',
     'ganttTask.assignee': '担当者',
     'ganttTask.status': 'ステータス',
     'ganttTask.progress': '進捗 %',
@@ -14289,6 +14449,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.duration': '期間',
     'timeline.outline.start': '開始',
     'timeline.outline.finish': '終了',
+    'timeline.outline.float': '余裕日数',
     'timeline.outline.pct': '%',
     'timeline.footer.today': '網掛けのローズ色の列は今日（{date}）です。',
     'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックで Gate Sign-Off を開き、ビルドの鉛筆アイコンでライン日付を編集します。カスタム行はグリップをドラッグして並べ替え、行にホバーして下にタスクやサブタスクを追加したり、ステージのチェックリストを開けます。',
