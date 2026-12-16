@@ -27,6 +27,14 @@ function extractFunction(src, name) {
 }
 
 const csvTextSrc = extractFunction(dataSrc, 'csvText');
+const ledgerGroupSrc = [
+  extractFunction(dataSrc, 'normalizeProductionDate'),
+  extractFunction(dataSrc, 'productionFieldValue'),
+  extractFunction(dataSrc, 'productionDateValue'),
+  extractFunction(dataSrc, 'productionProductKey'),
+  extractFunction(dataSrc, 'productionSiblings'),
+  extractFunction(dataSrc, 'groupProductionRecords')
+].join('\n');
 
 const STATIONS = [
   'Bearing Assy (FDB)',
@@ -37,12 +45,13 @@ const STATIONS = [
   'Final Inspection (OQC)'
 ];
 
-const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv } = new Function(
+const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings } = new Function(
   'PRODUCTION_STATIONS',
   `${metricsSrc}
   ${csvTextSrc}
+  ${ledgerGroupSrc}
   ${dataSrc.slice(begin, end)}
-  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv };`
+  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings };`
 )(STATIONS);
 
 const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
@@ -90,14 +99,17 @@ check('two stations multiply into the throughput yield instead of averaging', ()
     rec('X4151', 'Rotor Assembly', 100, 20, 0, 8)
   ];
   const { groups } = rollUpThroughput(records, '', '');
-  close(groups[0].throughputFpy, 72, '90% x 80%');
+  close(groups[0].rty, 72, '90% x 80%');
+  close(groups[0].rty, 72, 'RTY is the product of process TPY');
   close(groups[0].throughputFy, 72, 'fy without salvage');
+  close(groups[0].stations[0].tpy, 90, 'TPY is one process first-pass yield');
+  close(groups[0].stations[1].tpy, 80, 'TPY is one process first-pass yield');
 });
 
 check('salvage lifts FY only, never FPY', () => {
   const records = [rec('X4151', 'Bearing Assy (FDB)', 100, 20, 10, 8)];
   const { groups } = rollUpThroughput(records, '', '');
-  close(groups[0].throughputFpy, 80, 'fpy');
+  close(groups[0].rty, 80, 'fpy');
   close(groups[0].throughputFy, 90, 'fy');
 });
 
@@ -217,7 +229,7 @@ check('a group with no input stays at zero without NaN or Infinity', () => {
     rec('X4151', 'Rotor Assembly', 0, 0, 0, 0)
   ];
   const { groups } = rollUpThroughput(records, '', '');
-  assert.equal(groups[0].throughputFpy, 0);
+  assert.equal(groups[0].rty, 0);
   assert.ok(Number.isFinite(groups[0].uph), 'uph finite');
   assert.ok(Number.isFinite(groups[0].eff), 'eff finite');
 });
@@ -235,7 +247,7 @@ check('the totals sum counts before dividing, across every group', () => {
   assert.equal(totals.goodOut, 1400);
   // 98% at the first station and 1400/1500 at the last, multiplied — not the
   // average of the two groups' yields.
-  close(totals.throughputFpy, 98 * (1400 / 1500), 'totals fpy');
+  close(totals.rty, 98 * (1400 / 1500), 'totals fpy');
 });
 
 check('a station outside the line is counted apart and named, never folded into a yield', () => {
@@ -349,10 +361,10 @@ check('the complete-only option hides partial groups and totals only what remain
 
 check('sorting orders groups by FPY, downtime and output, and keeps product order as tie-break', () => {
   const groups = [
-    { key: 'A', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'LHS', hasInput: true, throughputFpy: 95, downtimeHr: 2, goodOut: 400 },
-    { key: 'B', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'RHS', hasInput: true, throughputFpy: 90, downtimeHr: 5, goodOut: 300 },
-    { key: 'C', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'LHS', hasInput: true, throughputFpy: 90, downtimeHr: 1, goodOut: 500 },
-    { key: 'D', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'RHS', hasInput: false, throughputFpy: 0, downtimeHr: 0, goodOut: 0 }
+    { key: 'A', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'LHS', hasInput: true, rty: 95, downtimeHr: 2, goodOut: 400 },
+    { key: 'B', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'RHS', hasInput: true, rty: 90, downtimeHr: 5, goodOut: 300 },
+    { key: 'C', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'LHS', hasInput: true, rty: 90, downtimeHr: 1, goodOut: 500 },
+    { key: 'D', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'RHS', hasInput: false, rty: 0, downtimeHr: 0, goodOut: 0 }
   ];
   const keys = (list) => list.map((g) => g.key);
   assert.deepEqual(keys(sortThroughputGroups(groups, '', 'asc')), ['A', 'B', 'C', 'D'], 'no sort key keeps the input order');
@@ -367,13 +379,13 @@ check('sorting orders groups by FPY, downtime and output, and keeps product orde
 
 check('the worst group is the lowest FPY with data; no data returns null', () => {
   const groups = [
-    { key: 'A', hasInput: false, throughputFpy: 0, downtimeHr: 9 },
-    { key: 'B', hasInput: true, throughputFpy: 91, downtimeHr: 1 },
-    { key: 'C', hasInput: true, throughputFpy: 91, downtimeHr: 4 },
-    { key: 'D', hasInput: true, throughputFpy: 96, downtimeHr: 2 }
+    { key: 'A', hasInput: false, rty: 0, downtimeHr: 9 },
+    { key: 'B', hasInput: true, rty: 91, downtimeHr: 1 },
+    { key: 'C', hasInput: true, rty: 91, downtimeHr: 4 },
+    { key: 'D', hasInput: true, rty: 96, downtimeHr: 2 }
   ];
   assert.equal(worstThroughputGroup(groups).key, 'C', 'lowest FPY, then larger downtime');
-  assert.equal(worstThroughputGroup([{ key: 'A', hasInput: false, throughputFpy: 0, downtimeHr: 0 }]), null);
+  assert.equal(worstThroughputGroup([{ key: 'A', hasInput: false, rty: 0, downtimeHr: 0 }]), null);
   assert.equal(worstThroughputGroup([]), null);
 });
 
@@ -421,7 +433,7 @@ check('the CSV export guards a formula-like value and keeps a no-data group blan
       hasInput: false,
       entered: 0,
       goodOut: 0,
-      throughputFpy: 0,
+      rty: 0,
       throughputFy: 0,
       downtimeHr: 0,
       downtimePct: 0,
@@ -437,6 +449,114 @@ check('the CSV export guards a formula-like value and keeps a no-data group blan
   assert.equal(row[8], '');
   assert.equal(row[9], '');
   assert.equal(buildThroughputCsv([]).split('\n').length, 1, 'no rows gives only the header');
+});
+
+check('defect modes add fallout and salvage per mode and pick the top model for a FACA', () => {
+  const withDefects = (model, station, defects) => ({
+    ...rec(model, station, 1000, 0, 0, 8),
+    defectItems: defects.map((d, i) => ({ id: `d${i}`, mode: d[0], falloutQty: d[1], salvageQty: d[2] }))
+  });
+  const records = [
+    withDefects('X4151', 'Fan Test & Accessory', [
+      ['Test', 20, 5],
+      ['Magnet Crack', 4, 0]
+    ]),
+    withDefects('X4151', 'Fan Assembly', [
+      ['Test', 10, 10],
+      ['Zmax Over Spec', 25, 0]
+    ]),
+    withDefects('X3082', 'Fan Test & Accessory', [['Test', 15, 50]])
+  ];
+  const modes = throughputDefectModes(records, '', '');
+  assert.deepEqual(modes.map((m) => m.mode), ['Test', 'Zmax Over Spec', 'Magnet Crack']);
+  const test = modes[0];
+  assert.equal(test.fallout, 45);
+  assert.equal(test.salvage, 30, 'salvage is clamped to fallout per defect row');
+  assert.equal(test.net, 15);
+  close(test.sharePct, (45 / 74) * 100, 'share is fallout over all mode fallout');
+  assert.equal(test.model, 'X4151', 'FACA picks the model with the most fallout for the mode');
+  close(modes.reduce((sum, m) => sum + m.sharePct, 0), 100, 'shares add to 100');
+  assert.equal(modes[1].model, 'X4151');
+});
+
+check('defect modes follow the process range and the top limit, and stay empty without defects', () => {
+  const withDefects = (model, station, defects) => ({
+    ...rec(model, station, 1000, 0, 0, 8),
+    defectItems: defects.map((d, i) => ({ id: `d${i}`, mode: d[0], falloutQty: d[1], salvageQty: d[2] }))
+  });
+  const records = [
+    withDefects('X4151', 'Bearing Assy (FDB)', [['Early Mode', 50, 0]]),
+    withDefects('X4151', 'Fan Test & Accessory', [['Late Mode', 10, 2]]),
+    withDefects('X4151', 'Fan Assembly', [['Mid Mode', 30, 0]]),
+    withDefects('X4151', 'Packing', [['Off Line Mode', 90, 0]])
+  ];
+  const modes = throughputDefectModes(records, 'Fan Assembly', 'Fan Test & Accessory', { limit: 1 });
+  assert.equal(modes.length, 1);
+  assert.equal(modes[0].mode, 'Mid Mode', 'only stations in the chosen range count');
+  close(modes[0].sharePct, (30 / 40) * 100, 'share is over the modes inside the range');
+  assert.deepEqual(throughputDefectModes([], '', ''), []);
+  assert.deepEqual(
+    throughputDefectModes([withDefects('X4151', 'Fan Assembly', [['', 5, 0], ['Zero', 0, 0]])], '', ''),
+    [],
+    'blank modes and zero counts are skipped'
+  );
+});
+
+check('old flat records without grouping fields still group and roll RTY across processes', () => {
+  const legacy = [
+    { id: 'a', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'RHS', station: 'Bearing Assy (FDB)', date: '2026-11-01', input: 1000, plannedTimeHr: 8, defectItems: [{ mode: 'A', falloutQty: 10, salvageQty: 0 }] },
+    { id: 'b', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'RHS', station: 'Rotor Assembly', date: '2026-11-01', input: 1000, plannedTimeHr: 8, defectItems: [{ mode: 'B', falloutQty: 20, salvageQty: 5 }] },
+    { id: 'c', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'RHS', station: 'Fan Assembly', date: '2026-11-01', input: 1000, plannedTimeHr: 8, defectItems: [{ mode: 'C', falloutQty: 30, salvageQty: 0 }] },
+    { id: 'd', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'LHS', station: 'Rotor Assembly', date: '2026-11-01', input: 500, plannedTimeHr: 4, defectItems: [{ mode: 'D', falloutQty: 25, salvageQty: 0 }] }
+  ];
+  assert.ok(legacy.every((r) => !('processes' in r) && !('groupId' in r)), 'fixture has no new grouping fields');
+  const { groups } = rollUpThroughput(legacy, '', '');
+  assert.equal(groups.length, 2, 'old rows group by model, phase, config and side');
+  const main = groups.find((g) => g.config === 'ME11');
+  assert.deepEqual(main.stations.map((s) => Number(s.tpy.toFixed(4))), [99, 98, 97], 'TPY is one process yield');
+  close(main.rty, 99 * 0.98 * 0.97, 'RTY is the product of the process TPYs');
+  close(main.throughputFy, 99 * 98.5 * 97 / 10000, 'FY is the product of the process FYs');
+  assert.equal(main.entered, 1000);
+  assert.equal(main.goodOut, 1000 - 30, 'good output uses the last process net reject');
+  const other = groups.find((g) => g.config === 'ME12');
+  close(other.rty, 95, 'single-process group RTY equals its TPY');
+});
+
+check('ledger grouping keeps one record per product key in process order and isolates malformed rows', () => {
+  const row = (id, station, extra = {}) => ({
+    id,
+    model: 'X4151',
+    phase: 'EVT',
+    config: 'ME11',
+    side: 'RHS',
+    date: '2026-11-01',
+    station,
+    ...extra
+  });
+  const grouped = groupProductionRecords([
+    row('c', 'Fan Assembly'),
+    row('b', 'Rotor Assembly'),
+    row('a', 'Bearing Assy (FDB)'),
+    row('d', 'Rotor Assembly', { config: 'ME12' }),
+    { id: 'bad1', station: 'Fan Assembly' },
+    { id: 'bad2', station: 'Fan Assembly' }
+  ]);
+  assert.equal(grouped.length, 4, 'three valid rows make two records; each malformed row stays apart');
+  assert.deepEqual(
+    grouped[0].rows.map((r) => r.station),
+    ['Bearing Assy (FDB)', 'Rotor Assembly', 'Fan Assembly'],
+    'process rows follow the line order, not the input order'
+  );
+  assert.equal(grouped[0].primary.id, 'a', 'the first process in the line order is the primary row');
+  assert.equal(grouped[1].rows.length, 1, 'a different config stays in its own record');
+  assert.deepEqual(
+    grouped.slice(2).map((g) => g.rows.map((r) => r.id)),
+    [['bad1'], ['bad2']],
+    'malformed rows do not merge together'
+  );
+  const all = [...grouped[0].rows, ...grouped[1].rows, { id: 'bad1', station: 'Fan Assembly' }, { id: 'bad2', station: 'Fan Assembly' }];
+  assert.equal(productionSiblings(all, grouped[0].rows[0]).length, 3, 'siblings are the rows of one product record');
+  assert.deepEqual(productionSiblings(all, { id: 'bad1', station: 'Fan Assembly' }), [], 'malformed rows have no siblings');
 });
 
 check('every throughput string exists in English, Thai and Japanese', () => {
@@ -457,9 +577,10 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     'hours',
     'showProcesses',
     'hideProcesses',
-    'fpy',
     'fy',
     'uph',
+    'rty',
+    'tpy',
     'eff',
     'partial',
     'missing',
@@ -482,7 +603,14 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     'exportCsv',
     'recordsTab',
     'outOfRange',
-    'noData'
+    'noData',
+    'defectModes',
+    'defectMode',
+    'defectShare',
+    'action',
+    'logFaca',
+    'logFacaHint',
+    'noDefects'
   ];
   keys.forEach((key) => {
     const hits = dataSrc.split(`'throughput.${key}':`).length - 1;
@@ -510,7 +638,7 @@ check('every throughput string exists in English, Thai and Japanese', () => {
 
 check('the Throughput tab reads the roll-up and names itself in every language', () => {
   const viewSrc = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
-  assert.match(viewSrc, /function ThroughputView\(\{ records \}\)/, 'ThroughputView is defined');
+  assert.match(viewSrc, /function ThroughputView\(\{ records, onLogInternalFaca \}\)/, 'ThroughputView is defined');
   assert.match(viewSrc, /const \[tab, setTab\] = useState\('records'\)/, 'records stay the default tab');
   assert.match(viewSrc, /tr\('throughput\.tab'\)/, 'the tab label is translated');
   assert.match(viewSrc, /tr\('throughput\.recordsTab'\)/, 'the records tab label is translated');
@@ -561,6 +689,16 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /g\.stations\.map/, 'each combined row opens its per-process breakdown');
   assert.match(viewSrc, /aria-expanded=\{isOpen\}/, 'the process breakdown toggle exposes its state');
   assert.match(viewSrc, /s\.downtimeHr\.toFixed\(2\)/, 'each process row shows its downtime');
+  assert.match(viewSrc, /function ThroughputView\(\{ records, onLogInternalFaca \}\)/, 'the view takes the FACA handler');
+  assert.match(viewSrc, /throughputDefectModes\(rangedRecords, from, to, \{ limit: 5 \}\)/, 'the Pareto followed the date and process range');
+  assert.match(viewSrc, /tr\('throughput\.defectModes'\)/, 'the Pareto heading is translated');
+  assert.match(viewSrc, /onLogInternalFaca\(\{ model: m\.model, failure: m\.mode \}\)/, 'each mode can open a FACA for its top model');
+  assert.match(viewSrc, /tr\('throughput\.logFaca'\)/, 'the FACA action is translated');
+  assert.match(
+    viewSrc,
+    /<ThroughputView records=\{records\} onLogInternalFaca=\{onLogInternalFaca\} \/>/,
+    'the records view passes the FACA handler to the Throughput tab'
+  );
 });
 
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);

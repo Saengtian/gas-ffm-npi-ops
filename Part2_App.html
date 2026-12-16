@@ -3246,50 +3246,75 @@ function App() {
     showToast(`Created task ${newTask.id}`);
   };
 
+  // One product record (model x phase x config x side x date) carries many
+  // process rows. Each process is stored as a station row with its own counts.
+  const buildProductionRows = (form, oldByStation) => {
+    const rowsIn = Array.isArray(form.processes) ? form.processes : [];
+    const stamp = Date.now();
+    const model = String(form.model || '').toUpperCase().trim();
+    const phase = canonicalProgramPhase(form.model, form.phase);
+    const config = String(form.config || '').toUpperCase().trim() || 'ME11';
+    const side = form.side || 'RHS';
+    const date = form.date || todayIso();
+    return rowsIn.map((proc, idx) => {
+      const old = oldByStation ? oldByStation.get(proc.station) : null;
+      const cleanDefects = (proc.defectItems || [])
+        .filter((d) => String(d.mode || '').trim() || Number(d.falloutQty) > 0 || Number(d.salvageQty) > 0)
+        .map((d, i) => ({
+          id: d.id || `d-${stamp}-${idx}-${i}`,
+          mode: String(d.mode || '').trim() || 'Unspecified Defect',
+          falloutQty: Math.max(0, Number(d.falloutQty) || 0),
+          salvageQty: Math.max(0, Number(d.salvageQty) || 0)
+        }));
+      const cleanDowntime = (proc.downtimeEvents || [])
+        .filter((e) => String(e.reason || '').trim() || Number(e.durationMin) > 0)
+        .map((e, i) => ({
+          id: e.id || `dt-${stamp}-${idx}-${i}`,
+          category: e.category || DOWNTIME_CATEGORIES[0],
+          reason: String(e.reason || '').trim() || 'Unplanned stop',
+          durationMin: Math.max(0, Number(e.durationMin) || 0)
+        }));
+      return {
+        id: old ? old.id : `REC-${model.replace(/[^A-Z0-9]/g, '')}-${String(stamp + idx).slice(-5)}`,
+        model,
+        familyGroup: form.familyGroup || 'MB14"',
+        phase,
+        station: proc.station || PRODUCTION_STATIONS[3],
+        config,
+        side,
+        input: Number(proc.input) || 0,
+        plannedTimeHr: Number(proc.plannedTimeHr) || 0,
+        date,
+        defectItems: cleanDefects,
+        downtimeEvents: cleanDowntime
+      };
+    });
+  };
+
+  const firstProductionIssue = (rows, peers, ignoreIds) => {
+    const filteredPeers = ignoreIds && ignoreIds.size ? peers.filter((r) => !ignoreIds.has(r.id)) : peers;
+    const seen = new Set();
+    for (let i = 0; i < rows.length; i += 1) {
+      const key = productionLineKey(rows[i]);
+      if (seen.has(key)) return 'Each process can appear only once in one record.';
+      seen.add(key);
+      const issues = productionRecordBlockingIssues(rows[i], filteredPeers, null);
+      if (issues.length > 0) return issues[0].message;
+    }
+    return '';
+  };
+
   const handleAddProductionRecord = (form) => {
-    const cleanDefects = (form.defectItems || [])
-      .filter((d) => d.mode.trim() || Number(d.falloutQty) > 0 || Number(d.salvageQty) > 0)
-      .map((d, idx) => ({
-        id: d.id || `d-${Date.now()}-${idx}`,
-        mode: d.mode.trim() || 'Unspecified Defect',
-        falloutQty: Math.max(0, Number(d.falloutQty) || 0),
-        salvageQty: Math.max(0, Number(d.salvageQty) || 0)
-      }));
-
-    const cleanDowntime = (form.downtimeEvents || [])
-      .filter((e) => e.reason.trim() || Number(e.durationMin) > 0)
-      .map((e, idx) => ({
-        id: e.id || `dt-${Date.now()}-${idx}`,
-        category: e.category || DOWNTIME_CATEGORIES[0],
-        reason: e.reason.trim() || 'Unplanned stop',
-        durationMin: Math.max(0, Number(e.durationMin) || 0)
-      }));
-
-    const newRec = {
-      id: `REC-${form.model.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${Date.now().toString().slice(-4)}`,
-      model: form.model.toUpperCase().trim(),
-      familyGroup: form.familyGroup || 'MB14"',
-      phase: canonicalProgramPhase(form.model, form.phase),
-      station: form.station || PRODUCTION_STATIONS[3],
-      config: form.config.toUpperCase().trim() || 'ME11',
-      side: form.side || 'RHS',
-      input: Number(form.input) || 0,
-      plannedTimeHr: Number(form.plannedTimeHr) || 0,
-      date: form.date || todayIso(),
-      defectItems: cleanDefects,
-      downtimeEvents: cleanDowntime
-    };
-    // The modal refuses these before submit; this is the write boundary, where a
-    // bad row would otherwise become state every KPI reads.
-    const issues = productionRecordBlockingIssues(newRec, productionRecords, null);
-    if (issues.length > 0) {
-      showToast(issues[0].message, 'error');
+    const newRecs = buildProductionRows(form, null);
+    const error = firstProductionIssue(newRecs, productionRecords, null);
+    if (error) {
+      showToast(error, 'error');
       return;
     }
-    setProductionRecords((prev) => [newRec, ...prev]);
-    registerInternalFacaForRecords([newRec]);
+    setProductionRecords((prev) => [...newRecs, ...prev]);
+    registerInternalFacaForRecords(newRecs);
     setNewProdRecordModalOpen(false);
-    showToast(`Logged production record for ${newRec.model} ${phaseLabel(newRec.phase)} (${newRec.station})`);
+    showToast(`Logged production record for ${newRecs[0].model} ${phaseLabel(newRecs[0].phase)} (${productionProcessCount(newRecs.length)})`);
   };
 
   // CSV / Excel rows go through the same rules as the form. Accepted rows join the
@@ -3339,52 +3364,38 @@ function App() {
     }
   };
 
+  const productionProcessCount = (count) => `${count} process${count === 1 ? '' : 'es'}`;
+
   const handleUpdateProductionRecord = (id, form) => {
-    const cleanDefects = (form.defectItems || [])
-      .filter((d) => d.mode.trim() || Number(d.falloutQty) > 0 || Number(d.salvageQty) > 0)
-      .map((d, idx) => ({
-        id: d.id || `d-${Date.now()}-${idx}`,
-        mode: d.mode.trim() || 'Unspecified Defect',
-        falloutQty: Math.max(0, Number(d.falloutQty) || 0),
-        salvageQty: Math.max(0, Number(d.salvageQty) || 0)
-      }));
-
-    const cleanDowntime = (form.downtimeEvents || [])
-      .filter((e) => e.reason.trim() || Number(e.durationMin) > 0)
-      .map((e, idx) => ({
-        id: e.id || `dt-${Date.now()}-${idx}`,
-        category: e.category || DOWNTIME_CATEGORIES[0],
-        reason: e.reason.trim() || 'Unplanned stop',
-        durationMin: Math.max(0, Number(e.durationMin) || 0)
-      }));
-
-    const updatedRec = {
-      id,
-      model: form.model.toUpperCase().trim(),
-      familyGroup: form.familyGroup || 'MB14"',
-      phase: canonicalProgramPhase(form.model, form.phase),
-      station: form.station || PRODUCTION_STATIONS[3],
-      config: form.config.toUpperCase().trim() || 'ME11',
-      side: form.side || 'RHS',
-      input: Number(form.input) || 0,
-      plannedTimeHr: Number(form.plannedTimeHr) || 0,
-      date: form.date || todayIso(),
-      defectItems: cleanDefects,
-      downtimeEvents: cleanDowntime
-    };
-    const issues = productionRecordBlockingIssues(updatedRec, productionRecords, id);
-    if (issues.length > 0) {
-      showToast(issues[0].message, 'error');
+    const original = productionRecords.find((r) => r.id === id);
+    if (!original) return;
+    const oldGroup = productionSiblings(productionRecords, original);
+    const oldIds = new Set(oldGroup.map((r) => r.id));
+    const oldByStation = new Map(oldGroup.map((r) => [r.station, r]));
+    const updatedRecs = buildProductionRows(form, oldByStation);
+    const error = firstProductionIssue(updatedRecs, productionRecords, oldIds);
+    if (error) {
+      showToast(error, 'error');
       return;
     }
-    setProductionRecords((prev) => prev.map((r) => (r.id === id ? updatedRec : r)));
-    registerInternalFacaForRecords([updatedRec]);
+    setProductionRecords((prev) => {
+      let placed = false;
+      return prev.flatMap((r) => {
+        if (!oldIds.has(r.id)) return [r];
+        if (placed) return [];
+        placed = true;
+        return updatedRecs;
+      });
+    });
+    registerInternalFacaForRecords(updatedRecs);
     setEditingProdRecord(null);
-    showToast(`Updated production record for ${updatedRec.model} ${phaseLabel(updatedRec.phase)} (${updatedRec.station})`);
+    showToast(`Updated production record for ${updatedRecs[0].model} ${phaseLabel(updatedRecs[0].phase)} (${productionProcessCount(updatedRecs.length)})`);
   };
 
   const handleDeleteProductionRecord = (rec) => {
-    setProductionRecords((prev) => prev.filter((r) => r.id !== rec.id));
+    const siblings = productionSiblings(productionRecords, rec);
+    const ids = new Set((siblings.length ? siblings : [rec]).map((r) => r.id));
+    setProductionRecords((prev) => prev.filter((r) => !ids.has(r.id)));
     setDeletingProdRecord(null);
     showToast(`Deleted production record ${rec.model} ${phaseLabel(rec.phase)} (${rec.config} ${rec.side})`, 'warning');
   };
@@ -4194,6 +4205,11 @@ function App() {
       firstSeen: todayIso(),
       lastSeen: todayIso()
     });
+
+  // Records view handlers call this with a defect seed, while record buttons pass
+  // (record, defect). Accept both so one prop serves both callers.
+  const handleLogInternalFacaFromRecordOrDefect = (record, defect) =>
+    defect ? handleLogInternalFacaFromRecord(record, defect) : handleLogInternalFacaFromDefect(record);
 
   const handleSaveInternalFaca = (form, existingId = null) => {
     const existing = existingId ? internalFaca.find((c) => c.id === existingId) : null;
@@ -6011,7 +6027,7 @@ function App() {
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
                     onImportFile={handleImportProductionRecords}
                     onLogFaca={handleOpenFeedbackPrefill}
-                    onLogInternalFaca={handleLogInternalFacaFromRecord}
+                    onLogInternalFaca={handleLogInternalFacaFromRecordOrDefect}
                   />
                 );
               case 'forecast':
@@ -6246,6 +6262,7 @@ function App() {
       {deletingProdRecord && (
         <DeleteProductionRecordModal
           record={deletingProdRecord}
+          siblings={productionSiblings(productionRecords, deletingProdRecord)}
           onClose={() => setDeletingProdRecord(null)}
           onConfirm={() => handleDeleteProductionRecord(deletingProdRecord)}
         />

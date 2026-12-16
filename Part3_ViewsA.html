@@ -5773,7 +5773,7 @@ function GateSignOffView({
 // One row per product · phase · config · side, over a process range the reader
 // picks. The yields multiply station by station (see rollUpThroughput), so this
 // view never averages a percentage.
-function ThroughputView({ records }) {
+function ThroughputView({ records, onLogInternalFaca }) {
   const [from, setFrom] = useState(PRODUCTION_STATIONS[0]);
   const [to, setTo] = useState(PRODUCTION_STATIONS[PRODUCTION_STATIONS.length - 1]);
   const [dateFrom, setDateFrom] = useState('');
@@ -5792,6 +5792,10 @@ function ThroughputView({ records }) {
   );
   const sortedGroups = useMemo(() => sortThroughputGroups(groups, sortKey, sortDir), [groups, sortKey, sortDir]);
   const worstGroup = useMemo(() => worstThroughputGroup(groups), [groups]);
+  const defectModes = useMemo(
+    () => throughputDefectModes(rangedRecords, from, to, { limit: 5 }),
+    [rangedRecords, from, to]
+  );
   const dateFilterActive = Boolean(dateFrom || dateTo);
 
   const handleExportCsv = () => {
@@ -5932,8 +5936,8 @@ function ThroughputView({ records }) {
           noData
         )}
       </td>
-      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums font-semibold ${row.hasInput ? fpyTone(row.throughputFpy) : ''}`}>
-        {row.hasInput ? <>{row.throughputFpy.toFixed(2)}%</> : noData}
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums font-semibold ${row.hasInput ? fpyTone(row.rty) : ''}`}>
+        {row.hasInput ? <>{row.rty.toFixed(2)}%</> : noData}
       </td>
       <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
         {row.hasInput ? <>{row.throughputFy.toFixed(2)}%</> : noData}
@@ -6060,7 +6064,7 @@ function ThroughputView({ records }) {
                 group: [worstGroup.model, phaseLabel(worstGroup.phase), worstGroup.config, worstGroup.side]
                   .filter(Boolean)
                   .join(' · '),
-                pct: worstGroup.throughputFpy.toFixed(2)
+                pct: worstGroup.rty.toFixed(2)
               })}
             </div>
           ) : (
@@ -6080,7 +6084,7 @@ function ThroughputView({ records }) {
               <th className="py-2 px-2 text-left">{tr('throughput.processes')}</th>
               <th className="py-2 px-2 text-right">{tr('throughput.input')}</th>
               {sortHead('output', tr('throughput.output'))}
-              {sortHead('fpy', tr('throughput.fpy'))}
+              {sortHead('fpy', tr('throughput.rty'))}
               <th className="py-2 px-2 text-right">{tr('throughput.fy')}</th>
               {sortHead('downtime', tr('throughput.downtime'))}
               <th className="py-2 px-2 text-right">{tr('throughput.uph')}</th>
@@ -6135,7 +6139,7 @@ function ThroughputView({ records }) {
                                 <th className="py-1.5 pl-3 pr-2 text-left">{tr('throughput.process')}</th>
                                 <th className="py-1.5 px-2 text-right">{tr('throughput.input')}</th>
                                 <th className="py-1.5 px-2 text-right">{tr('throughput.goodOut')}</th>
-                                <th className="py-1.5 px-2 text-right">{tr('throughput.fpy')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.tpy')}</th>
                                 <th className="py-1.5 px-2 text-right">{tr('throughput.fy')}</th>
                                 <th className="py-1.5 px-2 text-right">{tr('throughput.downtime')}</th>
                                 <th className="py-1.5 px-2 text-right">{tr('throughput.uph')}</th>
@@ -6150,7 +6154,7 @@ function ThroughputView({ records }) {
                                   </td>
                                   <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.input.toLocaleString()}</td>
                                   <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.good.toLocaleString()}</td>
-                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.fpy.toFixed(2)}%</td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.tpy.toFixed(2)}%</td>
                                   <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.fy.toFixed(2)}%</td>
                                   <td className="py-1.5 px-2 text-right whitespace-nowrap">
                                     {downtimeText(s.downtimeHr, s.downtimePct, 'text-[11px]')}
@@ -6179,6 +6183,62 @@ function ThroughputView({ records }) {
             </tr>
           </tfoot>
         </table>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('throughput.defectModes')}</h3>
+        </div>
+        {defectModes.length === 0 ? (
+          <div className="px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">{tr('throughput.noDefects')}</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th scope="col" className="py-2 pl-3 pr-2 text-left">{tr('throughput.defectMode')}</th>
+                  <th scope="col" className="py-2 px-2 text-right">{tr('ui.fallout')}</th>
+                  <th scope="col" className="py-2 px-2 text-right">{tr('ui.salvage')}</th>
+                  <th scope="col" className="py-2 px-2 text-right">{tr('production.colNetReject')}</th>
+                  <th scope="col" className="py-2 px-2 text-right">{tr('throughput.defectShare')}</th>
+                  <th scope="col" className="py-2 pl-2 pr-3 text-right">{tr('throughput.action')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {defectModes.map((m) => (
+                  <tr key={m.mode} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/90">
+                    <td className="py-2 pl-3 pr-2 font-semibold text-slate-800 dark:text-slate-200">{m.mode}</td>
+                    <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
+                      {m.fallout.toLocaleString()}
+                    </td>
+                    <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-300">
+                      {m.salvage.toLocaleString()}
+                    </td>
+                    <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200">
+                      {m.net.toLocaleString()}
+                    </td>
+                    <td className="py-2 px-2 whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-300">
+                      {m.sharePct.toFixed(1)}%
+                    </td>
+                    <td className="py-2 pl-2 pr-3 text-right whitespace-nowrap">
+                      {onLogInternalFaca && m.model && (
+                        <button
+                          type="button"
+                          onClick={() => onLogInternalFaca({ model: m.model, failure: m.mode })}
+                          title={tr('throughput.logFacaHint', { mode: m.mode, model: m.model })}
+                          aria-label={tr('throughput.logFacaHint', { mode: m.mode, model: m.model })}
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950"
+                        >
+                          {tr('throughput.logFaca')}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -6210,6 +6270,7 @@ function ProductionRecordsView({
     () => filterProductionRecords(records, { station: stationFilter, search: searchQuery }),
     [records, stationFilter, searchQuery]
   );
+  const groupedRecords = useMemo(() => groupProductionRecords(filteredRecords), [filteredRecords]);
 
   const totals = useMemo(() => {
     const agg = filteredRecords.reduce(
@@ -6256,7 +6317,7 @@ function ProductionRecordsView({
     return (
       <div className="space-y-6">
         {tabStrip}
-        <ThroughputView records={records} />
+        <ThroughputView records={records} onLogInternalFaca={onLogInternalFaca} />
       </div>
     );
   }
@@ -6431,18 +6492,34 @@ function ProductionRecordsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-                {filteredRecords.map((r) => {
-                  const m = computeProductionMetrics(r);
-                  const isExpanded = Boolean(expandedIds[r.id]);
-                  const defectList = r.defectItems || [];
-                  const downtimeList = r.downtimeEvents || [];
-                  const falloutCount = defectList.filter((d) => (Number(d.falloutQty) || 0) > 0).length;
-                  const salvageCount = defectList.filter((d) => (Number(d.salvageQty) || 0) > 0).length;
+                {groupedRecords.map(({ key, rows, primary }) => {
+                  const agg = rows.reduce(
+                    (acc, r) => {
+                      const m = computeProductionMetrics(r);
+                      const defects = r.defectItems || [];
+                      const events = r.downtimeEvents || [];
+                      return {
+                        input: acc.input + m.input,
+                        fallout: acc.fallout + m.fallout,
+                        salvage: acc.salvage + m.salvage,
+                        plannedTimeHr: acc.plannedTimeHr + m.plannedTimeHr,
+                        downtimeHr: acc.downtimeHr + m.downtimeHr,
+                        defects: acc.defects.concat(defects),
+                        events: acc.events.concat(events)
+                      };
+                    },
+                    { input: 0, fallout: 0, salvage: 0, plannedTimeHr: 0, downtimeHr: 0, defects: [], events: [] }
+                  );
+                  const m = computeProductionMetrics(agg);
+                  const isExpanded = Boolean(expandedIds[key]);
+                  const falloutCount = agg.defects.filter((d) => (Number(d.falloutQty) || 0) > 0).length;
+                  const salvageCount = agg.defects.filter((d) => (Number(d.salvageQty) || 0) > 0).length;
+                  const r = primary;
 
                   return (
-                    <React.Fragment key={r.id}>
+                    <React.Fragment key={key}>
                       <tr
-                        onClick={() => toggleExpand(r.id)}
+                        onClick={() => toggleExpand(key)}
                         className={`cursor-pointer transition-colors ${
                           isExpanded ? 'bg-blue-50/40 dark:bg-blue-950/40' : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/90'
                         }`}
@@ -6465,7 +6542,7 @@ function ProductionRecordsView({
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
-                            {stationLabel(r.station || 'Fan Assembly')}
+                            {rows.length === 1 ? tr('production.processCountOne') : tr('production.processCount', { count: rows.length })}
                           </span>
                         </td>
                         <td className="py-2.5 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">
@@ -6483,24 +6560,24 @@ function ProductionRecordsView({
                           </span>
                         </td>
                         <td className="py-2.5 px-2.5 text-right font-semibold text-slate-900 dark:text-slate-100">
-                          {r.input.toLocaleString()}
+                          {agg.input.toLocaleString()}
                         </td>
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
-                          <div className="font-semibold text-rose-600 dark:text-rose-400">{m.fallout.toLocaleString()}</div>
+                          <div className="font-semibold text-rose-600 dark:text-rose-400">{agg.fallout.toLocaleString()}</div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.modes', { count: falloutCount })}</div>
                         </td>
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/70">
-                          <div className="font-medium text-amber-700 dark:text-amber-300">{m.salvage.toLocaleString()}</div>
+                          <div className="font-medium text-amber-700 dark:text-amber-300">{agg.salvage.toLocaleString()}</div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('production.modes', { count: salvageCount })}</div>
                         </td>
                         <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
-                          {r.plannedTimeHr.toFixed(2)}
+                          {agg.plannedTimeHr.toFixed(2)}
                         </td>
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/70">
-                          <div className="font-medium text-slate-700 dark:text-slate-300">{m.downtimeHr.toFixed(2)}h</div>
+                          <div className="font-medium text-slate-700 dark:text-slate-300">{agg.downtimeHr.toFixed(2)}h</div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {tr(downtimeList.length === 1 ? 'production.eventOne' : 'production.eventOther', {
-                              count: downtimeList.length
+                            {tr(agg.events.length === 1 ? 'production.eventOne' : 'production.eventOther', {
+                              count: agg.events.length
                             })}
                           </div>
                         </td>
@@ -6555,105 +6632,111 @@ function ProductionRecordsView({
                         </td>
                       </tr>
 
-                      {/* Inline Expandable Details: Table-Style Defects & Multiple Downtime Events */}
                       {isExpanded && (
                         <tr className="bg-slate-50/80 dark:bg-slate-800/80">
                           <td colSpan={16} className="px-6 py-4 border-t border-slate-200/80 dark:border-slate-800/80">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                              {/* Table-Style Defects Breakdown Panel (1 Row per Defect: Fallout Qty + Salvage Qty) */}
-                              <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                                <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                    {tr('production.defectsHeading', { count: defectList.length })}
-                                  </span>
-                                  <span className="text-[11px] font-semibold tabular-nums">
-                                    <span className="text-rose-600 dark:text-rose-400">{tr('production.falloutLabel', { count: m.fallout })}</span>
-                                    <span className="mx-1.5 text-slate-300 dark:text-slate-300">|</span>
-                                    <span className="text-amber-700 dark:text-amber-300">{tr('production.salvageLabel', { count: m.salvage })}</span>
-                                  </span>
-                                </div>
-                                {defectList.length === 0 ? (
-                                  <div className="p-3 text-xs text-slate-500 dark:text-slate-400">{tr('ui.noDefects')}</div>
-                                ) : (
-                                  <table className="table-freeze-first w-full text-left border-collapse text-xs">
-                                    <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                      <tr>
-                                        <th className="py-2 px-3.5">{tr('ui.defectMode')}</th>
-                                        <th className="py-2 px-2.5 text-right text-rose-700 dark:text-rose-300">{tr('production.colFalloutInitial')}</th>
-                                        <th className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-300">{tr('production.colSalvageRecov')}</th>
-                                        <th className="py-2 px-3.5 text-right">{tr('production.colNetReject')}</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-                                      {defectList.map((d) => {
-                                        const fQty = Math.max(0, Number(d.falloutQty) || 0);
-                                        const sQty = Math.min(fQty, Math.max(0, Number(d.salvageQty) || 0));
-                                        return (
-                                          <tr key={d.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
-                                            <td className="py-2 px-3.5 font-medium text-slate-800 dark:text-slate-200">
-                                              {d.mode}
-                                            </td>
-                                            <td className="py-2 px-2.5 text-right font-semibold text-rose-600 dark:text-rose-400">
-                                              {fQty}
-                                            </td>
-                                            <td className="py-2 px-2.5 text-right font-semibold text-emerald-700 dark:text-emerald-300">
-                                              {sQty}
-                                            </td>
-                                            <td className="py-2 px-3.5 text-right font-bold text-slate-900 dark:text-slate-100">
-                                              {fQty - sQty}
-                                            </td>
-                                          </tr>
-                                        );
-                                      })}
-                                    </tbody>
-                                    <tfoot className="bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold tabular-nums">
-                                      <tr>
-                                        <td className="py-2 px-3.5 text-slate-700 dark:text-slate-300">{tr('ui.total')}</td>
-                                        <td className="py-2 px-2.5 text-right text-rose-700 dark:text-rose-300">{m.fallout}</td>
-                                        <td className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-300">{m.salvage}</td>
-                                        <td className="py-2 px-3.5 text-right text-slate-900 dark:text-slate-100">{m.netReject}</td>
-                                      </tr>
-                                    </tfoot>
-                                  </table>
-                                )}
-                              </div>
-
-                              {/* Multi-Event Downtime Panel */}
-                              <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                                <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                    {tr('production.downtimeHeading', { count: downtimeList.length })}
-                                  </span>
-                                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                                    {tr('production.downtimeTotal', {
-                                      minutes: m.downtimeMin.toFixed(0),
-                                      hours: m.downtimeHr.toFixed(2)
-                                    })}
-                                  </span>
-                                </div>
-                                {downtimeList.length === 0 ? (
-                                  <div className="p-3 text-xs text-slate-500 dark:text-slate-400">{tr('ui.noDowntime')}</div>
-                                ) : (
-                                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {downtimeList.map((ev) => (
-                                      <div
-                                        key={ev.id}
-                                        className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
-                                      >
-                                        <div className="min-w-0">
-                                          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 mr-2">
-                                            {ev.category}
-                                          </span>
-                                          <span className="text-slate-800 dark:text-slate-200">{ev.reason}</span>
-                                        </div>
-                                        <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
-                                          {tr('production.minutes', { count: ev.durationMin })}
+                            <div className="space-y-4">
+                              {rows.map((proc) => {
+                                const pm = computeProductionMetrics(proc);
+                                const defects = proc.defectItems || [];
+                                const events = proc.downtimeEvents || [];
+                                return (
+                                  <div key={proc.id} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                                    <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{stationLabel(proc.station || 'Fan Assembly')}</span>
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                                        <span>
+                                          {tr('production.processSummary', {
+                                            input: proc.input.toLocaleString(),
+                                            fallout: pm.fallout,
+                                            salvage: pm.salvage,
+                                            planned: proc.plannedTimeHr.toFixed(2),
+                                            downtime: pm.downtimeHr.toFixed(2),
+                                            fpy: pm.fpy.toFixed(2),
+                                            fy: pm.fy.toFixed(2),
+                                            uph: pm.uph.toFixed(1),
+                                            eff: pm.efficiency.toFixed(1)
+                                          })}
                                         </span>
                                       </div>
-                                    ))}
+                                    </div>
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 p-3">
+                                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                                        <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                            {tr('production.defectsHeading', { count: defects.length })}
+                                          </span>
+                                          <span className="text-[11px] font-semibold tabular-nums">
+                                            <span className="text-rose-600 dark:text-rose-400">{tr('production.falloutLabel', { count: pm.fallout })}</span>
+                                            <span className="mx-1.5 text-slate-300">|</span>
+                                            <span className="text-amber-700 dark:text-amber-300">{tr('production.salvageLabel', { count: pm.salvage })}</span>
+                                          </span>
+                                        </div>
+                                        {defects.length === 0 ? (
+                                          <div className="p-3 text-xs text-slate-500 dark:text-slate-400">{tr('ui.noDefects')}</div>
+                                        ) : (
+                                          <table className="w-full text-left border-collapse text-xs">
+                                            <thead className="bg-slate-50/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                              <tr>
+                                                <th className="py-2 px-3">{tr('ui.defectMode')}</th>
+                                                <th className="py-2 px-2 text-right text-rose-700 dark:text-rose-300">{tr('production.colFalloutInitial')}</th>
+                                                <th className="py-2 px-2 text-right text-emerald-700 dark:text-emerald-300">{tr('production.colSalvageRecov')}</th>
+                                                <th className="py-2 px-3 text-right">{tr('production.colNetReject')}</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+                                              {defects.map((d, di) => {
+                                                const fQty = Math.max(0, Number(d.falloutQty) || 0);
+                                                const sQty = Math.min(fQty, Math.max(0, Number(d.salvageQty) || 0));
+                                                return (
+                                                  <tr key={d.id || di} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
+                                                    <td className="py-2 px-3 font-medium text-slate-800 dark:text-slate-200">{d.mode}</td>
+                                                    <td className="py-2 px-2 text-right font-semibold text-rose-600 dark:text-rose-400">{fQty}</td>
+                                                    <td className="py-2 px-2 text-right font-semibold text-emerald-700 dark:text-emerald-300">{sQty}</td>
+                                                    <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-slate-100">{fQty - sQty}</td>
+                                                  </tr>
+                                                );
+                                              })}
+                                            </tbody>
+                                          </table>
+                                        )}
+                                      </div>
+                                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                                        <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                            {tr('production.downtimeHeading', { count: events.length })}
+                                          </span>
+                                          <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                                            {tr('production.downtimeTotal', {
+                                              minutes: pm.downtimeMin.toFixed(0),
+                                              hours: pm.downtimeHr.toFixed(2)
+                                            })}
+                                          </span>
+                                        </div>
+                                        {events.length === 0 ? (
+                                          <div className="p-3 text-xs text-slate-500 dark:text-slate-400">{tr('ui.noDowntime')}</div>
+                                        ) : (
+                                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                                            {events.map((ev, ei) => (
+                                              <div key={ev.id || ei} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                                <div className="min-w-0">
+                                                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 mr-2">
+                                                    {ev.category}
+                                                  </span>
+                                                  <span className="text-slate-800 dark:text-slate-200">{ev.reason}</span>
+                                                </div>
+                                                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+                                                  {tr('production.minutes', { count: ev.durationMin })}
+                                                </span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
                                   </div>
-                                )}
-                              </div>
+                                );
+                              })}
                             </div>
                           </td>
                         </tr>
@@ -6665,7 +6748,7 @@ function ProductionRecordsView({
               <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 <tr>
                   <td className="py-3 pl-4 pr-3" colSpan={6}>
-                    {tr('production.weightedTotal', { count: filteredRecords.length })}
+                    {tr('production.weightedTotal', { count: groupedRecords.length })}
                   </td>
                   <td className="py-3 px-2.5 text-right">{totals.input.toLocaleString()}</td>
                   <td className="py-3 px-2.5 text-right text-rose-700 dark:text-rose-300">{totals.fallout.toLocaleString()}</td>

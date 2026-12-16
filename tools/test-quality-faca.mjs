@@ -129,8 +129,8 @@ check('add, edit and import register internal FACA cases', () => {
   assert.ok(part2Src.includes('const registerInternalFacaForRecords'), 'registration helper is missing');
   const helper = part2Src.slice(part2Src.indexOf('const registerInternalFacaForRecords'));
   assert.ok(helper.includes('registerInternalFacaFromRecord(acc, rec)'), 'helper does not reduce records');
-  assert.ok(part2Src.includes('registerInternalFacaForRecords([newRec])'), 'add does not register');
-  assert.ok(part2Src.includes('registerInternalFacaForRecords([updatedRec])'), 'edit does not register');
+  assert.ok(part2Src.includes('registerInternalFacaForRecords(newRecs)'), 'add does not register');
+  assert.ok(part2Src.includes('registerInternalFacaForRecords(updatedRecs)'), 'edit does not register');
   assert.ok(part2Src.includes('registerInternalFacaForRecords(plan.accepted)'), 'import does not register');
 });
 

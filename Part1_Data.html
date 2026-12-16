@@ -2775,7 +2775,7 @@ function throughputDowntimeRate(downtimeHr, plannedHr) {
 function sortThroughputGroups(groups, sortKey, direction) {
   const list = Array.isArray(groups) ? groups.slice() : [];
   const pickers = {
-    fpy: (g) => g.throughputFpy,
+    fpy: (g) => g.rty,
     downtime: (g) => g.downtimeHr,
     output: (g) => g.goodOut
   };
@@ -2799,7 +2799,7 @@ function worstThroughputGroup(groups) {
   if (!withData.length) return null;
   return withData.reduce((worst, g) => {
     if (!worst) return g;
-    if (g.throughputFpy !== worst.throughputFpy) return g.throughputFpy < worst.throughputFpy ? g : worst;
+    if (g.rty !== worst.rty) return g.rty < worst.rty ? g : worst;
     return g.downtimeHr > worst.downtimeHr ? g : worst;
   }, null);
 }
@@ -2836,7 +2836,7 @@ function buildThroughputCsv(groups) {
         csvText(`${g.processes.covered}/${g.processes.total}`),
         g.hasInput ? g.entered : '',
         g.hasInput ? g.goodOut : '',
-        g.hasInput ? g.throughputFpy.toFixed(2) : '',
+        g.hasInput ? g.rty.toFixed(2) : '',
         g.hasInput ? g.throughputFy.toFixed(2) : '',
         g.hasInput ? g.downtimeHr.toFixed(2) : '',
         g.hasInput ? g.downtimePct.toFixed(1) : '',
@@ -2853,7 +2853,7 @@ function buildThroughputCsv(groups) {
           csvText(''),
           s.input,
           s.good,
-          s.fpy.toFixed(2),
+          s.tpy.toFixed(2),
           s.fy.toFixed(2),
           s.downtimeHr.toFixed(2),
           s.downtimePct.toFixed(1),
@@ -2933,7 +2933,7 @@ function rollUpThroughput(records, fromStation, toStation, options) {
           planned: m.plannedTimeHr,
           downtimeHr: m.downtimeHr,
           runTimeHr: m.runTimeHr,
-          fpy: m.fpy,
+          tpy: m.fpy,
           fy: m.fy,
           uph: m.uph,
           eff: m.efficiency
@@ -2948,7 +2948,7 @@ function rollUpThroughput(records, fromStation, toStation, options) {
     const first = present[0] || null;
     const last = present[present.length - 1] || null;
     const bottleneck = present.reduce((best, s) => (!best || s.planned > best.planned ? s : best), null);
-    const throughputFpy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fpy)))) : 0;
+    const rty = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.tpy)))) : 0;
     const throughputFy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fy)))) : 0;
     const uph = bottleneck && last && bottleneck.planned > 0 ? last.good / bottleneck.planned : 0;
     const eff =
@@ -2982,7 +2982,7 @@ function rollUpThroughput(records, fromStation, toStation, options) {
       downtimeHr,
       plannedHr,
       downtimePct,
-      throughputFpy,
+      rty,
       throughputFy,
       uph,
       eff,
@@ -2990,7 +2990,7 @@ function rollUpThroughput(records, fromStation, toStation, options) {
         station: s.station,
         input: s.input,
         good: s.good,
-        fpy: s.fpy,
+        tpy: s.tpy,
         fy: s.fy,
         downtimeHr: s.downtimeHr,
         downtimePct: throughputDowntimeRate(s.downtimeHr, s.planned),
@@ -3071,6 +3071,54 @@ function filterThroughputByDate(records, fromDate, toDate) {
     return true;
   });
 }
+// Defect modes across the chosen process range: fallout and salvage per mode,
+// largest fallout first. Stations outside the range never count. The FACA link
+// names the model with the most fallout for that mode.
+function throughputDefectModes(records, fromStation, toStation, options) {
+  const limit = options && Number(options.limit) > 0 ? Number(options.limit) : 5;
+  const range = throughputRangeStations(fromStation, toStation);
+  const modes = new Map();
+  (Array.isArray(records) ? records : []).forEach((rec) => {
+    if (!rec || !range.includes(rec.station)) return;
+    const items = Array.isArray(rec.defectItems) ? rec.defectItems : [];
+    items.forEach((d) => {
+      if (!d) return;
+      const mode = String(d.mode || '').trim();
+      if (!mode) return;
+      const fallout = Math.max(0, Number(d.falloutQty) || 0);
+      const salvage = Math.min(fallout, Math.max(0, Number(d.salvageQty) || 0));
+      if (fallout <= 0 && salvage <= 0) return;
+      const entry = modes.get(mode) || { mode, fallout: 0, salvage: 0, models: new Map() };
+      entry.fallout += fallout;
+      entry.salvage += salvage;
+      const model = String(rec.model || '');
+      entry.models.set(model, (entry.models.get(model) || 0) + fallout);
+      modes.set(mode, entry);
+    });
+  });
+  const totalFallout = Array.from(modes.values()).reduce((sum, m) => sum + m.fallout, 0);
+  return Array.from(modes.values())
+    .sort((a, b) => b.fallout - a.fallout || b.salvage - a.salvage || a.mode.localeCompare(b.mode))
+    .slice(0, limit)
+    .map((m) => {
+      let model = '';
+      let best = -1;
+      m.models.forEach((qty, name) => {
+        if (qty > best || (qty === best && name < model)) {
+          best = qty;
+          model = name;
+        }
+      });
+      return {
+        mode: m.mode,
+        fallout: m.fallout,
+        salvage: m.salvage,
+        net: m.fallout - m.salvage,
+        sharePct: totalFallout > 0 ? (m.fallout / totalFallout) * 100 : 0,
+        model
+      };
+    });
+}
 // === THROUGHPUT ROLL-UP (END) ===
 
 /**
@@ -3135,17 +3183,54 @@ const PRODUCTION_RECORD_ISSUES = {
   NOT_A_RECORD: 'not-a-record'
 };
 
-/** Normalises the five fields that name one measurement on one line. */
+function productionFieldValue(record, key) {
+  const value = record ? record[key] : '';
+  return String(value === null || value === undefined ? '' : value).trim().toUpperCase();
+}
+
+/** The date is the day it names, not the string it was written as. */
+function productionDateValue(record) {
+  const raw = productionFieldValue(record, 'date');
+  return normalizeProductionDate(raw) || raw;
+}
+
+/** Normalises the fields that name one measurement on one line. */
 function productionLineKey(record) {
-  const field = function(key) {
-    const value = record ? record[key] : '';
-    return String(value === null || value === undefined ? '' : value).trim().toUpperCase();
-  };
-  // The date is the day it names, not the string it was written as: a row saved
-  // with 2026-11-20T00:00:00Z is the same run as one saved with 2026-11-20.
-  const rawDate = field('date');
-  const date = normalizeProductionDate(rawDate) || rawDate;
-  return [date, field('model'), field('config'), field('side'), field('station')].join('\u0000');
+  const field = (key) => productionFieldValue(record, key);
+  return [productionDateValue(record), field('model'), field('config'), field('side'), field('station')].join('\u0000');
+}
+
+/** One product record: model x phase (build) x config x side x date, with many processes. */
+function productionProductKey(record) {
+  const field = (key) => productionFieldValue(record, key);
+  return [productionDateValue(record), field('model'), field('phase'), field('config'), field('side')].join('\u0000');
+}
+
+/** All rows that belong to the same product record as this row. */
+function productionSiblings(records, record) {
+  const key = productionProductKey(record);
+  if (key === productionProductKey({})) return [];
+  return (Array.isArray(records) ? records : []).filter((r) => productionProductKey(r) === key);
+}
+
+/** Groups the ledger rows of one product record, in process order. */
+function groupProductionRecords(records) {
+  const buckets = new Map();
+  const emptyKey = productionProductKey({});
+  (Array.isArray(records) ? records : []).forEach((rec) => {
+    if (!rec) return;
+    const rawKey = productionProductKey(rec);
+    const key = rawKey === emptyKey ? `id:${rec.id}` : rawKey;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(rec);
+  });
+  return Array.from(buckets.entries()).map(([key, rows]) => {
+    const ordered = rows
+      .slice()
+      .sort((a, b) => PRODUCTION_STATIONS.indexOf(a.station) - PRODUCTION_STATIONS.indexOf(b.station));
+    const primary = ordered[0];
+    return { key, rows: ordered, primary };
+  });
 }
 
 /**
@@ -12444,7 +12529,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.hours': 'hr',
     'throughput.showProcesses': 'Show processes',
     'throughput.hideProcesses': 'Hide processes',
-    'throughput.fpy': 'Throughput FPY',
+    'throughput.rty': 'RTY (rolled throughput yield)',
+    'throughput.tpy': 'TPY (process yield)',
     'throughput.fy': 'Throughput FY',
     'throughput.uph': 'UPH',
     'throughput.eff': 'Efficiency',
@@ -12470,9 +12556,20 @@ const LANGUAGE_MESSAGES = {
     'throughput.recordsTab': 'Records',
     'throughput.outOfRange': 'Off the line: {names}',
     'throughput.noData': 'No data',
+    'throughput.defectModes': 'Top defect modes',
+    'throughput.defectMode': 'Defect mode',
+    'throughput.defectShare': 'Share of fallout',
+    'throughput.action': 'Action',
+    'throughput.logFaca': 'Log FACA',
+    'throughput.logFacaHint': 'Log a FACA for {mode} ({model})',
+    'throughput.noDefects': 'No defect modes for this range',
     'production.logTitle': 'Log Production Record',
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': 'Planned Time (hr)',
+    'production.addProcess': 'Add process',
+    'production.processCountOne': '1 process',
+    'production.processCount': '{count} processes',
+    'production.processSummary': 'Input {input} · Fallout {fallout} · Salvage {salvage} · Planned {planned}h · Downtime {downtime}h · FPY {fpy}% · FY {fy}% · UPH {uph} · Eff. {eff}%',
     'production.hoursUnit': 'hr',
     'production.calcFpy': 'Calc. FPY',
     'production.calcFy': 'Calc. FY',
@@ -13597,7 +13694,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.hours': 'ชม.',
     'throughput.showProcesses': 'แสดงกระบวนการ',
     'throughput.hideProcesses': 'ซ่อนกระบวนการ',
-    'throughput.fpy': 'FPY รวม',
+    'throughput.rty': 'RTY (อัตราผ่านสะสม)',
+    'throughput.tpy': 'TPY (อัตราผ่านของกระบวนการ)',
     'throughput.fy': 'FY รวม',
     'throughput.uph': 'UPH',
     'throughput.eff': 'ประสิทธิภาพ',
@@ -13623,9 +13721,20 @@ const LANGUAGE_MESSAGES = {
     'throughput.recordsTab': 'บันทึก',
     'throughput.outOfRange': 'นอกสายผลิต: {names}',
     'throughput.noData': 'ไม่มีข้อมูล',
+    'throughput.defectModes': 'โหมดข้อบกพร่องสูงสุด',
+    'throughput.defectMode': 'โหมดข้อบกพร่อง',
+    'throughput.defectShare': 'สัดส่วนของเสีย',
+    'throughput.action': 'การดำเนินการ',
+    'throughput.logFaca': 'บันทึก FACA',
+    'throughput.logFacaHint': 'บันทึก FACA สำหรับ {mode} ({model})',
+    'throughput.noDefects': 'ไม่มีโหมดข้อบกพร่องในช่วงนี้',
     'production.logTitle': 'บันทึกการผลิต',
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': 'เวลาตามแผน (ชม.)',
+    'production.addProcess': 'เพิ่มกระบวนการ',
+    'production.processCountOne': '1 กระบวนการ',
+    'production.processCount': '{count} กระบวนการ',
+    'production.processSummary': 'อินพุต {input} · ของเสีย {fallout} · ของกู้คืน {salvage} · แผน {planned} ชม. · หยุด {downtime} ชม. · FPY {fpy}% · FY {fy}% · UPH {uph} · ประสิทธิภาพ {eff}%',
     'production.hoursUnit': 'ชม.',
     'production.calcFpy': 'FPY คำนวณ',
     'production.calcFy': 'FY คำนวณ',
@@ -14750,7 +14859,8 @@ const LANGUAGE_MESSAGES = {
     'throughput.hours': '時間',
     'throughput.showProcesses': '工程を表示',
     'throughput.hideProcesses': '工程を隠す',
-    'throughput.fpy': 'スループットFPY',
+    'throughput.rty': 'RTY（累積スループット歩留まり）',
+    'throughput.tpy': 'TPY（工程歩留まり）',
     'throughput.fy': 'スループットFY',
     'throughput.uph': 'UPH',
     'throughput.eff': '効率',
@@ -14776,9 +14886,20 @@ const LANGUAGE_MESSAGES = {
     'throughput.recordsTab': '記録',
     'throughput.outOfRange': 'ライン外: {names}',
     'throughput.noData': 'データなし',
+    'throughput.defectModes': '主な不具合モード',
+    'throughput.defectMode': '不具合モード',
+    'throughput.defectShare': '不良の割合',
+    'throughput.action': '操作',
+    'throughput.logFaca': 'FACA を記録',
+    'throughput.logFacaHint': '{mode}（{model}）の FACA を記録',
+    'throughput.noDefects': 'この範囲に不具合モードはありません',
     'production.logTitle': '生産記録を登録',
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': '計画時間（時間）',
+    'production.addProcess': '工程を追加',
+    'production.processCountOne': '1 工程',
+    'production.processCount': '{count} 工程',
+    'production.processSummary': '入力 {input} · 不良 {fallout} · 救済 {salvage} · 計画 {planned}h · 停止 {downtime}h · FPY {fpy}% · FY {fy}% · UPH {uph} · 効率 {eff}%',
     'production.hoursUnit': '時間',
     'production.calcFpy': 'FPY 計算',
     'production.calcFy': 'FY 計算',
