@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@144` (as of 2026-12-16, build `496dfb2`) |
+| Version | `@146` (as of 2026-12-16, build `cd1813d`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@146` is release @146: **Production records grouped in the ledger**. One record is a model x phase x config x side x date. The Production Records table shows one summary row per record with summed counts, and expands to one card per process in line order. Edit and delete act on the whole record. Yield names are `tpy` and `rty` only. (clasp created version 145, then the deployment created 146 from the same pushed code; the deployment serves 146, build `cd1813d`.)
 
 `@144` is release @144: **Throughput downtime rate and CSV export**. Group rows, process rows, the Total row and the summary card show downtime hours plus its share of planned time. The new **Download CSV** button exports the visible sorted rows, a combined row then each process row. The rate text keeps `· pct%` together, and the summary cards stack in one column below 360 px so the value stays on one line in Thai and Japanese. (clasp created version 143, then the deployment created 144 from the same pushed code; the deployment serves 144, build `496dfb2`.)
 
