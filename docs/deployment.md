@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@150` (as of 2026-12-16, build `42248a8`) |
+| Version | `@152` (as of 2026-12-16, build `c52af51`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@152` is release @152: **Production Records process chain check and partial ledger badge**. The record form compares each process input with the good output of the process before it in line order (input minus net reject). On a mismatch it shows an amber **Process chain check** warning with a button that sets the next input to that good output; the warning does not block saving. When the ledger is filtered by station or search, a record row whose process rows are partly hidden now shows an amber **"1 of 3 processes"** badge with a tooltip, instead of a partial count that looks like the whole record. (clasp created version 151, then the deployment created 152 from the same pushed code; the deployment serves 152, build `c52af51`.)
 
 `@150` is release @150: **Production Records ledger CSV export**. The ledger toolbar gains an **Export CSV** button that downloads the records visible under the current station and search filters as `FFM-ProductionRecords_<date>.csv`. Each record writes one `Record` row with summed counts, metrics and its record-level audit line, then one `Process` row per process in line order with its own figures and audit fields. The columns are `RowType, Date, Model, Phase, Config, Side, Process, ProcessCount, Input, Fallout, Salvage, PlannedHours, DowntimeHours, FPY, FY, UPH, EfficiencyPct, LoggedBy, LoggedAt, UpdatedBy, UpdatedAt`. The ledger totals and the CSV share `sumProductionMetrics`. (clasp created version 149, then the deployment created 150 from the same pushed code; the deployment serves 150, build `42248a8`.)
 
