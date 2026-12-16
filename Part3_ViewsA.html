@@ -5776,7 +5776,10 @@ function GateSignOffView({
 function ThroughputView({ records }) {
   const [from, setFrom] = useState(PRODUCTION_STATIONS[0]);
   const [to, setTo] = useState(PRODUCTION_STATIONS[PRODUCTION_STATIONS.length - 1]);
+  const [expanded, setExpanded] = useState({});
   const { groups, totals } = useMemo(() => rollUpThroughput(records, from, to), [records, from, to]);
+
+  const toggleGroup = (key) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const fpyTone = (value) =>
     value >= 98
@@ -5818,14 +5821,17 @@ function ThroughputView({ records }) {
   // a total quality failure where the truth is that no record covers those steps.
   const noData = <span className="text-slate-400 dark:text-slate-500">{tr('throughput.noData')}</span>;
 
-  // Group rows and the footer total show the same five figures; only the row
-  // padding differs, so the cells are written once here.
+  // Group rows and the footer total show the same figures; only the row padding
+  // differs, so the cells are written once here.
   const summaryCells = (row, pad) => (
     <>
       <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
+        {row.hasInput ? <>{row.entered.toLocaleString()}</> : noData}
+      </td>
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
         {row.hasInput ? (
           <>
-            {row.entered.toLocaleString()} → {row.goodOut.toLocaleString()}
+            {row.goodOut.toLocaleString()}
             {row.driftPct > 1 && (
               <span
                 className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px] font-semibold"
@@ -5844,6 +5850,16 @@ function ThroughputView({ records }) {
       </td>
       <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
         {row.hasInput ? <>{row.throughputFy.toFixed(2)}%</> : noData}
+      </td>
+      <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
+        {row.hasInput ? (
+          <>
+            {row.downtimeHr.toFixed(2)}{' '}
+            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">{tr('throughput.hours')}</span>
+          </>
+        ) : (
+          noData
+        )}
       </td>
       <td className={`${pad} px-2 whitespace-nowrap text-right tabular-nums text-slate-800 dark:text-slate-200`}>
         {row.hasInput ? <>{row.uph.toFixed(1)}</> : noData}
@@ -5889,9 +5905,11 @@ function ThroughputView({ records }) {
               <th className="py-2 px-2 text-left">{tr('throughput.config')}</th>
               <th className="py-2 px-2 text-left">{tr('throughput.side')}</th>
               <th className="py-2 px-2 text-left">{tr('throughput.processes')}</th>
-              <th className="py-2 px-2 text-right">{tr('throughput.enteredToGood')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.input')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.output')}</th>
               <th className="py-2 px-2 text-right">{tr('throughput.fpy')}</th>
               <th className="py-2 px-2 text-right">{tr('throughput.fy')}</th>
+              <th className="py-2 px-2 text-right">{tr('throughput.downtime')}</th>
               <th className="py-2 px-2 text-right">{tr('throughput.uph')}</th>
               <th className="py-2 pl-2 pr-3 text-right">{tr('throughput.eff')}</th>
             </tr>
@@ -5899,21 +5917,84 @@ function ThroughputView({ records }) {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
             {groups.length === 0 && (
               <tr>
-                <td colSpan={10} className="py-6 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={12} className="py-6 text-center text-slate-500 dark:text-slate-400">
                   {tr('throughput.empty')}
                 </td>
               </tr>
             )}
-            {groups.map((g) => (
-              <tr key={`${g.model}-${g.phase}-${g.config}-${g.side}`} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/90">
-                <td className="py-2 pl-3 pr-2 whitespace-nowrap font-bold text-slate-900 dark:text-slate-100">{g.model}</td>
-                <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{phaseLabel(g.phase)}</td>
-                <td className="py-2 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">{g.config}</td>
-                <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{g.side}</td>
-                <td className="py-2 px-2 whitespace-nowrap">{coverageCell(g.processes)}</td>
-                {summaryCells(g, 'py-2')}
-              </tr>
-            ))}
+            {groups.map((g) => {
+              const key = g.key;
+              const isOpen = Boolean(expanded[key]);
+              const toggleLabel = tr(isOpen ? 'throughput.hideProcesses' : 'throughput.showProcesses');
+              return (
+                <React.Fragment key={key}>
+                  <tr className="hover:bg-slate-50/90 dark:hover:bg-slate-800/90">
+                    <td className="py-2 pl-3 pr-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(key)}
+                        aria-expanded={isOpen}
+                        aria-label={toggleLabel}
+                        title={toggleLabel}
+                        className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{g.model}</span>
+                      </button>
+                    </td>
+                    <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{phaseLabel(g.phase)}</td>
+                    <td className="py-2 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">{g.config}</td>
+                    <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{g.side}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{coverageCell(g.processes)}</td>
+                    {summaryCells(g, 'py-2')}
+                  </tr>
+                  {isOpen && (
+                    <tr className="bg-slate-50/60 dark:bg-slate-800/40">
+                      <td colSpan={12} className="px-3 pb-3 pt-1">
+                        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-slate-100/80 dark:bg-slate-800/80 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                              <tr>
+                                <th className="py-1.5 pl-3 pr-2 text-left">{tr('throughput.process')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.input')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.goodOut')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.fpy')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.fy')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.downtime')}</th>
+                                <th className="py-1.5 px-2 text-right">{tr('throughput.uph')}</th>
+                                <th className="py-1.5 pl-2 pr-3 text-right">{tr('throughput.eff')}</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums text-slate-700 dark:text-slate-300">
+                              {g.stations.map((s) => (
+                                <tr key={s.station}>
+                                  <td className="py-1.5 pl-3 pr-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">
+                                    {stationLabel(s.station)}
+                                  </td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.input.toLocaleString()}</td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.good.toLocaleString()}</td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.fpy.toFixed(2)}%</td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.fy.toFixed(2)}%</td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                                    {s.downtimeHr.toFixed(2)} {tr('throughput.hours')}
+                                  </td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.uph.toFixed(1)}</td>
+                                  <td className="py-1.5 px-2 text-right whitespace-nowrap">{s.eff.toFixed(1)}%</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
           </tbody>
           <tfoot className="bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100">
             <tr>

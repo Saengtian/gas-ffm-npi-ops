@@ -2764,6 +2764,7 @@ function rollUpThroughput(records, fromStation, toStation) {
     const key = [rec.model || '', rec.phase || '', rec.config || '', rec.side || ''].join('|');
     if (!buckets.has(key)) {
       buckets.set(key, {
+        key,
         model: rec.model || '',
         phase: rec.phase || '',
         config: rec.config || '',
@@ -2818,6 +2819,7 @@ function rollUpThroughput(records, fromStation, toStation) {
           input: m.input,
           good: Math.max(0, m.input - m.netReject),
           planned: m.plannedTimeHr,
+          downtimeHr: m.downtimeHr,
           runTimeHr: m.runTimeHr,
           fpy: m.fpy,
           fy: m.fy,
@@ -2829,8 +2831,10 @@ function rollUpThroughput(records, fromStation, toStation) {
     const product = (values) =>
       values.reduce((acc, value, index) => (index === 0 ? value : (acc * value) / 100), 0);
 
-    const first = present.find((s) => s.input > 0) || present[0] || null;
-    const last = [...present].reverse().find((s) => s.input > 0) || present[present.length - 1] || null;
+    // Input is the first process in range and output is the last process in
+    // range, even when a process has zero input or is missing in the middle.
+    const first = present[0] || null;
+    const last = present[present.length - 1] || null;
     const bottleneck = present.reduce((best, s) => (!best || s.planned > best.planned ? s : best), null);
     const throughputFpy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fpy)))) : 0;
     const throughputFy = present.length ? Math.min(100, Math.max(0, product(present.map((s) => s.fy)))) : 0;
@@ -2842,6 +2846,7 @@ function rollUpThroughput(records, fromStation, toStation) {
     const entered = first ? first.input : 0;
     const lastInput = last ? last.input : 0;
     const goodOut = last ? last.good : 0;
+    const downtimeHr = present.reduce((sum, s) => sum + s.downtimeHr, 0);
     // A yield needs input. With none in range the view shows a dash, never 0%.
     const hasInput = present.some((s) => s.input > 0);
     // Station counts drift; good output does not. Comparing the entered count with
@@ -2860,6 +2865,7 @@ function rollUpThroughput(records, fromStation, toStation) {
       lastInput,
       goodOut,
       driftPct,
+      downtimeHr,
       throughputFpy,
       throughputFy,
       uph,
@@ -2867,8 +2873,10 @@ function rollUpThroughput(records, fromStation, toStation) {
       stations: present.map((s) => ({
         station: s.station,
         input: s.input,
+        good: s.good,
         fpy: s.fpy,
         fy: s.fy,
+        downtimeHr: s.downtimeHr,
         uph: s.uph,
         eff: s.eff
       }))
@@ -2886,6 +2894,7 @@ function rollUpThroughput(records, fromStation, toStation) {
       entered,
       lastInput,
       goodOut: groupList.reduce((sum, g) => sum + g.goodOut, 0),
+      downtimeHr: groupList.reduce((sum, g) => sum + g.downtimeHr, 0),
       driftPct: entered > 0 ? (Math.abs(lastInput - entered) / entered) * 100 : 0
     };
   };
@@ -2895,6 +2904,7 @@ function rollUpThroughput(records, fromStation, toStation) {
   const totalOutOfRange = new Set();
   buckets.forEach((bucket) => {
     groups.push({
+      key: bucket.key,
       model: bucket.model,
       phase: bucket.phase,
       config: bucket.config,
@@ -12285,7 +12295,14 @@ const LANGUAGE_MESSAGES = {
     'throughput.config': 'Config',
     'throughput.side': 'Side',
     'throughput.processes': 'Processes',
-    'throughput.enteredToGood': 'Entered → good out',
+    'throughput.input': 'Input (first process)',
+    'throughput.output': 'Output (last process)',
+    'throughput.downtime': 'Downtime',
+    'throughput.process': 'Process',
+    'throughput.goodOut': 'Good out',
+    'throughput.hours': 'hr',
+    'throughput.showProcesses': 'Show processes',
+    'throughput.hideProcesses': 'Hide processes',
     'throughput.fpy': 'Throughput FPY',
     'throughput.fy': 'Throughput FY',
     'throughput.uph': 'UPH',
@@ -13418,7 +13435,14 @@ const LANGUAGE_MESSAGES = {
     'throughput.config': 'คอนฟิก',
     'throughput.side': 'ด้าน',
     'throughput.processes': 'กระบวนการ',
-    'throughput.enteredToGood': 'เข้า → ดีออก',
+    'throughput.input': 'เข้า (กระบวนการแรก)',
+    'throughput.output': 'ออก (กระบวนการสุดท้าย)',
+    'throughput.downtime': 'เวลาหยุดเครื่อง',
+    'throughput.process': 'กระบวนการ',
+    'throughput.goodOut': 'ดีออก',
+    'throughput.hours': 'ชม.',
+    'throughput.showProcesses': 'แสดงกระบวนการ',
+    'throughput.hideProcesses': 'ซ่อนกระบวนการ',
     'throughput.fpy': 'FPY รวม',
     'throughput.fy': 'FY รวม',
     'throughput.uph': 'UPH',
@@ -14551,7 +14575,14 @@ const LANGUAGE_MESSAGES = {
     'throughput.config': '構成',
     'throughput.side': '側',
     'throughput.processes': '工程',
-    'throughput.enteredToGood': '投入 → 良品',
+    'throughput.input': '投入（最初の工程）',
+    'throughput.output': '良品出力（最後の工程）',
+    'throughput.downtime': '停止時間',
+    'throughput.process': '工程',
+    'throughput.goodOut': '良品',
+    'throughput.hours': '時間',
+    'throughput.showProcesses': '工程を表示',
+    'throughput.hideProcesses': '工程を隠す',
     'throughput.fpy': 'スループットFPY',
     'throughput.fy': 'スループットFY',
     'throughput.uph': 'UPH',

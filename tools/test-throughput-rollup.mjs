@@ -107,6 +107,45 @@ check('integrated UPH uses the last station output over the bottleneck hours', (
   close(groups[0].eff, 25, 'eff at the bottleneck input rate');
 });
 
+check('input is the first process and output is the last process in range', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 120, 12, 4, 8),
+    rec('X4151', 'Rotor Assembly', 90, 9, 0, 8)
+  ];
+  const group = rollUpThroughput(records, '', '').groups[0];
+  assert.equal(group.key, 'X4151|EVT|ME11|RHS', 'the view keys expansion rows by the group key');
+  assert.equal(group.entered, 120);
+  assert.equal(group.goodOut, 81, 'output is good units from the last process');
+  assert.equal(group.stations[1].good, 81, 'each process reports its good output');
+  const sliced = rollUpThroughput(records, 'Rotor Assembly', 'Rotor Assembly').groups[0];
+  assert.equal(sliced.entered, 90);
+  assert.equal(sliced.goodOut, 81);
+  // A zero-input first process is still first; the next station does not become the input.
+  const leadEmpty = rollUpThroughput(
+    [
+      rec('X4151', 'Bearing Assy (FDB)', 0, 0, 0, 8),
+      rec('X4151', 'Rotor Assembly', 50, 0, 0, 8)
+    ],
+    '',
+    ''
+  ).groups[0];
+  assert.equal(leadEmpty.entered, 0);
+  assert.equal(leadEmpty.goodOut, 50);
+});
+
+check('downtime adds across processes in range, on each process and in the footer', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 8, 1.5),
+    rec('X4151', 'Rotor Assembly', 100, 0, 0, 8, 2),
+    rec('X4151', 'Final Inspection (OQC)', 100, 0, 0, 8, 3)
+  ];
+  const { groups, totals } = rollUpThroughput(records, 'Bearing Assy (FDB)', 'Rotor Assembly');
+  close(groups[0].downtimeHr, 3.5, 'group downtime in range');
+  close(totals.downtimeHr, 3.5, 'footer downtime in range');
+  close(groups[0].stations[0].downtimeHr, 1.5, 'first process downtime');
+  close(rollUpThroughput(records, '', '').groups[0].downtimeHr, 6.5, 'full line downtime');
+});
+
 check('a range that skips stations is marked partial and names them', () => {
   const records = [
     rec('X4151', 'Bearing Assy (FDB)', 100, 5, 0, 8),
@@ -231,7 +270,14 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     'config',
     'side',
     'processes',
-    'enteredToGood',
+    'input',
+    'output',
+    'downtime',
+    'process',
+    'goodOut',
+    'hours',
+    'showProcesses',
+    'hideProcesses',
     'fpy',
     'fy',
     'uph',
@@ -284,6 +330,12 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /tr\('throughput\.noData'\)/, 'the dash is a translated placeholder');
   assert.match(viewSrc, /processes\.outOfRange/, 'off-line stations are named in the coverage tooltip');
   assert.match(viewSrc, /stationLabel\(station\)/, 'station names are translated like the records tab');
+  assert.match(viewSrc, /tr\('throughput\.input'\)/, 'first-process input header is translated');
+  assert.match(viewSrc, /tr\('throughput\.output'\)/, 'last-process output header is translated');
+  assert.match(viewSrc, /tr\('throughput\.downtime'\)/, 'downtime header is translated');
+  assert.match(viewSrc, /g\.stations\.map/, 'each combined row opens its per-process breakdown');
+  assert.match(viewSrc, /aria-expanded=\{isOpen\}/, 'the process breakdown toggle exposes its state');
+  assert.match(viewSrc, /s\.downtimeHr\.toFixed\(2\)/, 'each process row shows its downtime');
 });
 
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);
