@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@148` (as of 2026-12-16, build `7e3dbd0`) |
+| Version | `@150` (as of 2026-12-16, build `42248a8`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@150` is release @150: **Production Records ledger CSV export**. The ledger toolbar gains an **Export CSV** button that downloads the records visible under the current station and search filters as `FFM-ProductionRecords_<date>.csv`. Each record writes one `Record` row with summed counts, metrics and its record-level audit line, then one `Process` row per process in line order with its own figures and audit fields. The columns are `RowType, Date, Model, Phase, Config, Side, Process, ProcessCount, Input, Fallout, Salvage, PlannedHours, DowntimeHours, FPY, FY, UPH, EfficiencyPct, LoggedBy, LoggedAt, UpdatedBy, UpdatedAt`. The ledger totals and the CSV share `sumProductionMetrics`. (clasp created version 149, then the deployment created 150 from the same pushed code; the deployment serves 150, build `42248a8`.)
 
 `@148` is release @148: **Production records cleanup, audit trail and Undo**. New process rows start empty: input, planned time, defects and downtime have no sample values, so fake data cannot reach KPIs or FACA. The duplicate rule now includes phase to match the ledger key; an edit that moves a record to another key merges with a record that has other stations, or is blocked when a station is in both. Each row stores who logged it and who last updated it, with timestamps; the expanded ledger record shows both, and the `ProductionRecords` mirror tab gains `LoggedBy`, `LoggedAt`, `UpdatedBy` and `UpdatedAt` columns. The delete toast offers **Undo**, which puts all rows of the record back in their old places. (clasp created version 147, then the deployment created 148 from the same pushed code; the deployment serves 148, build `7e3dbd0`.)
 
