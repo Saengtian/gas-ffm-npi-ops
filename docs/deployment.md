@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@142` (as of 2026-12-16, build `6b84d24`) |
+| Version | `@144` (as of 2026-12-16, build `496dfb2`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@144` is release @144: **Throughput downtime rate and CSV export**. Group rows, process rows, the Total row and the summary card show downtime hours plus its share of planned time. The new **Download CSV** button exports the visible sorted rows, a combined row then each process row. The rate text keeps `· pct%` together, and the summary cards stack in one column below 360 px so the value stays on one line in Thai and Japanese. (clasp created version 143, then the deployment created 144 from the same pushed code; the deployment serves 144, build `496dfb2`.)
 
 `@142` is release @142: **Throughput sort headers wrap naturally in Japanese**. The sortable headers use inline text with the arrow beside it instead of a flex box, so long Japanese labels wrap in 3-4 lines rather than a narrow stack. (clasp created version 141, then the deployment created 142 from the same pushed code; the deployment serves 142, build `6b84d24`.)
 
