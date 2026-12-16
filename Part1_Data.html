@@ -3332,6 +3332,36 @@ function sumProductionMetrics(rows) {
 }
 
 /**
+ * Compares each process input with the good output of the process before it
+ * in line order. Returns one entry per mismatched pair:
+ * { prevIndex, nextIndex, from, to, expected }.
+ */
+function productionChainMismatches(rows) {
+  const ordered = (Array.isArray(rows) ? rows : [])
+    .map((row, index) => ({ row, index }))
+    .filter((entry) => entry.row && typeof entry.row === 'object')
+    .sort((a, b) => PRODUCTION_STATIONS.indexOf(a.row.station) - PRODUCTION_STATIONS.indexOf(b.row.station));
+  const mismatches = [];
+  for (let i = 1; i < ordered.length; i += 1) {
+    const prev = ordered[i - 1];
+    const next = ordered[i];
+    const m = computeProductionMetrics(prev.row);
+    if (!(m.input > 0)) continue;
+    const expected = Math.max(0, m.input - m.netReject);
+    if (Number(next.row.input) !== expected) {
+      mismatches.push({
+        prevIndex: prev.index,
+        nextIndex: next.index,
+        from: prev.row.station || '',
+        to: next.row.station || '',
+        expected
+      });
+    }
+  }
+  return mismatches;
+}
+
+/**
  * CSV for the grouped Production Records ledger: one summary row per record,
  * then one row per process, in the same order as the ledger shows them.
  */
@@ -12742,10 +12772,15 @@ const LANGUAGE_MESSAGES = {
     'production.addProcess': 'Add process',
     'production.processCountOne': '1 process',
     'production.processCount': '{count} processes',
+    'production.processCountOf': '{shown} of {total} processes',
+    'production.processPartialHint': 'Other processes of this record are hidden by the current filter.',
     'production.processSummary': 'Input {input} · Fallout {fallout} · Salvage {salvage} · Planned {planned}h · Downtime {downtime}h · FPY {fpy}% · FY {fy}% · UPH {uph} · Eff. {eff}%',
     'production.mergeNotice': 'This edit moves the record onto an existing record. Saving merges both records into one record with {count} processes.',
     'production.loggedBy': 'Logged by {name} · {time}',
     'production.updatedBy': 'Last updated by {name} · {time}',
+    'production.chainTitle': 'Process chain check',
+    'production.chainMismatch': '{from} good output is {expected}, but {to} input is {input}.',
+    'production.chainPrefill': 'Set input to {expected}',
     'production.hoursUnit': 'hr',
     'production.calcFpy': 'Calc. FPY',
     'production.calcFy': 'Calc. FY',
@@ -13910,10 +13945,15 @@ const LANGUAGE_MESSAGES = {
     'production.addProcess': 'เพิ่มกระบวนการ',
     'production.processCountOne': '1 กระบวนการ',
     'production.processCount': '{count} กระบวนการ',
+    'production.processCountOf': '{shown} จาก {total} กระบวนการ',
+    'production.processPartialHint': 'กระบวนการอื่นของบันทึกนี้ถูกซ่อนโดยตัวกรองปัจจุบัน',
     'production.processSummary': 'อินพุต {input} · ของเสีย {fallout} · ของกู้คืน {salvage} · แผน {planned} ชม. · หยุด {downtime} ชม. · FPY {fpy}% · FY {fy}% · UPH {uph} · ประสิทธิภาพ {eff}%',
     'production.mergeNotice': 'การแก้ไขนี้ย้ายบันทึกไปยังบันทึกที่มีอยู่แล้ว การบันทึกจะรวมทั้งสองบันทึกเป็นบันทึกเดียวที่มี {count} กระบวนการ',
     'production.loggedBy': 'บันทึกโดย {name} · {time}',
     'production.updatedBy': 'แก้ไขล่าสุดโดย {name} · {time}',
+    'production.chainTitle': 'ตรวจสอบลำดับกระบวนการ',
+    'production.chainMismatch': 'ผลผลิตดีของ {from} คือ {expected} แต่INPUTของ {to} คือ {input}',
+    'production.chainPrefill': 'ตั้ง INPUT เป็น {expected}',
     'production.hoursUnit': 'ชม.',
     'production.calcFpy': 'FPY คำนวณ',
     'production.calcFy': 'FY คำนวณ',
@@ -15078,10 +15118,15 @@ const LANGUAGE_MESSAGES = {
     'production.addProcess': '工程を追加',
     'production.processCountOne': '1 工程',
     'production.processCount': '{count} 工程',
+    'production.processCountOf': '{shown}/{total} 工程',
+    'production.processPartialHint': 'この記録の他の工程は現在のフィルターで非表示です。',
     'production.processSummary': '入力 {input} · 不良 {fallout} · 救済 {salvage} · 計画 {planned}h · 停止 {downtime}h · FPY {fpy}% · FY {fy}% · UPH {uph} · 効率 {eff}%',
     'production.mergeNotice': 'この編集は記録を既存の記録へ移動します。保存すると両方の記録が {count} 工程の 1 つの記録に統合されます。',
     'production.loggedBy': '登録者 {name} · {time}',
     'production.updatedBy': '最終更新者 {name} · {time}',
+    'production.chainTitle': '工程の連続性チェック',
+    'production.chainMismatch': '{from} の良品出力は {expected} ですが、{to} の入力は {input} です。',
+    'production.chainPrefill': '入力を {expected} に設定',
     'production.hoursUnit': '時間',
     'production.calcFpy': 'FPY 計算',
     'production.calcFy': 'FY 計算',

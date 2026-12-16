@@ -40,6 +40,7 @@ const ledgerGroupSrc = [
   extractFunction(dataSrc, 'stampProductionRows'),
   extractFunction(dataSrc, 'productionRecordAudit'),
   extractFunction(dataSrc, 'sumProductionMetrics'),
+  extractFunction(dataSrc, 'productionChainMismatches'),
   extractFunction(dataSrc, 'buildProductionLedgerCsv'),
   extractFunction(dataSrc, 'groupProductionRecords')
 ].join('\n');
@@ -53,13 +54,13 @@ const STATIONS = [
   'Final Inspection (OQC)'
 ];
 
-const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit, sumProductionMetrics, buildProductionLedgerCsv } = new Function(
+const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit, sumProductionMetrics, productionChainMismatches, buildProductionLedgerCsv } = new Function(
   'PRODUCTION_STATIONS',
   `${metricsSrc}
   ${csvTextSrc}
   ${ledgerGroupSrc}
   ${dataSrc.slice(begin, end)}
-  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit, sumProductionMetrics, buildProductionLedgerCsv };`
+  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit, sumProductionMetrics, productionChainMismatches, buildProductionLedgerCsv };`
 )(STATIONS);
 
 const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
@@ -867,6 +868,45 @@ check('the Production Records ledger CSV writes one record row then one row per 
   const view = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
   assert.match(view, /buildProductionLedgerCsv\(groupedRecords\)/, 'the export writes the visible grouped ledger');
   assert.match(view, /tr\('ui\.exportCsv'\)/, 'the export button label is translated');
+});
+
+check('the form chain check compares each input with the previous good output in line order', () => {
+  const rows = [
+    { station: 'Fan Assembly', input: 900, defectItems: [] },
+    { station: 'Bearing Assy (FDB)', input: 1000, defectItems: [{ mode: 'A', falloutQty: 20, salvageQty: 5 }] }
+  ];
+  const bad = productionChainMismatches(rows);
+  assert.equal(bad.length, 1, 'one mismatch between the two processes');
+  assert.equal(bad[0].from, 'Bearing Assy (FDB)');
+  assert.equal(bad[0].to, 'Fan Assembly');
+  assert.equal(bad[0].expected, 985, 'good output is input minus net reject');
+  assert.equal(bad[0].prevIndex, 1, 'the index still points at the stored row');
+  assert.equal(bad[0].nextIndex, 0);
+  assert.deepEqual(productionChainMismatches([rows[1], { ...rows[0], input: 985 }]), []);
+  assert.deepEqual(
+    productionChainMismatches([
+      { station: 'Bearing Assy (FDB)', input: '', defectItems: [] },
+      { station: 'Fan Assembly', input: 0, defectItems: [] }
+    ]),
+    [],
+    'a process with no input yet is not a mismatch'
+  );
+  const formSrc = readFileSync(ROOT + '/Part4_ViewsB.html', 'utf8').replace(/\r\n/g, '\n');
+  assert.match(formSrc, /productionChainMismatches\(evaluated\.map/, 'the form runs the chain check');
+  assert.match(formSrc, /setProcess\(m\.nextIndex, \{ input: String\(m\.expected\) \}\)/, 'the warning can prefill the next input');
+  assert.match(formSrc, /tr\('production\.chainPrefill'/, 'the prefill button is translated');
+});
+
+check('a filtered ledger record says how many of its processes are shown', () => {
+  const view = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
+  assert.match(view, /groupProductionRecords\(records\)/, 'the badge counts every process of each record');
+  assert.match(view, /rows\.length < totalCount/, 'a filtered group is marked partial');
+  assert.match(
+    view,
+    /tr\('production\.processCountOf', \{ shown: rows\.length, total: totalCount \}\)/,
+    'the row reads shown of total processes'
+  );
+  assert.match(view, /tr\('production\.processPartialHint'\)/, 'the partial badge has a translated tooltip');
 });
 
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);

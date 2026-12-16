@@ -6271,6 +6271,13 @@ function ProductionRecordsView({
     [records, stationFilter, searchQuery]
   );
   const groupedRecords = useMemo(() => groupProductionRecords(filteredRecords), [filteredRecords]);
+  // Every process of each record, before the station and search filters, so a
+  // filtered summary row can say it covers only part of its record.
+  const allProcessCounts = useMemo(() => {
+    const counts = new Map();
+    groupProductionRecords(records).forEach((group) => counts.set(group.key, group.rows.length));
+    return counts;
+  }, [records]);
   const totals = useMemo(() => sumProductionMetrics(filteredRecords), [filteredRecords]);
 
   const handleExportLedger = () => {
@@ -6487,6 +6494,8 @@ function ProductionRecordsView({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
                 {groupedRecords.map(({ key, rows, primary }) => {
+                  const totalCount = allProcessCounts.get(key) || rows.length;
+                  const isPartialGroup = rows.length < totalCount;
                   const agg = sumProductionMetrics(rows);
                   const defects = rows.flatMap((r) => r.defectItems || []);
                   const events = rows.flatMap((r) => r.downtimeEvents || []);
@@ -6537,8 +6546,19 @@ function ProductionRecordsView({
                           </span>
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
-                            {rows.length === 1 ? tr('production.processCountOne') : tr('production.processCount', { count: rows.length })}
+                          <span
+                            title={isPartialGroup ? tr('production.processPartialHint') : undefined}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                              isPartialGroup
+                                ? 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                            }`}
+                          >
+                            {isPartialGroup
+                              ? tr('production.processCountOf', { shown: rows.length, total: totalCount })
+                              : rows.length === 1
+                                ? tr('production.processCountOne')
+                                : tr('production.processCount', { count: rows.length })}
                           </span>
                         </td>
                         <td className="py-2.5 px-2 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">

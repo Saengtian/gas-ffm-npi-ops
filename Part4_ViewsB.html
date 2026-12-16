@@ -3236,6 +3236,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
     ? productionIdentityChange(existingRecords, initialRecord, evaluated.map((row) => row.candidate))
     : null;
   const blockingIssues = allIssues.filter((issue) => issue.severity !== 'clamp');
+  const chainMismatches = productionChainMismatches(evaluated.map((row) => row.candidate));
 
   const setHeader = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
   const setProcess = (index, patch) => setForm((prev) => ({ ...prev, processes: prev.processes.map((p, i) => (i === index ? { ...p, ...patch } : p)) }));
@@ -3438,6 +3439,33 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
             className="w-full py-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1.5">
             <Plus className="w-3.5 h-3.5" /><span>{tr('production.addProcess')}</span>
           </button>
+
+          {chainMismatches.length > 0 && (
+            <div role="status" className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 px-3.5 py-2.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{tr('production.chainTitle')}</div>
+              <ul className="space-y-1.5 text-[11px] leading-relaxed">
+                {chainMismatches.map((m) => (
+                  <li key={`${m.prevIndex}-${m.nextIndex}`} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {tr('production.chainMismatch', {
+                        from: stationLabel(m.from),
+                        to: stationLabel(m.to),
+                        expected: m.expected,
+                        input: Number(form.processes[m.nextIndex].input) || 0
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setProcess(m.nextIndex, { input: String(m.expected) })}
+                      className="px-2 py-1 rounded-md border border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-900 text-[11px] font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900"
+                    >
+                      {tr('production.chainPrefill', { expected: m.expected })}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {identityChange && identityChange.kind === 'merge' && (
             <div role="status" className="rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-3.5 py-2.5 text-[11px] text-sky-800 dark:text-sky-200">
