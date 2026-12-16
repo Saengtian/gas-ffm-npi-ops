@@ -6271,26 +6271,11 @@ function ProductionRecordsView({
     [records, stationFilter, searchQuery]
   );
   const groupedRecords = useMemo(() => groupProductionRecords(filteredRecords), [filteredRecords]);
+  const totals = useMemo(() => sumProductionMetrics(filteredRecords), [filteredRecords]);
 
-  const totals = useMemo(() => {
-    const agg = filteredRecords.reduce(
-      (acc, r) => {
-        const m = computeProductionMetrics(r);
-        return {
-          input: acc.input + m.input,
-          fallout: acc.fallout + m.fallout,
-          salvage: acc.salvage + m.salvage,
-          plannedTimeHr: acc.plannedTimeHr + r.plannedTimeHr,
-          downtimeHr: acc.downtimeHr + m.downtimeHr
-        };
-      },
-      { input: 0, fallout: 0, salvage: 0, plannedTimeHr: 0, downtimeHr: 0 }
-    );
-    return {
-      ...agg,
-      ...computeProductionMetrics(agg)
-    };
-  }, [filteredRecords]);
+  const handleExportLedger = () => {
+    triggerCsvDownload(`FFM-ProductionRecords_${todayIso()}.csv`, buildProductionLedgerCsv(groupedRecords));
+  };
 
   const tabButton = (value, label) => (
     <button
@@ -6455,6 +6440,15 @@ function ProductionRecordsView({
             )}
             <button
               type="button"
+              onClick={handleExportLedger}
+              disabled={groupedRecords.length === 0}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{tr('ui.exportCsv')}</span>
+            </button>
+            <button
+              type="button"
               onClick={onOpenNewRecord}
               className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
@@ -6493,27 +6487,12 @@ function ProductionRecordsView({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
                 {groupedRecords.map(({ key, rows, primary }) => {
-                  const agg = rows.reduce(
-                    (acc, r) => {
-                      const m = computeProductionMetrics(r);
-                      const defects = r.defectItems || [];
-                      const events = r.downtimeEvents || [];
-                      return {
-                        input: acc.input + m.input,
-                        fallout: acc.fallout + m.fallout,
-                        salvage: acc.salvage + m.salvage,
-                        plannedTimeHr: acc.plannedTimeHr + m.plannedTimeHr,
-                        downtimeHr: acc.downtimeHr + m.downtimeHr,
-                        defects: acc.defects.concat(defects),
-                        events: acc.events.concat(events)
-                      };
-                    },
-                    { input: 0, fallout: 0, salvage: 0, plannedTimeHr: 0, downtimeHr: 0, defects: [], events: [] }
-                  );
-                  const m = computeProductionMetrics(agg);
+                  const agg = sumProductionMetrics(rows);
+                  const defects = rows.flatMap((r) => r.defectItems || []);
+                  const events = rows.flatMap((r) => r.downtimeEvents || []);
                   const isExpanded = Boolean(expandedIds[key]);
-                  const falloutCount = agg.defects.filter((d) => (Number(d.falloutQty) || 0) > 0).length;
-                  const salvageCount = agg.defects.filter((d) => (Number(d.salvageQty) || 0) > 0).length;
+                  const falloutCount = defects.filter((d) => (Number(d.falloutQty) || 0) > 0).length;
+                  const salvageCount = defects.filter((d) => (Number(d.salvageQty) || 0) > 0).length;
                   const r = primary;
                   const audit = productionRecordAudit(rows);
                   const auditText = [
@@ -6593,34 +6572,34 @@ function ProductionRecordsView({
                         <td className="py-2.5 px-2.5 text-right whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/70">
                           <div className="font-medium text-slate-700 dark:text-slate-300">{agg.downtimeHr.toFixed(2)}h</div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {tr(agg.events.length === 1 ? 'production.eventOne' : 'production.eventOther', {
-                              count: agg.events.length
+                            {tr(events.length === 1 ? 'production.eventOne' : 'production.eventOther', {
+                              count: events.length
                             })}
                           </div>
                         </td>
                         <td
                           className={`py-2.5 px-2 text-right font-semibold bg-slate-50/50 dark:bg-slate-800/50 ${
-                            m.fpy >= KPI_TARGETS.fpy ? 'text-slate-900 dark:text-slate-100' : 'text-rose-600 dark:text-rose-400'
+                            agg.fpy >= KPI_TARGETS.fpy ? 'text-slate-900 dark:text-slate-100' : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          {m.fpy.toFixed(2)}%
+                          {agg.fpy.toFixed(2)}%
                         </td>
                         <td
                           className={`py-2.5 px-2 text-right font-bold bg-slate-50/50 dark:bg-slate-800/50 ${
-                            m.fy >= KPI_TARGETS.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                            agg.fy >= KPI_TARGETS.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
-                          {m.fy.toFixed(2)}%
+                          {agg.fy.toFixed(2)}%
                         </td>
                         <td className="py-2.5 px-2 text-right font-semibold text-slate-800 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-800/50">
-                          {m.uph.toFixed(1)}
+                          {agg.uph.toFixed(1)}
                         </td>
                         <td
                           className={`py-2.5 px-2 text-right font-bold bg-slate-50/50 dark:bg-slate-800/50 ${
-                            m.efficiency >= KPI_TARGETS.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                            agg.efficiency >= KPI_TARGETS.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
-                          {m.efficiency.toFixed(1)}%
+                          {agg.efficiency.toFixed(1)}%
                         </td>
                         <td
                           className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap"

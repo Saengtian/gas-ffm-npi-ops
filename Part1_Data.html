@@ -3313,6 +3313,79 @@ function formatProductionStamp(value) {
   return date.toLocaleString([], { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
+/** Sums counts and hours across rows, then derives FPY, FY, UPH and efficiency. */
+function sumProductionMetrics(rows) {
+  const agg = (Array.isArray(rows) ? rows : []).reduce(
+    (acc, r) => {
+      const m = computeProductionMetrics(r);
+      return {
+        input: acc.input + m.input,
+        fallout: acc.fallout + m.fallout,
+        salvage: acc.salvage + m.salvage,
+        plannedTimeHr: acc.plannedTimeHr + m.plannedTimeHr,
+        downtimeHr: acc.downtimeHr + m.downtimeHr
+      };
+    },
+    { input: 0, fallout: 0, salvage: 0, plannedTimeHr: 0, downtimeHr: 0 }
+  );
+  return computeProductionMetrics(agg);
+}
+
+/**
+ * CSV for the grouped Production Records ledger: one summary row per record,
+ * then one row per process, in the same order as the ledger shows them.
+ */
+function buildProductionLedgerCsv(groups) {
+  const header = [
+    'RowType', 'Date', 'Model', 'Phase', 'Config', 'Side', 'Process', 'ProcessCount',
+    'Input', 'Fallout', 'Salvage', 'PlannedHours', 'DowntimeHours',
+    'FPY', 'FY', 'UPH', 'EfficiencyPct',
+    'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'
+  ].join(',');
+  const keyCells = (r) => [r.date, r.model, r.phase, r.config, r.side].map(csvText);
+  const valueCells = (m) => [
+    m.input, m.fallout, m.salvage,
+    m.plannedTimeHr.toFixed(2), m.downtimeHr.toFixed(2),
+    m.fpy.toFixed(2), m.fy.toFixed(2), m.uph.toFixed(1), m.efficiency.toFixed(1)
+  ];
+  const auditCells = (a) =>
+    [a.loggedBy, a.loggedAt, a.updatedBy, a.updatedAt].map((value) => csvText(value || ''));
+  const lines = [header];
+  (Array.isArray(groups) ? groups : []).forEach((group) => {
+    const rows = group && Array.isArray(group.rows) ? group.rows : [];
+    if (rows.length === 0) return;
+    const primary = group.primary || rows[0];
+    lines.push(
+      [
+        csvText('Record'),
+        ...keyCells(primary),
+        csvText(''),
+        rows.length,
+        ...valueCells(sumProductionMetrics(rows)),
+        ...auditCells(productionRecordAudit(rows))
+      ].join(',')
+    );
+    rows.forEach((r) => {
+      lines.push(
+        [
+          csvText('Process'),
+          ...keyCells(r),
+          csvText(r.station || ''),
+          csvText(''),
+          ...valueCells(computeProductionMetrics(r)),
+          ...auditCells({
+            loggedBy: r.createdBy,
+            loggedAt: r.createdAt,
+            updatedBy: r.updatedBy,
+            updatedAt: r.updatedAt
+          })
+        ].join(',')
+      );
+    });
+  });
+  return lines.join('\n');
+}
+
 /** Groups the ledger rows of one product record, in process order. */
 function groupProductionRecords(records) {
   const buckets = new Map();

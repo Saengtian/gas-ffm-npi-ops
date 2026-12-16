@@ -39,6 +39,8 @@ const ledgerGroupSrc = [
   extractFunction(dataSrc, 'productionRowChanged'),
   extractFunction(dataSrc, 'stampProductionRows'),
   extractFunction(dataSrc, 'productionRecordAudit'),
+  extractFunction(dataSrc, 'sumProductionMetrics'),
+  extractFunction(dataSrc, 'buildProductionLedgerCsv'),
   extractFunction(dataSrc, 'groupProductionRecords')
 ].join('\n');
 
@@ -51,13 +53,13 @@ const STATIONS = [
   'Final Inspection (OQC)'
 ];
 
-const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit } = new Function(
+const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit, sumProductionMetrics, buildProductionLedgerCsv } = new Function(
   'PRODUCTION_STATIONS',
   `${metricsSrc}
   ${csvTextSrc}
   ${ledgerGroupSrc}
   ${dataSrc.slice(begin, end)}
-  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit };`
+  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup, buildThroughputCsv, throughputDefectModes, groupProductionRecords, productionSiblings, productionLineKey, productionIdentityChange, restoreProductionRows, stampProductionRows, productionRecordAudit, sumProductionMetrics, buildProductionLedgerCsv };`
 )(STATIONS);
 
 const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
@@ -822,6 +824,49 @@ check('production records carry who logged and last updated them, with timestamp
   const code = readFileSync(ROOT + '/Code.js', 'utf8');
   assert.match(code, /'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'/, 'the ProductionRecords mirror carries the audit columns');
   assert.match(code, /r\.createdBy \|\| '', r\.createdAt \|\| ''/, 'the mirror writes the audit values');
+});
+
+check('the Production Records ledger CSV writes one record row then one row per process', () => {
+  const records = [
+    rec('X4151', 'Bearing Assy (FDB)', 1000, 20, 5, 8, 1),
+    rec('X4151', 'Fan Assembly', 900, 10, 0, 8, 0.5),
+    { ...rec('X4151', 'Rotor Assembly', 500, 5, 0, 4, 0), config: 'ME12' }
+  ];
+  const lines = buildProductionLedgerCsv(groupProductionRecords(records)).split('\n');
+  assert.equal(
+    lines[0],
+    'RowType,Date,Model,Phase,Config,Side,Process,ProcessCount,Input,Fallout,Salvage,PlannedHours,DowntimeHours,FPY,FY,UPH,EfficiencyPct,LoggedBy,LoggedAt,UpdatedBy,UpdatedAt'
+  );
+  assert.equal(lines.length, 6, 'header + record and 2 process rows + record and 1 process row');
+  const sum = sumProductionMetrics(records.slice(0, 2));
+  const recordRow = lines[1].split(',');
+  assert.equal(recordRow[0], '"Record"');
+  assert.equal(recordRow[1], '"2026-11-01"');
+  assert.equal(recordRow[2], '"X4151"');
+  assert.equal(recordRow[6], '""');
+  assert.equal(recordRow[7], '2', 'record row carries the process count');
+  assert.equal(recordRow[8], String(sum.input));
+  assert.equal(recordRow[9], String(sum.fallout));
+  assert.equal(recordRow[10], String(sum.salvage));
+  assert.equal(recordRow[11], sum.plannedTimeHr.toFixed(2));
+  assert.equal(recordRow[12], sum.downtimeHr.toFixed(2));
+  assert.equal(recordRow[13], sum.fpy.toFixed(2), 'record FPY matches the ledger summary');
+  assert.equal(recordRow[14], sum.fy.toFixed(2));
+  assert.equal(recordRow[15], sum.uph.toFixed(1));
+  assert.equal(recordRow[16], sum.efficiency.toFixed(1));
+  const firstProcess = lines[2].split(',');
+  assert.equal(firstProcess[0], '"Process"');
+  assert.equal(firstProcess[6], '"Bearing Assy (FDB)"');
+  assert.equal(firstProcess[7], '""');
+  assert.equal(firstProcess[8], '1000');
+  assert.equal(firstProcess[12], '1.00');
+  assert.equal(lines[3].split(',')[6], '"Fan Assembly"', 'process rows follow the line order');
+  assert.equal(lines[4].split(',')[4], '"ME12"', 'the next record follows its own rows');
+  assert.equal(lines[5].split(',')[6], '"Rotor Assembly"');
+  assert.equal(buildProductionLedgerCsv([]).split('\n').length, 1, 'no groups gives only the header');
+  const view = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
+  assert.match(view, /buildProductionLedgerCsv\(groupedRecords\)/, 'the export writes the visible grouped ledger');
+  assert.match(view, /tr\('ui\.exportCsv'\)/, 'the export button label is translated');
 });
 
 console.log(`\nThroughput roll-up: ${passed} checks passed.`);
