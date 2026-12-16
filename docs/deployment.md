@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@152` (as of 2026-12-16, build `c52af51`) |
+| Version | `@154` (as of 2026-12-16, build `c643cb8`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@154` is release @154: **Build Plan & Status gate-split timeline and task CRUD**. The timeline groups rows under one heading per gate, later rows show a translated compact gate label with the gate code and task name, and line and build-summary bars split into contiguous gate segments. The Task details modal groups its date fields by gate and edits titles, assignees, status, progress, predecessors, adjusted dates and deletion for built-in rows; custom rows keep their own edit and delete path. Bars can be moved and resized from either end, and adjusted dates update or clear the row date override. Deleted built-in rows leave the day popup task list and dependency pickers, and Undo restores the row and its links. All new labels and messages exist in English, Thai and Japanese. (clasp created version 153, then the deployment created 154 from the same pushed code; the deployment serves 154, build `c643cb8`.)
 
 `@152` is release @152: **Production Records process chain check and partial ledger badge**. The record form compares each process input with the good output of the process before it in line order (input minus net reject). On a mismatch it shows an amber **Process chain check** warning with a button that sets the next input to that good output; the warning does not block saving. When the ledger is filtered by station or search, a record row whose process rows are partly hidden now shows an amber **"1 of 3 processes"** badge with a tooltip, instead of a partial count that looks like the whole record. (clasp created version 151, then the deployment created 152 from the same pushed code; the deployment serves 152, build `c52af51`.)
 
