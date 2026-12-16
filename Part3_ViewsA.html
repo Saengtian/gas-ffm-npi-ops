@@ -3512,6 +3512,23 @@ function BuildTimelineGanttView({
                 const cancelDepDraw = (e) => {
                   if (activeDepDrawFor(e)) clearDepDraw();
                 };
+                const renderDepHandle = (taskRow, taskIdx, leftPx, widthPx) => {
+                  if (!onAddDependency) return null;
+                  return (
+                    <button
+                      type="button"
+                      data-dep-handle={taskRow.id}
+                      title={tr('timeline.tasks.dragDependency')}
+                      aria-label={tr('timeline.tasks.dragDependency')}
+                      onPointerDown={(e) => startDepDraw(e, taskRow, taskIdx, leftPx, widthPx)}
+                      onPointerMove={moveDepDraw}
+                      onPointerUp={finishDepDraw(taskRow)}
+                      onPointerCancel={cancelDepDraw}
+                      className="absolute top-[13px] h-2.5 w-2.5 rounded-full border border-indigo-700 bg-white dark:bg-slate-900 opacity-0 group-hover:opacity-100 hover:scale-125 transition-transform cursor-crosshair z-20"
+                      style={{ left: `${leftPx + widthPx - 5}px` }}
+                    />
+                  );
+                };
                 const activeDepDraw = depDraw && depDraw.projectId === project.id ? depDraw : null;
                 let depDrawPath = null;
                 if (activeDepDraw && rowIndexById[activeDepDraw.fromId] !== undefined) {
@@ -3616,8 +3633,8 @@ function BuildTimelineGanttView({
                       const rowEndIso = depRowEndOf(taskRow);
                       const durationDays =
                         !rowStartIso || !rowEndIso ? null : isMilestone ? 0 : diffDaysIso(rowStartIso, rowEndIso) + 1;
-                      const rowPath = pathInfo[taskRow.id] || { floatDays: null, critical: false };
-                      const rowFloatDays = rowPath.floatDays;
+                      const rowPath = pathInfo[taskRow.id] || {};
+                      const rowFloatDays = rowPath.floatDays ?? null;
                       const isCritical = Boolean(rowPath.critical);
 
                       let progressPct = 0;
@@ -3966,22 +3983,7 @@ function BuildTimelineGanttView({
                                 }}
                                 className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${DRAGGABLE_MILESTONE_KINDS.includes(taskRow.milestoneKind) || taskRow.customMilestone ? 'cursor-grab active:cursor-grabbing' : ''}${isCritical ? ' ring-2 ring-rose-500 dark:ring-rose-400' : ''}`}
                               />
-                              {onAddDependency && (
-                                <button
-                                  type="button"
-                                  data-dep-handle={taskRow.id}
-                                  title={tr('timeline.tasks.dragDependency')}
-                                  aria-label={tr('timeline.tasks.dragDependency')}
-                                  onPointerDown={(e) =>
-                                    startDepDraw(e, taskRow, taskIdx, getOffsetPx(taskRow.milestoneIso), dayWidthPx / 2 + 9)
-                                  }
-                                  onPointerMove={moveDepDraw}
-                                  onPointerUp={finishDepDraw(taskRow)}
-                                  onPointerCancel={cancelDepDraw}
-                                  className="absolute top-[13px] h-2.5 w-2.5 rounded-full border border-indigo-700 bg-white dark:bg-slate-900 opacity-0 group-hover:opacity-100 hover:scale-125 transition-transform cursor-crosshair z-20"
-                                  style={{ left: `${getOffsetPx(taskRow.milestoneIso) + dayWidthPx / 2 + 4}px` }}
-                                />
-                              )}
+                              {renderDepHandle(taskRow, taskIdx, getOffsetPx(taskRow.milestoneIso), dayWidthPx / 2 + 9)}
                               </>
                             ) : taskRow.kind === 'phase' ? null : rowStartIso && rowEndIso ? (
                               <>
@@ -4042,20 +4044,7 @@ function BuildTimelineGanttView({
                                 )}
 
                               </div>
-                              {onAddDependency && (
-                                <button
-                                  type="button"
-                                  data-dep-handle={taskRow.id}
-                                  title={tr('timeline.tasks.dragDependency')}
-                                  aria-label={tr('timeline.tasks.dragDependency')}
-                                  onPointerDown={(e) => startDepDraw(e, taskRow, taskIdx, leftPx, widthPx)}
-                                  onPointerMove={moveDepDraw}
-                                  onPointerUp={finishDepDraw(taskRow)}
-                                  onPointerCancel={cancelDepDraw}
-                                  className="absolute top-[13px] h-2.5 w-2.5 rounded-full border border-indigo-700 bg-white dark:bg-slate-900 opacity-0 group-hover:opacity-100 hover:scale-125 transition-transform cursor-crosshair z-20"
-                                  style={{ left: `${leftPx + widthPx - 5}px` }}
-                                />
-                              )}
+                              {renderDepHandle(taskRow, taskIdx, leftPx, widthPx)}
                               </>
                             ) : null}
                           </div>

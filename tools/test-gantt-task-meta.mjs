@@ -760,7 +760,16 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
     assert.equal(count, 3, `${key} should exist in en/th/ja (found ${count})`);
   }
   assert.ok(part3Src.includes('onAddDependency,'), 'Gantt props miss onAddDependency');
-  assert.ok(part3Src.includes('data-dep-handle={taskRow.id}'), 'bar has no dependency drag handle');
+  const handleStart = part3Src.indexOf('const renderDepHandle');
+  assert.ok(handleStart !== -1, 'shared dependency handle helper missing');
+  const handleSrc = part3Src.slice(handleStart, part3Src.indexOf('const activeDepDraw', handleStart));
+  assert.ok(handleSrc.includes('data-dep-handle={taskRow.id}'), 'shared handle has no drag marker');
+  assert.equal(part3Src.split('data-dep-handle={taskRow.id}').length - 1, 1, 'dependency handle markup is duplicated');
+  assert.ok(handleSrc.includes('startDepDraw(e, taskRow, taskIdx, leftPx, widthPx)'), 'shared handle does not start dependency draw');
+  assert.ok(handleSrc.includes('moveDepDraw') && handleSrc.includes('finishDepDraw(taskRow)') && handleSrc.includes('cancelDepDraw'), 'shared handle misses pointer handlers');
+  assert.ok(handleSrc.includes("tr('timeline.tasks.dragDependency')"), 'shared handle lacks label');
+  assert.ok(handleSrc.includes('left: `${leftPx + widthPx - 5}px`'), 'shared handle is not anchored at the bar end');
+  assert.ok(part3Src.includes('renderDepHandle(taskRow, taskIdx, leftPx, widthPx)'), 'bar does not use the shared handle');
   assert.ok(part3Src.includes('data-dep-canvas={project.id}'), 'row canvas has no drag coordinate anchor');
   assert.ok(part3Src.includes('data-gantt-chart={project.id}'), 'row chart pane has no coordinate marker');
   assert.ok(part3Src.includes('const GANTT_CHART_LEFT_PX = 520;'), 'shared chart offset constant missing');
@@ -1092,13 +1101,11 @@ check('milestone diamonds start dependency links with the same handle', () => {
   const msEnd = part3Src.indexOf(") : taskRow.kind === 'phase' ? null : rowStartIso && rowEndIso ? (", msStart);
   assert.ok(msStart !== -1 && msEnd !== -1, 'milestone branch not found');
   const win = part3Src.slice(msStart, msEnd);
-  assert.ok(win.includes('data-dep-handle={taskRow.id}'), 'milestone has no dependency drag handle');
-  assert.ok(win.includes('startDepDraw(e, taskRow, taskIdx'), 'milestone handle does not start dependency draw');
-  assert.ok(win.includes('moveDepDraw'), 'milestone handle does not move dependency draw');
-  assert.ok(win.includes('finishDepDraw(taskRow)'), 'milestone handle does not finish dependency draw');
-  assert.ok(win.includes('cancelDepDraw'), 'milestone handle does not cancel dependency draw');
-  assert.ok(win.includes('onAddDependency &&'), 'milestone handle ignores onAddDependency');
-  assert.ok(win.includes("tr('timeline.tasks.dragDependency')"), 'milestone handle lacks label');
+  assert.ok(
+    win.includes('renderDepHandle(taskRow, taskIdx, getOffsetPx(taskRow.milestoneIso), dayWidthPx / 2 + 9)'),
+    'milestone handle does not use the shared handle anchored beside the diamond'
+  );
+  assert.ok(!win.includes('data-dep-handle'), 'milestone duplicates the dependency handle markup');
 });
 
 check('Gantt highlights the critical path and shows float per row', () => {
@@ -1147,6 +1154,17 @@ check('Gantt highlights the critical path and shows float per row', () => {
   );
   assert.equal(loop.A.floatDays, 3, 'loop links are ignored safely');
   assert.equal(loop.B.floatDays, 0, 'loop node still gets a finite float');
+
+  const customMilestone = ganttCriticalPathInfo(
+    [
+      { id: 'T', startIso: '2026-12-01', endIso: '2026-12-03' },
+      { id: 'CM', kind: 'custom', customMilestone: true, milestoneIso: '2026-12-05' }
+    ],
+    { 'P1::CM': { predecessorKey: 'P1::T' } },
+    'P1'
+  );
+  assert.equal(customMilestone.T.floatDays, 1, 'custom milestone gap gives the task slack');
+  assert.equal(customMilestone.CM.floatDays, 0, 'custom milestone uses its milestone date');
 
   assert.ok(part3Src.includes('ganttCriticalPathInfo(projRows, ganttTaskMeta, project.id)'), 'Gantt does not compute float per project');
   assert.ok(part3Src.includes('pathInfo[taskRow.id]'), 'row does not read its float');

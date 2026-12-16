@@ -4442,6 +4442,7 @@ function ganttLinkViolation(succStartIso, predFinishIso) {
 function ganttCriticalPathInfo(rows, meta, projectId) {
   const info = {};
   const nodes = new Map();
+  let projectEndDay = -Infinity;
   (Array.isArray(rows) ? rows : []).forEach((row) => {
     if (!row || !row.id) return;
     const milestoneIso = row.kind === 'milestone' || row.customMilestone ? row.milestoneIso : null;
@@ -4451,14 +4452,12 @@ function ganttCriticalPathInfo(rows, meta, projectId) {
       info[row.id] = { floatDays: null, critical: false };
       return;
     }
-    const startMs = parseIsoDate(startIso).getTime();
-    const endMs = Math.max(startMs, parseIsoDate(endIso).getTime());
-    const startDay = Math.round(startMs / 86400000);
-    const endDay = Math.round(endMs / 86400000);
+    const startDay = Math.round(parseIsoDate(startIso).getTime() / 86400000);
+    const endDay = Math.max(startDay, Math.round(parseIsoDate(endIso).getTime() / 86400000));
     nodes.set(row.id, { endDay, duration: endDay - startDay + 1 });
+    projectEndDay = Math.max(projectEndDay, endDay);
   });
   if (!nodes.size) return info;
-  const projectEndDay = Math.max(...[...nodes.values()].map((node) => node.endDay));
   const prefix = `${projectId || ''}::`;
   const predecessorOf = (rowId) => {
     if (!projectId) return null;
@@ -4466,7 +4465,7 @@ function ganttCriticalPathInfo(rows, meta, projectId) {
     const predId = key && key.indexOf(prefix) === 0 ? key.slice(prefix.length) : '';
     return predId && predId !== rowId && nodes.has(predId) ? predId : null;
   };
-  const resolvedPred = new Map();
+  const successors = new Map([...nodes.keys()].map((id) => [id, []]));
   nodes.forEach((_, id) => {
     const predId = predecessorOf(id);
     if (!predId) return;
@@ -4478,37 +4477,22 @@ function ganttCriticalPathInfo(rows, meta, projectId) {
       seen.add(cursor);
       cursor = predecessorOf(cursor);
     }
-    resolvedPred.set(id, predId);
-  });
-  const successors = new Map([...nodes.keys()].map((id) => [id, []]));
-  const indegree = new Map([...nodes.keys()].map((id) => [id, 0]));
-  resolvedPred.forEach((predId, id) => {
     successors.get(predId).push(id);
-    indegree.set(id, indegree.get(id) + 1);
   });
-  const queue = [...nodes.keys()].filter((id) => indegree.get(id) === 0);
-  const order = [];
-  for (let i = 0; i < queue.length; i += 1) {
-    const id = queue[i];
-    order.push(id);
-    successors.get(id).forEach((succId) => {
-      const next = indegree.get(succId) - 1;
-      indegree.set(succId, next);
-      if (next === 0) queue.push(succId);
-    });
-  }
-  const latestStart = new Map();
-  for (let i = order.length - 1; i >= 0; i -= 1) {
-    const id = order[i];
-    const node = nodes.get(id);
+  const latestFinishMemo = new Map();
+  const latestFinishOf = (id) => {
+    if (latestFinishMemo.has(id)) return latestFinishMemo.get(id);
     const succIds = successors.get(id);
     const latestFinish = succIds.length
-      ? Math.min(...succIds.map((succId) => latestStart.get(succId) - 1))
+      ? Math.min(...succIds.map((succId) => latestFinishOf(succId) - nodes.get(succId).duration))
       : projectEndDay;
-    latestStart.set(id, latestFinish - node.duration + 1);
-    const floatDays = latestFinish - node.endDay;
+    latestFinishMemo.set(id, latestFinish);
+    return latestFinish;
+  };
+  nodes.forEach((node, id) => {
+    const floatDays = latestFinishOf(id) - node.endDay;
     info[id] = { floatDays, critical: floatDays <= 0 };
-  }
+  });
   return info;
 }
 
