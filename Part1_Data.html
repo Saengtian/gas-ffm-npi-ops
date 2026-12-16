@@ -2755,7 +2755,52 @@ function throughputRangeStations(fromStation, toStation) {
   return PRODUCTION_STATIONS.slice(lo, hi + 1);
 }
 
-function rollUpThroughput(records, fromStation, toStation) {
+// A group is partial when a process in range has no record, or when an off-line
+// station appears beside it. The badge and the hide-partial filter share this rule.
+function isThroughputPartial(processes) {
+  if (!processes) return false;
+  return (
+    processes.covered < processes.total ||
+    (Array.isArray(processes.outOfRange) && processes.outOfRange.length > 0)
+  );
+}
+
+// Table ordering for the Throughput tab. A group with no input in range stays at
+// the bottom whatever the column. Equal values fall back to product order.
+function sortThroughputGroups(groups, sortKey, direction) {
+  const list = Array.isArray(groups) ? groups.slice() : [];
+  const pickers = {
+    fpy: (g) => g.throughputFpy,
+    downtime: (g) => g.downtimeHr,
+    output: (g) => g.goodOut
+  };
+  const pick = pickers[sortKey];
+  if (!pick) return list;
+  const sign = direction === 'desc' ? -1 : 1;
+  return list.sort((a, b) => {
+    if (a.hasInput !== b.hasInput) return a.hasInput ? -1 : 1;
+    const diff = (pick(a) - pick(b)) * sign;
+    if (diff !== 0) return diff;
+    return [a.model, a.phase, a.config, a.side]
+      .join('|')
+      .localeCompare([b.model, b.phase, b.config, b.side].join('|'));
+  });
+}
+
+// The worst group is the one with the lowest throughput FPY among groups that have
+// data. On a tie the larger downtime wins. No data returns null.
+function worstThroughputGroup(groups) {
+  const withData = (Array.isArray(groups) ? groups : []).filter((g) => g && g.hasInput);
+  if (!withData.length) return null;
+  return withData.reduce((worst, g) => {
+    if (!worst) return g;
+    if (g.throughputFpy !== worst.throughputFpy) return g.throughputFpy < worst.throughputFpy ? g : worst;
+    return g.downtimeHr > worst.downtimeHr ? g : worst;
+  }, null);
+}
+
+function rollUpThroughput(records, fromStation, toStation, options) {
+  const completeOnly = Boolean(options && options.completeOnly);
   const range = throughputRangeStations(fromStation, toStation);
   const buckets = new Map();
 
@@ -2903,13 +2948,17 @@ function rollUpThroughput(records, fromStation, toStation) {
   const totalSums = new Map();
   const totalOutOfRange = new Set();
   buckets.forEach((bucket) => {
+    const summary = summarize(bucket.stations, bucket.outOfRange);
+    // With completeOnly, a partial group is left out of the rows and the totals
+    // alike, so the footer always adds up what is on screen.
+    if (completeOnly && isThroughputPartial(summary.processes)) return;
     groups.push({
       key: bucket.key,
       model: bucket.model,
       phase: bucket.phase,
       config: bucket.config,
       side: bucket.side,
-      ...summarize(bucket.stations, bucket.outOfRange)
+      ...summary
     });
     bucket.outOfRange.forEach((name) => totalOutOfRange.add(name));
     bucket.stations.forEach((cell, station) => {
@@ -2929,6 +2978,22 @@ function rollUpThroughput(records, fromStation, toStation) {
   );
 
   return { groups, totals: totalsOf(groups, summarize(totalSums, totalOutOfRange)) };
+}
+// A date bound is inclusive; an empty bound is open. A record without a date
+// drops out as soon as a bound is set, so it cannot pass as any date.
+function filterThroughputByDate(records, fromDate, toDate) {
+  const from = String(fromDate || '').trim();
+  const to = String(toDate || '').trim();
+  const list = Array.isArray(records) ? records : [];
+  if (!from && !to) return list.slice();
+  return list.filter((rec) => {
+    if (!rec) return false;
+    const date = String(rec.date || '').slice(0, 10);
+    if (!date) return false;
+    if (from && date < from) return false;
+    if (to && date > to) return false;
+    return true;
+  });
 }
 // === THROUGHPUT ROLL-UP (END) ===
 
@@ -12313,6 +12378,17 @@ const LANGUAGE_MESSAGES = {
     'throughput.total': 'Total',
     'throughput.empty': 'No records for this range',
     'throughput.rangeLabel': 'Process range',
+    'throughput.dateRange': 'Date range',
+    'throughput.dateFrom': 'From date',
+    'throughput.dateTo': 'To date',
+    'throughput.hidePartial': 'Hide partial groups',
+    'throughput.emptyComplete': 'No complete groups for this range',
+    'throughput.summaryInput': 'Total input',
+    'throughput.summaryOutput': 'Total output',
+    'throughput.summaryDowntime': 'Total downtime',
+    'throughput.summaryWorst': 'Worst group',
+    'throughput.summaryWorstValue': '{group} · FPY {pct}%',
+    'throughput.sortBy': 'Sort by {column}',
     'throughput.recordsTab': 'Records',
     'throughput.outOfRange': 'Off the line: {names}',
     'throughput.noData': 'No data',
@@ -13453,6 +13529,17 @@ const LANGUAGE_MESSAGES = {
     'throughput.total': 'รวม',
     'throughput.empty': 'ไม่มีข้อมูลในช่วงนี้',
     'throughput.rangeLabel': 'ช่วงกระบวนการ',
+    'throughput.dateRange': 'ช่วงวันที่',
+    'throughput.dateFrom': 'วันที่เริ่ม',
+    'throughput.dateTo': 'วันที่สิ้นสุด',
+    'throughput.hidePartial': 'ซ่อนกลุ่มที่ข้อมูลไม่ครบ',
+    'throughput.emptyComplete': 'ไม่มีกลุ่มที่ข้อมูลครบในช่วงนี้',
+    'throughput.summaryInput': 'รวมเข้า',
+    'throughput.summaryOutput': 'รวมออก',
+    'throughput.summaryDowntime': 'รวมเวลาหยุดเครื่อง',
+    'throughput.summaryWorst': 'กลุ่มแย่ที่สุด',
+    'throughput.summaryWorstValue': '{group} · ผ่านครั้งแรก {pct}%',
+    'throughput.sortBy': 'เรียงตาม {column}',
     'throughput.recordsTab': 'บันทึก',
     'throughput.outOfRange': 'นอกสายผลิต: {names}',
     'throughput.noData': 'ไม่มีข้อมูล',
@@ -14593,6 +14680,17 @@ const LANGUAGE_MESSAGES = {
     'throughput.total': '合計',
     'throughput.empty': 'この範囲の記録がありません',
     'throughput.rangeLabel': '工程範囲',
+    'throughput.dateRange': '日付範囲',
+    'throughput.dateFrom': '開始日',
+    'throughput.dateTo': '終了日',
+    'throughput.hidePartial': '一部のグループを隠す',
+    'throughput.emptyComplete': 'この範囲に完全なグループはありません',
+    'throughput.summaryInput': '投入合計',
+    'throughput.summaryOutput': '出力合計',
+    'throughput.summaryDowntime': '停止時間合計',
+    'throughput.summaryWorst': '最も悪いグループ',
+    'throughput.summaryWorstValue': '{group} · 初回通過率 {pct}%',
+    'throughput.sortBy': '{column} で並べ替え',
     'throughput.recordsTab': '記録',
     'throughput.outOfRange': 'ライン外: {names}',
     'throughput.noData': 'データなし',

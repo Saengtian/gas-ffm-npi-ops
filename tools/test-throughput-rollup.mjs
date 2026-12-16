@@ -27,11 +27,11 @@ const STATIONS = [
   'Final Inspection (OQC)'
 ];
 
-const { throughputRangeStations, rollUpThroughput } = new Function(
+const { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup } = new Function(
   'PRODUCTION_STATIONS',
   `${metricsSrc}
   ${dataSrc.slice(begin, end)}
-  return { throughputRangeStations, rollUpThroughput };`
+  return { throughputRangeStations, rollUpThroughput, filterThroughputByDate, isThroughputPartial, sortThroughputGroups, worstThroughputGroup };`
 )(STATIONS);
 
 const rec = (model, station, input, fallout, salvage, planned, downtimeHr = 0) => ({
@@ -260,6 +260,95 @@ check('the totals enter and leave with each group sum, not pooled stations', () 
   assert.ok(totals.driftPct < 1, `footer drift ${totals.driftPct}`);
 });
 
+check('the date range keeps records inside both bounds, inclusive, and an empty bound is open', () => {
+  const dated = (id, date) => ({ ...rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 8), id, date });
+  const records = [
+    dated('a', '2026-11-01'),
+    dated('b', '2026-11-15'),
+    dated('c', '2026-11-30'),
+    { ...rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 8), id: 'd', date: '' }
+  ];
+  const ids = (list) => list.map((r) => r.id);
+  assert.deepEqual(ids(filterThroughputByDate(records, '', '')), ['a', 'b', 'c', 'd'], 'no bound keeps all');
+  assert.deepEqual(ids(filterThroughputByDate(records, '2026-11-15', '2026-11-30')), ['b', 'c'], 'both bounds inclusive');
+  assert.deepEqual(ids(filterThroughputByDate(records, '2026-11-20', '')), ['c'], 'open end');
+  assert.deepEqual(ids(filterThroughputByDate(records, '', '2026-11-10')), ['a'], 'open start');
+  assert.deepEqual(ids(filterThroughputByDate(records, '2026-12-01', '')), [], 'nothing after the last date');
+});
+
+check('the date range feeds the roll-up so only records in the period reach the table', () => {
+  const records = [
+    { ...rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 8), id: 'a', date: '2026-11-01' },
+    { ...rec('X4151', 'Bearing Assy (FDB)', 100, 0, 0, 8), id: 'b', date: '2026-11-20' }
+  ];
+  const dayOne = rollUpThroughput(filterThroughputByDate(records, '2026-11-01', '2026-11-01'), '', '');
+  assert.equal(dayOne.groups.length, 1);
+  assert.equal(dayOne.groups[0].entered, 100);
+  assert.equal(dayOne.totals.entered, 100);
+  const empty = rollUpThroughput(filterThroughputByDate(records, '2026-12-01', ''), '', '');
+  assert.equal(empty.groups.length, 0, 'no records in the period shows the empty state');
+});
+
+check('the complete-only option hides partial groups and totals only what remains', () => {
+  const full = (model, date, input) =>
+    STATIONS.map((station, index) => ({ ...rec(model, station, input, 0, 0, 8), id: `${model}-${station}-${index}`, date }));
+  const records = [
+    ...full('X4151', '2026-11-01', 100),
+    ...STATIONS.slice(0, 2).map((station, index) => ({ ...rec('X4152', station, 50, 0, 0, 8), id: `p-${index}`, date: '2026-11-01' }))
+  ];
+  const all = rollUpThroughput(records, '', '');
+  assert.equal(all.groups.length, 2, 'both groups appear by default');
+  assert.equal(isThroughputPartial(all.groups[0].processes), false, 'full line is not partial');
+  assert.equal(isThroughputPartial(all.groups[1].processes), true, 'missing stations make a group partial');
+  assert.deepEqual(all.groups[1].processes.missing, STATIONS.slice(2), 'the partial group names its missing processes');
+
+  const complete = rollUpThroughput(records, '', '', { completeOnly: true });
+  assert.equal(complete.groups.length, 1, 'partial group is hidden');
+  assert.equal(complete.groups[0].model, 'X4151');
+  assert.equal(complete.totals.entered, 100, 'footer enters with the visible group first process');
+  assert.equal(complete.totals.goodOut, 100);
+  assert.equal(complete.totals.processes.covered, STATIONS.length);
+  assert.equal(complete.totals.processes.missing.length, 0);
+
+  const offLine = rollUpThroughput(
+    [...full('X4151', '2026-11-01', 100), { ...rec('X4151', 'Unlisted Station', 10, 0, 0, 8), id: 'x' }],
+    '',
+    '',
+    { completeOnly: true }
+  );
+  assert.equal(offLine.groups.length, 0, 'an off-line station makes the group partial too');
+});
+
+check('sorting orders groups by FPY, downtime and output, and keeps product order as tie-break', () => {
+  const groups = [
+    { key: 'A', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'LHS', hasInput: true, throughputFpy: 95, downtimeHr: 2, goodOut: 400 },
+    { key: 'B', model: 'X4151', phase: 'EVT', config: 'ME11', side: 'RHS', hasInput: true, throughputFpy: 90, downtimeHr: 5, goodOut: 300 },
+    { key: 'C', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'LHS', hasInput: true, throughputFpy: 90, downtimeHr: 1, goodOut: 500 },
+    { key: 'D', model: 'X4151', phase: 'EVT', config: 'ME12', side: 'RHS', hasInput: false, throughputFpy: 0, downtimeHr: 0, goodOut: 0 }
+  ];
+  const keys = (list) => list.map((g) => g.key);
+  assert.deepEqual(keys(sortThroughputGroups(groups, '', 'asc')), ['A', 'B', 'C', 'D'], 'no sort key keeps the input order');
+  assert.deepEqual(keys(sortThroughputGroups(groups, 'fpy', 'asc')), ['B', 'C', 'A', 'D'], 'worst FPY first, tie in product order');
+  assert.deepEqual(keys(sortThroughputGroups(groups, 'fpy', 'desc')), ['A', 'B', 'C', 'D'], 'best FPY first');
+  assert.deepEqual(keys(sortThroughputGroups(groups, 'downtime', 'desc')), ['B', 'A', 'C', 'D'], 'most downtime first');
+  assert.deepEqual(keys(sortThroughputGroups(groups, 'downtime', 'asc')), ['C', 'A', 'B', 'D'], 'least downtime first');
+  assert.deepEqual(keys(sortThroughputGroups(groups, 'output', 'asc')), ['B', 'A', 'C', 'D'], 'lowest output first, no-data group last');
+  assert.deepEqual(keys(sortThroughputGroups(groups, 'output', 'desc')), ['C', 'A', 'B', 'D'], 'highest output first');
+  assert.deepEqual(keys(groups), ['A', 'B', 'C', 'D'], 'the original list is not changed');
+});
+
+check('the worst group is the lowest FPY with data; no data returns null', () => {
+  const groups = [
+    { key: 'A', hasInput: false, throughputFpy: 0, downtimeHr: 9 },
+    { key: 'B', hasInput: true, throughputFpy: 91, downtimeHr: 1 },
+    { key: 'C', hasInput: true, throughputFpy: 91, downtimeHr: 4 },
+    { key: 'D', hasInput: true, throughputFpy: 96, downtimeHr: 2 }
+  ];
+  assert.equal(worstThroughputGroup(groups).key, 'C', 'lowest FPY, then larger downtime');
+  assert.equal(worstThroughputGroup([{ key: 'A', hasInput: false, throughputFpy: 0, downtimeHr: 0 }]), null);
+  assert.equal(worstThroughputGroup([]), null);
+});
+
 check('every throughput string exists in English, Thai and Japanese', () => {
   const keys = [
     'tab',
@@ -288,6 +377,17 @@ check('every throughput string exists in English, Thai and Japanese', () => {
     'total',
     'empty',
     'rangeLabel',
+    'dateRange',
+    'dateFrom',
+    'dateTo',
+    'hidePartial',
+    'emptyComplete',
+    'summaryInput',
+    'summaryOutput',
+    'summaryDowntime',
+    'summaryWorst',
+    'summaryWorstValue',
+    'sortBy',
     'recordsTab',
     'outOfRange',
     'noData'
@@ -322,7 +422,27 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /const \[tab, setTab\] = useState\('records'\)/, 'records stay the default tab');
   assert.match(viewSrc, /tr\('throughput\.tab'\)/, 'the tab label is translated');
   assert.match(viewSrc, /tr\('throughput\.recordsTab'\)/, 'the records tab label is translated');
-  assert.match(viewSrc, /rollUpThroughput\(records, from, to\)/, 'the table is driven by the roll-up');
+  assert.match(viewSrc, /filterThroughputByDate\(records, dateFrom, dateTo\)/, 'the date filter narrows the records first');
+  assert.match(viewSrc, /rollUpThroughput\(rangedRecords, from, to, \{ completeOnly: hidePartial \}\)/, 'the table is driven by the roll-up');
+  assert.match(viewSrc, /useState\(false\)/, 'the hide-partial toggle starts off');
+  assert.match(viewSrc, /type="checkbox"/, 'the hide-partial filter is a checkbox');
+  assert.match(viewSrc, /tr\('throughput\.hidePartial'\)/, 'the hide-partial label is translated');
+  assert.match(viewSrc, /throughput\.missing/, 'each row names its missing processes');
+  assert.match(viewSrc, /tr\(hidePartial \? 'throughput\.emptyComplete' : 'throughput\.empty'\)/, 'hiding every group has its own empty message');
+  assert.match(viewSrc, /sortThroughputGroups\(groups, sortKey, sortDir\)/, 'the rows follow the picked sort');
+  assert.match(viewSrc, /sortHead\('output'/, 'output has a sort header');
+  assert.match(viewSrc, /sortHead\('fpy'/, 'FPY has a sort header');
+  assert.match(viewSrc, /sortHead\('downtime'/, 'downtime has a sort header');
+  assert.match(viewSrc, /aria-sort=\{ariaSort\}/, 'sortable headers expose their direction');
+  assert.match(viewSrc, /worstThroughputGroup\(groups\)/, 'the summary names the worst group');
+  assert.match(viewSrc, /tr\('throughput\.summaryInput'\)/, 'summary shows total input');
+  assert.match(viewSrc, /tr\('throughput\.summaryOutput'\)/, 'summary shows total output');
+  assert.match(viewSrc, /tr\('throughput\.summaryDowntime'\)/, 'summary shows total downtime');
+  assert.match(viewSrc, /tr\('throughput\.summaryWorst'\)/, 'summary shows the worst group');
+  assert.match(viewSrc, /type="date"/, 'the date filter uses date inputs');
+  assert.match(viewSrc, /tr\('throughput\.dateRange'\)/, 'the date filter has a translated heading');
+  assert.match(viewSrc, /tr\('throughput\.dateFrom'\)/, 'the start date input is translated');
+  assert.match(viewSrc, /tr\('throughput\.dateTo'\)/, 'the end date input is translated');
   assert.ok(!/>\s*Throughput\s*</.test(viewSrc), 'no English Throughput literal is rendered');
   assert.match(viewSrc, /row\.hasInput \?/, 'a summary row with no data in range prints a dash, not a zero yield');
   assert.equal((viewSrc.match(/summaryCells\(/g) || []).length, 2, 'group rows and the footer share the one summary-cells helper');
