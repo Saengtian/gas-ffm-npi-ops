@@ -24,9 +24,10 @@ const api = new Function(
     extractFunction(dataSrc, 'ganttTaskMetaFor'),
     extractFunction(dataSrc, 'normalizeGanttTaskMeta'),
     extractFunction(dataSrc, 'applyGanttTaskOverrides'),
+    extractFunction(dataSrc, 'rollUpMainTaskDates'),
     extractFunction(dataSrc, 'ganttMilestoneDateField'),
     extractFunction(dataSrc, 'ganttScheduleWithDateOverride'),
-    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, ganttScheduleWithDateOverride };'
+    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, rollUpMainTaskDates, ganttScheduleWithDateOverride };'
   ].join('\n')
 )();
 
@@ -82,10 +83,48 @@ check('overrides rename, move and hide rows with their children', () => {
   assert.equal(customMs.endIso, '2026-12-09', 'moved custom milestone end uses the new date');
 });
 
+check('main-task dates follow their subtasks', () => {
+  const rows = [
+    { id: 'P', kind: 'custom', depth: 0, label: 'Main', startIso: '2026-12-01', endIso: '2026-12-20' },
+    { id: 'C1', kind: 'custom', depth: 1, label: 'Sub 1', startIso: '2026-11-28', endIso: '2026-12-03' },
+    {
+      id: 'P2', kind: 'custom', depth: 1, label: 'Nested main', startIso: '2026-12-05', endIso: '2026-12-06'
+    },
+    { id: 'C2', kind: 'custom', depth: 2, label: 'Nested sub', startIso: '2026-12-04', endIso: '2026-12-10' },
+    { id: 'M', kind: 'milestone', depth: 1, label: 'Late milestone', milestoneIso: '2026-12-18' },
+    { id: 'N', kind: 'custom', depth: 0, label: 'No children', startIso: '2026-12-01', endIso: '2026-12-02' }
+  ];
+  const out = api.rollUpMainTaskDates(rows);
+  assert.equal(out[0].startIso, '2026-11-28', 'main starts at the earliest subtask');
+  assert.equal(out[0].endIso, '2026-12-18', 'main ends at the latest subtask');
+  assert.equal(out[2].startIso, '2026-12-04', 'nested main follows its own subtask');
+  assert.equal(out[2].endIso, '2026-12-10');
+  assert.equal(out[5].startIso, '2026-12-01', 'row without subtasks keeps its dates');
+  assert.equal(out[5].endIso, '2026-12-02');
+  assert.equal(rows[0].startIso, '2026-12-01', 'input rows are not changed');
+});
+
+check('hidden subtasks do not stretch the main task', () => {
+  const rows = [
+    { id: 'P', kind: 'custom', depth: 0, label: 'Main', startIso: '2026-12-01', endIso: '2026-12-05' },
+    { id: 'C', kind: 'custom', depth: 1, label: 'Sub', startIso: '2026-12-10', endIso: '2026-12-20' }
+  ];
+  const out = api.rollUpMainTaskDates(
+    api.applyGanttTaskOverrides(rows, { 'P1::C': { hidden: true } }, 'P1')
+  );
+  assert.equal(out[0].startIso, '2026-12-01');
+  assert.equal(out[0].endIso, '2026-12-05');
+});
+
 check('timeline rows have move and resize controls; delete lives in the task modal', () => {
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
   assert.match(view, /applyGanttTaskOverrides\(/, 'view must apply per-row overrides');
+  assert.match(
+    view,
+    /rollUpMainTaskDates\(\s*applyGanttTaskOverrides\(/,
+    'view must roll up main-task dates from subtasks after overrides'
+  );
   assert.match(view, /row\.kind === 'task' \|\|/, 'task rows must be draggable');
   assert.match(view, /row\.kind === 'shipment' \|\|/, 'shipment rows must be draggable');
   assert.match(view, /data-resize-handle="start"/, 'bars need a start resize handle');

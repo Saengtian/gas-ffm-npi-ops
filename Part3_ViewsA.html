@@ -2561,15 +2561,18 @@ function BuildTimelineGanttView({
   }, [timelineGroups, parallelTasks]);
 
   // The outline's rows: task plan with renames, adjusted dates and hidden
-  // rows applied. The day popup and dependency pickers read the same list, so
-  // they show exactly what the outline shows.
+  // rows applied, then main-task dates rolled up from their subtasks. The day
+  // popup and dependency pickers read the same list, so they show exactly what
+  // the outline shows.
   const appliedTaskPlanByProject = useMemo(() => {
     const plans = {};
     projects.forEach((project) => {
-      plans[project.id] = applyGanttTaskOverrides(
-        taskPlanByProject[project.id] || [],
-        ganttTaskMeta,
-        project.id
+      plans[project.id] = rollUpMainTaskDates(
+        applyGanttTaskOverrides(
+          taskPlanByProject[project.id] || [],
+          ganttTaskMeta,
+          project.id
+        )
       );
     });
     return plans;

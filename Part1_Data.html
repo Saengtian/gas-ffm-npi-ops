@@ -4772,6 +4772,40 @@ function applyGanttTaskOverrides(rows, metaMap, projectId) {
 }
 
 /**
+ * Main-task bars follow their subtasks: every dated parent row (a row whose
+ * following rows run deeper, up to the next row at its depth or above) takes
+ * the earliest subtask start and the latest subtask finish. Milestones use
+ * their single date; milestone parents and parents without dated subtasks keep
+ * their own dates. The input rows are not changed.
+ */
+function rollUpMainTaskDates(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const out = list.slice();
+  const validIso = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+  for (let index = out.length - 1; index >= 0; index -= 1) {
+    const row = out[index];
+    if (!row || row.kind === 'milestone' || row.customMilestone) continue;
+    const depth = row.depth || 0;
+    let startIso = null;
+    let endIso = null;
+    for (let cursor = index + 1; cursor < out.length; cursor += 1) {
+      const child = out[cursor];
+      if (!child) continue;
+      if ((child.depth || 0) <= depth) break;
+      const isMilestone = child.kind === 'milestone' || child.customMilestone;
+      const childStart = isMilestone ? child.milestoneIso : child.startIso;
+      const childEnd = isMilestone ? child.milestoneIso : child.endIso;
+      if (validIso(childStart) && (!startIso || childStart < startIso)) startIso = childStart;
+      if (validIso(childEnd) && (!endIso || childEnd > endIso)) endIso = childEnd;
+    }
+    if (!startIso || !endIso) continue;
+    if (row.startIso === startIso && row.endIso === endIso) continue;
+    out[index] = { ...row, startIso, endIso };
+  }
+  return out;
+}
+
+/**
  * The schedule date field an individual milestone edits: BBR moves bbr, BRR
  * moves brrEnd, OK2S moves ok2sEnd, and PBR moves pbr.
  */
