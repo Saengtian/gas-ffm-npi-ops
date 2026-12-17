@@ -2728,75 +2728,6 @@ function App() {
     setParallelTasks((prev) => ({ ...prev, [projectId]: [...(prev[projectId] || []), item] }));
   };
 
-  const handleCopyTasks = (projectId, copies) => {
-    const list = (Array.isArray(copies) ? copies : []).filter(
-      (task) => task && task.id && task.title && task.startIso && task.endIso
-    );
-    if (!projectId || !list.length) return;
-    // sourceId links each copy to its original row; do not store it.
-    const added = list.map(({ sourceId, ...task }) => ({ ...task }));
-    const addedIds = new Set(added.map((task) => task.id));
-    const idMap = new Map();
-    list.forEach((task) => {
-      if (task.sourceId) idMap.set(String(task.sourceId), String(task.id));
-    });
-    const newMetaEntries = {};
-    if (
-      idMap.size &&
-      typeof ganttTaskMetaKey === 'function' &&
-      typeof ganttTaskMeta !== 'undefined' &&
-      ganttTaskMeta &&
-      typeof setGanttTaskMeta === 'function'
-    ) {
-      const prefix = `${projectId}::`;
-      const copiedMetaKey = (storedId) => ganttTaskMetaKey(projectId, `${projectId}-custom-${storedId}`);
-      list.forEach((task) => {
-        if (!task.sourceId) return;
-        const entry = ganttTaskMeta[ganttTaskMetaKey(projectId, task.sourceId)];
-        if (!entry || typeof entry !== 'object') return;
-        const remapped = ganttTaskPredecessorKeys(entry, projectId)
-          .map((predKey) => idMap.get(predKey.slice(prefix.length)))
-          .filter(Boolean)
-          .map(copiedMetaKey);
-        if (remapped.length) newMetaEntries[copiedMetaKey(task.id)] = ganttWithPredecessorKeys({}, remapped);
-      });
-    }
-    const newMetaKeys = Object.keys(newMetaEntries);
-    setParallelTasks((prev) => ({
-      ...prev,
-      [projectId]: [...(prev[projectId] || []), ...added]
-    }));
-    if (newMetaKeys.length) {
-      setGanttTaskMeta((prev) => {
-        const next = { ...prev };
-        newMetaKeys.forEach((key) => {
-          next[key] = newMetaEntries[key];
-        });
-        return normalizeGanttTaskMeta(next);
-      });
-    }
-    showToast(t('timeline.tasks.copied', { count: added.length }), 'success', {
-      action: {
-        label: t('ui.undo'),
-        onClick: () => {
-          setParallelTasks((prev) => ({
-            ...prev,
-            [projectId]: (prev[projectId] || []).filter((item) => !addedIds.has(item.id))
-          }));
-          if (newMetaKeys.length) {
-            setGanttTaskMeta((prev) => {
-              const next = { ...prev };
-              newMetaKeys.forEach((key) => {
-                delete next[key];
-              });
-              return normalizeGanttTaskMeta(next);
-            });
-          }
-        }
-      }
-    });
-  };
-
   const handleReorderParallelTask = (projectId, taskId, afterId) => {
     setParallelTasks((prev) => ({
       ...prev,
@@ -6176,7 +6107,6 @@ function App() {
                     onAddParallelTask={handleAddParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
                     onMoveParallelTask={handleMoveParallelTask}
-                    onCopyTasks={handleCopyTasks}
                     onUpdateTaskMeta={handleUpdateTaskDates}
                     showToast={showToast}
                     gateView={gateDossierView}
