@@ -4748,8 +4748,12 @@ function applyGanttTaskOverrides(rows, metaMap, projectId) {
       next.label = meta.title;
       delete next.labelKey;
     }
-    if (row.kind === 'milestone' && hasStart) {
+    if ((row.kind === 'milestone' || row.customMilestone) && hasStart) {
       next.milestoneIso = meta.startIso;
+      if (row.customMilestone) {
+        next.startIso = meta.startIso;
+        next.endIso = hasEnd ? meta.endIso : meta.startIso;
+      }
       next.dateOverridden = true;
     } else if (hasStart || hasEnd) {
       if (hasStart) next.startIso = meta.startIso;
@@ -4768,27 +4772,39 @@ function applyGanttTaskOverrides(rows, metaMap, projectId) {
 }
 
 /**
+ * The schedule date field an individual milestone edits: BBR moves bbr, BRR
+ * moves brrEnd, OK2S moves ok2sEnd, and PBR moves pbr.
+ */
+function ganttMilestoneDateField(milestoneKind) {
+  if (milestoneKind === 'BBR') return { key: 'bbr', label: 'BBR' };
+  if (milestoneKind === 'BRR') return { key: 'brrEnd', label: 'BRR End' };
+  if (milestoneKind === 'OK2S') return { key: 'ok2sEnd', label: 'OK2S End' };
+  if (milestoneKind === 'PBR') return { key: 'pbr', label: 'PBR Target' };
+  return null;
+}
+
+/**
  * The schedule a row opens in the Task details modal. When a bar has adjusted
- * dates, the modal shows those dates too: a milestone moves its own field, and
- * a line or build summary moves MBO start and OQC end with the dates between
- * clamped inside them, so the form matches the drawn bar.
+ * dates, the modal shows those dates too: a milestone moves its own field, a
+ * shipment moves ETD and MIH, and a line or build summary moves MBO start and
+ * OQC end with the dates between clamped inside them, so the form matches the
+ * drawn bar.
  */
 function ganttScheduleWithDateOverride(row, schedule, startIso, endIso) {
   if (!row || row.kind === 'gate') return schedule;
   if (!row.dateOverridden) return schedule;
   const safeSchedule = schedule || {};
   if (row.kind === 'milestone') {
-    const field =
-      row.milestoneKind === 'BBR'
-        ? 'bbr'
-        : row.milestoneKind === 'BRR'
-        ? 'brrEnd'
-        : row.milestoneKind === 'PBR'
-        ? 'pbr'
-        : row.milestoneKind === 'OK2S'
-        ? 'ok2sEnd'
-        : null;
-    return field && startIso ? { ...safeSchedule, [field]: startIso } : schedule;
+    const field = ganttMilestoneDateField(row.milestoneKind);
+    return field && startIso ? { ...safeSchedule, [field.key]: startIso } : schedule;
+  }
+  if (row.kind === 'shipment') {
+    if (!startIso && !endIso) return schedule;
+    return {
+      ...safeSchedule,
+      ...(startIso ? { etd: startIso } : {}),
+      ...(endIso ? { mih: endIso } : {})
+    };
   }
   if ((row.kind !== 'line' && row.kind !== 'summary') || !startIso || !endIso) return schedule;
   const clampIso = (iso, lo, hi) => {
@@ -4806,6 +4822,36 @@ function ganttScheduleWithDateOverride(row, schedule, startIso, endIso) {
     oqcStart: clampIso(safeSchedule.oqcStart, startIso, endIso),
     oqcEnd: endIso
   };
+}
+
+/**
+ * The schedule to save from an individual task modal. A milestone writes only
+ * its driving date field onto the line's current schedule. A shipment writes
+ * only the ETD or MIH that differs from the form's starting dates, keeping
+ * every other date from that line. Returns null when nothing changed.
+ */
+function ganttIndividualScheduleSave(target, currentSchedule, scheduleForm) {
+  const current = { ...(currentSchedule || {}) };
+  if (!target || !scheduleForm) return null;
+  if (target.kind === 'milestone') {
+    const field = ganttMilestoneDateField(target.milestoneKind);
+    if (!field || !scheduleForm[field.key]) return null;
+    if (scheduleForm[field.key] === (target.schedule || {})[field.key]) return null;
+    current[field.key] = scheduleForm[field.key];
+    return current;
+  }
+  if (target.kind === 'shipment') {
+    const initial = target.schedule || {};
+    let changed = false;
+    ['etd', 'mih'].forEach((key) => {
+      if (scheduleForm[key] && scheduleForm[key] !== initial[key]) {
+        current[key] = scheduleForm[key];
+        changed = true;
+      }
+    });
+    return changed ? current : null;
+  }
+  return null;
 }
 
 function ganttTaskMetaFor(map, projectId, rowId) {
@@ -5222,8 +5268,7 @@ function lineProcessSegments(schedule) {
   ].filter((s) => s.startIso && s.endIso && isoDateParts(s.startIso) && isoDateParts(s.endIso) && s.startIso <= s.endIso);
 }
 
-// Gates shown in the Build Plan & Status outline, in order. Custom parallel
-// rows form their own group so a gate heading always names real gate work.
+// Gates used for task bar colours. Custom parallel rows have their own entry.
 const TASK_GATE_CUSTOM = { id: 'custom', code: '', short: 'Parallel tasks', label: 'Parallel tasks' };
 
 // Gate for one task-plan row. The phase header and its preparation tasks sit in
@@ -5260,18 +5305,6 @@ function gateShortLabel(gate) {
 function gateFullLabel(gate) {
   return gateLanguageLabel(gate, 'label');
 }
-
-// Gate sections of one task bar. A line or build-summary bar runs through
-// MBO & OK2B, Main Build, Final Inspection and OK2S & Shipment, so it is cut
-// into contiguous gate segments; simpler rows keep one segment for their gate.
-const TASK_BAR_SEGMENT_GATES = {
-  mbo: 'mbo',
-  main: 'main',
-  pct200: 'main',
-  oqc: 'oqc',
-  data: 'oqc',
-  ok2s: 'ship'
-};
 
 function taskBarGateSegments(row) {
   if (!row || row.kind === 'gate') return [];
@@ -5383,7 +5416,8 @@ function realignScheduleToStandard(schedule) {
   return realigned;
 }
 
-// The twelve dates the Gantt draws, in the order the timeline reads them.
+// The schedule dates the Gantt reads, in the order the timeline reads them.
+// ok2sEnd drives the OK2S milestone even though no bar draws it directly.
 const SCHEDULE_TIMELINE_FIELDS = [
   'prepStart',
   'bbr',
@@ -5394,6 +5428,7 @@ const SCHEDULE_TIMELINE_FIELDS = [
   'mainEnd',
   'oqcStart',
   'oqcEnd',
+  'ok2sEnd',
   'etd',
   'mih',
   'pbr'
@@ -5591,8 +5626,9 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
  * schedules above still decide the dates; this folds one program's build items
  * into the team's task list: the preparation releases inside the preparation
  * window, then BBR and BRR milestones, the 1st and 2nd builds (config halves
- * in sequence order) — each with one row per line spanning Rotor assembly to
- * Data summary, its own OK2S milestone and its ETD to MIH shipment — then PBR.
+ * in sequence order) — each with one row per line spanning MBO to OQC, six
+ * flow task rows under each line, its own OK2S milestone and its ETD to MIH
+ * shipment — then PBR.
  * Percentages are fractions of the preparation window (prepStart..BBR) so the
  * release tasks overlap the way the work does.
  */
@@ -5657,6 +5693,18 @@ function modelPhaseAggMax(items, pick) {
  * (@115 behaviour). Dates aggregate per build, so a drawn task spans its
  * lines' earliest start to latest finish.
  */
+// Gate sections of one task bar. A line or build-summary bar runs through
+// MBO & OK2B, Main Build, Final Inspection and OK2S & Shipment, so it is cut
+// into contiguous gate segments; simpler rows keep one segment for their gate.
+const TASK_BAR_SEGMENT_GATES = {
+  mbo: 'mbo',
+  main: 'main',
+  pct200: 'main',
+  oqc: 'oqc',
+  data: 'oqc',
+  ok2s: 'ship'
+};
+
 function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   const builds = (buildItems || []).filter((item) => item.type === 'build' && item.schedule);
   const firstPrimary = builds.length ? builds[0].primaryLineKey : null;
@@ -5824,7 +5872,14 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
         .sort();
       return candidates.length ? candidates[candidates.length - 1] : dataStart;
     };
-    const lineStepLabels = { data: 'Data', ok2s: 'OK2S' };
+    const lineStepLabels = {
+      mbo: 'MBO/OK2B',
+      main: 'Main Build',
+      pct200: '200% Build',
+      oqc: 'OQC',
+      data: 'Data',
+      ok2s: 'OK2S'
+    };
     const lineRows = lineItems.flatMap((item) => {
       const lineRowId = `${project.id}_b${buildNo}_${item.label}_${item.sideBadge || 'RHS'}`;
       const segments = lineProcessSegments(item.schedule);
@@ -5843,22 +5898,21 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
         schedule: item.schedule,
         hasHold: Boolean(item.hasHold)
       };
-      const stepRows = segments
-        .filter((seg) => seg.key === 'data' || seg.key === 'ok2s')
-        .map((seg) => ({
-          id: `${lineRowId}-${seg.key}`,
-          kind: 'task',
-          label: lineStepLabels[seg.key] || seg.key,
-          stepKey: seg.key,
-          depth: 2,
-          buildNo,
-          parentId: lineRowId,
-          startIso: seg.startIso,
-          endIso: seg.endIso,
-          primaryLineKey: item.primaryLineKey,
-          rowKeys: item.rowKeys || [item.primaryLineKey],
-          hasHold: Boolean(item.hasHold)
-        }));
+      const stepRows = segments.map((seg) => ({
+        id: `${lineRowId}-${seg.key}`,
+        kind: 'task',
+        label: lineStepLabels[seg.key] || seg.key,
+        stepKey: seg.key,
+        gateId: TASK_BAR_SEGMENT_GATES[seg.key] || 'main',
+        depth: 2,
+        buildNo,
+        parentId: lineRowId,
+        startIso: seg.startIso,
+        endIso: seg.endIso,
+        primaryLineKey: item.primaryLineKey,
+        rowKeys: item.rowKeys || [item.primaryLineKey],
+        hasHold: Boolean(item.hasHold)
+      }));
       return [lineRow, ...stepRows];
     });
     const buildDataEnd = lineRows.map((row) => row.endIso).filter(Boolean).sort().pop() || null;
@@ -5866,12 +5920,12 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     rows.push({
       id: `${project.id}-build-${buildNo}`,
       kind: 'summary',
-      label: buildNo === 1 ? '1st Build' : '2nd Build',
+      label: buildNo === 1 ? '1st Build and Shipment' : '2nd Build and Shipment',
       depth: 0,
       buildNo,
       configChips: configSet,
       startIso: modelPhaseAgg(buildItemsInSet, (i) => i.schedule.mboStart),
-      endIso: buildDataEnd,
+      endIso: modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.mih) || buildDataEnd,
       gateId: 'mbo',
       primaryLineKey,
       rowKeys,
@@ -5935,8 +5989,9 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
  * The fixed finish-to-start chain of one program's plan, as row-id links the
  * timeline draws as direction arrows: preparation task 1 -> task 2 -> ... ->
  * last preparation task -> BBR -> BRR -> first build, each line workstream ->
- * its Data summary -> its OK2S review -> its build's OK2S -> that build's
- * Shipment, and the last build's Shipment -> PBR. Only links whose rows both
+ * its flow task rows (MBO/OK2B, Main Build, 200% Build, OQC, Data, OK2S) ->
+ * its build's OK2S -> that build's Shipment, and the last build's Shipment ->
+ * PBR. Only links whose rows both
  * exist are returned, so a collapsed parent or a single-build program simply
  * yields fewer arrows.
  */
@@ -12861,7 +12916,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.float': 'Float',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'The shaded rose column marks Today ({date}).',
-    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to open its Gate Sign-Off dossier; use the pencil on a build to edit its line dates. Drag a custom row by its grip to reorder it; hover a row to add a task below or a subtask, or to open a stage checklist.',
+    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to edit the task and its dates. Drag a bar to move it; drag either bar edge to resize it. Use the trash button on a row to delete the task.',
     'tasks.itemsNotDone': 'items not yet Done',
     'tasks.openNoCategory': 'Open items without a category — click to filter',
     'tasks.openItemTitle': '{count} open {category} · click to filter',
@@ -14057,7 +14112,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.float': 'เวลาเผื่อ',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'แถบสีชมพูที่แรเงาคือวันนี้ ({date})',
-    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อเปิดแฟ้ม Gate Sign-Off ใช้ไอคอนดินสอที่ build เพื่อแก้วันที่ของไลน์ ลากแถวที่เพิ่มเองด้วยที่จับเพื่อจัดลำดับใหม่ วางเมาส์เหนือแถวเพื่อเพิ่มงานด้านล่างหรืองานย่อย หรือเปิดเช็กลิสต์ของสเตจ',
+    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อแก้ไขงานและวันที่ ลากแท่งเพื่อย้าย ลากขอบแท่งเพื่อปรับขนาด ใช้ปุ่มถังขยะที่แถวเพื่อลบงาน',
     'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
     'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
     'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
@@ -15253,7 +15308,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.float': '余裕日数',
     'timeline.outline.pct': '%',
     'timeline.footer.today': '網掛けのローズ色の列は今日（{date}）です。',
-    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックで Gate Sign-Off を開き、ビルドの鉛筆アイコンでライン日付を編集します。カスタム行はグリップをドラッグして並べ替え、行にホバーして下にタスクやサブタスクを追加したり、ステージのチェックリストを開けます。',
+    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックするとタスクと日付を編集できます。バーをドラッグすると移動、バーの端をドラッグするとサイズを変更できます。行のごみ箱ボタンでタスクを削除します。',
     'tasks.itemsNotDone': '未完了の項目',
     'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
     'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',

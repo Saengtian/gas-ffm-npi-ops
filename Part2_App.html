@@ -3049,8 +3049,6 @@ function App() {
             priorLinkedKeys.forEach((metaKey) => {
               const current =
                 next[metaKey] && typeof next[metaKey] === 'object' ? { ...next[metaKey] } : {};
-              if (current.predecessorKey) return;
-              if (ganttWouldCreateDependencyCycle(next, projectId, key, metaKey)) return;
               next[metaKey] = { ...current, predecessorKey: key };
             });
             return normalizeGanttTaskMeta(next);
@@ -3160,11 +3158,28 @@ function App() {
   // render-time badges (Task 6) are the exact backstop.
   const handleSaveTask = (target, scheduleForm, metaPatch, successorSetup) => {
     const projectId = target.project.id;
+    let keepDateOverride = false;
     if (target.kind === 'custom') {
       handleMoveParallelTask(projectId, target.customId, scheduleForm.startIso, scheduleForm.endIso, {
         title: scheduleForm.title
       });
       setEditingScheduleTarget(null);
+    } else if (
+      (target.kind === 'milestone' || target.kind === 'shipment') &&
+      target.rowKeys &&
+      target.rowKeys.length
+    ) {
+      const moves = [];
+      target.rowKeys.forEach((k) => {
+        const merged = ganttIndividualScheduleSave(
+          target,
+          lineGateSchedule(target.project, k, scheduleOverrides),
+          scheduleForm
+        );
+        if (merged) moves.push({ rowKeys: [k], schedule: merged });
+      });
+      if (target.dateOverridden && moves.length === 0) keepDateOverride = true;
+      handleDragReschedule(projectId, moves);
     } else if (target.rowKeys && target.rowKeys.length) {
       handleSaveScheduleOverride(projectId, target.rowKeys, scheduleForm);
     } else {
@@ -3184,7 +3199,7 @@ function App() {
           nextMetaPatch.startIso = startIso;
           nextMetaPatch.endIso = endIso;
         }
-      } else if (savesSchedule) {
+      } else if (savesSchedule && !keepDateOverride) {
         // The saved schedule now carries the dates shown in the modal, so a
         // bar date override would be stale; clear it.
         nextMetaPatch.startIso = null;
@@ -3204,6 +3219,9 @@ function App() {
       const driving = ganttMilestoneWarnIso(target.milestoneKind, scheduleForm, target.milestoneIso);
       newStart = driving || null;
       newFinish = driving || null;
+    } else if (target.kind === 'shipment') {
+      newStart = scheduleForm.etd || target.startIso || null;
+      newFinish = scheduleForm.mih || target.endIso || null;
     } else {
       newStart = scheduleForm.mboStart || scheduleForm.mainStart || null;
       newFinish =
@@ -6021,7 +6039,6 @@ function App() {
                     onRealignSchedules={handleRealignSchedules}
                     parallelTasks={parallelTasks}
                     onAddParallelTask={handleAddParallelTask}
-                    onRemoveParallelTask={handleRemoveParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
                     onMoveParallelTask={handleMoveParallelTask}
                     onDeleteTask={handleDeleteGanttTask}
@@ -6440,10 +6457,6 @@ function App() {
           onSubmit={(scheduleForm, metaPatch, successorSetup) =>
             handleSaveTask(editingScheduleTarget, scheduleForm, metaPatch, successorSetup)
           }
-          onRemoveTask={(projectId, rowId) => {
-            setEditingScheduleTarget(null);
-            handleRemoveParallelTask(projectId, rowId);
-          }}
           onDeleteTask={(projectId, rowId) => {
             setEditingScheduleTarget(null);
             handleDeleteGanttTask(projectId, {

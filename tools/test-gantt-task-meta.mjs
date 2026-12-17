@@ -300,12 +300,11 @@ check('task modal renders assignee/status/progress/predecessor sections', () => 
   }
 });
 
-check('task modal custom footer removes by customId and has no subtasks button', () => {
+check('task modal has one delete footer and no subtasks button', () => {
   const modal = modalSlice();
-  assert.ok(modal.includes("target.kind === 'custom'"), 'footer not gated on custom kind');
   assert.ok(modal.includes("tr('timeline.tasks.remove')"), 'remove button missing');
-  assert.ok(modal.includes('onRemoveTask'), 'remove handler not wired');
-  assert.ok(modal.includes('target.customId'), 'remove does not pass customId');
+  assert.ok(modal.includes('onDeleteTask(target.project.id, target.rowId)'), 'delete handler not wired');
+  assert.ok(!modal.includes('onRemoveTask'), 'separate custom remove handler survived');
   assert.ok(!modal.includes('onOpenSubtasks'), 'subtasks button must not be in the task modal');
 });
 
@@ -403,7 +402,7 @@ check('Part2 modal render wires handleSaveTask; task opener enriches meta', () =
 check('Part3 task opener carries rowId and kind', () => {
   const start = part3Src.indexOf('const openTaskModal');
   assert.ok(start !== -1, 'openTaskModal not found');
-  const win = part3Src.slice(start, start + 2500);
+  const win = part3Src.slice(start, start + 3200);
   assert.ok(win.includes('rowId: taskRow.id'), 'task target missing rowId');
   assert.ok(win.includes('kind: taskRow.kind'), 'task target missing kind');
   assert.ok(win.includes('onOpenTask({'), 'task opener does not call onOpenTask');
@@ -414,7 +413,7 @@ check('Part3 task opener carries rowId and kind', () => {
 check('manual progressPct overrides derived progress', () => {
   const start = part3Src.indexOf('let progressPct = 0;');
   assert.ok(start !== -1, 'progress derivation not found');
-  const win = part3Src.slice(start, start + 2500);
+  const win = part3Src.slice(start, start + 3200);
   assert.ok(win.includes('progressPct != null'), 'no null-coalescing override in derivation');
   assert.ok(win.includes('rowMeta.progressPct'), 'override does not read stored progressPct');
 });
@@ -454,7 +453,7 @@ check('connectors render in the dep overlay, rose when violated', () => {
 check('F1: task opener gives custom rows real dates and customId', () => {
   const start = part3Src.indexOf('const openTaskModal');
   assert.ok(start !== -1, 'openTaskModal not found');
-  const win = part3Src.slice(start, start + 2500);
+  const win = part3Src.slice(start, start + 3200);
   assert.ok(win.includes('customId: taskRow.customId'), 'custom target missing customId');
   assert.ok(win.includes('startIso: taskRow.startIso'), 'custom schedule does not carry real startIso');
   assert.ok(!win.includes('prepStart: startIso'), 'synthetic smeared schedule still present');
@@ -462,7 +461,7 @@ check('F1: task opener gives custom rows real dates and customId', () => {
 
 check('F1: task opener gives milestones their milestoneKind', () => {
   const start = part3Src.indexOf('const openTaskModal');
-  const win = part3Src.slice(start, start + 2500);
+  const win = part3Src.slice(start, start + 3500);
   assert.ok(win.includes('milestoneKind: taskRow.milestoneKind'), 'milestone target missing milestoneKind');
 });
 
@@ -534,8 +533,8 @@ check('F4: clearing the assignee select clears the stored name too', () => {
 });
 
 check('F5: milestone drop validates the shifted field against its neighbours', () => {
-  const start = part3Src.indexOf('const finishBarDrag');
-  assert.ok(start !== -1, 'finishBarDrag not found');
+  const start = part3Src.indexOf('const finishBarGesture');
+  assert.ok(start !== -1, 'finishBarGesture not found');
   const win = part3Src.slice(start, start + 8000);
   assert.ok(win.includes('FIELD_ORDER'), 'no canonical field order for neighbour checks');
   assert.ok(win.includes('orderBad'), 'milestone drop does not evaluate neighbour order');

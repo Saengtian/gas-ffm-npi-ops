@@ -68,7 +68,7 @@ const plan = buildModelPhaseTaskPlan(project, items, custom);
 const labels = plan.map((r) => r.label);
 
 check('row order follows the requested main-task list', () => {
-  const steps = ['Data', 'OK2S'];
+  const steps = ['MBO/OK2B', 'Main Build', '200% Build', 'OQC', 'Data', 'OK2S'];
   assert.deepEqual(labels, [
     'Preparation',
     'Release Build matrix',
@@ -79,12 +79,12 @@ check('row order follows the requested main-task list', () => {
     'Equipment preparation and line setup plan',
     'BBR',
     'BRR',
-    '1st Build',
+    '1st Build and Shipment',
     'ME11-RHS', ...steps,
     'ME11-LHS', ...steps,
     'OK2S',
     'Shipment ETD - MIH',
-    '2nd Build',
+    '2nd Build and Shipment',
     'ME13-RHS', ...steps,
     'ME13-LHS', ...steps,
     'OK2S',
@@ -92,7 +92,7 @@ check('row order follows the requested main-task list', () => {
     'PBR',
     'Extra parallel check'
   ]);
-  assert.equal(plan.length, 29);
+  assert.equal(plan.length, 45);
 });
 
 check('preparation tasks tile the window without overlapping', () => {
@@ -145,8 +145,8 @@ check('a one-day preparation window still yields six ordered slices', () => {
 });
 
 check('configs split across the two builds with chips on the parents', () => {
-  const first = plan.find((r) => r.label === '1st Build');
-  const second = plan.find((r) => r.label === '2nd Build');
+  const first = plan.find((r) => r.label === '1st Build and Shipment');
+  const second = plan.find((r) => r.label === '2nd Build and Shipment');
   assert.deepEqual(first.configChips, ['ME11']);
   assert.deepEqual(second.configChips, ['ME13']);
 });
@@ -154,14 +154,14 @@ check('configs split across the two builds with chips on the parents', () => {
 check('milestones order BBR before BRR before the first MBO', () => {
   const bbr = plan.find((r) => r.label === 'BBR');
   const brr = plan.find((r) => r.label === 'BRR');
-  const first = plan.find((r) => r.label === '1st Build');
+  const first = plan.find((r) => r.label === '1st Build and Shipment');
   assert.ok(bbr.milestoneIso < brr.milestoneIso, `${bbr.milestoneIso} !< ${brr.milestoneIso}`);
   assert.ok(brr.milestoneIso < first.startIso, `${brr.milestoneIso} !< ${first.startIso}`);
   assert.equal(bbr.kind, 'milestone');
   assert.equal(brr.kind, 'milestone');
 });
 
-check('each build carries one workstream line row per line with Data and OK2S step rows', () => {
+check('each build carries one workstream line row per line with all flow task rows', () => {
   const lines1 = plan.filter((r) => r.kind === 'line' && r.buildNo === 1);
   assert.equal(lines1.length, 2);
   assert.deepEqual(lines1.map((r) => r.label), ['ME11-RHS', 'ME11-LHS']);
@@ -172,13 +172,13 @@ check('each build carries one workstream line row per line with Data and OK2S st
     assert.equal(row.gateId, 'main');
     assert.deepEqual(row.rowKeys, item.rowKeys);
     const steps = plan.filter((r) => r.kind === 'task' && r.parentId === row.id);
-    assert.equal(steps.length, 2);
-    assert.deepEqual(steps.map((r) => r.label), ['Data', 'OK2S']);
-    assert.equal(steps[0].startIso, item.schedule.dataStart);
-    assert.equal(steps[1].endIso, item.schedule.ok2sEnd);
+    assert.equal(steps.length, 6);
+    assert.deepEqual(steps.map((r) => r.label), ['MBO/OK2B', 'Main Build', '200% Build', 'OQC', 'Data', 'OK2S']);
+    assert.equal(steps[0].startIso, item.schedule.mboStart);
+    assert.equal(steps[steps.length - 1].endIso, item.schedule.ok2sEnd);
+    assert.deepEqual(steps.map((step) => step.gateId), ['mbo', 'main', 'main', 'oqc', 'oqc', 'ship']);
     steps.forEach((step) => {
       assert.equal(step.depth, 2);
-      assert.equal(step.gateId, undefined);
     });
   });
   const lines2 = plan.filter((r) => r.kind === 'line' && r.buildNo === 2);
@@ -205,7 +205,7 @@ check('lines read side-major: RHS lines first, config order within each side', (
     p.filter((r) => r.kind === 'line' && r.buildNo === 2).map((r) => r.label),
     ['ME13-RHS', 'ME14-RHS', 'ME13-LHS', 'ME14-LHS']
   );
-  const first = p.find((r) => r.label === '1st Build');
+  const first = p.find((r) => r.label === '1st Build and Shipment');
   assert.deepEqual(first.configChips, ['ME11', 'ME12']);
 });
 
@@ -298,8 +298,8 @@ check('a single-config model shows only the 1st build with its lines', () => {
     []
   );
   const labels1 = single.map((r) => r.label);
-  assert.ok(labels1.includes('1st Build'));
-  assert.ok(!labels1.includes('2nd Build'));
+  assert.ok(labels1.includes('1st Build and Shipment'));
+  assert.ok(!labels1.includes('2nd Build and Shipment'));
   assert.deepEqual(
     single.filter((r) => r.kind === 'line').map((r) => r.label),
     ['ME11-RHS', 'ME11-LHS']

@@ -1707,7 +1707,6 @@ function ProjectsMatrixView({
   onRealignSchedules,
   parallelTasks,
   onAddParallelTask,
-  onRemoveParallelTask,
   onReorderParallelTask,
   onRescheduleMoves,
   onMoveParallelTask,
@@ -1899,7 +1898,6 @@ function ProjectsMatrixView({
           onRealignSchedules={onRealignSchedules}
           parallelTasks={parallelTasks}
           onAddParallelTask={onAddParallelTask}
-          onRemoveParallelTask={onRemoveParallelTask}
           onReorderParallelTask={onReorderParallelTask}
           onRescheduleMoves={onRescheduleMoves}
           onMoveParallelTask={onMoveParallelTask}
@@ -2451,7 +2449,6 @@ function BuildTimelineGanttView({
   onRealignSchedules,
   parallelTasks,
   onAddParallelTask,
-  onRemoveParallelTask,
   onReorderParallelTask,
   onRescheduleMoves,
   onMoveParallelTask,
@@ -2471,10 +2468,8 @@ function BuildTimelineGanttView({
   const [insertDraft, setInsertDraft] = useState(null); // {projectId, afterId, parentId, afterRowId, title, startIso, endIso}
   const [dragOverRowId, setDragOverRowId] = useState(null);
   const dragInfoRef = useRef(null); // {projectId, customId, rowId, beforeId}
-  const barDragRef = useRef(null); // { rowId, pointerId, startX, moved }
-  const [barDragOffset, setBarDragOffset] = useState(null); // {rowId, offsetPx}
-  const barResizeRef = useRef(null); // { rowId, pointerId, startX, edge, moved }
-  const [barResizeOffset, setBarResizeOffset] = useState(null); // {rowId, edge, offsetPx}
+  const barGestureRef = useRef(null); // { rowId, pointerId, startX, mode, moved }
+  const [barGesture, setBarGesture] = useState(null); // {rowId, mode, offsetPx}
   const suppressBarClickRef = useRef(false);
   const [depDraw, setDepDraw] = useState(null); // live dependency line being drawn
   const depDrawRef = useRef(null);
@@ -3095,36 +3090,18 @@ function BuildTimelineGanttView({
                 const pathInfo = ganttCriticalPathInfo(projRows, ganttTaskMeta, project.id);
                 const visibleEntries = [];
                 let hiddenDepth = null;
-                // One gate heading per program. When a later build returns to a
-                // gate already shown, its rows carry a compact gate label instead
-                // of repeating the heading.
-                const seenGateIds = new Set();
+                // No gate headings: the outline is grouped by Preparation and
+                // the 1st/2nd Build and Shipment workstreams.
                 projRows.forEach((r, rIdx) => {
                   const d = r.depth || 0;
                   if (hiddenDepth !== null) {
                     if (d > hiddenDepth) return;
                     hiddenDepth = null;
                   }
-                  const rowGateId = taskRowGateId(r);
-                  const gateAlreadyShown = seenGateIds.has(rowGateId);
-                  if (!gateAlreadyShown) {
-                    visibleEntries.push({
-                      row: {
-                        id: `__gate__${project.id}__${rowGateId}`,
-                        kind: 'gate',
-                        gateId: rowGateId,
-                        gate: taskGateMeta(rowGateId),
-                        depth: 0
-                      },
-                      hasChildren: false
-                    });
-                    seenGateIds.add(rowGateId);
-                  }
                   const next = projRows[rIdx + 1];
                   visibleEntries.push({
                     row: r,
-                    hasChildren: Boolean(next && (next.depth || 0) > d),
-                    compactGate: gateAlreadyShown ? taskGateMeta(rowGateId) : null
+                    hasChildren: Boolean(next && (next.depth || 0) > d)
                   });
                   if (collapsedTaskRows[r.id]) hiddenDepth = d;
                 });
@@ -3300,10 +3277,15 @@ function BuildTimelineGanttView({
                     // Editing a build summary applies the same dates to every
                     // contributing line, so the bar and the modal agree.
                     rowKeys = taskRowRowKeys(taskRow);
-                  } else if (taskRow.kind === 'milestone') {
+                  } else if (taskRow.kind === 'milestone' || taskRow.kind === 'shipment') {
                     const firstLineKey = (taskRow.lineKeys || taskRow.rowKeys || [])[0];
                     schedule = firstLineKey ? lineGateSchedule(projectArg, firstLineKey, scheduleOverrides, holidays) : {};
-                    rowKeys = firstLineKey ? [firstLineKey] : [];
+                    rowKeys =
+                      taskRow.kind === 'milestone'
+                        ? firstLineKey
+                          ? [firstLineKey]
+                          : []
+                        : taskRowRowKeys(taskRow);
                   } else if (taskRow.kind === 'custom' || taskRow.kind === 'task') {
                     schedule = {
                       startIso: taskRow.startIso || '',
@@ -3314,7 +3296,10 @@ function BuildTimelineGanttView({
                   }
                   if (
                     taskRow.dateOverridden &&
-                    (taskRow.kind === 'line' || taskRow.kind === 'summary' || taskRow.kind === 'milestone')
+                    (taskRow.kind === 'line' ||
+                      taskRow.kind === 'summary' ||
+                      taskRow.kind === 'milestone' ||
+                      taskRow.kind === 'shipment')
                   ) {
                     schedule = ganttScheduleWithDateOverride(
                       taskRow,
@@ -3325,7 +3310,12 @@ function BuildTimelineGanttView({
                   }
                   onOpenTask({
                     project: projectArg,
-                    label: taskRowLabel(taskRow),
+                    // A build summary keeps its stage name; the config chips
+                    // beside it already show which lines it covers.
+                    label:
+                      taskRow.kind === 'summary'
+                        ? taskRow.label || taskRowLabel(taskRow)
+                        : taskRowLabel(taskRow),
                     rowKeys,
                     schedule,
                     startIso: depRowStartOf(taskRow),
@@ -3363,30 +3353,61 @@ function BuildTimelineGanttView({
                     });
                   }
                 };
-                const handleBarPointerDown = (row) => (e) => {
-                  if (e.button !== 0 || !isDraggableBar(row)) return;
-                  barDragRef.current = { rowId: row.id, pointerId: e.pointerId, startX: e.clientX, moved: false };
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                const handleBarPointerDown = (row, mode = 'move') => (e) => {
+                  if (e.button !== 0) return;
+                  if (mode === 'move' && !isDraggableBar(row)) return;
+                  if (mode !== 'move') {
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }
+                  barGestureRef.current = {
+                    rowId: row.id,
+                    pointerId: e.pointerId,
+                    startX: e.clientX,
+                    mode,
+                    moved: false
+                  };
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch (err) { /* ignore */ }
                 };
 
                 const handleBarPointerMove = (e) => {
-                  const drag = barDragRef.current;
-                  if (!drag || drag.pointerId !== e.pointerId) return;
-                  const dx = e.clientX - drag.startX;
-                  if (!drag.moved && Math.abs(dx) < 4) return;
-                  drag.moved = true;
-                  setBarDragOffset({ rowId: drag.rowId, offsetPx: dx });
+                  const gesture = barGestureRef.current;
+                  if (!gesture || gesture.pointerId !== e.pointerId) return;
+                  const dx = e.clientX - gesture.startX;
+                  if (!gesture.moved && Math.abs(dx) < 4) return;
+                  gesture.moved = true;
+                  setBarGesture({ rowId: gesture.rowId, mode: gesture.mode, offsetPx: dx });
                 };
 
-                const finishBarDrag = (row) => (e) => {
-                  const drag = barDragRef.current;
-                  barDragRef.current = null;
-                  setBarDragOffset(null);
-                  if (!drag || drag.pointerId !== e.pointerId) return;
-                  const dx = e.clientX - drag.startX;
-                  if (!drag.moved) return;
-                  suppressBarClickRef.current = true;
+                const finishBarGesture = (row) => (e) => {
+                  const gesture = barGestureRef.current;
+                  barGestureRef.current = null;
+                  setBarGesture(null);
+                  if (!gesture || gesture.pointerId !== e.pointerId || !gesture.moved) return;
+                  const dx = e.clientX - gesture.startX;
                   const deltaDays = Math.round(dx / dayWidthPx);
+                  if (gesture.mode === 'start' || gesture.mode === 'end') {
+                    if (deltaDays === 0) return;
+                    const startIso = depRowStartOf(row);
+                    const endIso = depRowEndOf(row);
+                    if (!startIso || !endIso || (row.kind !== 'custom' && !onUpdateTaskMeta)) return;
+                    let nextStart = startIso;
+                    let nextEnd = endIso;
+                    if (gesture.mode === 'start') {
+                      nextStart = addDaysIso(startIso, deltaDays);
+                      if (nextStart > endIso) nextStart = endIso;
+                    } else {
+                      nextEnd = addDaysIso(endIso, deltaDays);
+                      if (nextEnd < startIso) nextEnd = startIso;
+                    }
+                    if (nextStart !== startIso || nextEnd !== endIso) {
+                      saveBarDates(row, nextStart, nextEnd);
+                    }
+                    return;
+                  }
+                  suppressBarClickRef.current = true;
                   if (deltaDays === 0) return;
                   const warnIfViolated = () => {
                     if (!onDepWarn) return;
@@ -3412,14 +3433,12 @@ function BuildTimelineGanttView({
                     }
                     if (violated) onDepWarn();
                   };
-                  if (row.kind === 'custom') {
+                  if (row.kind === 'custom' || row.kind === 'task' || row.kind === 'shipment') {
+                    const startIso = depRowStartOf(row);
+                    const endIso = depRowEndOf(row);
+                    if (!startIso || !endIso) return;
                     warnIfViolated();
-                    saveBarDates(row, addDaysIso(row.startIso, deltaDays), addDaysIso(row.endIso, deltaDays));
-                    return;
-                  }
-                  if ((row.kind === 'task' || row.kind === 'shipment') && onUpdateTaskMeta) {
-                    warnIfViolated();
-                    saveBarDates(row, addDaysIso(depRowStartOf(row), deltaDays), addDaysIso(depRowEndOf(row), deltaDays));
+                    saveBarDates(row, addDaysIso(startIso, deltaDays), addDaysIso(endIso, deltaDays));
                     return;
                   }
                   if (row.kind === 'milestone') {
@@ -3472,67 +3491,12 @@ function BuildTimelineGanttView({
                   onRescheduleMoves(project.id, moves);
                 };
 
-                const handleResizePointerDown = (row, edge) => (e) => {
-                  if (e.button !== 0) return;
-                  e.stopPropagation();
-                  e.preventDefault();
-                  barResizeRef.current = {
-                    rowId: row.id,
-                    pointerId: e.pointerId,
-                    startX: e.clientX,
-                    edge,
-                    moved: false
-                  };
-                  try {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  } catch (err) { /* ignore */ }
-                };
-                const handleResizePointerMove = (e) => {
-                  const drag = barResizeRef.current;
-                  if (!drag || drag.pointerId !== e.pointerId) return;
-                  const dx = e.clientX - drag.startX;
-                  if (!drag.moved && Math.abs(dx) < 3) return;
-                  drag.moved = true;
-                  setBarResizeOffset({ rowId: drag.rowId, edge: drag.edge, offsetPx: dx });
-                };
-                const finishResize = (row, edge) => (e) => {
-                  const drag = barResizeRef.current;
-                  barResizeRef.current = null;
-                  setBarResizeOffset(null);
-                  if (!drag || drag.pointerId !== e.pointerId) return;
-                  if (!drag.moved) return;
-                  const deltaDays = Math.round((e.clientX - drag.startX) / dayWidthPx);
-                  if (deltaDays === 0) return;
-                  const startIso = depRowStartOf(row);
-                  const endIso = depRowEndOf(row);
-                  if (!startIso || !endIso) return;
-                  let nextStart = startIso;
-                  let nextEnd = endIso;
-                  if (edge === 'start') {
-                    nextStart = addDaysIso(startIso, deltaDays);
-                    if (nextStart > endIso) nextStart = endIso;
-                  } else {
-                    nextEnd = addDaysIso(endIso, deltaDays);
-                    if (nextEnd < startIso) nextEnd = startIso;
-                  }
-                  if (nextStart === startIso && nextEnd === endIso) return;
-                  if (row.kind === 'custom' || onUpdateTaskMeta) {
-                    saveBarDates(row, nextStart, nextEnd);
-                  }
-                };
-                const handleResizePointerCancel = (e) => {
-                  if (barResizeRef.current?.pointerId === e.pointerId) {
-                    barResizeRef.current = null;
-                    setBarResizeOffset(null);
-                  }
-                };
-
                 const handleBarPointerCancel = (e) => {
-                  if (barDragRef.current?.pointerId === e.pointerId) {
-                    if (barDragRef.current.moved) suppressBarClickRef.current = true;
-                    barDragRef.current = null;
-                    setBarDragOffset(null);
-                  }
+                  const gesture = barGestureRef.current;
+                  if (!gesture || gesture.pointerId !== e.pointerId) return;
+                  if (gesture.mode === 'move' && gesture.moved) suppressBarClickRef.current = true;
+                  barGestureRef.current = null;
+                  setBarGesture(null);
                 };
 
                 const depEventPoint = (e) => {
@@ -3755,29 +3719,7 @@ function BuildTimelineGanttView({
                   {/* Model × phase main-task rows */}
                   {!isCollapsed && (
                     <div className="relative" data-dep-canvas={project.id} onClick={() => setSelectedDepLink(null)}>
-                    {visibleEntries.map(({ row: taskRow, hasChildren, compactGate }, taskIdx) => {
-                      if (taskRow.kind === 'gate') {
-                        const gate = taskRow.gate || taskGateMeta(taskRow.gateId);
-                        return (
-                          <div
-                            key={taskRow.id}
-                            data-gate-row={taskRow.gateId}
-                            className="group flex h-9 border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/80"
-                          >
-                            <div className="w-[280px] shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 flex items-center">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                                {gate.code ? `${gate.code} · ${gateShortLabel(gate)}` : gateShortLabel(gate)}
-                              </span>
-                            </div>
-                            <div className="w-[240px] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/70" />
-                            <div className="relative flex-1 bg-slate-100/40 dark:bg-slate-800/40" style={{ width: `${chartWidthPx}px` }}>
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                {gateFullLabel(gate)}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      }
+                    {visibleEntries.map(({ row: taskRow, hasChildren }, taskIdx) => {
                       const rowGateLines = gateRecords[project.id] || {};
                       const isMilestone = depRowIsMilestone(taskRow);
                       const rowStartIso = depRowStartOf(taskRow);
@@ -3792,12 +3734,6 @@ function BuildTimelineGanttView({
                       let driverLineKey = taskRow.primaryLineKey;
                       // A phase row names itself in the reader's language.
                       const rowLabel = taskRow.labelKey ? tr(taskRow.labelKey) : taskRow.label;
-                      // Later rows under a gate heading show a compact label in
-                      // the reader's language. The gate code and the task name
-                      // stay together in one readable label.
-                      const compactGateLabel = compactGate
-                        ? `${compactGate.code ? `${compactGate.code} ` : ''}${gateShortLabel(compactGate)}`
-                        : '';
                       if (taskRow.kind === 'summary' || taskRow.kind === 'line') {
                         progressPct = ganttLineProgressPct(rowGateLines, taskRow.rowKeys);
                       } else if (taskRow.gateId) {
@@ -3842,17 +3778,17 @@ function BuildTimelineGanttView({
                       const gateSegments = taskBarGateSegments(taskRow).filter(
                         (seg) => seg.startIso && seg.endIso
                       );
-                      const activeResize =
-                        barResizeOffset && barResizeOffset.rowId === taskRow.id ? barResizeOffset : null;
+                      const rowGesture =
+                        barGesture && barGesture.rowId === taskRow.id ? barGesture : null;
                       const shownLeftPx =
-                        leftPx + (activeResize && activeResize.edge === 'start' ? activeResize.offsetPx : 0);
+                        leftPx + (rowGesture?.mode === 'start' ? rowGesture.offsetPx : 0);
                       const shownWidthPx = Math.max(
                         dayWidthPx,
                         widthPx +
-                          (activeResize
-                            ? activeResize.edge === 'start'
-                              ? -activeResize.offsetPx
-                              : activeResize.offsetPx
+                          (rowGesture?.mode === 'start'
+                            ? -rowGesture.offsetPx
+                            : rowGesture?.mode === 'end'
+                            ? rowGesture.offsetPx
                             : 0)
                       );
                       const handleBarClick = () => {
@@ -3864,7 +3800,8 @@ function BuildTimelineGanttView({
                           taskRow.kind === 'line' ||
                           taskRow.kind === 'summary' ||
                           taskRow.kind === 'custom' ||
-                          taskRow.kind === 'task'
+                          taskRow.kind === 'task' ||
+                          taskRow.kind === 'shipment'
                         ) {
                           openTaskModal(project, taskRow);
                         } else if (taskRow.gateId) {
@@ -3984,14 +3921,20 @@ function BuildTimelineGanttView({
                                 ) : (
                                   <span className="w-3.5 shrink-0" />
                                 )}
-                                {compactGate ? (
-                                  <span
-                                    data-compact-gate={compactGate.id}
-                                    title={`${compactGate.code ? `${compactGate.code} · ` : ''}${gateFullLabel(compactGate)} · ${rowLabel}`}
-                                    className="min-w-0 truncate font-bold text-slate-900 dark:text-slate-100"
+                                {taskRow.kind === 'line' ||
+                                taskRow.kind === 'summary' ||
+                                taskRow.kind === 'custom' ||
+                                taskRow.kind === 'task' ||
+                                taskRow.kind === 'shipment' ||
+                                taskRow.kind === 'milestone' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openTaskModal(project, taskRow)}
+                                    title={tr('ganttTask.title')}
+                                    className="min-w-0 truncate text-left font-bold text-slate-900 hover:text-indigo-700 hover:underline dark:text-slate-100 dark:hover:text-indigo-300"
                                   >
-                                    {`${compactGateLabel} · ${rowLabel}`}
-                                  </span>
+                                    {rowLabel}
+                                  </button>
                                 ) : (
                                   <span className="font-bold text-slate-900 dark:text-slate-100 truncate">{rowLabel}</span>
                                 )}
@@ -4106,22 +4049,18 @@ function BuildTimelineGanttView({
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
                                 ) : null}
-                                {(taskRow.kind === 'custom' && onRemoveParallelTask) || onDeleteTask ? (
+                                {onDeleteTask ? (
                                   <button
                                     type="button"
                                     data-task-delete={taskRow.id}
-                                    onClick={() => {
-                                      if (onDeleteTask) {
-                                        onDeleteTask(project.id, {
-                                          rowId: taskRow.id,
-                                          kind: taskRow.kind,
-                                          label: rowLabel,
-                                          customId: taskRow.customId
-                                        });
-                                      } else if (taskRow.kind === 'custom' && onRemoveParallelTask) {
-                                        onRemoveParallelTask(project.id, taskRow.customId);
-                                      }
-                                    }}
+                                    onClick={() =>
+                                      onDeleteTask(project.id, {
+                                        rowId: taskRow.id,
+                                        kind: taskRow.kind,
+                                        label: rowLabel,
+                                        customId: taskRow.customId
+                                      })
+                                    }
                                     title={tr('timeline.tasks.remove')}
                                     aria-label={`${tr('timeline.tasks.remove')} ${rowLabel}`}
                                     className="p-0.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
@@ -4177,7 +4116,7 @@ function BuildTimelineGanttView({
                                 data-critical-path={isCritical ? 'true' : undefined}
                                 onPointerDown={handleBarPointerDown(taskRow)}
                                 onPointerMove={handleBarPointerMove}
-                                onPointerUp={finishBarDrag(taskRow)}
+                                onPointerUp={finishBarGesture(taskRow)}
                                 onPointerCancel={handleBarPointerCancel}
                                 onClick={() => {
                                   if (suppressBarClickRef.current) {
@@ -4189,8 +4128,8 @@ function BuildTimelineGanttView({
                                 title={`${project.model} · ${rowLabel}: ${formatShortDate(taskRow.milestoneIso)}`}
                                 style={{
                                   left: `${getOffsetPx(taskRow.milestoneIso) + dayWidthPx / 2 - 6}px`,
-                                  ...(barDragOffset?.rowId === taskRow.id
-                                    ? { transform: `translateX(${barDragOffset.offsetPx}px) rotate(45deg)`, zIndex: 30 }
+                                  ...(rowGesture?.mode === 'move'
+                                    ? { transform: `translateX(${rowGesture.offsetPx}px) rotate(45deg)`, zIndex: 30 }
                                     : {})
                                 }}
                                 className={`absolute top-3 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200 border border-slate-900 dark:border-slate-200 hover:scale-125 transition-transform z-10 ${DRAGGABLE_MILESTONE_KINDS.includes(taskRow.milestoneKind) || taskRow.customMilestone ? 'cursor-grab active:cursor-grabbing' : ''}${isCritical ? ' ring-2 ring-rose-500 dark:ring-rose-400' : ''}`}
@@ -4203,8 +4142,8 @@ function BuildTimelineGanttView({
                                 className="absolute top-2.5 h-4 flex items-center"
                                 style={{
                                   left: `${shownLeftPx}px`,
-                                  ...(barDragOffset?.rowId === taskRow.id
-                                    ? { transform: `translateX(${barDragOffset.offsetPx}px)`, zIndex: 30 }
+                                  ...(rowGesture?.mode === 'move'
+                                    ? { transform: `translateX(${rowGesture.offsetPx}px)`, zIndex: 30 }
                                     : {})
                                 }}
                               >
@@ -4212,7 +4151,7 @@ function BuildTimelineGanttView({
                                   <div
                                     onPointerDown={handleBarPointerDown(taskRow)}
                                     onPointerMove={handleBarPointerMove}
-                                    onPointerUp={finishBarDrag(taskRow)}
+                                    onPointerUp={finishBarGesture(taskRow)}
                                     onPointerCancel={handleBarPointerCancel}
                                     title={`${project.model} · ${rowLabel}: ${formatShortDate(rowStartIso)} - ${formatShortDate(rowEndIso)} · ${durationDays}d`}
                                     style={{ width: `${shownWidthPx}px` }}
@@ -4254,7 +4193,7 @@ function BuildTimelineGanttView({
                                   type="button"
                                   onPointerDown={handleBarPointerDown(taskRow)}
                                   onPointerMove={handleBarPointerMove}
-                                  onPointerUp={finishBarDrag(taskRow)}
+                                  onPointerUp={finishBarGesture(taskRow)}
                                   onPointerCancel={handleBarPointerCancel}
                                   onClick={handleBarClick}
                                   title={`${project.model} · ${rowLabel}: ${formatShortDate(rowStartIso)} - ${formatShortDate(rowEndIso)} · ${durationDays}d`}
@@ -4277,10 +4216,10 @@ function BuildTimelineGanttView({
                                   data-resize-handle="start"
                                   title={`${rowLabel}: ${tr('timeline.outline.start')}`}
                                   aria-label={`${rowLabel}: ${tr('timeline.outline.start')}`}
-                                  onPointerDown={handleResizePointerDown(taskRow, 'start')}
-                                  onPointerMove={handleResizePointerMove}
-                                  onPointerUp={finishResize(taskRow, 'start')}
-                                  onPointerCancel={handleResizePointerCancel}
+                                  onPointerDown={handleBarPointerDown(taskRow, 'start')}
+                                  onPointerMove={handleBarPointerMove}
+                                  onPointerUp={finishBarGesture(taskRow)}
+                                  onPointerCancel={handleBarPointerCancel}
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ left: '0px' }}
                                   className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-l-sm bg-slate-900/25 opacity-0 group-hover:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity"
@@ -4290,10 +4229,10 @@ function BuildTimelineGanttView({
                                   data-resize-handle="end"
                                   title={`${rowLabel}: ${tr('timeline.outline.finish')}`}
                                   aria-label={`${rowLabel}: ${tr('timeline.outline.finish')}`}
-                                  onPointerDown={handleResizePointerDown(taskRow, 'end')}
-                                  onPointerMove={handleResizePointerMove}
-                                  onPointerUp={finishResize(taskRow, 'end')}
-                                  onPointerCancel={handleResizePointerCancel}
+                                  onPointerDown={handleBarPointerDown(taskRow, 'end')}
+                                  onPointerMove={handleBarPointerMove}
+                                  onPointerUp={finishBarGesture(taskRow)}
+                                  onPointerCancel={handleBarPointerCancel}
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ left: `${Math.max(0, shownWidthPx - 6)}px` }}
                                   className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-r-sm bg-slate-900/25 opacity-0 group-hover:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity"

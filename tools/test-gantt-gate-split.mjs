@@ -139,27 +139,23 @@ check('a simple task row keeps one segment for its gate', () => {
   assert.equal(segments[0].gateId, 'prep');
 });
 
-check('the Build Timeline outline draws gate headings and gate-segmented bars', () => {
+check('the Build Timeline outline has no gate headings but keeps gate-segmented bars', () => {
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   assert.ok(viewStart !== -1, 'Gantt view not found');
   const view = viewsSrc.slice(viewStart);
-  assert.match(view, /taskRowGateId\(r\)/, 'outline rows must resolve their gate');
-  assert.match(view, /kind: 'gate'/, 'outline must insert gate heading rows');
-  assert.match(view, /data-gate-row=\{/, 'gate headings must be marked in the DOM');
+  assert.ok(!view.includes("kind: 'gate'"), 'outline must not insert gate heading rows');
+  assert.ok(!view.includes('data-gate-row='), 'no gate heading rows may render');
   assert.match(view, /taskBarGateSegments\(taskRow\)/, 'task bars must split into gate segments');
   assert.match(view, /data-gate-bar=\{seg\.gateId\}/, 'each gate segment must be a separate bar');
 });
 
-check('each gate heading appears once per program and later rows use a compact gate label', () => {
+check('the outline no longer shows compact gate labels on task rows', () => {
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
-  assert.match(view, /const seenGateIds = new Set\(\);/, 'outline must remember the gates already headed');
-  assert.match(view, /if \(!gateAlreadyShown\) \{/, 'heading must be inserted only the first time a gate is seen');
-  assert.match(view, /compactGate: gateAlreadyShown \? taskGateMeta\(rowGateId\) : null/, 'later rows must carry a compact gate label');
-  assert.match(view, /data-compact-gate=\{compactGate\.id\}/, 'compact gate label must be marked in the DOM');
-  assert.ok(view.includes('gateShortLabel(compactGate)'), 'compact gate label must use the translated short name');
-  assert.ok(view.includes('`${compactGateLabel} · ${rowLabel}`'), 'gate code and task name must share one readable label');
-  assert.ok(!view.includes('{compactGate.code}\n                                  </span>'), 'compact tag must not show the code alone');
+  assert.ok(!view.includes('seenGateIds'), 'gate heading state must be removed');
+  assert.ok(!view.includes('compactGate'), 'compact gate labels must be removed');
+  assert.ok(!view.includes('data-compact-gate='), 'no compact gate labels may render');
+  assert.ok(!view.includes('nestedPrepMilestone'), 'gate heading nesting logic must be removed');
 });
 
 check('gate headings and segment labels use translated gate names', () => {
@@ -173,13 +169,10 @@ check('gate headings and segment labels use translated gate names', () => {
   }
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
-  assert.ok(view.includes('gateShortLabel(gate)'), 'gate heading must use the translated short name');
-  assert.ok(view.includes('gateFullLabel(gate)'), 'gate heading sublabel must use the translated full name');
   assert.ok(view.includes('gateShortLabel(seg.gate)'), 'segment tooltip must use the translated short name');
   assert.ok(view.includes('? gateShortLabel(seg.gate)'), 'segment label must show the readable short gate name, never only the code');
   assert.ok(view.includes('(diffDaysIso(seg.startIso, seg.endIso) + 1) * dayWidthPx'), 'segment widths must use exact day proportions');
   assert.ok(!view.includes('getOffsetPx(seg.endIso) + dayWidthPx - getOffsetPx(seg.startIso)'), 'segment widths must not be clamped past the bar span');
-  assert.ok(view.includes('gateFullLabel(compactGate)'), 'compact gate tooltip must use the translated label');
   assert.ok(!view.includes('${gate.code} · ${gate.short}'), 'raw gate short name still in gate heading');
   assert.ok(!view.includes('${compactGate.code} · ${compactGate.label}'), 'raw gate label still in compact tag');
   const modalStart = modalSrc.indexOf('function EditScheduleModal(');

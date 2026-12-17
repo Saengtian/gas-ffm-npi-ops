@@ -3550,7 +3550,7 @@ function DeleteProductionRecordModal({ record, siblings = [], onClose, onConfirm
   );
 }
 
-function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, onSubmit, onRemoveTask, onDeleteTask }) {
+function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, onSubmit, onDeleteTask }) {
   useModalA11y(onClose);
   const [form, setForm] = useState(() => withDerivedBbr({ ...target.schedule }));
   const initialMeta = meta || {};
@@ -3572,6 +3572,10 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const resolvedDepth = targetDescriptor ? ganttKnownDepth(targetDescriptor.depth) : undefined;
   const targetInfo = { kind: targetDescriptor?.kind || target.kind, depth: resolvedDepth };
   const customMilestone = target.kind === 'custom' && Boolean(target.customMilestone);
+  // Each individual task row shows only its own dates in the modal: a
+  // milestone shows its driving date, and a shipment row shows ETD and MIH.
+  const individualMilestoneField =
+    target.kind === 'milestone' ? ganttMilestoneDateField(target.milestoneKind) : null;
   const selfMetaKey = target.rowId ? ganttTaskMetaKey(target.project.id, target.rowId) : '';
   // Both pickers share the structural eligible rows, minus candidates that
   // would close a dependency loop. Successor choices also account for the
@@ -3653,6 +3657,10 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {target.kind === 'task'
                 ? `${target.label} · ${tr('timeline.outline.start')} ${target.schedule.startIso || '—'} → ${tr('timeline.outline.finish')} ${target.schedule.endIso || '—'}`
+                : individualMilestoneField
+                ? `${target.label} · ${individualMilestoneField.label} ${target.schedule[individualMilestoneField.key] || '—'}`
+                : target.kind === 'shipment'
+                ? `${target.label} · ETD Shipment ${target.schedule.etd || '—'} → FATP MIH ${target.schedule.mih || '—'}`
                 : `Scope: ${target.label} (${target.rowKeys.length} ${target.rowKeys.length === 1 ? 'line' : 'lines'})`}
             </p>
             {target.kind === 'milestone' && (
@@ -3719,6 +3727,48 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                   />
                 </div>
               )}
+            </div>
+          ) : individualMilestoneField ? (
+            <div>
+              <label htmlFor="gantt-task-milestone-date" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                {individualMilestoneField.label}
+              </label>
+              <input
+                id="gantt-task-milestone-date"
+                aria-label={individualMilestoneField.label}
+                type="date"
+                required
+                value={form[individualMilestoneField.key] || ''}
+                onChange={(e) => setForm({ ...form, [individualMilestoneField.key]: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
+            </div>
+          ) : target.kind === 'shipment' ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="gantt-task-etd" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">ETD Shipment</label>
+                <input
+                  id="gantt-task-etd"
+                  aria-label="ETD Shipment"
+                  type="date"
+                  required
+                  value={form.etd || ''}
+                  onChange={(e) => setForm({ ...form, etd: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              </div>
+              <div>
+                <label htmlFor="gantt-task-mih" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">FATP MIH</label>
+                <input
+                  id="gantt-task-mih"
+                  aria-label="FATP MIH"
+                  type="date"
+                  required
+                  value={form.mih || ''}
+                  onChange={(e) => setForm({ ...form, mih: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              </div>
             </div>
           ) : (
           <>
@@ -3908,15 +3958,11 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
             </div>
           </div>
 
-          {(target.kind === 'custom' ? onRemoveTask : onDeleteTask) && (
+          {onDeleteTask && (
             <div className="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
-                onClick={() => {
-                  if (target.kind === 'custom') {
-                    if (onRemoveTask) onRemoveTask(target.project.id, target.customId);
-                  } else if (onDeleteTask) onDeleteTask(target.project.id, target.rowId);
-                }}
+                onClick={() => onDeleteTask(target.project.id, target.rowId)}
                 className="px-3.5 py-2 rounded-lg font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950"
               >{tr('timeline.tasks.remove')}</button>
             </div>

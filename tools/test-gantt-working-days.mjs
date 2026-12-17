@@ -194,21 +194,23 @@ const items = [
 ];
 const plan = buildModelPhaseTaskPlan(project, items, []);
 
-check('line workstream row spans MBO start to OQC finish with Data and OK2S step rows', () => {
+check('line workstream row spans MBO start to OQC finish with all flow task rows', () => {
   const line = plan.find((r) => r.kind === 'line' && r.buildNo === 1 && r.label === 'ME11-RHS');
   assert.ok(line, 'line row missing');
   assert.equal(line.startIso, '2026-12-11');
   assert.equal(line.endIso, '2026-12-17');
   const steps = plan.filter((r) => r.kind === 'task' && r.parentId === line.id);
-  assert.equal(steps.length, 2);
-  assert.deepEqual(steps.map((r) => r.stepKey), ['data', 'ok2s']);
-  assert.deepEqual(steps.map((r) => r.label), ['Data', 'OK2S']);
+  assert.equal(steps.length, 6);
+  assert.deepEqual(steps.map((r) => r.stepKey), ['mbo', 'main', 'pct200', 'oqc', 'data', 'ok2s']);
+  assert.deepEqual(steps.map((r) => r.label), ['MBO/OK2B', 'Main Build', '200% Build', 'OQC', 'Data', 'OK2S']);
   steps.forEach((r) => {
     assert.equal(r.depth, 2);
     assert.ok(r.startIso && r.endIso && r.startIso <= r.endIso, `${r.label} dates`);
   });
-  assert.equal(steps[0].startIso, '2026-12-18');
-  assert.equal(steps[1].endIso, '2026-12-22');
+  const byKey = Object.fromEntries(steps.map((r) => [r.stepKey, r]));
+  assert.equal(byKey.mbo.startIso, '2026-12-11');
+  assert.equal(byKey.data.startIso, '2026-12-18');
+  assert.equal(byKey.ok2s.endIso, '2026-12-22');
 });
 
 check('per-build OK2S milestone sits at the last OK2S-review finish', () => {
@@ -222,8 +224,9 @@ check('dependency links follow the fixed finish-to-start chain', () => {
   const links = taskDependencyLinks(plan);
   const has = (from, to) => links.some((l) => l.fromId === from && l.toId === to);
   assert.ok(has('PRJ-XTEST-bbr', 'PRJ-XTEST-brr'), 'BBR -> BRR');
-  assert.ok(has('PRJ-XTEST-brr', 'PRJ-XTEST-build-1'), 'BRR -> 1st Build');
-  assert.ok(has('PRJ-XTEST_b1_ME11_RHS', 'PRJ-XTEST_b1_ME11_RHS-data'), 'workstream -> Data');
+  assert.ok(has('PRJ-XTEST-brr', 'PRJ-XTEST-build-1'), 'BRR -> 1st Build and Shipment');
+  assert.ok(has('PRJ-XTEST_b1_ME11_RHS', 'PRJ-XTEST_b1_ME11_RHS-mbo'), 'workstream -> MBO/OK2B');
+  assert.ok(has('PRJ-XTEST_b1_ME11_RHS-mbo', 'PRJ-XTEST_b1_ME11_RHS-main'), 'MBO/OK2B -> Main Build');
   assert.ok(has('PRJ-XTEST_b1_ME11_RHS-data', 'PRJ-XTEST_b1_ME11_RHS-ok2s'), 'Data -> OK2S review');
   assert.ok(has('PRJ-XTEST_b1_ME11_RHS-ok2s', 'PRJ-XTEST_b1_ok2s'), 'OK2S review -> build OK2S');
   assert.ok(has('PRJ-XTEST_b1_ME11_LHS-ok2s', 'PRJ-XTEST_b1_ok2s'), 'OK2S review -> build OK2S');

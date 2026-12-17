@@ -93,16 +93,16 @@ check('milestones drag with the bar pointer handlers', () => {
   assert.ok(start !== -1, 'milestone button not found');
   const win = part3.slice(start, start + 2000);
   assert.ok(win.includes('onPointerDown={handleBarPointerDown(taskRow)}'), 'milestone lacks pointer-down handler');
-  assert.ok(win.includes('onPointerUp={finishBarDrag(taskRow)}'), 'milestone lacks pointer-up finish');
+  assert.ok(win.includes('onPointerUp={finishBarGesture(taskRow)}'), 'milestone lacks pointer-up finish');
   assert.ok(win.includes('cursor-grab'), 'milestone lacks grab cursor');
   assert.ok(win.includes('openTaskModal(project, taskRow)'), 'milestone click does not open the task modal');
 });
 
 check('milestone drop shifts only the driving field per contributing line', () => {
-  const start = part3.indexOf('const finishBarDrag');
-  assert.ok(start !== -1, 'finishBarDrag not found');
+  const start = part3.indexOf('const finishBarGesture');
+  assert.ok(start !== -1, 'finishBarGesture not found');
   const win = part3.slice(start, start + 7000);
-  assert.ok(win.includes("row.kind === 'milestone'"), 'no milestone branch in finishBarDrag');
+  assert.ok(win.includes("row.kind === 'milestone'"), 'no milestone branch in finishBarGesture');
   assert.ok(win.includes('row.milestoneKind'), 'milestone branch does not read milestoneKind');
   assert.ok(win.includes('lineGateSchedule('), 'milestone branch does not load line schedules');
   assert.ok(win.includes("'bbr'") && win.includes("'brrEnd'"), 'BBR/BRR driving fields missing');
@@ -116,7 +116,7 @@ check('PBR drags via the allowlists and shifts only pbr', () => {
   assert.equal(part3.split('DRAGGABLE_MILESTONE_KINDS.includes').length - 1, 3, 'expected 3 allowlist uses (isDraggableBar, drag guard, milestone cursor)');
   assert.equal(part3.split('DRAGGABLE_MILESTONE_KINDS').length - 1, 4, 'allowlist constant must be referenced only at its definition and the 3 known sites (no Set/indexOf fourth site)');
   assert.equal(part3.split("['BBR', 'BRR', 'OK2S', 'PBR']").length - 1, 1, 'raw allowlist literal should appear only in the constant definition');
-  const start = part3.indexOf('const finishBarDrag');
+  const start = part3.indexOf('const finishBarGesture');
   const win = part3.slice(start, start + 7000);
   assert.ok(win.includes("'pbr'"), 'PBR driving field missing');
   assert.ok(win.includes("'mih', 'pbr']"), 'pbr must stay last in FIELD_ORDER');
@@ -124,18 +124,22 @@ check('PBR drags via the allowlists and shifts only pbr', () => {
 });
 
 check('drag finish warns once when a dependency link would violate', () => {
-  const start = part3.indexOf('const finishBarDrag');
+  const start = part3.indexOf('const finishBarGesture');
   const win = part3.slice(start, start + 7000);
-  assert.ok(win.includes('ganttLinkViolation('), 'finishBarDrag does not evaluate links');
-  assert.ok(win.includes('onDepWarn()'), 'finishBarDrag does not call onDepWarn');
+  assert.ok(win.includes('ganttLinkViolation('), 'finishBarGesture does not evaluate links');
+  assert.ok(win.includes('onDepWarn()'), 'finishBarGesture does not call onDepWarn');
 });
 
-check('bar, milestone and pencil clicks open the task modal', () => {
+check('bar, milestone, label and pencil clicks open the task modal', () => {
   assert.equal(
     part3.split('openTaskModal(project, taskRow)').length - 1,
-    3,
-    'expected bar + milestone + pencil openTaskModal calls'
+    4,
+    'expected bar + milestone + label + pencil openTaskModal calls'
   );
+  const labelTitle = part3.indexOf("title={tr('ganttTask.title')}");
+  assert.ok(labelTitle !== -1, 'label button not found');
+  const label = part3.slice(labelTitle - 400, labelTitle);
+  assert.ok(label.includes('openTaskModal(project, taskRow)'), 'label click does not open the task modal');
   const pencilTitle = part3.indexOf('title="Edit Schedule Dates"');
   assert.ok(pencilTitle !== -1, 'pencil button not found');
   const win = part3.slice(pencilTitle - 400, pencilTitle + 200);

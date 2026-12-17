@@ -144,7 +144,7 @@ check('each Model x phase renders its derived main-task plan', () => {
   assert.ok(ganttSrc.includes('buildModelPhaseTaskPlan('), 'the task plan builder is not called');
   assert.ok(ganttSrc.includes("tr('timeline.tasks.addParallel')"), 'the parallel-task add row is not translated');
   assert.ok(ganttSrc.includes('onAddParallelTask(project.id'), 'the add row does not save a parallel task');
-  assert.ok(ganttSrc.includes('onRemoveParallelTask(project.id'), 'custom task rows cannot be removed');
+  assert.ok(ganttSrc.includes('onDeleteTask(project.id'), 'task rows cannot be deleted');
 });
 
 check('the old grouping and conversion toggles are gone', () => {
