@@ -7,9 +7,18 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@154` (as of 2026-12-16, build `c643cb8`) |
+| Version | `@156` (as of 2026-12-17, build `3424c12`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@156` is release @156: **Task details modal and Gantt frozen column cleanup**.
+The Task details modal moves Delete task to the footer, so Delete task, Cancel
+and Save Timeline sit on one row. It uses the Dependency label, removes the
+successor picker and Progress % editing, and adds Clear manual progress for
+stored manual progress. Saving changes shows a toast with Undo, including
+dependency warnings. Gantt chart layers stay below the frozen Task column.
+(clasp created version 155, then the deployment created 156 from the same
+pushed code; the deployment serves 156, build `3424c12`.)
 
 `@154` is release @154: **Build Plan & Status gate-split timeline and task CRUD**. The timeline groups rows under one heading per gate, later rows show a translated compact gate label with the gate code and task name, and line and build-summary bars split into contiguous gate segments. The Task details modal groups its date fields by gate and edits titles, assignees, status, progress, predecessors, adjusted dates and deletion for built-in rows; custom rows keep their own edit and delete path. Bars can be moved and resized from either end, and adjusted dates update or clear the row date override. Deleted built-in rows leave the day popup task list and dependency pickers, and Undo restores the row and its links. All new labels and messages exist in English, Thai and Japanese. (clasp created version 153, then the deployment created 154 from the same pushed code; the deployment serves 154, build `c643cb8`.)
 
