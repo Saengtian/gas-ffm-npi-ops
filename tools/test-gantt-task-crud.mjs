@@ -96,18 +96,18 @@ check('every timeline row has delete, move and resize controls', () => {
   assert.ok(!view.includes('handleResizePointer'), 'separate resize move/cancel handlers survived');
   assert.ok(!view.includes('barResize'), 'separate resize state survived');
   assert.match(view, /onUpdateTaskMeta\(/, 'resize and move must save row dates');
-  assert.match(view, /data-task-delete=\{taskRow\.id\}/, 'every row needs a delete button');
+  assert.ok(!view.includes('data-task-delete'), 'row delete button must be in the task modal only');
   assert.ok(!view.includes('onRemoveParallelTask'), 'timeline still has a separate custom delete path');
   const matrixStart = viewsSrc.indexOf('function ProjectsMatrixView(');
   const matrix = viewsSrc.slice(matrixStart, viewStart);
-  assert.ok(matrix.includes('onDeleteTask={onDeleteTask}'), 'matrix view must forward onDeleteTask');
+  assert.ok(!viewsSrc.includes('onDeleteTask'), 'unused timeline delete prop survived');
   assert.ok(matrix.includes('onUpdateTaskMeta={onUpdateTaskMeta}'), 'matrix view must forward onUpdateTaskMeta');
 });
 
 check('the app saves row deletes and date changes with Undo', () => {
   assert.match(appSrc, /const handleDeleteGanttTask = \(projectId, task\) =>/, 'delete handler missing');
   assert.match(appSrc, /const handleUpdateTaskDates = \(projectId, rowId, startIso, endIso, options = \{\}\) =>/, 'date handler missing');
-  assert.match(appSrc, /onDeleteTask=\{handleDeleteGanttTask\}/, 'delete handler not wired to timeline');
+  assert.match(appSrc, /onDeleteTask=\{\(projectId, rowId\) => \{/, 'delete handler not wired to task modal');
   assert.match(appSrc, /onUpdateTaskMeta=\{handleUpdateTaskDates\}/, 'date handler not wired to timeline');
   const delStart = appSrc.indexOf('const handleDeleteGanttTask');
   const delWin = appSrc.slice(delStart, delStart + 4000);
@@ -138,7 +138,7 @@ check('saving the modal updates or clears adjusted bar dates', () => {
   assert.ok(dataSrc.includes('[field.key]: startIso'), 'milestone modal must show the override date');
   assert.ok(view.includes('startIso: depRowStartOf(taskRow)'), 'modal target must carry the shown start date');
   assert.ok(view.includes('dateOverridden: Boolean(taskRow.dateOverridden)'), 'modal target must carry the override flag');
-  const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch, successorSetup) =>');
+  const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch) =>');
   const saveWin = appSrc.slice(saveStart, saveStart + 2600);
   assert.ok(saveWin.includes('nextMetaPatch.startIso = startIso;'), 'task rows must update their saved dates');
   assert.ok(saveWin.includes('nextMetaPatch.startIso = null;'), 'schedule saves must clear stale start override');

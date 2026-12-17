@@ -1710,7 +1710,6 @@ function ProjectsMatrixView({
   onReorderParallelTask,
   onRescheduleMoves,
   onMoveParallelTask,
-  onDeleteTask,
   onUpdateTaskMeta,
   showToast,
   gateView = null,
@@ -1901,7 +1900,6 @@ function ProjectsMatrixView({
           onReorderParallelTask={onReorderParallelTask}
           onRescheduleMoves={onRescheduleMoves}
           onMoveParallelTask={onMoveParallelTask}
-          onDeleteTask={onDeleteTask}
           onUpdateTaskMeta={onUpdateTaskMeta}
           showToast={showToast}
           holidays={holidays}
@@ -2452,7 +2450,6 @@ function BuildTimelineGanttView({
   onReorderParallelTask,
   onRescheduleMoves,
   onMoveParallelTask,
-  onDeleteTask,
   onUpdateTaskMeta,
   showToast,
   holidays = [],
@@ -4047,25 +4044,6 @@ function BuildTimelineGanttView({
                                     className="p-0.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 transition-colors"
                                   >
                                     <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                ) : null}
-                                {onDeleteTask ? (
-                                  <button
-                                    type="button"
-                                    data-task-delete={taskRow.id}
-                                    onClick={() =>
-                                      onDeleteTask(project.id, {
-                                        rowId: taskRow.id,
-                                        kind: taskRow.kind,
-                                        label: rowLabel,
-                                        customId: taskRow.customId
-                                      })
-                                    }
-                                    title={tr('timeline.tasks.remove')}
-                                    aria-label={`${tr('timeline.tasks.remove')} ${rowLabel}`}
-                                    className="p-0.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 ) : null}
                               </span>

@@ -4981,34 +4981,6 @@ function ganttCycleSafePredecessorOptions(rows, targetRowId, targetRowKeys, targ
 }
 
 /**
- * Successor-picker options with circular choices removed, using the
- * predecessor picked in the same dialog so a combined edit cannot loop.
- */
-function ganttCycleSafeSuccessorOptions(
-  rows,
-  targetRowId,
-  targetRowKeys,
-  targetInfo,
-  meta,
-  projectId,
-  chosenPredecessorKey
-) {
-  const options = ganttPredecessorOptions(rows, targetRowId, targetRowKeys, targetInfo);
-  const selfKey = ganttTaskMetaKey(projectId, targetRowId);
-  if (!selfKey) return options;
-  const effective = { ...(meta || {}) };
-  if (chosenPredecessorKey) {
-    effective[selfKey] = { ...(effective[selfKey] || {}), predecessorKey: chosenPredecessorKey };
-  } else {
-    delete effective[selfKey];
-  }
-  return options.filter((row) => {
-    const candidateKey = ganttTaskMetaKey(projectId, row.rowId);
-    return !candidateKey || !ganttWouldCreateDependencyCycle(effective, projectId, selfKey, candidateKey);
-  });
-}
-
-/**
  * True when a successor starts strictly before its predecessor finishes — the
  * warn-only dependency check. Missing dates never warn.
  */
@@ -12860,7 +12832,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addParallel': 'Add parallel task',
     'timeline.tasks.addMilestone': 'Add milestone',
     'timeline.tasks.titlePlaceholder': 'Parallel task name…',
-    'timeline.tasks.remove': 'Remove parallel task',
+    'timeline.tasks.remove': 'Delete task',
     'timeline.tasks.addBelow': 'Add task below',
     'timeline.tasks.addSubtask': 'Add subtask',
     'timeline.tasks.move': 'Drag to reorder',
@@ -12896,14 +12868,11 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.milestoneDate': 'Milestone date',
     'ganttTask.assignee': 'Assignee',
     'ganttTask.status': 'Status',
-    'ganttTask.progress': 'Progress %',
-    'ganttTask.predecessor': 'Predecessor task',
+    'ganttTask.predecessor': 'Dependency',
     'ganttTask.noPredecessor': 'None',
-    'ganttTask.successor': 'Successor tasks',
-    'ganttTask.noSuccessorOptions': 'No other task available',
-    'ganttTask.depWarn': 'This task starts before its predecessor finishes.',
-    'ganttTask.missingPredecessor': 'Missing predecessor',
-    'ganttTask.excludedPredecessor': 'Excluded predecessor',
+    'ganttTask.depWarn': 'This task starts before its dependency finishes.',
+    'ganttTask.missingPredecessor': 'Missing dependency',
+    'ganttTask.excludedPredecessor': 'Excluded dependency',
     'ganttTask.milestoneNote': 'Note: milestone edits apply to the first contributing line only.',
     'ganttTask.assigneeName': 'Assignee name',
     'ganttTask.deleted': 'Deleted "{label}"',
@@ -12916,7 +12885,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.float': 'Float',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'The shaded rose column marks Today ({date}).',
-    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to edit the task and its dates. Drag a bar to move it; drag either bar edge to resize it. Use the trash button on a row to delete the task.',
+    'timeline.footer.help': 'Each row is one main task of the Model × phase plan; bar colour follows the linked gate\'s sign-off and the fill shows its progress. Click a bar or milestone diamond to edit the task and its dates. Drag a bar to move it; drag either bar edge to resize it. Click a task name to open Task details; use Delete task there to delete the task.',
     'tasks.itemsNotDone': 'items not yet Done',
     'tasks.openNoCategory': 'Open items without a category — click to filter',
     'tasks.openItemTitle': '{count} open {category} · click to filter',
@@ -14056,7 +14025,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addParallel': 'เพิ่มงานขนาน',
     'timeline.tasks.addMilestone': 'เพิ่มเหตุการณ์สำคัญ',
     'timeline.tasks.titlePlaceholder': 'ชื่องานขนาน…',
-    'timeline.tasks.remove': 'ลบงานขนาน',
+    'timeline.tasks.remove': 'ลบงาน',
     'timeline.tasks.addBelow': 'เพิ่มงานด้านล่าง',
     'timeline.tasks.addSubtask': 'เพิ่มงานย่อย',
     'timeline.tasks.move': 'ลากเพื่อจัดลำดับใหม่',
@@ -14092,14 +14061,11 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.milestoneDate': 'วันที่เหตุการณ์สำคัญ',
     'ganttTask.assignee': 'ผู้รับผิดชอบ',
     'ganttTask.status': 'สถานะ',
-    'ganttTask.progress': 'ความคืบหน้า %',
-    'ganttTask.predecessor': 'งานก่อนหน้า',
+    'ganttTask.predecessor': 'การพึ่งพา',
     'ganttTask.noPredecessor': 'ไม่มี',
-    'ganttTask.successor': 'งานถัดไป',
-    'ganttTask.noSuccessorOptions': 'ไม่มีงานอื่นให้เลือก',
-    'ganttTask.depWarn': 'งานนี้เริ่มก่อนงานก่อนหน้าจะเสร็จ',
-    'ganttTask.missingPredecessor': 'ไม่พบงานก่อนหน้า',
-    'ganttTask.excludedPredecessor': 'งานก่อนหน้าที่ถูกยกเว้น',
+    'ganttTask.depWarn': 'งานนี้เริ่มก่อนงานที่พึ่งพาจะเสร็จ',
+    'ganttTask.missingPredecessor': 'ไม่พบการพึ่งพา',
+    'ganttTask.excludedPredecessor': 'การพึ่งพาที่ถูกยกเว้น',
     'ganttTask.milestoneNote': 'หมายเหตุ: การแก้ไขหลักไมล์จะมีผลกับบรรทัดแรกที่เกี่ยวข้องเท่านั้น',
     'ganttTask.assigneeName': 'ชื่อผู้รับผิดชอบ',
     'ganttTask.deleted': 'ลบ "{label}" แล้ว',
@@ -14112,7 +14078,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.float': 'เวลาเผื่อ',
     'timeline.outline.pct': '%',
     'timeline.footer.today': 'แถบสีชมพูที่แรเงาคือวันนี้ ({date})',
-    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อแก้ไขงานและวันที่ ลากแท่งเพื่อย้าย ลากขอบแท่งเพื่อปรับขนาด ใช้ปุ่มถังขยะที่แถวเพื่อลบงาน',
+    'timeline.footer.help': 'แต่ละแถวคืองานหลักของแผน Model × phase สีแท่งตามการลงนามของเกตที่เชื่อมโยง และการเติมสีคือความคืบหน้า คลิกแท่งหรือเพชรเพื่อแก้ไขงานและวันที่ ลากแท่งเพื่อย้าย ลากขอบแท่งเพื่อปรับขนาด คลิกชื่องานเพื่อเปิดรายละเอียดงาน แล้วใช้ปุ่มลบงานที่นั่น',
     'tasks.itemsNotDone': 'รายการที่ยังไม่เสร็จ',
     'tasks.openNoCategory': 'รายการที่ยังไม่จัดหมวดหมู่ — คลิกเพื่อกรอง',
     'tasks.openItemTitle': 'เปิดอยู่ {count} รายการ {category} · คลิกเพื่อกรอง',
@@ -15252,7 +15218,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addParallel': '並行タスクを追加',
     'timeline.tasks.addMilestone': 'マイルストーンを追加',
     'timeline.tasks.titlePlaceholder': '並行タスク名…',
-    'timeline.tasks.remove': '並行タスクを削除',
+    'timeline.tasks.remove': 'タスクを削除',
     'timeline.tasks.addBelow': '下にタスクを追加',
     'timeline.tasks.addSubtask': 'サブタスクを追加',
     'timeline.tasks.move': 'ドラッグで並べ替え',
@@ -15288,14 +15254,11 @@ const LANGUAGE_MESSAGES = {
     'ganttTask.milestoneDate': 'マイルストーン日',
     'ganttTask.assignee': '担当者',
     'ganttTask.status': 'ステータス',
-    'ganttTask.progress': '進捗 %',
-    'ganttTask.predecessor': '前のタスク',
+    'ganttTask.predecessor': '依存関係',
     'ganttTask.noPredecessor': 'なし',
-    'ganttTask.successor': '後続タスク',
-    'ganttTask.noSuccessorOptions': '選択できる他のタスクはありません',
-    'ganttTask.depWarn': 'このタスクは前のタスクの終了前に始まります。',
-    'ganttTask.missingPredecessor': '見つからない前のタスク',
-    'ganttTask.excludedPredecessor': '除外された前のタスク',
+    'ganttTask.depWarn': 'このタスクは依存関係の終了前に始まります。',
+    'ganttTask.missingPredecessor': '見つからない依存関係',
+    'ganttTask.excludedPredecessor': '除外された依存関係',
     'ganttTask.milestoneNote': '注記：マイルストーンの編集は、対象の最初のラインにのみ適用されます。',
     'ganttTask.assigneeName': '担当者名',
     'ganttTask.deleted': '「{label}」を削除しました',
@@ -15308,7 +15271,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.outline.float': '余裕日数',
     'timeline.outline.pct': '%',
     'timeline.footer.today': '網掛けのローズ色の列は今日（{date}）です。',
-    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックするとタスクと日付を編集できます。バーをドラッグすると移動、バーの端をドラッグするとサイズを変更できます。行のごみ箱ボタンでタスクを削除します。',
+    'timeline.footer.help': '各行は Model × phase 計画のメイン・タスクです。バーの色は連携ゲートの署名状況、塗りは進捗を示します。バーまたはマイルストーンをクリックするとタスクと日付を編集できます。バーをドラッグすると移動、バーの端をドラッグするとサイズを変更できます。タスク名をクリックしてタスクの詳細を開き、そこにある「タスクを削除」でタスクを削除します。',
     'tasks.itemsNotDone': '未完了の項目',
     'tasks.openNoCategory': '未分類の項目 — クリックで絞り込み',
     'tasks.openItemTitle': '未完了の {category} {count} 件 · クリックで絞り込み',

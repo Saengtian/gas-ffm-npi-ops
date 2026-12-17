@@ -2956,9 +2956,9 @@ function App() {
 
   const handleDragReschedule = (projectId, moves) => applyScheduleMoves(projectId, moves);
 
-  // Per-row Gantt task meta (assignee/status/progress/predecessor), keyed like
-  // scheduleOverrides. Patch fields set to null/undefined/'' are deleted
-  // (progressPct: 0 is a real value and stays); an entry left empty is dropped.
+  // Per-row Gantt task meta (assignee/status/dependency/title/dates), keyed like
+  // scheduleOverrides. Patch fields set to null/undefined/'' are deleted;
+  // an entry left empty is dropped.
   const handleSaveTaskMeta = (projectId, rowId, patch) => {
     const key = ganttTaskMetaKey(projectId, rowId);
     if (!key || !patch || typeof patch !== 'object') return;
@@ -2966,16 +2966,6 @@ function App() {
       const next = { ...prev };
       const entry = { ...(next[key] || {}) };
       Object.entries(patch).forEach(([field, value]) => {
-        if (field === 'progressPct') {
-          if (value === null || value === undefined || value === '') {
-            delete entry.progressPct;
-          } else {
-            const pct = Math.min(100, Math.max(0, Math.round(Number(value))));
-            if (Number.isFinite(pct)) entry.progressPct = pct;
-            else delete entry.progressPct;
-          }
-          return;
-        }
         if (value === null || value === undefined || value === '') delete entry[field];
         else entry[field] = value;
       });
@@ -3076,33 +3066,6 @@ function App() {
     });
   };
 
-  // Successor setup: each selected candidate stores this task as its
-  // predecessor. A candidate that used to point here but is no longer selected
-  // loses that link; unrelated candidates are left alone.
-  const handleSetTaskSuccessors = (projectId, rowId, candidateKeys, selectedKeys) => {
-    const selfKey = ganttTaskMetaKey(projectId, rowId);
-    if (!selfKey || !Array.isArray(candidateKeys)) return;
-    const prefix = `${projectId}::`;
-    const candidates = new Set(
-      candidateKeys.filter((key) => typeof key === 'string' && key.indexOf(prefix) === 0 && key !== selfKey && key.slice(prefix.length))
-    );
-    const selected = new Set((Array.isArray(selectedKeys) ? selectedKeys : []).filter((key) => candidates.has(key)));
-    setGanttTaskMeta((prev) => {
-      const next = { ...prev };
-      candidates.forEach((key) => {
-        const entry = { ...(next[key] || {}) };
-        if (selected.has(key)) {
-          if (ganttWouldCreateDependencyCycle(next, projectId, selfKey, key)) return;
-          entry.predecessorKey = selfKey;
-        } else if (entry.predecessorKey === selfKey) delete entry.predecessorKey;
-        else return;
-        if (Object.keys(entry).length) next[key] = entry;
-        else delete next[key];
-      });
-      return normalizeGanttTaskMeta(next);
-    });
-  };
-
   // Drawn dependency link: the target task stores the source task as its
   // predecessor, the same field the task dialog edits. A link that would close
   // a loop (the source already depends on the target) is rejected. A valid link
@@ -3156,7 +3119,7 @@ function App() {
   // warn-only dependency check — the saved row's incoming link and any
   // dependent's link against the saved row's new finish. Nothing is blocked;
   // render-time badges (Task 6) are the exact backstop.
-  const handleSaveTask = (target, scheduleForm, metaPatch, successorSetup) => {
+  const handleSaveTask = (target, scheduleForm, metaPatch) => {
     const projectId = target.project.id;
     let keepDateOverride = false;
     if (target.kind === 'custom') {
@@ -3207,9 +3170,6 @@ function App() {
       }
       handleSaveTaskMeta(projectId, target.rowId, nextMetaPatch);
     }
-    if (target.rowId && successorSetup) {
-      handleSetTaskSuccessors(projectId, target.rowId, successorSetup.candidateKeys, successorSetup.selectedKeys);
-    }
     let newStart = null;
     let newFinish = null;
     if (target.kind === 'custom' || target.kind === 'task') {
@@ -3259,27 +3219,6 @@ function App() {
     if (!violated && selfKey && newFinish) {
       violated = descriptors.some(
         (d) => d.predecessorKey === selfKey && ganttLinkViolation(d.startIso, newFinish)
-      );
-    }
-    if (!violated && newFinish && successorSetup && Array.isArray(successorSetup.selectedKeys)) {
-      const effectiveMeta = { ...ganttTaskMeta };
-      if (selfKey) {
-        if (predKey) effectiveMeta[selfKey] = { ...(effectiveMeta[selfKey] || {}), predecessorKey: predKey };
-        else if (effectiveMeta[selfKey]) {
-          const rest = { ...effectiveMeta[selfKey] };
-          delete rest.predecessorKey;
-          effectiveMeta[selfKey] = rest;
-        }
-      }
-      const picked = new Set(successorSetup.selectedKeys);
-      violated = descriptors.some(
-        (d) => {
-          if (!picked.has(ganttTaskMetaKey(projectId, d.rowId))) return false;
-          if (selfKey && ganttWouldCreateDependencyCycle(effectiveMeta, projectId, selfKey, ganttTaskMetaKey(projectId, d.rowId))) {
-            return false;
-          }
-          return ganttLinkViolation(d.startIso, newFinish);
-        }
       );
     }
     if (violated) showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
@@ -6041,7 +5980,6 @@ function App() {
                     onAddParallelTask={handleAddParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
                     onMoveParallelTask={handleMoveParallelTask}
-                    onDeleteTask={handleDeleteGanttTask}
                     onUpdateTaskMeta={handleUpdateTaskDates}
                     showToast={showToast}
                     gateView={gateDossierView}
@@ -6454,8 +6392,8 @@ function App() {
           siblingRows={editingScheduleTarget.siblingRows || []}
           teamMembers={teamMembers}
           onClose={() => setEditingScheduleTarget(null)}
-          onSubmit={(scheduleForm, metaPatch, successorSetup) =>
-            handleSaveTask(editingScheduleTarget, scheduleForm, metaPatch, successorSetup)
+          onSubmit={(scheduleForm, metaPatch) =>
+            handleSaveTask(editingScheduleTarget, scheduleForm, metaPatch)
           }
           onDeleteTask={(projectId, rowId) => {
             setEditingScheduleTarget(null);

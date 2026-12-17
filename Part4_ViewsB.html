@@ -3560,9 +3560,6 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   );
   const [assigneeName, setAssigneeName] = useState(initialMeta.assignee || defaultAssignee.assignee);
   const [status, setStatus] = useState(initialMeta.status || '');
-  const [progressText, setProgressText] = useState(
-    initialMeta.progressPct != null ? String(initialMeta.progressPct) : ''
-  );
   const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
   const [taskTitle, setTaskTitle] = useState(
     initialMeta.title || (target.kind === 'custom' ? target.schedule?.title || '' : target.label || '')
@@ -3576,10 +3573,8 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   // milestone shows its driving date, and a shipment row shows ETD and MIH.
   const individualMilestoneField =
     target.kind === 'milestone' ? ganttMilestoneDateField(target.milestoneKind) : null;
-  const selfMetaKey = target.rowId ? ganttTaskMetaKey(target.project.id, target.rowId) : '';
-  // Both pickers share the structural eligible rows, minus candidates that
-  // would close a dependency loop. Successor choices also account for the
-  // predecessor picked above in this dialog.
+  // Picker candidates share the structural eligible rows, minus candidates
+  // that would close a dependency loop.
   const cycleMeta = ganttMetaFromDescriptorRows(siblingRows || [], target.project.id);
   const predecessorOptions = ganttCycleSafePredecessorOptions(
     siblingRows || [],
@@ -3588,20 +3583,6 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
     targetInfo,
     cycleMeta,
     target.project.id
-  );
-  const successorOptions = ganttCycleSafeSuccessorOptions(
-    siblingRows || [],
-    target.rowId,
-    targetRowKeys,
-    targetInfo,
-    cycleMeta,
-    target.project.id,
-    predecessorKey
-  );
-  const [successorKeys, setSuccessorKeys] = useState(() =>
-    successorOptions
-      .filter((s) => selfMetaKey && s.predecessorKey === selfMetaKey)
-      .map((s) => ganttTaskMetaKey(target.project.id, s.rowId))
   );
   const predecessorMissing = Boolean(
     predecessorKey &&
@@ -3621,23 +3602,9 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
       assigneeId: assigneeId || null,
       assignee: assigneeName.trim() || null,
       status: status || null,
-      progressPct: null,
       predecessorKey: predecessorKey === '' ? null : predecessorKey
     };
-    if (progressText.trim() !== '') {
-      const pct = Math.min(100, Math.max(0, Math.round(Number(progressText))));
-      metaPatch.progressPct = Number.isFinite(pct) ? pct : null;
-    }
-    const allowedSuccessorKeys = new Set(
-      successorOptions.map((s) => ganttTaskMetaKey(target.project.id, s.rowId))
-    );
-    const successorSetup = target.rowId
-      ? {
-          candidateKeys: [...allowedSuccessorKeys],
-          selectedKeys: successorKeys.filter((key) => allowedSuccessorKeys.has(key))
-        }
-      : null;
-    onSubmit(form, metaPatch, successorSetup);
+    onSubmit(form, metaPatch);
   };
 
   return (
@@ -3899,19 +3866,6 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
               </select>
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.progress')}</label>
-              <input
-                aria-label={tr('ganttTask.progress')}
-                type="number"
-                min="0"
-                max="100"
-                step="1"
-                value={progressText}
-                onChange={(e) => setProgressText(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
-            <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.predecessor')}</label>
               <select
                 aria-label={tr('ganttTask.predecessor')}
@@ -3929,32 +3883,6 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                   <option key={s.rowId} value={ganttTaskMetaKey(target.project.id, s.rowId)}>{s.displayLabel || s.label}</option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.successor')}</label>
-              <div className="max-h-28 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 p-2 space-y-1">
-                {successorOptions.length ? successorOptions.map((s) => {
-                  const optionKey = ganttTaskMetaKey(target.project.id, s.rowId);
-                  const checked = successorKeys.includes(optionKey);
-                  return (
-                    <label key={s.rowId} className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setSuccessorKeys((prev) =>
-                            checked ? prev.filter((key) => key !== optionKey) : [...prev, optionKey]
-                          )
-                        }
-                        className="h-3.5 w-3.5 accent-indigo-600"
-                      />
-                      <span className="truncate">{s.displayLabel || s.label}</span>
-                    </label>
-                  );
-                }) : (
-                  <span className="text-slate-500 dark:text-slate-400">{tr('ganttTask.noSuccessorOptions')}</span>
-                )}
-              </div>
             </div>
           </div>
 

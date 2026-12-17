@@ -55,20 +55,19 @@ const api = new Function(
     extractOptional(dataSrc, 'ganttWouldCreateDependencyCycle'),
     extractOptional(dataSrc, 'ganttMetaFromDescriptorRows'),
     extractOptional(dataSrc, 'ganttCycleSafePredecessorOptions'),
-    extractOptional(dataSrc, 'ganttCycleSafeSuccessorOptions'),
     extractOptional(dataSrc, 'ganttSummaryWarnBounds'),
     extractOptional(dataSrc, 'ganttMilestoneWarnIso'),
     extractOptional(dataSrc, 'ganttKnownDepth'),
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
     extractOptional(dataSrc, 'ganttPredecessorOptions'),
     extractOptional(dataSrc, 'projectDeletionImpact'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttCycleSafeSuccessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttCycleSafeSuccessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
+  defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
   ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
@@ -271,7 +270,6 @@ check('ganttTask i18n keys exist in all three dictionaries', () => {
     'ganttTask.title',
     'ganttTask.assignee',
     'ganttTask.status',
-    'ganttTask.progress',
     'ganttTask.predecessor',
     'ganttTask.noPredecessor',
     'ganttTask.depWarn',
@@ -288,14 +286,15 @@ check('ganttTask i18n keys exist in all three dictionaries', () => {
   assert.equal(dataSrc.split(`'timeline.tasks.remove':`).length - 1, 3, 'timeline.tasks.remove reused ×3');
 });
 
-check('task modal renders assignee/status/progress/predecessor sections', () => {
+check('task modal renders assignee/status/predecessor sections and no progress field', () => {
   const modal = modalSlice();
   assert.ok(modal.includes('defaultGanttAssignee('), 'assignee does not default via defaultGanttAssignee');
   assert.ok(modal.includes('TASK_STATUS_OPTIONS'), 'status select does not use TASK_STATUS_OPTIONS');
-  assert.ok(modal.includes('progressPct: null'), 'empty progress does not patch progressPct: null');
+  assert.ok(!modal.includes('ganttTask.progress'), 'progress field must be removed from the modal');
+  assert.ok(!modal.includes('progressPct'), 'modal save must not patch progressPct');
   assert.ok(modal.includes("predecessorKey === '' ? null"), "'' predecessor does not patch predecessorKey: null");
   assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'predecessor options do not come from the cycle-safe predecessor filter');
-  for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.progress', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
+  for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
     assert.ok(modal.includes(`tr('${key}')`), `modal does not render ${key}`);
   }
 });
@@ -710,45 +709,17 @@ check('M5: assignee select and name input have distinct, associated labels', () 
   assert.ok(!modal.includes("aria-label={tr('ganttTask.assignee')}"), 'duplicate assignee aria-labels remain');
 });
 
-check('successor setup: modal lists eligible successors and saves checked rows', () => {
+check('successor tasks picker is removed', () => {
   for (const key of ['ganttTask.successor', 'ganttTask.noSuccessorOptions']) {
     const count = dataSrc.split(`'${key}':`).length - 1;
-    assert.equal(count, 3, `${key} should exist in en/th/ja (found ${count})`);
+    assert.equal(count, 0, `${key} should be removed from all dictionaries`);
   }
   const modal = modalSlice();
-  assert.ok(modal.includes("tr('ganttTask.successor')"), 'modal does not render the successor label');
-  assert.ok(modal.includes('successorOptions'), 'modal does not derive successor candidates');
-  assert.ok(modal.includes('successorKeys'), 'modal does not keep the selected successors');
-  assert.ok(modal.includes('type="checkbox"'), 'successor picker does not use checkboxes');
-  assert.ok(modal.includes('candidateKeys') && modal.includes('selectedKeys'), 'modal does not pass the successor setup');
-  assert.ok(part2Src.includes('handleSetTaskSuccessors(projectId, target.rowId'), 'handleSaveTask does not save successors');
-  const start = part2Src.indexOf('const handleSetTaskSuccessors');
-  assert.ok(start !== -1, 'handleSetTaskSuccessors not found');
-  const end = part2Src.indexOf('// Task modal save', start);
-  const factory = new Function(
-    'ganttTaskMetaKey',
-    'normalizeGanttTaskMeta',
-    'ganttWouldCreateDependencyCycle',
-    'setGanttTaskMeta',
-    `${part2Src.slice(start, end)}; return handleSetTaskSuccessors;`
-  );
-  let stored = {
-    'P1::R2': { assignee: 'Ann', predecessorKey: 'P1::R1' },
-    'P1::R3': { predecessorKey: 'P1::R1' },
-    'P1::R4': { status: 'To Do' }
-  };
-  const setMeta = (updater) => { stored = updater(stored); };
-  const save = factory(ganttTaskMetaKey, normalizeGanttTaskMeta, ganttWouldCreateDependencyCycle, setMeta);
-  save('P1', 'R1', ['P1::R2', 'P1::R3', 'P1::R4'], ['P1::R3', 'P1::R4']);
-  assert.equal(stored['P1::R2'].predecessorKey, undefined, 'unchecked successor keeps no link');
-  assert.equal(stored['P1::R2'].assignee, 'Ann', 'unchecked successor keeps other fields');
-  assert.equal(stored['P1::R3'].predecessorKey, 'P1::R1', 'checked successor links back');
-  assert.equal(stored['P1::R4'].predecessorKey, 'P1::R1', 'new successor gets the link');
-  assert.equal(stored['P1::R4'].status, 'To Do', 'new successor keeps its fields');
-  stored = { 'P1::R1': { predecessorKey: 'P1::R2' }, 'P1::R2': { status: 'To Do' } };
-  save('P1', 'R1', ['P1::R2'], ['P1::R2']);
-  assert.equal(stored['P1::R2'].predecessorKey, undefined, 'circular successor link must be rejected');
-  assert.equal(stored['P1::R2'].status, 'To Do', 'rejected successor keeps other fields');
+  assert.ok(!modal.includes("ganttTask.successor"), 'modal still renders the successor label');
+  assert.ok(!modal.includes('successorOptions'), 'modal still derives successor candidates');
+  assert.ok(!modal.includes('successorKeys'), 'modal still keeps selected successors');
+  assert.ok(!part2Src.includes('handleSetTaskSuccessors'), 'successor save handler survived');
+  assert.ok(!modal.includes('successorSetup'), 'modal still passes the successor setup');
 });
 
 check('dependency lines can be drawn by dragging a bar handle and snap to target rows', () => {
@@ -1068,7 +1039,7 @@ check('deleting custom tasks and milestones offers Undo that restores order and 
   assert.deepEqual(lists.P1.map((item) => item.id), ['custom-a', 'custom-m', 'custom-b'], 'Undo must restore the milestone');
 });
 
-check('modal pickers reject circular predecessors and successors', () => {
+check('modal picker rejects circular predecessors', () => {
   const rows = [
     { rowId: 'A', label: 'A', rowKeys: [] },
     { rowId: 'B', label: 'B', rowKeys: [], predecessorKey: 'P1::A' },
@@ -1080,18 +1051,9 @@ check('modal pickers reject circular predecessors and successors', () => {
   assert.ok(!preds.includes('B'), 'direct cycle predecessor not rejected');
   assert.ok(!preds.includes('C'), 'indirect cycle predecessor not rejected');
   assert.ok(preds.includes('D'), 'valid predecessor removed');
-  const succs = ganttCycleSafeSuccessorOptions(rows, 'C', [], { kind: 'custom' }, meta, 'P1', 'P1::B').map((r) => r.rowId);
-  assert.ok(!succs.includes('B'), 'direct cycle successor not rejected');
-  assert.ok(!succs.includes('A'), 'indirect cycle successor not rejected');
-  assert.ok(succs.includes('D'), 'valid successor removed');
-  const chosen = ganttCycleSafeSuccessorOptions(rows, 'D', [], { kind: 'custom' }, meta, 'P1', 'P1::B').map((r) => r.rowId);
-  assert.ok(!chosen.includes('B'), 'chosen predecessor offered as successor');
   const modal = modalSlice();
   assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'modal does not filter circular predecessors');
-  assert.ok(modal.includes('ganttCycleSafeSuccessorOptions('), 'modal does not filter circular successors');
-  assert.ok(modal.includes('allowedSuccessorKeys'), 'modal does not drop cyclic checked successors on submit');
   assert.ok(part2Src.includes('ganttWouldCreateDependencyCycle(prev, projectId, entry.predecessorKey, key)'), 'meta save has no cycle guard');
-  assert.ok(part2Src.includes('ganttWouldCreateDependencyCycle(next, projectId, selfKey, key)'), 'successor save has no cycle guard');
 });
 
 check('milestone diamonds start dependency links with the same handle', () => {
