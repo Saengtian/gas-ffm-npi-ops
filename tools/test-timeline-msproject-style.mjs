@@ -101,7 +101,8 @@ check('a Compact Config row takes its weakest line, not an average', () => {
 });
 
 check('rows slim to h-9 and bars flatten to h-4', () => {
-  assert.ok(ganttSrc.includes('relative h-9 flex-1'), 'the row canvas is not h-9');
+  assert.ok(ganttSrc.includes('relative isolate h-9 flex-1'), 'the row canvas must be h-9 and isolate its chart layers');
+  assert.ok(ganttSrc.includes('sticky left-0 z-20 bg-white'), 'the frozen task cell must sit above chart layers');
   assert.ok(!ganttSrc.includes('relative h-12 flex-1'), 'an h-12 row canvas survived');
   assert.ok(ganttSrc.includes('top-2.5 h-4'), 'the flat bar geometry is missing');
   assert.ok(!ganttSrc.includes('top-2.5 h-7'), 'an old h-7 bar survived');

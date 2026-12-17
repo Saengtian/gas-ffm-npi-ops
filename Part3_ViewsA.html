@@ -3648,7 +3648,7 @@ function BuildTimelineGanttView({
                       gIdx > 0 ? 'border-t-2 border-slate-300 dark:border-slate-700' : ''
                     }`}
                   >
-                    <div className="w-[280px] shrink-0 px-2 py-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 flex items-center justify-between gap-2">
+                    <div className="w-[280px] shrink-0 px-2 py-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-slate-100/95 dark:bg-slate-800/95 flex items-center justify-between gap-2">
                       <div className="min-w-0 flex items-center gap-1.5">
                         <button
                           type="button"
@@ -3818,7 +3818,7 @@ function BuildTimelineGanttView({
                             dragOverRowId === taskRow.id ? ' bg-indigo-100/70 dark:bg-indigo-900/40' : ''
                           }${isCritical ? ' bg-rose-50/50 dark:bg-rose-950/25' : ''}`}
                         >
-                          <div className="w-[280px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-white dark:bg-slate-900 flex items-center">
+                          <div className="w-[280px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-white dark:bg-slate-900 flex items-center">
                             <div className={`${TIMELINE_FROZEN_GRID} w-full text-[11px] text-slate-600 dark:text-slate-300`}>
                               {taskRow.kind === 'custom' && onReorderParallelTask ? (
                                 <button
@@ -4051,7 +4051,7 @@ function BuildTimelineGanttView({
                           </div>
 
                           <div
-                            className="relative h-9 flex-1"
+                            className="relative isolate h-9 flex-1"
                             data-gantt-chart={project.id}
                             style={{ width: `${chartWidthPx}px` }}
                           >
@@ -4236,7 +4236,7 @@ function BuildTimelineGanttView({
                           insertDraft.projectId === project.id &&
                           insertDraft.afterRowId === taskRow.id && (
                             <div className="flex border-b border-dashed border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40">
-                              <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-indigo-50/95 dark:bg-indigo-950/95 flex items-center">
+                              <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-indigo-50/95 dark:bg-indigo-950/95 flex items-center">
                                 <input
                                   type="text"
                                   autoFocus
@@ -4421,7 +4421,7 @@ function BuildTimelineGanttView({
                           }
                           setSelectedDepLink(null);
                         }}
-                        className="absolute z-30 -translate-x-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-300 text-xs font-bold leading-none shadow hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
+                        className="absolute z-10 -translate-x-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-300 text-xs font-bold leading-none shadow hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
                         style={{ left: `${GANTT_CHART_LEFT_PX + selectedMetaLink.labelX}px`, top: `${selectedMetaLink.labelY}px` }}
                       >
                         ×
@@ -4433,7 +4433,7 @@ function BuildTimelineGanttView({
                   {/* Add a parallel task row for this Model × phase */}
                   {!isCollapsed && onAddParallelTask && (
                     <div className="flex border-b border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
-                      <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 flex items-center gap-1.5">
+                      <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-slate-50/95 dark:bg-slate-800/95 flex items-center gap-1.5">
                         <input
                           type="text"
                           value={newTaskDrafts[project.id]?.title || ''}
