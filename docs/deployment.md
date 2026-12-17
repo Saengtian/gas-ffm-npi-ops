@@ -7,9 +7,19 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@156` (as of 2026-12-17, build `3424c12`) |
+| Version | `@164` (as of 2026-12-17, build `2ecc4b6`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@164` is release @164: **Removed Gantt task copy selection**. Build Timeline tasks no longer show copy checkboxes, Copy selected or Cancel selection controls, or the copy hint, and Ctrl+drag task copy is removed. The copy helpers and labels are gone. Deployed from commit `13a9d1f`. (clasp created version 164, then the deployment was updated to 164 from the same pushed code; the deployment serves 164, build `2ecc4b6`.)
+
+`@163` is release @163: **Gantt copy selection with cancel and scope auto-clear**. Build Timeline tasks can be ticked for copy, copied in one click, or cleared with Cancel selection. The selection clears when the Side filter or project scope changes. Deployed from the working build after commit `e18ee57`. (clasp created version 163, then the deployment was updated to 163 from the same pushed code; the deployment serves 163, build `fc202da`.)
+
+`@162` is release @162: **Dependency lines clear of task bars at month zoom**. Gantt dependency exit segments now start past the predecessor's rendered bar edge (min-width fix + 12 px margin), so lines no longer cross task bars at Month zoom. Deployed from commit `7e76807`. (clasp created version 161, then the deployment created 162 from the same pushed code; the deployment serves 162, build `72420bc`.)
+
+`@160` is release @160: **Multiple dependencies per Gantt task**. A task can now list more than one predecessor in the Task details modal; dependency lines, drag warnings, badges and critical-path handling render every stored link, and cycle checks walk all predecessors. Undo and delete restore the saved link sets without overwriting other links. Deployed from commit `00be9e0`. (clasp created version 159, then the deployment created 160 from the same pushed code; the deployment serves 160, build `2f733e5`.)
+
+`@158` is release @158: **Gantt task bar widths and Ctrl+drag task copy**. Task bars keep their date width at Month, Week and Day zoom (the bar padding moved onto the label span), so a one-day bar stays narrow and dependency lines meet the bar edge. Ctrl+drag on a bar copies the selected tasks (checkboxes in the Task column) as custom rows shifted by the dragged days. Copies keep their order, hierarchy between selected rows and milestone kind, land after the selected block, and show a toast with Undo. Deployed from commit `b9ad721`. (clasp created version 157, then the deployment created 158 from the same pushed code; the deployment serves 158, build `d5367d9`.)
 
 `@156` is release @156: **Task details modal and Gantt frozen column cleanup**.
 The Task details modal moves Delete task to the footer, so Delete task, Cancel

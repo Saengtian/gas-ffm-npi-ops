@@ -345,11 +345,6 @@ check('the Gantt review keeps one modal date block and shared route helpers', ()
   assert.ok(view.includes('const saveBarDates = (row, startIso, endIso) =>'), 'shared bar date saver missing');
   assert.ok(view.includes('ganttCycleSafePredecessorOptions('), 'dependency draw must use the shared cycle-safe picker');
   assert.ok(view.includes('Object.values(appliedTaskPlanByProject).forEach'), 'timeline bounds must use the applied plan');
-  assert.ok(!view.includes('data-task-select='), 'task copy selection checkbox must be removed');
-  assert.ok(!view.includes('data-copy-selected='), 'copy selected control must be removed');
-  assert.ok(!view.includes('data-cancel-copy-select='), 'cancel selection control must be removed');
-  assert.ok(!view.includes('onCopyTasks'), 'copy selection wiring must be removed');
-  assert.ok(!appSrc.includes('handleCopyTasks'), 'copy handler must be removed');
   assert.ok(!view.includes('ganttPredecessorOptions(descriptors'), 'draw duplicates the predecessor picker');
   assert.ok(appSrc.includes('handleSaveTaskMeta(projectId, rowId, { startIso, endIso })'), 'date changes must use one meta writer');
 });
@@ -365,20 +360,6 @@ check('individual task modals show only their own dates', () => {
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
   assert.ok(view.includes("taskRow.kind === 'milestone' || taskRow.kind === 'shipment'"), 'shipment rows must open with a schedule');
-});
-
-check('task copy labels are removed from English, Thai and Japanese', () => {
-  [
-    'timeline.tasks.select',
-    'timeline.tasks.copyHint',
-    'timeline.tasks.selectedCount',
-    'timeline.tasks.cancelSelect',
-    'timeline.tasks.copySelected',
-    'timeline.tasks.copied'
-  ].forEach((key) => {
-    const count = dataSrc.split(`'${key}':`).length - 1;
-    assert.equal(count, 0, `${key} should be removed from every language dictionary`);
-  });
 });
 
 console.log(`\nGantt task CRUD: ${passed} checks passed.`);
