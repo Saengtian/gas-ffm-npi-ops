@@ -2728,6 +2728,29 @@ function App() {
     setParallelTasks((prev) => ({ ...prev, [projectId]: [...(prev[projectId] || []), item] }));
   };
 
+  const handleCopyTasks = (projectId, copies) => {
+    const list = (Array.isArray(copies) ? copies : []).filter(
+      (task) => task && task.id && task.title && task.startIso && task.endIso
+    );
+    if (!projectId || !list.length) return;
+    const added = list.map((task) => ({ ...task }));
+    const addedIds = new Set(added.map((task) => task.id));
+    setParallelTasks((prev) => ({
+      ...prev,
+      [projectId]: [...(prev[projectId] || []), ...added]
+    }));
+    showToast(t('timeline.tasks.copied', { count: added.length }), 'success', {
+      action: {
+        label: t('ui.undo'),
+        onClick: () =>
+          setParallelTasks((prev) => ({
+            ...prev,
+            [projectId]: (prev[projectId] || []).filter((item) => !addedIds.has(item.id))
+          }))
+      }
+    });
+  };
+
   const handleReorderParallelTask = (projectId, taskId, afterId) => {
     setParallelTasks((prev) => ({
       ...prev,
@@ -6035,6 +6058,7 @@ function App() {
                     onAddParallelTask={handleAddParallelTask}
                     onReorderParallelTask={handleReorderParallelTask}
                     onMoveParallelTask={handleMoveParallelTask}
+                    onCopyTasks={handleCopyTasks}
                     onUpdateTaskMeta={handleUpdateTaskDates}
                     showToast={showToast}
                     gateView={gateDossierView}

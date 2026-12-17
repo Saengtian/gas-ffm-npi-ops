@@ -21,13 +21,17 @@ const api = new Function(
   [
     "const TASK_STATUS_OPTIONS = ['Open', 'To Do', 'In Progress', 'Blocked', 'Done'];",
     "function ganttTaskMetaKey(projectId, rowId) { return projectId && rowId ? `${projectId}::${rowId}` : ''; }",
+    extractFunction(dataSrc, 'parseIsoDate'),
+    extractFunction(dataSrc, 'addDaysIso'),
     extractFunction(dataSrc, 'ganttTaskMetaFor'),
     extractFunction(dataSrc, 'normalizeGanttTaskMeta'),
     extractFunction(dataSrc, 'applyGanttTaskOverrides'),
     extractFunction(dataSrc, 'rollUpMainTaskDates'),
+    extractFunction(dataSrc, 'ganttTaskRowCopyable'),
+    extractFunction(dataSrc, 'buildCopiedTaskPlan'),
     extractFunction(dataSrc, 'ganttMilestoneDateField'),
     extractFunction(dataSrc, 'ganttScheduleWithDateOverride'),
-    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, rollUpMainTaskDates, ganttScheduleWithDateOverride };'
+    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, rollUpMainTaskDates, ganttTaskRowCopyable, buildCopiedTaskPlan, ganttScheduleWithDateOverride };'
   ].join('\n')
 )();
 
@@ -114,6 +118,64 @@ check('hidden subtasks do not stretch the main task', () => {
   );
   assert.equal(out[0].startIso, '2026-12-01');
   assert.equal(out[0].endIso, '2026-12-05');
+});
+
+check('Ctrl+drag copy shifts selected tasks and keeps their hierarchy', () => {
+  const rows = [
+    { id: 'P', kind: 'custom', depth: 0, label: 'Main', startIso: '2026-12-01', endIso: '2026-12-05' },
+    { id: 'C', kind: 'custom', depth: 1, label: 'Sub', startIso: '2026-12-02', endIso: '2026-12-04', parentId: 'P' },
+    { id: 'X', kind: 'custom', depth: 0, label: 'Unselected', startIso: '2026-12-06', endIso: '2026-12-07' },
+    { id: 'M', kind: 'milestone', depth: 0, label: 'Gate', milestoneIso: '2026-12-10' }
+  ];
+  const copies = api.buildCopiedTaskPlan(rows, ['P', 'C', 'M'], 'P', 3, 'PRJ', (i) => `c${i}`);
+  assert.equal(copies.length, 3, 'only selected copyable rows should be copied');
+  assert.deepEqual(copies.map((c) => c.title), ['Main', 'Sub', 'Gate']);
+  assert.equal(copies[0].startIso, '2026-12-04');
+  assert.equal(copies[0].endIso, '2026-12-08');
+  assert.equal(copies[0].afterId, 'M', 'copy block lands after the last selected row subtree');
+  assert.equal(copies[1].parentId, 'PRJ-custom-c0', 'copied child points at copied parent');
+  assert.equal(copies[1].startIso, '2026-12-05');
+  assert.equal(copies[2].kind, 'milestone', 'milestone stays a milestone');
+  assert.equal(copies[2].startIso, '2026-12-13');
+  assert.equal(copies[2].endIso, '2026-12-13');
+  const singleParent = api.buildCopiedTaskPlan(rows, ['P'], 'P', 2, 'PRJ', (i) => `d${i}`);
+  assert.equal(singleParent[0].afterId, 'C', 'copy lands after the selected parent subtree');
+  assert.equal(api.buildCopiedTaskPlan(rows, [], 'X', 0, 'PRJ', () => 'z').length, 0, 'zero-day drag copies nothing');
+  assert.equal(api.ganttTaskRowCopyable(rows[3]), true, 'milestone row is copyable');
+  assert.equal(api.ganttTaskRowCopyable({ kind: 'phase', startIso: '2026-12-01', endIso: '2026-12-02' }), false);
+});
+
+check('copy handler appends copied rows and Undo removes them', () => {
+  const start = appSrc.indexOf('const handleCopyTasks');
+  const end = appSrc.indexOf('const handleReorderParallelTask', start);
+  assert.ok(start !== -1 && end !== -1, 'handleCopyTasks block not found');
+  const lists = {};
+  let toast = null;
+  const copy = new Function(
+    'parallelTasks',
+    'setParallelTasks',
+    'showToast',
+    't',
+    `${appSrc.slice(start, end)}; return handleCopyTasks;`
+  )(
+    lists,
+    (updater) => {
+      const next = updater(lists);
+      Object.keys(lists).forEach((key) => delete lists[key]);
+      Object.assign(lists, next);
+    },
+    (message, tone, options) => { toast = { message, tone, options }; },
+    (key, params) => `${key}:${params ? params.count : ''}`
+  );
+  copy('P1', [
+    { id: 'copy-1', title: 'Main', startIso: '2026-12-04', endIso: '2026-12-08', afterId: 'R1' }
+  ]);
+  assert.equal(lists.P1.length, 1, 'copied row was not appended');
+  assert.equal(lists.P1[0].title, 'Main');
+  assert.ok(toast && toast.options && toast.options.action, 'copy toast has no Undo action');
+  assert.equal(toast.message, 'timeline.tasks.copied:1');
+  toast.options.action.onClick();
+  assert.equal(lists.P1.length, 0, 'Undo did not remove the copied row');
 });
 
 check('timeline rows have move and resize controls; delete lives in the task modal', () => {
@@ -333,6 +395,10 @@ check('the Gantt review keeps one modal date block and shared route helpers', ()
   assert.ok(view.includes('const saveBarDates = (row, startIso, endIso) =>'), 'shared bar date saver missing');
   assert.ok(view.includes('ganttCycleSafePredecessorOptions('), 'dependency draw must use the shared cycle-safe picker');
   assert.ok(view.includes('Object.values(appliedTaskPlanByProject).forEach'), 'timeline bounds must use the applied plan');
+  assert.ok(view.includes('data-task-select='), 'task rows need a copy-selection checkbox');
+  assert.ok(view.includes('e.ctrlKey || e.metaKey'), 'Ctrl+drag copy modifier is missing');
+  assert.ok(view.includes('gesture.copy'), 'copy gesture handler is missing');
+  assert.ok(view.includes('onCopyTasks(project.id, copies)'), 'copy handler is not wired');
   assert.ok(!view.includes('ganttPredecessorOptions(descriptors'), 'draw duplicates the predecessor picker');
   assert.ok(appSrc.includes('handleSaveTaskMeta(projectId, rowId, { startIso, endIso })'), 'date changes must use one meta writer');
 });
@@ -348,6 +414,13 @@ check('individual task modals show only their own dates', () => {
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
   assert.ok(view.includes("taskRow.kind === 'milestone' || taskRow.kind === 'shipment'"), 'shipment rows must open with a schedule');
+});
+
+check('copy task labels exist in English, Thai and Japanese', () => {
+  ['timeline.tasks.select', 'timeline.tasks.copyHint', 'timeline.tasks.copied'].forEach((key) => {
+    const count = dataSrc.split(`'${key}':`).length - 1;
+    assert.ok(count >= 3, `${key} missing from a language dictionary`);
+  });
 });
 
 console.log(`\nGantt task CRUD: ${passed} checks passed.`);

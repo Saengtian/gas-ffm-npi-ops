@@ -220,4 +220,15 @@ check('task bars are green at 100%, yellow while ongoing, grey before start', ()
   assert.ok(ganttSrc.includes("barClass += ' border-dashed'"), 'custom bars lost their dashed border');
 });
 
+check('task bars keep their date width and clip labels at every zoom', () => {
+  const barClasses = [...ganttSrc.matchAll(/className=\{`(relative h-4 [^`]*)`\}/g)].map((m) => m[1].split(/\s+/));
+  assert.ok(barClasses.length >= 2, 'task bar classes were not found');
+  for (const tokens of barClasses) {
+    assert.ok(tokens.includes('shrink-0'), 'a task bar can shrink below its date width');
+    assert.ok(tokens.includes('overflow-hidden'), 'a task bar label can widen or overhang the bar');
+    assert.ok(!tokens.some((token) => token.startsWith('px-')), 'a task bar padding sets a minimum wider than a one-day month bar');
+  }
+  assert.ok(ganttSrc.includes('style={{ width: `${shownWidthPx}px` }}'), 'task bar width is not tied to the day width');
+});
+
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

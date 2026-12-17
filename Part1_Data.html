@@ -4806,6 +4806,78 @@ function rollUpMainTaskDates(rows) {
 }
 
 /**
+ * True when a task row can be copied as a new custom row: it has a span
+ * (start and finish) or a milestone date, and it is not a phase heading.
+ */
+function ganttTaskRowCopyable(row) {
+  if (!row) return false;
+  if (!['line', 'summary', 'custom', 'task', 'shipment', 'milestone'].includes(row.kind)) return false;
+  if (row.kind === 'milestone' || row.customMilestone) return Boolean(row.milestoneIso);
+  return Boolean(row.startIso && row.endIso);
+}
+
+/**
+ * Build new custom tasks for a Ctrl+drag copy. Selected rows keep their
+ * order and hierarchy (a copied child points at its copied parent when that
+ * parent is selected, otherwise at the original parent), shift every date by
+ * deltaDays, and land as one block after the last selected row's subtree.
+ */
+function buildCopiedTaskPlan(rows, selectedRowIds, anchorRowId, deltaDays, projectId, makeId) {
+  const list = Array.isArray(rows) ? rows : [];
+  const requested = new Set(Array.isArray(selectedRowIds) ? selectedRowIds : []);
+  if (anchorRowId) requested.add(anchorRowId);
+  const chosen = list.filter((row) => row && requested.has(row.id) && ganttTaskRowCopyable(row));
+  if (!chosen.length || !projectId || !Number.isFinite(deltaDays) || !deltaDays) return [];
+  const chosenIds = new Set(chosen.map((row) => row.id));
+  const newStoredIds = new Map();
+  chosen.forEach((row, index) => {
+    const generated =
+      typeof makeId === 'function' ? makeId(index, row) : `copy-${Date.now()}-${index}`;
+    newStoredIds.set(row.id, String(generated || `copy-${index}`));
+  });
+  const copiedRowId = (originalId) => {
+    const stored = newStoredIds.get(originalId);
+    return stored ? `${projectId}-custom-${stored}` : null;
+  };
+  const lastChosen = chosen[chosen.length - 1];
+  const lastIndex = list.indexOf(lastChosen);
+  const lastDepth = lastChosen.depth || 0;
+  let afterId = lastChosen.id;
+  for (let cursor = lastIndex + 1; cursor < list.length; cursor += 1) {
+    if ((list[cursor].depth || 0) <= lastDepth) break;
+    afterId = list[cursor].id;
+  }
+  const parentOf = (row) => {
+    if (row.parentId && list.some((r) => r && r.id === row.parentId)) return row.parentId;
+    const index = list.indexOf(row);
+    const depth = row.depth || 0;
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      if ((list[cursor].depth || 0) < depth) return list[cursor].id;
+    }
+    return null;
+  };
+  return chosen.map((row) => {
+    const isMilestone = row.kind === 'milestone' || row.customMilestone;
+    const baseStart = isMilestone ? row.milestoneIso : row.startIso;
+    const baseEnd = isMilestone ? row.milestoneIso : row.endIso;
+    const startIso = addDaysIso(baseStart, deltaDays);
+    const endIso = isMilestone ? startIso : addDaysIso(baseEnd, deltaDays);
+    const parent = parentOf(row);
+    const mappedParent = parent && chosenIds.has(parent) ? copiedRowId(parent) : parent;
+    const task = {
+      id: newStoredIds.get(row.id),
+      title: String(row.label || row.id).trim() || String(row.id),
+      startIso,
+      endIso,
+      afterId
+    };
+    if (isMilestone) task.kind = 'milestone';
+    if (mappedParent) task.parentId = mappedParent;
+    return task;
+  });
+}
+
+/**
  * The schedule date field an individual milestone edits: BBR moves bbr, BRR
  * moves brrEnd, OK2S moves ok2sEnd, and PBR moves pbr.
  */
@@ -12871,6 +12943,9 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addSubtask': 'Add subtask',
     'timeline.tasks.move': 'Drag to reorder',
     'timeline.tasks.dragDependency': 'Drag to link dependency',
+    'timeline.tasks.select': 'Select task for copy',
+    'timeline.tasks.copyHint': 'Select tasks, then hold Ctrl and drag a selected bar to copy.',
+    'timeline.tasks.copied': 'Copied {count} task(s)',
     'timeline.deps.remove': 'Delete dependency',
     'timeline.criticalPath': 'Critical path',
     'timeline.criticalPathHint': 'Rose rows and links have zero float in the stored dependency links.',
@@ -14068,6 +14143,9 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addSubtask': 'เพิ่มงานย่อย',
     'timeline.tasks.move': 'ลากเพื่อจัดลำดับใหม่',
     'timeline.tasks.dragDependency': 'ลากเพื่อเชื่อมความสัมพันธ์งาน',
+    'timeline.tasks.select': 'เลือกงานเพื่อคัดลอก',
+    'timeline.tasks.copyHint': 'เลือกงาน แล้วกด Ctrl ค้างไว้แล้วลากแถบที่เลือกเพื่อคัดลอก',
+    'timeline.tasks.copied': 'คัดลอกแล้ว {count} งาน',
     'timeline.deps.remove': 'ลบความสัมพันธ์งาน',
     'timeline.criticalPath': 'เส้นทางวิกฤต',
     'timeline.criticalPathHint': 'แถวและเส้นที่สีชมพูมีเวลาเผื่อเป็นศูนย์ตามความสัมพันธ์งานที่บันทึกไว้',
@@ -15265,6 +15343,9 @@ const LANGUAGE_MESSAGES = {
     'timeline.tasks.addSubtask': 'サブタスクを追加',
     'timeline.tasks.move': 'ドラッグで並べ替え',
     'timeline.tasks.dragDependency': 'ドラッグして依存関係をリンク',
+    'timeline.tasks.select': 'コピーするタスクを選択',
+    'timeline.tasks.copyHint': 'タスクを選択し、Ctrl キーを押したまま選択したバーをドラッグしてコピーします。',
+    'timeline.tasks.copied': '{count} 件のタスクをコピーしました',
     'timeline.deps.remove': '依存関係を削除',
     'timeline.criticalPath': 'クリティカルパス',
     'timeline.criticalPathHint': 'ローズ色の行とリンクは、保存された依存関係で余裕日数が 0 です。',
