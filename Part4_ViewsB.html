@@ -3906,23 +3906,20 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
               </select>
             </div>
           </div>
-
-          {onDeleteTask && (
-            <div className="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => onDeleteTask(target.project.id, target.rowId)}
-                className="px-3.5 py-2 rounded-lg font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950"
-              >{tr('timeline.tasks.remove')}</button>
-            </div>
-          )}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+          {onDeleteTask && (
+            <button
+              type="button"
+              onClick={() => onDeleteTask(target.project.id, target.rowId)}
+              className="px-3.5 py-2 rounded-lg font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950"
+            >{tr('timeline.tasks.remove')}</button>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+            className="ml-auto px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
           >{tr('ui.cancel')}</button>
           <button
             type="submit"
