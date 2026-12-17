@@ -3162,7 +3162,12 @@ function BuildTimelineGanttView({
                 const depArrowPath = (fromRow, toRow, x1, y1, x2, y2) => {
                   if (fromRow === toRow) return `M ${x1} ${y1} H ${x2}`;
                   const dir = toRow > fromRow ? 1 : -1;
-                  const xOut = x1 + 8;
+                  // Leave the predecessor a little to the right of its computed
+                  // edge so the exit segment clears the bar even when the
+                  // rendered bar is a few px wider than the computed width
+                  // (flex min-width / sub-pixel rounding).
+                  const xStart = x1 + 12;
+                  const xOut = xStart + 8;
                   const corridorY = y1 + dir * 18.5;
                   const firstMid = Math.min(fromRow, toRow) + 1;
                   const lastMid = Math.max(fromRow, toRow) - 1;
@@ -3184,7 +3189,7 @@ function BuildTimelineGanttView({
                     if (laneX >= merged[i][0]) laneX = merged[i][0] - 6;
                   }
                   laneX = Math.max(4, laneX);
-                  return `M ${x1} ${y1} H ${xOut} V ${corridorY} H ${laneX} V ${y2} H ${x2}`;
+                  return `M ${xStart} ${y1} H ${xOut} V ${corridorY} H ${laneX} V ${y2} H ${x2}`;
                 };
                 const depPaths = (typeof taskDependencyLinks === 'function' ? taskDependencyLinks(projRows) : [])
                   .filter(
@@ -4187,7 +4192,7 @@ function BuildTimelineGanttView({
                             ) : taskRow.kind === 'phase' ? null : rowStartIso && rowEndIso ? (
                               <>
                               <div
-                                className="absolute top-2.5 h-4 flex items-center"
+                                className="absolute top-2.5 h-4 flex items-center min-w-0"
                                 style={{
                                   left: `${shownLeftPx}px`,
                                   ...(rowGesture?.mode === 'move'
@@ -4204,7 +4209,7 @@ function BuildTimelineGanttView({
                                     title={`${project.model} · ${rowLabel}: ${formatShortDate(rowStartIso)} - ${formatShortDate(rowEndIso)} · ${durationDays}d`}
                                     style={{ width: `${shownWidthPx}px` }}
                                     data-critical-path={isCritical ? 'true' : undefined}
-                                    className={`relative h-4 shrink-0 rounded-sm border text-[11px] font-bold shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all select-none overflow-hidden ${barClass} ${isDraggableBar(taskRow) ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                    className={`relative h-4 shrink-0 min-w-0 rounded-sm border text-[11px] font-bold shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all select-none overflow-hidden ${barClass} ${isDraggableBar(taskRow) ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                   >
                                     <span
                                       aria-hidden="true"
@@ -4247,7 +4252,7 @@ function BuildTimelineGanttView({
                                   title={`${project.model} · ${rowLabel}: ${formatShortDate(rowStartIso)} - ${formatShortDate(rowEndIso)} · ${durationDays}d`}
                                   style={{ width: `${shownWidthPx}px` }}
                                   data-critical-path={isCritical ? 'true' : undefined}
-                                  className={`relative h-4 shrink-0 overflow-hidden rounded-sm border text-[11px] font-bold tracking-tight flex items-center whitespace-nowrap shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all select-none ${barClass} ${isDraggableBar(taskRow) ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                  className={`relative h-4 shrink-0 min-w-0 overflow-hidden rounded-sm border text-[11px] font-bold tracking-tight flex items-center whitespace-nowrap shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all select-none ${barClass} ${isDraggableBar(taskRow) ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                 >
                                   <span
                                     aria-hidden="true"

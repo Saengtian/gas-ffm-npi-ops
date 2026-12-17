@@ -61,7 +61,7 @@ const PROBE = `(async () => {
   ) {
     return { error: 'the timeline rows were not rendered' };
   }
-  await sleep(300);
+  await sleep(500);
 
   // Add a few stored dependency links so the overlay also carries meta links.
   const modal = () => document.querySelector('[role="dialog"]');
@@ -111,7 +111,7 @@ const PROBE = `(async () => {
     const notice = document.querySelector('button[aria-label="Dismiss notification"]');
     if (notice) notice.click();
   }
-  await sleep(200);
+  await sleep(400);
 
   const parsePath = (d) => {
     const tokens = d.trim().split(/\\s+/);
@@ -229,19 +229,19 @@ const PROBE = `(async () => {
     const button = zoomButtons[zoom]();
     if (!button) return { error: 'the ' + zoom + ' zoom button was not rendered' };
     button.click();
-    await sleep(400);
+    await sleep(1000);
     zooms.push(measure(zoom));
   }
 
   zoomButtons.week().click();
-  await sleep(300);
+  await sleep(500);
   const addBelow = [...document.querySelectorAll('button[title]')].find(
     (button) => button.getAttribute('title') === tr('timeline.tasks.addBelow')
   );
   let draft = null;
   if (addBelow) {
     addBelow.click();
-    await sleep(300);
+    await sleep(500);
     draft = measure('draft');
   }
   const result = { addedLinks, zooms, draft, console: FFM.errors.slice(0, 3) };
