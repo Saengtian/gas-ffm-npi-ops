@@ -2807,16 +2807,17 @@ function App() {
     const nextTitle = options.title !== undefined ? String(options.title || '').trim() : '';
     const titleChanged = Boolean(prior && nextTitle && prior.title !== nextTitle);
     const datesChanged = Boolean(prior && (prior.startIso !== startIso || prior.endIso !== endIso));
-    if (!datesChanged && !titleChanged) return;
+    if (!options.undoOf && !datesChanged && !titleChanged) return;
+    const restoreTitle = titleChanged || (options.undoOf && Boolean(nextTitle));
     setParallelTasks((prev) => ({
       ...prev,
       [projectId]: (prev[projectId] || []).map((item) =>
         item.id === taskId
-          ? { ...item, startIso, endIso, ...(titleChanged ? { title: nextTitle } : {}) }
+          ? { ...item, startIso, endIso, ...(restoreTitle ? { title: nextTitle } : {}) }
           : item
       )
     }));
-    if (options.undoOf) return;
+    if (options.undoOf || options.silent) return;
     showToast(datesChanged ? `Moved "${prior.title}" dates` : `Renamed "${prior.title}"`, 'success', {
       action: {
         label: 'Undo',
@@ -3118,13 +3119,27 @@ function App() {
   // Task modal save: schedule dates (existing path) + meta patch, then a
   // warn-only dependency check — the saved row's incoming link and any
   // dependent's link against the saved row's new finish. Nothing is blocked;
-  // render-time badges (Task 6) are the exact backstop.
+  // render-time badges (Task 6) are the exact backstop. A save that changes
+  // task meta or custom-row details also offers Undo for those changes.
   const handleSaveTask = (target, scheduleForm, metaPatch) => {
     const projectId = target.project.id;
     let keepDateOverride = false;
+    const undoMetaPatch = {};
+    let undoCustom = null;
     if (target.kind === 'custom') {
+      const priorCustom = (parallelTasks[projectId] || []).find((item) => item.id === target.customId) || null;
+      const nextCustomTitle = String(scheduleForm.title || '').trim();
+      if (
+        priorCustom &&
+        (priorCustom.startIso !== scheduleForm.startIso ||
+          priorCustom.endIso !== scheduleForm.endIso ||
+          (nextCustomTitle && priorCustom.title !== nextCustomTitle))
+      ) {
+        undoCustom = { ...priorCustom };
+      }
       handleMoveParallelTask(projectId, target.customId, scheduleForm.startIso, scheduleForm.endIso, {
-        title: scheduleForm.title
+        title: scheduleForm.title,
+        silent: true
       });
       setEditingScheduleTarget(null);
     } else if (
@@ -3167,6 +3182,24 @@ function App() {
         // bar date override would be stale; clear it.
         nextMetaPatch.startIso = null;
         nextMetaPatch.endIso = null;
+      }
+      const previousMeta = ganttTaskMetaFor(ganttTaskMeta, projectId, target.rowId);
+      if (nextMetaPatch.status !== undefined) {
+        const nextStatus = nextMetaPatch.status || null;
+        if (nextStatus !== (previousMeta.status || null)) undoMetaPatch.status = previousMeta.status || null;
+      }
+      if (nextMetaPatch.predecessorKey !== undefined) {
+        const nextPred = nextMetaPatch.predecessorKey || null;
+        if (nextPred !== (previousMeta.predecessorKey || null)) {
+          undoMetaPatch.predecessorKey = previousMeta.predecessorKey || null;
+        }
+      }
+      if (target.kind !== 'custom' && nextMetaPatch.title !== undefined) {
+        const nextTitle = nextMetaPatch.title ? String(nextMetaPatch.title).trim() || null : null;
+        if (nextTitle !== (previousMeta.title || null)) undoMetaPatch.title = previousMeta.title || null;
+      }
+      if (nextMetaPatch.progressPct === null && previousMeta.progressPct != null) {
+        undoMetaPatch.progressPct = previousMeta.progressPct;
       }
       handleSaveTaskMeta(projectId, target.rowId, nextMetaPatch);
     }
@@ -3221,7 +3254,29 @@ function App() {
         (d) => d.predecessorKey === selfKey && ganttLinkViolation(d.startIso, newFinish)
       );
     }
-    if (violated) showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
+    const undoMetaKeys = Object.keys(undoMetaPatch);
+    const hasUndo = undoMetaKeys.length > 0 || Boolean(undoCustom);
+    const restoreDetails = () => {
+      if (undoCustom) {
+        handleMoveParallelTask(projectId, target.customId, undoCustom.startIso, undoCustom.endIso, {
+          title: undoCustom.title,
+          undoOf: true
+        });
+      }
+      if (undoMetaKeys.length > 0 && target.rowId) {
+        handleSaveTaskMeta(projectId, target.rowId, undoMetaPatch);
+      }
+    };
+    if (violated) {
+      showToast(t('ganttTask.depWarn'), 'warning', {
+        durationMs: 20000,
+        ...(hasUndo ? { action: { label: t('ui.undo'), onClick: restoreDetails } } : {})
+      });
+    } else if (hasUndo) {
+      showToast(t('ganttTask.detailsSaved', { label: target.label || target.rowId || '' }), 'success', {
+        action: { label: t('ui.undo'), onClick: restoreDetails }
+      });
+    }
   };
 
   // Task modal opener wired into the timeline view (pencil, bar and milestone

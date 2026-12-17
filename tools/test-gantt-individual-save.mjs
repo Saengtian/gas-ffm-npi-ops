@@ -136,7 +136,8 @@ check('the modal and save path use the individual field helpers', () => {
   assert.ok(modal.includes('id="gantt-task-etd"'), 'shipment ETD input missing');
   assert.ok(modal.includes('id="gantt-task-mih"'), 'shipment MIH input missing');
   const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch) =>');
-  const save = appSrc.slice(saveStart, saveStart + 2600);
+  const saveEnd = appSrc.indexOf('// Task modal opener', saveStart);
+  const save = appSrc.slice(saveStart, saveEnd === -1 ? saveStart + 9000 : saveEnd);
   assert.ok(save.includes('ganttIndividualScheduleSave('), 'save path must use the individual schedule helper');
   assert.ok(save.includes('handleDragReschedule(projectId, moves)'), 'individual saves must use the batch schedule saver');
   const openStart = viewsSrc.indexOf('const openTaskModal = (projectArg, taskRow) =>');

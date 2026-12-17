@@ -3560,6 +3560,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   );
   const [assigneeName, setAssigneeName] = useState(initialMeta.assignee || defaultAssignee.assignee);
   const [status, setStatus] = useState(initialMeta.status || '');
+  const [clearProgress, setClearProgress] = useState(false);
   const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
   const [taskTitle, setTaskTitle] = useState(
     initialMeta.title || (target.kind === 'custom' ? target.schedule?.title || '' : target.label || '')
@@ -3604,6 +3605,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
       status: status || null,
       predecessorKey: predecessorKey === '' ? null : predecessorKey
     };
+    if (clearProgress) metaPatch.progressPct = null;
     onSubmit(form, metaPatch);
   };
 
@@ -3819,6 +3821,25 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
             );
           })}
           </>
+          )}
+
+          {initialMeta.progressPct != null && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+              {clearProgress ? (
+                <span className="text-slate-500 dark:text-slate-400">{tr('ganttTask.manualProgressPending')}</span>
+              ) : (
+                <>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                    {tr('ganttTask.manualProgress', { value: initialMeta.progressPct })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setClearProgress(true)}
+                    className="px-2.5 py-1 rounded-md font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950"
+                  >{tr('ganttTask.clearManualProgress')}</button>
+                </>
+              )}
+            </div>
           )}
 
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">

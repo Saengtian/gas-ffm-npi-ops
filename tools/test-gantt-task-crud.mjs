@@ -82,7 +82,7 @@ check('overrides rename, move and hide rows with their children', () => {
   assert.equal(customMs.endIso, '2026-12-09', 'moved custom milestone end uses the new date');
 });
 
-check('every timeline row has delete, move and resize controls', () => {
+check('timeline rows have move and resize controls; delete lives in the task modal', () => {
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
   assert.match(view, /applyGanttTaskOverrides\(/, 'view must apply per-row overrides');
@@ -102,6 +102,19 @@ check('every timeline row has delete, move and resize controls', () => {
   const matrix = viewsSrc.slice(matrixStart, viewStart);
   assert.ok(!viewsSrc.includes('onDeleteTask'), 'unused timeline delete prop survived');
   assert.ok(matrix.includes('onUpdateTaskMeta={onUpdateTaskMeta}'), 'matrix view must forward onUpdateTaskMeta');
+});
+
+check('the task modal offers Undo for task details and manual progress clear', () => {
+  const start = appSrc.indexOf('const handleSaveTask =');
+  const end = appSrc.indexOf('// Task modal opener', start);
+  const win = appSrc.slice(start, end === -1 ? start + 9000 : end);
+  assert.ok(win.includes("t('ganttTask.detailsSaved'"), 'details save toast missing');
+  assert.ok(win.includes("label: t('ui.undo')"), 'details save Undo label missing');
+  assert.ok(win.includes('undoMetaPatch.status'), 'status restore patch missing');
+  assert.ok(win.includes('undoMetaPatch.predecessorKey'), 'dependency restore patch missing');
+  assert.ok(win.includes('undoMetaPatch.title'), 'title restore patch missing');
+  assert.ok(win.includes('undoMetaPatch.progressPct'), 'manual progress restore patch missing');
+  assert.ok(win.includes('handleSaveTaskMeta(projectId, target.rowId, undoMetaPatch)'), 'Undo does not restore task meta');
 });
 
 check('the app saves row deletes and date changes with Undo', () => {
@@ -139,7 +152,8 @@ check('saving the modal updates or clears adjusted bar dates', () => {
   assert.ok(view.includes('startIso: depRowStartOf(taskRow)'), 'modal target must carry the shown start date');
   assert.ok(view.includes('dateOverridden: Boolean(taskRow.dateOverridden)'), 'modal target must carry the override flag');
   const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch) =>');
-  const saveWin = appSrc.slice(saveStart, saveStart + 2600);
+  const saveEnd = appSrc.indexOf('// Task modal opener', saveStart);
+  const saveWin = appSrc.slice(saveStart, saveEnd === -1 ? saveStart + 9000 : saveEnd);
   assert.ok(saveWin.includes('nextMetaPatch.startIso = startIso;'), 'task rows must update their saved dates');
   assert.ok(saveWin.includes('nextMetaPatch.startIso = null;'), 'schedule saves must clear stale start override');
   assert.ok(saveWin.includes('nextMetaPatch.endIso = null;'), 'schedule saves must clear stale end override');

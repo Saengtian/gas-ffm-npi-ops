@@ -276,6 +276,10 @@ check('ganttTask i18n keys exist in all three dictionaries', () => {
     'ganttTask.missingPredecessor',
     'ganttTask.milestoneNote',
     'ganttTask.assigneeName',
+    'ganttTask.detailsSaved',
+    'ganttTask.manualProgress',
+    'ganttTask.clearManualProgress',
+    'ganttTask.manualProgressPending',
     'ganttTask.excludedPredecessor'
   ];
   for (const k of keys) {
@@ -291,7 +295,9 @@ check('task modal renders assignee/status/predecessor sections and no progress f
   assert.ok(modal.includes('defaultGanttAssignee('), 'assignee does not default via defaultGanttAssignee');
   assert.ok(modal.includes('TASK_STATUS_OPTIONS'), 'status select does not use TASK_STATUS_OPTIONS');
   assert.ok(!modal.includes('ganttTask.progress'), 'progress field must be removed from the modal');
-  assert.ok(!modal.includes('progressPct'), 'modal save must not patch progressPct');
+  assert.ok(!modal.includes('type="number"'), 'progress numeric input must stay removed');
+  assert.ok(modal.includes("tr('ganttTask.clearManualProgress')"), 'manual progress clear control missing');
+  assert.ok(modal.includes('metaPatch.progressPct = null'), 'clear control must patch progressPct null');
   assert.ok(modal.includes("predecessorKey === '' ? null"), "'' predecessor does not patch predecessorKey: null");
   assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'predecessor options do not come from the cycle-safe predecessor filter');
   for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
@@ -310,7 +316,8 @@ check('task modal has one delete footer and no subtasks button', () => {
 check('Part2 handleSaveTask saves meta and warns on dependency violations', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 6000);
+  const saveEnd = part2Src.indexOf('// Task modal opener', start);
+  const win = part2Src.slice(start, saveEnd === -1 ? start + 9000 : saveEnd);
   assert.ok(win.includes('handleSaveTaskMeta('), 'does not save meta');
   assert.ok(win.includes('ganttLinkViolation('), 'does not check violations');
   assert.ok(win.includes("t('ganttTask.depWarn')"), 'no localized depWarn toast');
@@ -329,7 +336,8 @@ check('ganttKnownDepth preserves finite depth and keeps unknown depth undefined'
 check('Part2 milestone warn uses the driving milestone date (behavioural)', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 6000);
+  const saveEnd = part2Src.indexOf('// Task modal opener', start);
+  const win = part2Src.slice(start, saveEnd === -1 ? start + 9000 : saveEnd);
   assert.ok(win.includes('ganttMilestoneWarnIso('), 'milestone warn helper not used');
   assert.equal(
     ganttMilestoneWarnIso('PBR', { pbr: '2026-02-10' }, '2026-02-01'),
@@ -376,7 +384,8 @@ check('Part2 milestone warn uses the driving milestone date (behavioural)', () =
 check('Part2 summary save warn unions form dates with the rendered aggregate', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 6000);
+  const saveEnd = part2Src.indexOf('// Task modal opener', start);
+  const win = part2Src.slice(start, saveEnd === -1 ? start + 9000 : saveEnd);
   assert.ok(win.includes("target.kind === 'summary'"), 'summary union gate missing');
   assert.ok(win.includes('d.rowId === target.rowId'), 'own-descriptor lookup missing');
   assert.ok(win.includes('ganttSummaryWarnBounds('), 'summary union helper not used');
@@ -482,7 +491,8 @@ check('F1: remove handler derives customId and meta key from either id form', ()
 check('F1/F2: save routes custom rows to the parallel-task move with real dates', () => {
   const start = part2Src.indexOf('const handleSaveTask =');
   assert.ok(start !== -1, 'handleSaveTask not found');
-  const win = part2Src.slice(start, start + 6000);
+  const saveEnd = part2Src.indexOf('// Task modal opener', start);
+  const win = part2Src.slice(start, saveEnd === -1 ? start + 9000 : saveEnd);
   assert.ok(win.includes('handleMoveParallelTask('), 'custom save does not move parallel task');
   assert.ok(win.includes('target.customId'), 'custom save does not use customId');
   assert.ok(!win.includes('Object.values(scheduleForm)'), 'warn dates still derived from all form fields');
@@ -826,7 +836,8 @@ check('custom milestones support create, update and delete', () => {
   assert.ok(addWin.includes("item.kind = 'milestone'"), 'new milestone does not store its kind');
   assert.ok(!part2Src.includes('handleRenameParallelTask'), 'separate rename handler should be removed');
   const saveStart = part2Src.indexOf('const handleSaveTask =');
-  const saveWin = part2Src.slice(saveStart, saveStart + 6000);
+  const saveEnd = part2Src.indexOf('// Task modal opener', saveStart);
+  const saveWin = part2Src.slice(saveStart, saveEnd === -1 ? saveStart + 9000 : saveEnd);
   assert.ok(saveWin.includes('title: scheduleForm.title'), 'save does not send the new title to the move handler');
   assert.ok(part3Src.includes("tr('timeline.tasks.addMilestone')"), 'add milestone control missing');
   assert.ok(part3Src.split("tr('timeline.tasks.addMilestone')").length - 1 >= 2, 'add milestone control should exist on both add rows');
