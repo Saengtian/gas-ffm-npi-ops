@@ -2733,20 +2733,66 @@ function App() {
       (task) => task && task.id && task.title && task.startIso && task.endIso
     );
     if (!projectId || !list.length) return;
-    const added = list.map((task) => ({ ...task }));
+    // sourceId links each copy to its original row; do not store it.
+    const added = list.map(({ sourceId, ...task }) => ({ ...task }));
     const addedIds = new Set(added.map((task) => task.id));
+    const idMap = new Map();
+    list.forEach((task) => {
+      if (task.sourceId) idMap.set(String(task.sourceId), String(task.id));
+    });
+    const newMetaEntries = {};
+    if (
+      idMap.size &&
+      typeof ganttTaskMetaKey === 'function' &&
+      typeof ganttTaskMeta !== 'undefined' &&
+      ganttTaskMeta &&
+      typeof setGanttTaskMeta === 'function'
+    ) {
+      const prefix = `${projectId}::`;
+      const copiedMetaKey = (storedId) => ganttTaskMetaKey(projectId, `${projectId}-custom-${storedId}`);
+      list.forEach((task) => {
+        if (!task.sourceId) return;
+        const entry = ganttTaskMeta[ganttTaskMetaKey(projectId, task.sourceId)];
+        if (!entry || typeof entry !== 'object') return;
+        const remapped = ganttTaskPredecessorKeys(entry, projectId)
+          .map((predKey) => idMap.get(predKey.slice(prefix.length)))
+          .filter(Boolean)
+          .map(copiedMetaKey);
+        if (remapped.length) newMetaEntries[copiedMetaKey(task.id)] = ganttWithPredecessorKeys({}, remapped);
+      });
+    }
+    const newMetaKeys = Object.keys(newMetaEntries);
     setParallelTasks((prev) => ({
       ...prev,
       [projectId]: [...(prev[projectId] || []), ...added]
     }));
+    if (newMetaKeys.length) {
+      setGanttTaskMeta((prev) => {
+        const next = { ...prev };
+        newMetaKeys.forEach((key) => {
+          next[key] = newMetaEntries[key];
+        });
+        return normalizeGanttTaskMeta(next);
+      });
+    }
     showToast(t('timeline.tasks.copied', { count: added.length }), 'success', {
       action: {
         label: t('ui.undo'),
-        onClick: () =>
+        onClick: () => {
           setParallelTasks((prev) => ({
             ...prev,
             [projectId]: (prev[projectId] || []).filter((item) => !addedIds.has(item.id))
-          }))
+          }));
+          if (newMetaKeys.length) {
+            setGanttTaskMeta((prev) => {
+              const next = { ...prev };
+              newMetaKeys.forEach((key) => {
+                delete next[key];
+              });
+              return normalizeGanttTaskMeta(next);
+            });
+          }
+        }
       }
     });
   };
@@ -3153,8 +3199,9 @@ function App() {
   // dependent's link against the saved row's new finish. Nothing is blocked;
   // render-time badges (Task 6) are the exact backstop. A save that changes
   // task meta or custom-row details also offers Undo for those changes.
-  const handleSaveTask = (target, scheduleForm, metaPatch) => {
+  const handleSaveTask = (target, scheduleForm, metaPatch, options = {}) => {
     const projectId = target.project.id;
+    const originalScheduleForm = options.originalForm || scheduleForm;
     let keepDateOverride = false;
     const undoMetaPatch = {};
     let undoCustom = null;
@@ -3314,14 +3361,62 @@ function App() {
       }
     };
     if (violated) {
+      const predFinishes = predKeys
+        .map((pk) => {
+          const pred = descriptors.find((d) => ganttTaskMetaKey(projectId, d.rowId) === pk);
+          return pred ? pred.endIso : null;
+        })
+        .filter(Boolean)
+        .sort();
+      const latestPredFinish = predFinishes.length ? predFinishes[predFinishes.length - 1] : null;
+      // A summary row's start comes from its lines, which this form cannot shift.
+      const canShift = Boolean(
+        target.kind !== 'summary' &&
+          latestPredFinish &&
+          newStart &&
+          diffDaysIso(newStart, latestPredFinish) > 0
+      );
+      const shiftAction = canShift
+        ? {
+            label: t('ganttTask.shiftToAfter'),
+            onClick: () => {
+              const shiftDays = diffDaysIso(newStart, latestPredFinish) + 1;
+              const shiftedForm = {};
+              Object.keys(scheduleForm).forEach((key) => {
+                const value = scheduleForm[key];
+                shiftedForm[key] =
+                  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+                    ? addDaysIso(value, shiftDays)
+                    : value;
+              });
+              handleSaveTask(target, shiftedForm, metaPatch, {
+                shifted: true,
+                originalForm: scheduleForm
+              });
+            }
+          }
+        : hasUndo
+        ? { label: t('ui.undo'), onClick: restoreDetails }
+        : null;
       showToast(t('ganttTask.depWarn'), 'warning', {
         durationMs: 20000,
-        ...(hasUndo ? { action: { label: t('ui.undo'), onClick: restoreDetails } } : {})
+        ...(shiftAction ? { action: shiftAction } : {})
       });
-    } else if (hasUndo) {
-      showToast(t('ganttTask.detailsSaved', { label: target.label || target.rowId || '' }), 'success', {
-        action: { label: t('ui.undo'), onClick: restoreDetails }
-      });
+    } else if (hasUndo || options.shifted) {
+      showToast(
+        options.shifted
+          ? t('ganttTask.shifted')
+          : t('ganttTask.detailsSaved', { label: target.label || target.rowId || '' }),
+        'success',
+        {
+          action: {
+            label: t('ui.undo'),
+            onClick: options.shifted
+              ? () => handleSaveTask(target, originalScheduleForm, metaPatch)
+              : restoreDetails
+          }
+        }
+      );
     }
   };
 

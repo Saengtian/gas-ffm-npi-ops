@@ -2466,6 +2466,15 @@ function BuildTimelineGanttView({
   const boardScrollRef = useRef(null);
   const [collapsedTaskRows, setCollapsedTaskRows] = useState({}); // rowId -> true (view state)
   const [selectedTaskRows, setSelectedTaskRows] = useState(() => new Set()); // rowId -> selected for copy
+  const copyScopeKey = `${globalSide || 'ALL'}|${projects.map((p) => p.id).join(',')}`;
+  const copyScopeKeyRef = useRef(copyScopeKey);
+  // Drop the copy selection when the project scope or filters change, so tasks
+  // hidden by the new scope are never copied by accident.
+  useEffect(() => {
+    if (copyScopeKeyRef.current === copyScopeKey) return;
+    copyScopeKeyRef.current = copyScopeKey;
+    setSelectedTaskRows(new Set());
+  }, [copyScopeKey]);
   const [insertDraft, setInsertDraft] = useState(null); // {projectId, afterId, parentId, afterRowId, title, startIso, endIso}
   const [dragOverRowId, setDragOverRowId] = useState(null);
   const dragInfoRef = useRef(null); // {projectId, customId, rowId, beforeId}
@@ -2581,6 +2590,29 @@ function BuildTimelineGanttView({
     });
     return plans;
   }, [projects, taskPlanByProject, ganttTaskMeta]);
+
+  // Copy every task selected with the row checkboxes in one click. Copies land
+  // after the last selected row of each project and start after the latest
+  // selected finish, so they do not overlap the source tasks.
+  const copySelectedTasks = () => {
+    if (!onCopyTasks || selectedTaskRows.size === 0) return;
+    const rowSpan = (row) => {
+      const milestone = row.kind === 'milestone' || row.customMilestone ? row.milestoneIso : null;
+      return { start: milestone || row.startIso, end: milestone || row.endIso };
+    };
+    timelineGroups.forEach(({ project }) => {
+      const rows = appliedTaskPlanByProject[project.id] || [];
+      const chosen = rows.filter((row) => selectedTaskRows.has(row.id) && ganttTaskRowCopyable(row));
+      if (!chosen.length) return;
+      const spans = chosen.map(rowSpan).filter((span) => span.start && span.end);
+      const earliestStart = spans.map((span) => span.start).sort()[0];
+      const latestEnd = spans.map((span) => span.end).sort().pop();
+      const deltaDays =
+        earliestStart && latestEnd ? Math.max(1, diffDaysIso(earliestStart, latestEnd) + 1) : 1;
+      const copies = buildCopiedTaskPlan(rows, Array.from(selectedTaskRows), null, deltaDays, project.id);
+      if (copies.length) onCopyTasks(project.id, copies);
+    });
+  };
 
   // Every task-plan row landing on one date: milestones on the day itself,
   // spans covering it. Phase summary rows are skipped — their slices say it again.
@@ -4616,7 +4648,29 @@ function BuildTimelineGanttView({
             </span>
           </div>
           <span>{tr('timeline.footer.help')}</span>
-          <span>{tr('timeline.tasks.copyHint')}</span>
+          {selectedTaskRows.size > 0 ? (
+            <span className="inline-flex items-center gap-2">
+              <span>{tr('timeline.tasks.selectedCount', { count: selectedTaskRows.size })}</span>
+              <button
+                type="button"
+                data-copy-selected="true"
+                onClick={copySelectedTasks}
+                className="rounded-md bg-slate-900 dark:bg-slate-700 px-2 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors"
+              >
+                {tr('timeline.tasks.copySelected')}
+              </button>
+              <button
+                type="button"
+                data-cancel-copy-select="true"
+                onClick={() => setSelectedTaskRows(new Set())}
+                className="rounded-md border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                {tr('timeline.tasks.cancelSelect')}
+              </button>
+            </span>
+          ) : (
+            <span>{tr('timeline.tasks.copyHint')}</span>
+          )}
         </div>
       </section>
 

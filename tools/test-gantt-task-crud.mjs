@@ -256,7 +256,7 @@ check('saving the modal updates or clears adjusted bar dates', () => {
   assert.ok(dataSrc.includes('[field.key]: startIso'), 'milestone modal must show the override date');
   assert.ok(view.includes('startIso: depRowStartOf(taskRow)'), 'modal target must carry the shown start date');
   assert.ok(view.includes('dateOverridden: Boolean(taskRow.dateOverridden)'), 'modal target must carry the override flag');
-  const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch) =>');
+  const saveStart = appSrc.indexOf('const handleSaveTask = (target, scheduleForm, metaPatch, options = {}) =>');
   const saveEnd = appSrc.indexOf('// Task modal opener', saveStart);
   const saveWin = appSrc.slice(saveStart, saveEnd === -1 ? saveStart + 9000 : saveEnd);
   assert.ok(saveWin.includes('nextMetaPatch.startIso = startIso;'), 'task rows must update their saved dates');
@@ -408,6 +408,9 @@ check('the Gantt review keeps one modal date block and shared route helpers', ()
   assert.ok(view.includes('ganttCycleSafePredecessorOptions('), 'dependency draw must use the shared cycle-safe picker');
   assert.ok(view.includes('Object.values(appliedTaskPlanByProject).forEach'), 'timeline bounds must use the applied plan');
   assert.ok(view.includes('data-task-select='), 'task rows need a copy-selection checkbox');
+  assert.ok(view.includes('data-copy-selected='), 'copy selection needs a copy control');
+  assert.ok(view.includes('data-cancel-copy-select='), 'copy selection needs a cancel control');
+  assert.ok(view.includes('copyScopeKeyRef'), 'copy selection must clear when the scope or filters change');
   assert.ok(view.includes('e.ctrlKey || e.metaKey'), 'Ctrl+drag copy modifier is missing');
   assert.ok(view.includes('gesture.copy'), 'copy gesture handler is missing');
   assert.ok(view.includes('onCopyTasks(project.id, copies)'), 'copy handler is not wired');
@@ -429,7 +432,14 @@ check('individual task modals show only their own dates', () => {
 });
 
 check('copy task labels exist in English, Thai and Japanese', () => {
-  ['timeline.tasks.select', 'timeline.tasks.copyHint', 'timeline.tasks.copied'].forEach((key) => {
+  [
+    'timeline.tasks.select',
+    'timeline.tasks.copyHint',
+    'timeline.tasks.selectedCount',
+    'timeline.tasks.cancelSelect',
+    'timeline.tasks.copySelected',
+    'timeline.tasks.copied'
+  ].forEach((key) => {
     const count = dataSrc.split(`'${key}':`).length - 1;
     assert.ok(count >= 3, `${key} missing from a language dictionary`);
   });

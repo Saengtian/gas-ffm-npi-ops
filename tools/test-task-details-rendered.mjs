@@ -109,6 +109,10 @@ const PROBE = `(async () => {
   cancel.click();
   if (!(await waitFor(() => !modal()))) return { error: 'Task details stayed open after Cancel' };
 
+  const saveNotice = document.querySelector('button[aria-label="Dismiss notification"]');
+  if (saveNotice) saveNotice.click();
+  await sleep(100);
+
   const brrCount = () => labels().filter((label) => label === 'BRR').length;
   const countBefore = labels().length;
   const brrBefore = brrCount();

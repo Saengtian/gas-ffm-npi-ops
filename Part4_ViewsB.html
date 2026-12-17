@@ -3564,6 +3564,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const [predecessorKeys, setPredecessorKeys] = useState(() =>
     ganttTaskPredecessorKeys(initialMeta, target.project.id)
   );
+  const [depSearch, setDepSearch] = useState('');
   const [taskTitle, setTaskTitle] = useState(
     initialMeta.title || (target.kind === 'custom' ? target.schedule?.title || '' : target.label || '')
   );
@@ -3586,6 +3587,12 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
     targetInfo,
     cycleMeta,
     target.project.id
+  );
+  const depSearchLower = depSearch.trim().toLowerCase();
+  const filteredPredecessorOptions = predecessorOptions.filter(
+    (s) =>
+      !depSearchLower ||
+      String(s.displayLabel || s.label || '').toLowerCase().includes(depSearchLower)
   );
   const togglePredecessor = (key) => {
     setPredecessorKeys((prev) =>
@@ -3889,10 +3896,19 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
             <div className="col-span-2">
               <div className="flex items-center justify-between mb-1">
                 <label className="font-semibold text-slate-700 dark:text-slate-300">{tr('ganttTask.predecessor')}</label>
-                {predecessorKeys.length === 0 && (
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('ganttTask.noPredecessor')}</span>
-                )}
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {predecessorKeys.length === 0
+                    ? tr('ganttTask.noPredecessor')
+                    : `${predecessorKeys.length} ${tr('ganttTask.predecessorSelected')}`}
+                </span>
               </div>
+              <input
+                type="text"
+                value={depSearch}
+                onChange={(e) => setDepSearch(e.target.value)}
+                placeholder={tr('ganttTask.predecessorSearch')}
+                className="w-full mb-1.5 px-2 py-1 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
               <div
                 role="group"
                 aria-label={tr('ganttTask.predecessor')}
@@ -3916,7 +3932,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                     </label>
                   );
                 })}
-                {predecessorOptions.map((s) => {
+                {filteredPredecessorOptions.map((s) => {
                   const key = ganttTaskMetaKey(target.project.id, s.rowId);
                   return (
                     <label key={s.rowId} className="flex items-center gap-2 text-xs cursor-pointer">
