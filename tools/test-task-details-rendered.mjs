@@ -70,7 +70,9 @@ const PROBE = `(async () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
   const statusSelect = () => modal()?.querySelector('select[aria-label="' + tr('ganttTask.status') + '"]');
-  const depSelect = () => modal()?.querySelector('select[aria-label="' + tr('ganttTask.predecessor') + '"]');
+  const depGroup = () => modal()?.querySelector('[role="group"][aria-label="' + tr('ganttTask.predecessor') + '"]');
+  const depCheckboxes = () => [...(depGroup()?.querySelectorAll('input[type="checkbox"]') || [])];
+  const checkedDeps = () => depCheckboxes().filter((box) => box.checked).map((box) => box.value);
 
   if (!(await waitFor(() => Boolean(rowButton('ME11-LHS'))))) {
     return { error: 'the ME11-LHS task row was not rendered', labels: labels().slice(0, 20) };
@@ -79,14 +81,14 @@ const PROBE = `(async () => {
   if (notice) notice.click();
 
   rowButton('ME11-LHS').click();
-  if (!(await waitFor(() => Boolean(modal() && statusSelect() && depSelect())))) {
+  if (!(await waitFor(() => Boolean(modal() && statusSelect() && depGroup())))) {
     return { error: 'Task details did not open with Status and Dependency' };
   }
-  const depOption = [...depSelect().options].find((option) => option.value);
-  if (!depOption) return { error: 'the Dependency picker has no option' };
-  const expectedDep = depOption.value;
+  const picks = depCheckboxes().slice(0, 2);
+  if (picks.length < 2) return { error: 'the Dependency picker has fewer than two options' };
+  const expectedDeps = picks.map((box) => box.value);
   setSelect(statusSelect(), 'Done');
-  setSelect(depSelect(), expectedDep);
+  picks.forEach((box) => box.click());
 
   const save = [...modal().querySelectorAll('button')].find(
     (button) => button.textContent.trim() === tr('view.saveTimeline')
@@ -96,10 +98,10 @@ const PROBE = `(async () => {
   if (!(await waitFor(() => !modal()))) return { error: 'Task details stayed open after save' };
 
   rowButton('ME11-LHS').click();
-  if (!(await waitFor(() => Boolean(modal() && statusSelect() && depSelect())))) {
+  if (!(await waitFor(() => Boolean(modal() && statusSelect() && depGroup())))) {
     return { error: 'Task details did not reopen after save' };
   }
-  const afterSave = { status: statusSelect().value, dep: depSelect().value };
+  const afterSave = { status: statusSelect().value, deps: checkedDeps() };
   const cancel = [...modal().querySelectorAll('button')].find(
     (button) => button.textContent.trim() === tr('ui.cancel')
   );
@@ -144,13 +146,13 @@ const PROBE = `(async () => {
   let afterUndoMeta = null;
   if (rowButton('ME11-LHS')) {
     rowButton('ME11-LHS').click();
-    await waitFor(() => Boolean(modal() && statusSelect() && depSelect()));
-    afterUndoMeta = { status: statusSelect()?.value, dep: depSelect()?.value };
+    await waitFor(() => Boolean(modal() && statusSelect() && depGroup()));
+    afterUndoMeta = { status: statusSelect()?.value, deps: checkedDeps() };
   }
 
   const result = {
     afterSave,
-    expectedDep,
+    expectedDeps,
     countBefore,
     countAfterDelete,
     countAfterUndo,
@@ -200,9 +202,9 @@ try {
       if (measured?.error) throw new Error(measured.error);
       if (measured?.console?.length) throw new Error(`console errors: ${measured.console.join(' | ')}`);
 
-      test('Task details saves Status and Dependency and shows them on reopen', () => {
+      test('Task details saves Status and multiple Dependencies and shows them on reopen', () => {
         assert.equal(measured.afterSave?.status, 'Done', `Status read back as ${measured.afterSave?.status}`);
-        assert.equal(measured.afterSave?.dep, measured.expectedDep, 'Dependency did not read back');
+        assert.deepEqual(measured.afterSave?.deps, measured.expectedDeps, 'Dependencies did not read back');
       });
 
       test('Delete task removes the row and offers Undo', () => {
@@ -232,7 +234,7 @@ try {
           `row count after Undo is ${measured.countAfterUndo}, expected ${measured.countBefore}`
         );
         assert.equal(measured.afterUndoMeta?.status, 'Done', 'Status was lost after Undo');
-        assert.equal(measured.afterUndoMeta?.dep, measured.expectedDep, 'Dependency was lost after Undo');
+        assert.deepEqual(measured.afterUndoMeta?.deps, measured.expectedDeps, 'Dependencies were lost after Undo');
       });
     } finally {
       server.close();

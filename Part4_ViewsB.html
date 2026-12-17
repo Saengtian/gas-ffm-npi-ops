@@ -3561,7 +3561,9 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
   const [assigneeName, setAssigneeName] = useState(initialMeta.assignee || defaultAssignee.assignee);
   const [status, setStatus] = useState(initialMeta.status || '');
   const [clearProgress, setClearProgress] = useState(false);
-  const [predecessorKey, setPredecessorKey] = useState(initialMeta.predecessorKey || '');
+  const [predecessorKeys, setPredecessorKeys] = useState(() =>
+    ganttTaskPredecessorKeys(initialMeta, target.project.id)
+  );
   const [taskTitle, setTaskTitle] = useState(
     initialMeta.title || (target.kind === 'custom' ? target.schedule?.title || '' : target.label || '')
   );
@@ -3585,16 +3587,14 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
     cycleMeta,
     target.project.id
   );
-  const predecessorMissing = Boolean(
-    predecessorKey &&
-    !predecessorOptions.some((s) => ganttTaskMetaKey(target.project.id, s.rowId) === predecessorKey)
+  const togglePredecessor = (key) => {
+    setPredecessorKeys((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+  const storedPredecessorKeys = predecessorKeys.filter(
+    (key) => !predecessorOptions.some((s) => ganttTaskMetaKey(target.project.id, s.rowId) === key)
   );
-  const missingPredecessorRowId = predecessorMissing
-    ? predecessorKey.slice(predecessorKey.indexOf('::') + 2)
-    : '';
-  const storedPredecessorRow = predecessorMissing
-    ? (siblingRows || []).find((s) => ganttTaskMetaKey(target.project.id, s.rowId) === predecessorKey) || null
-    : null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -3603,7 +3603,7 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
       assigneeId: assigneeId || null,
       assignee: assigneeName.trim() || null,
       status: status || null,
-      predecessorKey: predecessorKey === '' ? null : predecessorKey
+      predecessorKeys: predecessorKeys.length ? predecessorKeys : null
     };
     if (clearProgress) metaPatch.progressPct = null;
     onSubmit(form, metaPatch);
@@ -3886,24 +3886,51 @@ function EditScheduleModal({ target, meta, siblingRows, teamMembers, onClose, on
                 ))}
               </select>
             </div>
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ganttTask.predecessor')}</label>
-              <select
+            <div className="col-span-2">
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300">{tr('ganttTask.predecessor')}</label>
+                {predecessorKeys.length === 0 && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('ganttTask.noPredecessor')}</span>
+                )}
+              </div>
+              <div
+                role="group"
                 aria-label={tr('ganttTask.predecessor')}
-                value={predecessorKey}
-                onChange={(e) => setPredecessorKey(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                className="space-y-1.5 max-h-40 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 p-2"
               >
-                <option value="">{tr('ganttTask.noPredecessor')}</option>
-                {predecessorMissing && (storedPredecessorRow ? (
-                  <option value={predecessorKey}>{tr('ganttTask.excludedPredecessor')}: {storedPredecessorRow.label}</option>
-                ) : (
-                  <option value={predecessorKey}>{tr('ganttTask.missingPredecessor')} ({missingPredecessorRowId})</option>
-                ))}
-                {predecessorOptions.map((s) => (
-                  <option key={s.rowId} value={ganttTaskMetaKey(target.project.id, s.rowId)}>{s.displayLabel || s.label}</option>
-                ))}
-              </select>
+                {storedPredecessorKeys.map((key) => {
+                  const storedRow = (siblingRows || []).find((s) => ganttTaskMetaKey(target.project.id, s.rowId) === key) || null;
+                  return (
+                    <label key={key} className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        value={key}
+                        checked
+                        onChange={() => togglePredecessor(key)}
+                      />
+                      <span>
+                        {storedRow
+                          ? `${tr('ganttTask.excludedPredecessor')}: ${storedRow.label}`
+                          : `${tr('ganttTask.missingPredecessor')} (${key.slice(key.indexOf('::') + 2)})`}
+                      </span>
+                    </label>
+                  );
+                })}
+                {predecessorOptions.map((s) => {
+                  const key = ganttTaskMetaKey(target.project.id, s.rowId);
+                  return (
+                    <label key={s.rowId} className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        value={key}
+                        checked={predecessorKeys.includes(key)}
+                        onChange={() => togglePredecessor(key)}
+                      />
+                      <span>{s.displayLabel || s.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

@@ -3119,6 +3119,20 @@ function BuildTimelineGanttView({
                 const depRowIsMilestone = (r) => Boolean(depRowMilestoneIso(r));
                 const depRowStartOf = (r) => depRowMilestoneIso(r) || r.startIso;
                 const depRowEndOf = (r) => depRowMilestoneIso(r) || r.endIso;
+                // Row pitch for the overlay SVG. An open insert draft row takes
+                // one row slot after its anchor row, so rows below it shift down.
+                const DEP_ROW_SLOT_PX = 37;
+                const insertDraftAfterIdx =
+                  insertDraft && insertDraft.projectId === project.id
+                    ? visibleEntries.findIndex((entry) => entry.row.id === insertDraft.afterRowId)
+                    : -1;
+                const depRowCenterY = (idx) =>
+                  idx * DEP_ROW_SLOT_PX +
+                  (insertDraftAfterIdx >= 0 && idx > insertDraftAfterIdx ? DEP_ROW_SLOT_PX : 0) +
+                  18;
+                const depSvgHeight =
+                  visibleEntries.length * DEP_ROW_SLOT_PX +
+                  (insertDraftAfterIdx >= 0 ? DEP_ROW_SLOT_PX : 0);
                 // Bar boxes drawn on the visible rows (x range and row index),
                 // used to route dependency lines around task bars.
                 const rowBarBoxes = [];
@@ -3193,9 +3207,9 @@ function BuildTimelineGanttView({
                         rowIndexById[link.fromId],
                         rowIndexById[link.toId],
                         x1,
-                        rowIndexById[link.fromId] * 37 + 18,
+                        depRowCenterY(rowIndexById[link.fromId]),
                         x2,
-                        rowIndexById[link.toId] * 37 + 18
+                        depRowCenterY(rowIndexById[link.toId])
                       )
                     };
                   })
@@ -3209,32 +3223,32 @@ function BuildTimelineGanttView({
                 const metaLinks = [];
                 projRows.forEach((r) => {
                   const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, r.id);
-                  if (!meta.predecessorKey) return;
                   const predPrefix = `${project.id}::`;
-                  if (!meta.predecessorKey.startsWith(predPrefix)) return;
-                  const pred = rowById[meta.predecessorKey.slice(predPrefix.length)];
-                  if (!pred) return;
-                  const predEndIso = depRowEndOf(pred);
-                  const succStartIso = depRowStartOf(r);
-                  if (!predEndIso || !succStartIso) return;
-                  if (rowIndexById[r.id] === undefined || rowIndexById[pred.id] === undefined) return;
-                  const fromIdx = rowIndexById[pred.id];
-                  const toIdx = rowIndexById[r.id];
-                  const x1 = getOffsetPx(predEndIso) + (depRowIsMilestone(pred) ? dayWidthPx / 2 + 9 : dayWidthPx);
-                  const x2 = getOffsetPx(succStartIso) + (depRowIsMilestone(r) ? dayWidthPx / 2 - 9 : 0);
-                  const y1 = fromIdx * 37 + 18;
-                  const y2 = toIdx * 37 + 18;
-                  const corridorY = fromIdx === toIdx ? y1 : y1 + (toIdx > fromIdx ? 1 : -1) * 18.5;
-                  metaLinks.push({
-                    id: `${pred.id}->${r.id}`,
-                    fromId: pred.id,
-                    toId: r.id,
-                    d: depArrowPath(fromIdx, toIdx, x1, y1, x2, y2),
-                    labelX: Math.max(12, Math.min(chartWidthPx - 12, (x1 + 8 + x2) / 2)),
-                    labelY: corridorY,
-                    violated: ganttLinkViolation(succStartIso, predEndIso),
-                    critical: Boolean(pathInfo[pred.id]?.critical && pathInfo[r.id]?.critical),
-                    succId: r.id
+                  ganttTaskPredecessorKeys(meta, project.id).forEach((predKey) => {
+                    const pred = rowById[predKey.slice(predPrefix.length)];
+                    if (!pred) return;
+                    const predEndIso = depRowEndOf(pred);
+                    const succStartIso = depRowStartOf(r);
+                    if (!predEndIso || !succStartIso) return;
+                    if (rowIndexById[r.id] === undefined || rowIndexById[pred.id] === undefined) return;
+                    const fromIdx = rowIndexById[pred.id];
+                    const toIdx = rowIndexById[r.id];
+                    const x1 = getOffsetPx(predEndIso) + (depRowIsMilestone(pred) ? dayWidthPx / 2 + 9 : dayWidthPx);
+                    const x2 = getOffsetPx(succStartIso) + (depRowIsMilestone(r) ? dayWidthPx / 2 - 9 : 0);
+                    const y1 = depRowCenterY(fromIdx);
+                    const y2 = depRowCenterY(toIdx);
+                    const corridorY = fromIdx === toIdx ? y1 : y1 + (toIdx > fromIdx ? 1 : -1) * 18.5;
+                    metaLinks.push({
+                      id: `${pred.id}->${r.id}`,
+                      fromId: pred.id,
+                      toId: r.id,
+                      d: depArrowPath(fromIdx, toIdx, x1, y1, x2, y2),
+                      labelX: Math.max(12, Math.min(chartWidthPx - 12, (x1 + 8 + x2) / 2)),
+                      labelY: corridorY,
+                      violated: ganttLinkViolation(succStartIso, predEndIso),
+                      critical: Boolean(pathInfo[pred.id]?.critical && pathInfo[r.id]?.critical),
+                      succId: r.id
+                    });
                   });
                 });
                 const selectedMetaLink = metaLinks.find(
@@ -3269,7 +3283,7 @@ function BuildTimelineGanttView({
                     startIso: depRowStartOf(r),
                     endIso: depRowEndOf(r),
                     rowKeys: taskRowRowKeys(r),
-                    predecessorKey: ganttTaskMetaFor(ganttTaskMeta, project.id, r.id).predecessorKey || null
+                    predecessorKeys: ganttTaskPredecessorKeys(ganttTaskMetaFor(ganttTaskMeta, project.id, r.id), project.id)
                   }));
                 const openTaskModal = (projectArg, taskRow) => {
                   if (!onOpenTask || !taskRow) return;
@@ -3430,8 +3444,7 @@ function BuildTimelineGanttView({
                       Array.from(selectedTaskRows),
                       row.id,
                       deltaDays,
-                      project.id,
-                      (index) => `copy-${Date.now()}-${index}`
+                      project.id
                     );
                     if (copies.length && onCopyTasks) onCopyTasks(project.id, copies);
                     return;
@@ -3446,15 +3459,18 @@ function BuildTimelineGanttView({
                     const shiftedStart = addDaysIso(startIso, deltaDays);
                     const shiftedEnd = addDaysIso(endIso, deltaDays);
                     let violated = false;
-                    if (meta.predecessorKey) {
-                      const pred = projRows.find((r) => ganttTaskMetaKey(project.id, r.id) === meta.predecessorKey);
-                      if (pred && ganttLinkViolation(shiftedStart, depRowEndOf(pred))) violated = true;
+                    const predKeys = ganttTaskPredecessorKeys(meta, project.id);
+                    if (predKeys.length) {
+                      violated = predKeys.some((predKey) => {
+                        const pred = projRows.find((r) => ganttTaskMetaKey(project.id, r.id) === predKey);
+                        return Boolean(pred && ganttLinkViolation(shiftedStart, depRowEndOf(pred)));
+                      });
                     }
                     if (!violated) {
                       violated = projRows.some(
                         (r) =>
                           r.id !== row.id &&
-                          ganttTaskMetaFor(ganttTaskMeta, project.id, r.id).predecessorKey === selfKey &&
+                          ganttTaskPredecessorKeys(ganttTaskMetaFor(ganttTaskMeta, project.id, r.id), project.id).includes(selfKey) &&
                           ganttLinkViolation(depRowStartOf(r), shiftedEnd)
                       );
                     }
@@ -3560,7 +3576,7 @@ function BuildTimelineGanttView({
                     const endIso = depRowEndOf(target);
                     if (!startIso || !endIso) return;
                     const isMs = depRowIsMilestone(target);
-                    const cy = idx * 37 + 18;
+                    const cy = depRowCenterY(idx);
                     if (Math.abs(y - cy) > 18) return;
                     const left = getOffsetPx(startIso) + (isMs ? dayWidthPx / 2 - 9 : 0);
                     const right = getOffsetPx(endIso) + (isMs ? dayWidthPx / 2 + 9 : dayWidthPx);
@@ -3592,7 +3608,7 @@ function BuildTimelineGanttView({
                     fromId: sourceRow.id,
                     pointerId: e.pointerId,
                     x1: leftPx + widthPx,
-                    y1: rowIdx * 37 + 18,
+                    y1: depRowCenterY(rowIdx),
                     x: point.x,
                     y: point.y,
                     targetId: null,
@@ -3773,13 +3789,12 @@ function BuildTimelineGanttView({
                       const taskSelected = selectedTaskRows.has(taskRow.id);
                       const rowMeta = ganttTaskMetaFor(ganttTaskMeta, project.id, taskRow.id);
                       if (rowMeta.progressPct != null) progressPct = rowMeta.progressPct;
-                      const badgePred =
-                        rowMeta.predecessorKey && rowMeta.predecessorKey.startsWith(`${project.id}::`)
-                          ? rowById[rowMeta.predecessorKey.slice(project.id.length + 2)]
-                          : null;
-                      const incomingViolated = badgePred
-                        ? ganttLinkViolation(depRowStartOf(taskRow), depRowEndOf(badgePred))
-                        : false;
+                      const badgePreds = ganttTaskPredecessorKeys(rowMeta, project.id)
+                        .map((predKey) => rowById[predKey.slice(project.id.length + 2)])
+                        .filter(Boolean);
+                      const incomingViolated = badgePreds.some((badgePred) =>
+                        ganttLinkViolation(depRowStartOf(taskRow), depRowEndOf(badgePred))
+                      );
 
                       // Task bars take their colour from progress: Done (100%) is
                       // green, Ongoing (some progress left) is yellow, and a task
@@ -4290,8 +4305,8 @@ function BuildTimelineGanttView({
                         {insertDraft &&
                           insertDraft.projectId === project.id &&
                           insertDraft.afterRowId === taskRow.id && (
-                            <div className="flex border-b border-dashed border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40">
-                              <div className="w-[280px] shrink-0 px-2 py-1.5 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-indigo-50/95 dark:bg-indigo-950/95 flex items-center">
+                            <div className="flex h-[37px] border-b border-dashed border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40">
+                              <div className="w-[280px] shrink-0 px-2 py-1 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-indigo-50/95 dark:bg-indigo-950/95 flex items-center">
                                 <input
                                   type="text"
                                   autoFocus
@@ -4304,7 +4319,7 @@ function BuildTimelineGanttView({
                                   className="min-w-0 flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 text-[11px] text-slate-800 dark:text-slate-200"
                                 />
                               </div>
-                              <div className="shrink-0 px-2 py-1.5 flex items-center gap-1.5">
+                              <div className="shrink-0 px-2 py-1 flex items-center gap-1.5">
                                 <input
                                   type="date"
                                   value={insertDraft.startIso}
@@ -4382,8 +4397,8 @@ function BuildTimelineGanttView({
                       className="absolute top-0 pointer-events-none overflow-visible"
                       style={{ left: `${GANTT_CHART_LEFT_PX}px`, zIndex: 5 }}
                       width={chartWidthPx}
-                      height={visibleEntries.length * 37}
-                      viewBox={`0 0 ${chartWidthPx} ${visibleEntries.length * 37}`}
+                      height={depSvgHeight}
+                      viewBox={`0 0 ${chartWidthPx} ${depSvgHeight}`}
                     >
                       <defs>
                         <marker

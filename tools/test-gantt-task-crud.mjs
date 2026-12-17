@@ -24,6 +24,8 @@ const api = new Function(
     extractFunction(dataSrc, 'parseIsoDate'),
     extractFunction(dataSrc, 'addDaysIso'),
     extractFunction(dataSrc, 'ganttTaskMetaFor'),
+    extractFunction(dataSrc, 'ganttTaskPredecessorKeys'),
+    extractFunction(dataSrc, 'ganttWithPredecessorKeys'),
     extractFunction(dataSrc, 'normalizeGanttTaskMeta'),
     extractFunction(dataSrc, 'applyGanttTaskOverrides'),
     extractFunction(dataSrc, 'rollUpMainTaskDates'),
@@ -31,7 +33,7 @@ const api = new Function(
     extractFunction(dataSrc, 'buildCopiedTaskPlan'),
     extractFunction(dataSrc, 'ganttMilestoneDateField'),
     extractFunction(dataSrc, 'ganttScheduleWithDateOverride'),
-    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, rollUpMainTaskDates, ganttTaskRowCopyable, buildCopiedTaskPlan, ganttScheduleWithDateOverride };'
+    'return { normalizeGanttTaskMeta, applyGanttTaskOverrides, rollUpMainTaskDates, ganttTaskRowCopyable, buildCopiedTaskPlan, ganttScheduleWithDateOverride, ganttTaskPredecessorKeys, ganttWithPredecessorKeys };'
   ].join('\n')
 )();
 
@@ -140,6 +142,8 @@ check('Ctrl+drag copy shifts selected tasks and keeps their hierarchy', () => {
   assert.equal(copies[2].endIso, '2026-12-13');
   const singleParent = api.buildCopiedTaskPlan(rows, ['P'], 'P', 2, 'PRJ', (i) => `d${i}`);
   assert.equal(singleParent[0].afterId, 'C', 'copy lands after the selected parent subtree');
+  const childOnly = api.buildCopiedTaskPlan(rows, ['C'], 'C', 1, 'PRJ', (i) => `e${i}`);
+  assert.equal(childOnly[0].parentId, undefined, 'an unselected parent does not carry over to the copy');
   assert.equal(api.buildCopiedTaskPlan(rows, [], 'X', 0, 'PRJ', () => 'z').length, 0, 'zero-day drag copies nothing');
   assert.equal(api.ganttTaskRowCopyable(rows[3]), true, 'milestone row is copyable');
   assert.equal(api.ganttTaskRowCopyable({ kind: 'phase', startIso: '2026-12-01', endIso: '2026-12-02' }), false);
@@ -212,7 +216,7 @@ check('the task modal offers Undo for task details and manual progress clear', (
   assert.ok(win.includes("t('ganttTask.detailsSaved'"), 'details save toast missing');
   assert.ok(win.includes("label: t('ui.undo')"), 'details save Undo label missing');
   assert.ok(win.includes('undoMetaPatch.status'), 'status restore patch missing');
-  assert.ok(win.includes('undoMetaPatch.predecessorKey'), 'dependency restore patch missing');
+  assert.ok(win.includes('undoMetaPatch.predecessorKeys'), 'dependency restore patch missing');
   assert.ok(win.includes('undoMetaPatch.title'), 'title restore patch missing');
   assert.ok(win.includes('undoMetaPatch.progressPct'), 'manual progress restore patch missing');
   assert.ok(win.includes('handleSaveTaskMeta(projectId, target.rowId, undoMetaPatch)'), 'Undo does not restore task meta');
@@ -289,9 +293,9 @@ check('deleted built-in rows leave the day popup and pickers, and Undo restores 
   const delWin = appSrc.slice(delStart, appSrc.indexOf('const handleUpdateTaskDates', delStart));
   assert.ok(delWin.includes('priorLinkedKeys.push(metaKey)'), 'delete must snapshot linked rows for Undo');
   assert.ok(delWin.includes('delete own.predecessorKey;'), 'deleted row must drop its own link');
-  assert.ok(delWin.includes('delete rest.predecessorKey;'), 'successor rows must drop links to the deleted row');
+  assert.ok(delWin.includes('ganttWithPredecessorKeys('), 'successor rows must update links via ganttWithPredecessorKeys');
   assert.ok(delWin.includes('priorOwn'), 'Undo must restore the prior row entry');
-  assert.ok(delWin.includes('next[metaKey] = { ...current, predecessorKey: key };'), 'Undo must restore the saved links');
+  assert.ok(delWin.includes('[...ganttTaskPredecessorKeys(current), key]'), 'Undo must restore the saved links without dropping others');
 });
 
 check('built-in delete clears predecessor and successor links, and Undo restores them', () => {
@@ -307,6 +311,8 @@ check('built-in delete clears predecessor and successor links, and Undo restores
   const handler = new Function(
     'ganttTaskMetaKey',
     'normalizeGanttTaskMeta',
+    'ganttTaskPredecessorKeys',
+    'ganttWithPredecessorKeys',
     'ganttTaskMeta',
     'setGanttTaskMeta',
     'showToast',
@@ -316,6 +322,8 @@ check('built-in delete clears predecessor and successor links, and Undo restores
   )(
     (projectId, rowId) => (projectId && rowId ? `${projectId}::${rowId}` : ''),
     api.normalizeGanttTaskMeta,
+    api.ganttTaskPredecessorKeys,
+    api.ganttWithPredecessorKeys,
     meta,
     (updater) => {
       const next = { ...updater(meta) };
@@ -338,7 +346,11 @@ check('built-in delete clears predecessor and successor links, and Undo restores
   assert.equal(meta['P1::A'].hidden, undefined, 'Undo must unhide the row');
   assert.equal(meta['P1::A'].assignee, 'Ann', 'Undo must restore the row meta');
   assert.equal(meta['P1::A'].predecessorKey, 'P1::B', 'Undo must restore the row predecessor link');
-  assert.equal(meta['P1::C'].predecessorKey, 'P1::A', 'Undo must restore the successor link');
+  assert.deepEqual(
+    api.ganttTaskPredecessorKeys(meta['P1::C']),
+    ['P1::B', 'P1::A'],
+    'Undo must restore the deleted successor link while keeping newer links'
+  );
   assert.equal(meta['P1::C'].title, 'Successor', 'Undo must keep the successor meta');
 });
 

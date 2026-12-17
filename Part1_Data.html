@@ -4693,15 +4693,8 @@ function normalizeGanttTaskMeta(raw) {
       const pct = Number(entry.progressPct);
       if (Number.isFinite(pct)) next.progressPct = Math.min(100, Math.max(0, Math.round(pct)));
     }
-    const predecessorKey = String(entry.predecessorKey || '').trim();
-    if (
-      predecessorKey &&
-      predecessorKey !== key &&
-      predecessorKey.indexOf(`${projectId}::`) === 0 &&
-      predecessorKey.slice(projectId.length + 2)
-    ) {
-      next.predecessorKey = predecessorKey;
-    }
+    const predecessorKeys = ganttTaskPredecessorKeys(entry, projectId).filter((candidate) => candidate !== key);
+    Object.assign(next, ganttWithPredecessorKeys(null, predecessorKeys));
     // Per-task overrides that make every timeline row editable: a renamed
     // title, adjusted bar dates, and a deleted (hidden) row. Undo clears them.
     const title = String(entry.title || '').trim();
@@ -4818,9 +4811,9 @@ function ganttTaskRowCopyable(row) {
 
 /**
  * Build new custom tasks for a Ctrl+drag copy. Selected rows keep their
- * order and hierarchy (a copied child points at its copied parent when that
- * parent is selected, otherwise at the original parent), shift every date by
- * deltaDays, and land as one block after the last selected row's subtree.
+ * order and left hierarchy (a copied child points at its copied parent only
+ * when that parent is also selected), shift every date by deltaDays, and
+ * land as one block after the last selected row's subtree.
  */
 function buildCopiedTaskPlan(rows, selectedRowIds, anchorRowId, deltaDays, projectId, makeId) {
   const list = Array.isArray(rows) ? rows : [];
@@ -4863,7 +4856,7 @@ function buildCopiedTaskPlan(rows, selectedRowIds, anchorRowId, deltaDays, proje
     const startIso = addDaysIso(baseStart, deltaDays);
     const endIso = isMilestone ? startIso : addDaysIso(baseEnd, deltaDays);
     const parent = parentOf(row);
-    const mappedParent = parent && chosenIds.has(parent) ? copiedRowId(parent) : parent;
+    const mappedParent = parent && chosenIds.has(parent) ? copiedRowId(parent) : null;
     const task = {
       id: newStoredIds.get(row.id),
       title: String(row.label || row.id).trim() || String(row.id),
@@ -5034,6 +5027,43 @@ function defaultGanttAssignee(project, teamMembers) {
 }
 
 /**
+ * Read every unique predecessor key stored on a task meta entry or patch.
+ * Accepts `predecessorKeys` (array) and `predecessorKey` (single string).
+ * When `projectId` is given, keeps only keys scoped to that project.
+ */
+function ganttTaskPredecessorKeys(entry, projectId) {
+  if (!entry || typeof entry !== 'object') return [];
+  const seen = [];
+  const add = (raw) => {
+    const value = String(raw || '').trim();
+    if (value && !seen.includes(value)) seen.push(value);
+  };
+  if (Array.isArray(entry.predecessorKeys)) entry.predecessorKeys.forEach(add);
+  add(entry.predecessorKey);
+  if (!projectId) return seen;
+  const prefix = `${projectId}::`;
+  return seen.filter((candidate) => candidate.startsWith(prefix) && candidate.length > prefix.length);
+}
+
+/**
+ * Return a copy of `entry` with predecessors stored in canonical form:
+ * absent when empty, `predecessorKey` when one, or `predecessorKeys` when many.
+ */
+function ganttWithPredecessorKeys(entry, keys) {
+  const next = entry && typeof entry === 'object' ? { ...entry } : {};
+  delete next.predecessorKey;
+  delete next.predecessorKeys;
+  const unique = [];
+  (Array.isArray(keys) ? keys : []).forEach((raw) => {
+    const value = String(raw || '').trim();
+    if (value && !unique.includes(value)) unique.push(value);
+  });
+  if (unique.length === 1) next.predecessorKey = unique[0];
+  else if (unique.length > 1) next.predecessorKeys = unique;
+  return next;
+}
+
+/**
  * True when making `fromKey` the predecessor of `toKey` would close a loop:
  * follow the predecessor chain up from the source. If it reaches the target,
  * the target already depends on the source (directly or indirectly).
@@ -5045,28 +5075,32 @@ function ganttWouldCreateDependencyCycle(meta, projectId, fromKey, toKey) {
   if (!projectId || !from.startsWith(prefix) || !to.startsWith(prefix)) return false;
   if (from === to) return true;
   const seen = new Set();
-  let cursor = from;
-  while (cursor && !seen.has(cursor)) {
+  const stack = [from];
+  while (stack.length) {
+    const cursor = stack.pop();
     if (cursor === to) return true;
+    if (seen.has(cursor)) continue;
     seen.add(cursor);
     const entry = meta && typeof meta === 'object' ? meta[cursor] : null;
-    const next = entry && typeof entry === 'object' ? String(entry.predecessorKey || '').trim() : '';
-    if (!next || !next.startsWith(prefix)) break;
-    cursor = next;
+    ganttTaskPredecessorKeys(entry, projectId).forEach((next) => {
+      if (next && next.startsWith(prefix) && !seen.has(next)) stack.push(next);
+    });
   }
   return false;
 }
 
 /**
- * Minimal meta map from descriptor rows (which carry predecessorKey), so a
+ * Minimal meta map from descriptor rows (which carry predecessorKeys), so a
  * picker can run the same cycle check as the drawn-dependency path.
  */
 function ganttMetaFromDescriptorRows(rows, projectId) {
   const map = {};
   (Array.isArray(rows) ? rows : []).forEach((row) => {
     const key = ganttTaskMetaKey(projectId, row && row.rowId);
-    const predecessorKey = String((row && row.predecessorKey) || '').trim();
-    if (key && predecessorKey) map[key] = { predecessorKey };
+    const predecessorKeys = ganttTaskPredecessorKeys(row, projectId);
+    if (key && predecessorKeys.length) {
+      map[key] = ganttWithPredecessorKeys(null, predecessorKeys);
+    }
   });
   return map;
 }
@@ -5123,25 +5157,34 @@ function ganttCriticalPathInfo(rows, meta, projectId) {
   });
   if (!nodes.size) return info;
   const prefix = `${projectId || ''}::`;
-  const predecessorOf = (rowId) => {
-    if (!projectId) return null;
-    const key = ganttTaskMetaFor(meta, projectId, rowId).predecessorKey;
-    const predId = key && key.indexOf(prefix) === 0 ? key.slice(prefix.length) : '';
-    return predId && predId !== rowId && nodes.has(predId) ? predId : null;
+  const predecessorsOf = (rowId) => {
+    if (!projectId) return [];
+    return ganttTaskPredecessorKeys(ganttTaskMetaFor(meta, projectId, rowId), projectId)
+      .map((key) => (key.indexOf(prefix) === 0 ? key.slice(prefix.length) : ''))
+      .filter((predId) => predId && predId !== rowId && nodes.has(predId));
   };
   const successors = new Map([...nodes.keys()].map((id) => [id, []]));
   nodes.forEach((_, id) => {
-    const predId = predecessorOf(id);
-    if (!predId) return;
-    // Ignore a stored link that would close a loop.
-    const seen = new Set();
-    let cursor = predId;
-    while (cursor && !seen.has(cursor)) {
-      if (cursor === id) return;
-      seen.add(cursor);
-      cursor = predecessorOf(cursor);
-    }
-    successors.get(predId).push(id);
+    predecessorsOf(id).forEach((predId) => {
+      // Ignore a stored link that would close a loop.
+      const seen = new Set();
+      const stack = [predId];
+      let cyclic = false;
+      while (stack.length) {
+        const cursor = stack.pop();
+        if (cursor === id) {
+          cyclic = true;
+          break;
+        }
+        if (seen.has(cursor)) continue;
+        seen.add(cursor);
+        predecessorsOf(cursor).forEach((next) => {
+          if (!seen.has(next)) stack.push(next);
+        });
+      }
+      if (cyclic) return;
+      if (!successors.get(predId).includes(id)) successors.get(predId).push(id);
+    });
   });
   const latestFinishMemo = new Map();
   const latestFinishOf = (id) => {

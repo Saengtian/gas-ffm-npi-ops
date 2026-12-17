@@ -53,6 +53,8 @@ const api = new Function(
     extractOptional(dataSrc, 'ganttLinkViolation'),
     extractOptional(dataSrc, 'ganttCriticalPathInfo'),
     extractOptional(dataSrc, 'ganttWouldCreateDependencyCycle'),
+    extractOptional(dataSrc, 'ganttTaskPredecessorKeys'),
+    extractOptional(dataSrc, 'ganttWithPredecessorKeys'),
     extractOptional(dataSrc, 'ganttMetaFromDescriptorRows'),
     extractOptional(dataSrc, 'ganttCycleSafePredecessorOptions'),
     extractOptional(dataSrc, 'ganttSummaryWarnBounds'),
@@ -61,13 +63,13 @@ const api = new Function(
     extractOptional(dataSrc, 'pruneProjectFromWorkspace'),
     extractOptional(dataSrc, 'ganttPredecessorOptions'),
     extractOptional(dataSrc, 'projectDeletionImpact'),
-    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
+    'return { ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor, defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttTaskPredecessorKeys, ganttWithPredecessorKeys, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace, ganttPredecessorOptions, projectDeletionImpact };'
   ].join('\n')
 )();
 
 const {
   ganttTaskMetaKey, normalizeGanttTaskMeta, ganttTaskMetaFor,
-  defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
+  defaultGanttAssignee, ganttLinkViolation, ganttCriticalPathInfo, ganttWouldCreateDependencyCycle, ganttTaskPredecessorKeys, ganttWithPredecessorKeys, ganttMetaFromDescriptorRows, ganttCycleSafePredecessorOptions, ganttSummaryWarnBounds, ganttMilestoneWarnIso, ganttKnownDepth, pruneProjectFromWorkspace,
   ganttPredecessorOptions, projectDeletionImpact
 } = api;
 
@@ -129,6 +131,10 @@ check('normalizeGanttTaskMeta drops self-referencing predecessors only', () => {
   assert.equal(out['P1::R1'].status, 'To Do', 'rest of the entry survives');
   assert.equal(out['P1::R2'].predecessorKey, 'P1::R1');
   assert.equal(out['P1::R3'], undefined, 'cross-project predecessor is dropped');
+  const multi = normalizeGanttTaskMeta({
+    'P1::R4': { predecessorKeys: ['P1::R1', 'P1::R1', 'P1::R4', 'P2::R1', 'P1::R2'] }
+  });
+  assert.deepEqual(multi['P1::R4'], { predecessorKeys: ['P1::R1', 'P1::R2'] });
 });
 
 check('normalizeGanttTaskMeta trims text and drops empty entries', () => {
@@ -229,7 +235,7 @@ check('Part2 save payload carries ganttTaskMeta and autosaves on its change', ()
 check('Part2 handleSaveTaskMeta merges through ganttTaskMetaKey', () => {
   const start = part2Src.indexOf('const handleSaveTaskMeta');
   assert.ok(start !== -1, 'handleSaveTaskMeta not found');
-  const win = part2Src.slice(start, start + 2000);
+  const win = part2Src.slice(start, start + 3200);
   assert.ok(win.includes('ganttTaskMetaKey('), 'handler does not key via ganttTaskMetaKey');
   assert.ok(win.includes('setGanttTaskMeta'), 'handler does not write state');
 });
@@ -249,7 +255,7 @@ check('Part2 custom-row remove also clears meta and successor predecessor links'
   assert.ok(start !== -1, 'handleRemoveParallelTask not found');
   const win = part2Src.slice(start, start + 6000);
   assert.ok(win.includes('setGanttTaskMeta'), 'remove handler does not touch meta state');
-  assert.ok(win.includes('predecessorKey'), 'remove handler does not clear successor predecessorKey');
+  assert.ok(win.includes('ganttWithPredecessorKeys('), 'remove handler does not update successor predecessors');
 });
 
 // --- Task 4: task modal (Part4) + i18n + Part2 handleSaveTask wiring ---
@@ -298,7 +304,7 @@ check('task modal renders assignee/status/predecessor sections and no progress f
   assert.ok(!modal.includes('type="number"'), 'progress numeric input must stay removed');
   assert.ok(modal.includes("tr('ganttTask.clearManualProgress')"), 'manual progress clear control missing');
   assert.ok(modal.includes('metaPatch.progressPct = null'), 'clear control must patch progressPct null');
-  assert.ok(modal.includes("predecessorKey === '' ? null"), "'' predecessor does not patch predecessorKey: null");
+  assert.ok(modal.includes('predecessorKeys: predecessorKeys.length ? predecessorKeys : null'), 'empty dependency list does not patch predecessorKeys: null');
   assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'predecessor options do not come from the cycle-safe predecessor filter');
   for (const key of ['ganttTask.title', 'ganttTask.assignee', 'ganttTask.status', 'ganttTask.predecessor', 'ganttTask.noPredecessor']) {
     assert.ok(modal.includes(`tr('${key}')`), `modal does not render ${key}`);
@@ -445,7 +451,7 @@ check('stored predecessor connectors build with orphan skip', () => {
   assert.ok(start !== -1, 'metaLinks build not found');
   const win = part3Src.slice(start, start + 2000);
   assert.ok(win.includes('ganttTaskMetaFor('), 'connectors do not read stored meta');
-  assert.ok(win.includes('predecessorKey'), 'connectors do not use predecessorKey');
+  assert.ok(win.includes('ganttTaskPredecessorKeys('), 'connectors do not use predecessor keys');
   assert.ok(win.includes('if (!pred) return;'), 'unresolved predecessor does not skip drawing');
   assert.ok(win.includes('ganttLinkViolation('), 'connector violation not evaluated');
 });
@@ -552,7 +558,7 @@ check('F5: milestone drop validates the shifted field against its neighbours', (
 check('F6: section snapshot expands bounded scroll panes in the clone', () => {
   const start = part2Src.indexOf('async function serializeSectionToPng');
   assert.ok(start !== -1, 'serializeSectionToPng not found');
-  const win = part2Src.slice(start, start + 2000);
+  const win = part2Src.slice(start, start + 3200);
   assert.ok(win.includes('max-h-[70vh]'), 'snapshot clone does not expand the Gantt pane');
   assert.ok(win.includes('maxHeight'), 'snapshot clone does not clear pane maxHeight');
 });
@@ -670,7 +676,7 @@ check('M1: Part3 descriptors carry rowKeys for kinship filtering', () => {
 check('M1: modal shows a placeholder option for a stored-but-unavailable predecessor', () => {
   const modal = modalSlice();
   assert.ok(modal.includes("tr('ganttTask.missingPredecessor')"), 'missing-predecessor placeholder missing');
-  assert.ok(modal.includes('predecessorMissing'), 'modal does not detect an unavailable stored predecessor');
+  assert.ok(modal.includes('storedPredecessorKeys'), 'modal does not detect an unavailable stored predecessor');
 });
 
 check('M2: milestone modal notes that edits apply to the first line only', () => {
@@ -707,7 +713,7 @@ check('M3: both Part2 delete call sites pass the meta map; modal + toast surface
 check('M4: handleSaveTaskMeta routes the merged entry through normalizeGanttTaskMeta', () => {
   const start = part2Src.indexOf('const handleSaveTaskMeta');
   assert.ok(start !== -1, 'handleSaveTaskMeta not found');
-  const win = part2Src.slice(start, start + 2000);
+  const win = part2Src.slice(start, start + 3200);
   assert.ok(win.includes('normalizeGanttTaskMeta('), 'write-time validation missing');
 });
 
@@ -790,6 +796,8 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
       'ganttTaskMetaKey',
       'normalizeGanttTaskMeta',
       'ganttWouldCreateDependencyCycle',
+      'ganttTaskPredecessorKeys',
+      'ganttWithPredecessorKeys',
       'ganttLinkViolation',
       't',
       'showToast',
@@ -800,6 +808,8 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
       ganttTaskMetaKey,
       normalizeGanttTaskMeta,
       ganttWouldCreateDependencyCycle,
+      ganttTaskPredecessorKeys,
+      ganttWithPredecessorKeys,
       ganttLinkViolation,
       (key) => key,
       (message, tone, options) => toasts.push({ message, tone, options }),
@@ -950,6 +960,8 @@ check('drawn dependency lines can be selected and deleted', () => {
       'showToast',
       'setGanttTaskMeta',
       'ganttWouldCreateDependencyCycle',
+      'ganttTaskPredecessorKeys',
+      'ganttWithPredecessorKeys',
       'normalizeGanttTaskMeta',
       `${part2Src.slice(start, end)}; return handleRemoveDependency;`
     )(
@@ -963,6 +975,12 @@ check('drawn dependency lines can be selected and deleted', () => {
           if (value === null || value === undefined || value === '') delete entry[field];
           else entry[field] = value;
         });
+        if (patch && Object.prototype.hasOwnProperty.call(patch, 'predecessorKeys')) {
+          if (!patch.predecessorKeys || (Array.isArray(patch.predecessorKeys) && patch.predecessorKeys.length === 0)) {
+            delete entry.predecessorKey;
+            delete entry.predecessorKeys;
+          }
+        }
         if (Object.keys(entry).length) stored[key] = entry;
         else delete stored[key];
       },
@@ -973,6 +991,8 @@ check('drawn dependency lines can be selected and deleted', () => {
         Object.assign(stored, next);
       },
       ganttWouldCreateDependencyCycle,
+      ganttTaskPredecessorKeys,
+      ganttWithPredecessorKeys,
       normalizeGanttTaskMeta
     );
   makeHandler()('P1', 'C', 'B');
@@ -984,11 +1004,11 @@ check('drawn dependency lines can be selected and deleted', () => {
   toast.options.action.onClick();
   assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'Undo must restore the deleted predecessor');
   assert.equal(stored['P1::B'].status, 'To Do', 'Undo must keep other task fields');
-  // A newer predecessor picked after the delete must not be overwritten.
+  // A newer predecessor picked after the delete must stay when Undo restores the old one.
   makeHandler()('P1', 'A', 'B');
   stored['P1::B'] = { predecessorKey: 'P1::C', status: 'To Do' };
   toast.options.action.onClick();
-  assert.equal(stored['P1::B'].predecessorKey, 'P1::C', 'Undo must not overwrite a newer predecessor');
+  assert.deepEqual(ganttTaskPredecessorKeys(stored['P1::B']), ['P1::C', 'P1::A'], 'Undo must keep newer predecessors and restore the deleted one');
 });
 
 
@@ -1011,6 +1031,8 @@ check('deleting custom tasks and milestones offers Undo that restores order and 
   const handler = new Function(
     'ganttTaskMetaKey',
     'normalizeGanttTaskMeta',
+    'ganttTaskPredecessorKeys',
+    'ganttWithPredecessorKeys',
     'parallelTasks',
     'ganttTaskMeta',
     'setParallelTasks',
@@ -1020,6 +1042,8 @@ check('deleting custom tasks and milestones offers Undo that restores order and 
   )(
     ganttTaskMetaKey,
     normalizeGanttTaskMeta,
+    ganttTaskPredecessorKeys,
+    ganttWithPredecessorKeys,
     lists,
     meta,
     (updater) => {
@@ -1064,7 +1088,7 @@ check('modal picker rejects circular predecessors', () => {
   assert.ok(preds.includes('D'), 'valid predecessor removed');
   const modal = modalSlice();
   assert.ok(modal.includes('ganttCycleSafePredecessorOptions('), 'modal does not filter circular predecessors');
-  assert.ok(part2Src.includes('ganttWouldCreateDependencyCycle(prev, projectId, entry.predecessorKey, key)'), 'meta save has no cycle guard');
+  assert.ok(part2Src.includes('ganttWouldCreateDependencyCycle(prev, projectId,'), 'meta save has no cycle guard');
 });
 
 check('milestone diamonds start dependency links with the same handle', () => {
@@ -1125,6 +1149,22 @@ check('Gantt highlights the critical path and shows float per row', () => {
   );
   assert.equal(loop.A.floatDays, 3, 'loop links are ignored safely');
   assert.equal(loop.B.floatDays, 0, 'loop node still gets a finite float');
+
+  const multiLoop = ganttCriticalPathInfo(
+    [
+      { id: 'A', startIso: '2026-12-01', endIso: '2026-12-02' },
+      { id: 'B', startIso: '2026-12-01', endIso: '2026-12-05' },
+      { id: 'C', startIso: '2026-12-01', endIso: '2026-12-01' },
+      { id: 'D', startIso: '2026-12-01', endIso: '2026-12-01' }
+    ],
+    {
+      'P1::A': { predecessorKeys: ['P1::C', 'P1::B'] },
+      'P1::B': { predecessorKeys: ['P1::D', 'P1::A'] }
+    },
+    'P1'
+  );
+  assert.equal(multiLoop.A.floatDays, 3, 'cycle on second predecessor is ignored safely');
+  assert.equal(multiLoop.B.floatDays, 0, 'multi-predecessor cycle node keeps finite float');
 
   const customMilestone = ganttCriticalPathInfo(
     [

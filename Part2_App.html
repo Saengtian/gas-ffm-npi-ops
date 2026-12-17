@@ -2799,7 +2799,7 @@ function App() {
     if (removedKey) {
       if (ganttTaskMeta[removedKey]) priorMeta[removedKey] = { ...ganttTaskMeta[removedKey] };
       Object.keys(ganttTaskMeta).forEach((key) => {
-        if (ganttTaskMeta[key] && ganttTaskMeta[key].predecessorKey === removedKey) {
+        if (ganttTaskMeta[key] && ganttTaskPredecessorKeys(ganttTaskMeta[key]).includes(removedKey)) {
           priorMeta[key] = { ...ganttTaskMeta[key] };
         }
       });
@@ -2807,11 +2807,12 @@ function App() {
         const next = { ...prev };
         delete next[removedKey];
         Object.keys(next).forEach((key) => {
-          if (next[key] && next[key].predecessorKey === removedKey) {
-            const { predecessorKey, ...rest } = next[key];
-            if (Object.keys(rest).length) next[key] = rest;
-            else delete next[key];
-          }
+          const entry = next[key];
+          const current = ganttTaskPredecessorKeys(entry);
+          if (!current.includes(removedKey)) return;
+          const rest = ganttWithPredecessorKeys(entry, current.filter((candidate) => candidate !== removedKey));
+          if (Object.keys(rest).length) next[key] = rest;
+          else delete next[key];
         });
         return next;
       });
@@ -2988,25 +2989,24 @@ function App() {
     if (!key || !patch || typeof patch !== 'object') return;
     setGanttTaskMeta((prev) => {
       const next = { ...prev };
-      const entry = { ...(next[key] || {}) };
+      let entry = { ...(next[key] || {}) };
       Object.entries(patch).forEach(([field, value]) => {
         if (value === null || value === undefined || value === '') delete entry[field];
         else entry[field] = value;
       });
-      if (entry.predecessorKey === key) delete entry.predecessorKey;
-      if (
-        entry.predecessorKey &&
-        entry.predecessorKey !== key &&
-        ganttWouldCreateDependencyCycle(prev, projectId, entry.predecessorKey, key)
-      ) {
-        // Reject a circular predecessor choice; keep any previous valid link.
-        if (prev[key] && prev[key].predecessorKey) entry.predecessorKey = prev[key].predecessorKey;
-        else delete entry.predecessorKey;
+      const touchesPredecessor =
+        Object.prototype.hasOwnProperty.call(patch, 'predecessorKey') ||
+        Object.prototype.hasOwnProperty.call(patch, 'predecessorKeys');
+      if (touchesPredecessor) {
+        const requested = ganttTaskPredecessorKeys(patch, projectId).filter((candidate) => candidate !== key);
+        const hasCycle = requested.some((candidate) =>
+          ganttWouldCreateDependencyCycle(prev, projectId, candidate, key)
+        );
+        const valid = hasCycle ? ganttTaskPredecessorKeys(prev[key], projectId) : requested;
+        entry = ganttWithPredecessorKeys(entry, valid);
       }
-      const normalizedEntry = normalizeGanttTaskMeta({ [key]: entry })[key] || {};
-      Object.keys(entry).forEach((field) => delete entry[field]);
-      Object.assign(entry, normalizedEntry);
-      if (Object.keys(entry).length) next[key] = entry;
+      const normalizedEntry = normalizeGanttTaskMeta({ [key]: entry })[key];
+      if (normalizedEntry) next[key] = normalizedEntry;
       else delete next[key];
       return next;
     });
@@ -3031,7 +3031,7 @@ function App() {
     Object.keys(ganttTaskMeta || {}).forEach((metaKey) => {
       if (metaKey === key) return;
       const entry = ganttTaskMeta[metaKey];
-      if (entry && typeof entry === 'object' && entry.predecessorKey === key) priorLinkedKeys.push(metaKey);
+      if (entry && typeof entry === 'object' && ganttTaskPredecessorKeys(entry).includes(key)) priorLinkedKeys.push(metaKey);
     });
     const label = target.label || target.title || rowId;
     setGanttTaskMeta((prev) => {
@@ -3040,13 +3040,14 @@ function App() {
       // A deleted row has no links, and no row may point to it. Dependency
       // pickers and connectors read this map, so they drop it at once.
       delete own.predecessorKey;
+      delete own.predecessorKeys;
       next[key] = own;
       Object.keys(next).forEach((metaKey) => {
         if (metaKey === key) return;
         const entry = next[metaKey];
-        if (!entry || entry.predecessorKey !== key) return;
-        const rest = { ...entry };
-        delete rest.predecessorKey;
+        const current = ganttTaskPredecessorKeys(entry);
+        if (!current.includes(key)) return;
+        const rest = ganttWithPredecessorKeys(entry, current.filter((candidate) => candidate !== key));
         if (Object.keys(rest).length) next[metaKey] = rest;
         else delete next[metaKey];
       });
@@ -3062,8 +3063,8 @@ function App() {
             else delete next[key];
             priorLinkedKeys.forEach((metaKey) => {
               const current =
-                next[metaKey] && typeof next[metaKey] === 'object' ? { ...next[metaKey] } : {};
-              next[metaKey] = { ...current, predecessorKey: key };
+                next[metaKey] && typeof next[metaKey] === 'object' ? next[metaKey] : {};
+              next[metaKey] = ganttWithPredecessorKeys(current, [...ganttTaskPredecessorKeys(current), key]);
             });
             return normalizeGanttTaskMeta(next);
           })
@@ -3102,7 +3103,12 @@ function App() {
     if (ganttWouldCreateDependencyCycle(ganttTaskMeta, projectId, fromKey, toKey)) return;
     setGanttTaskMeta((prev) => {
       if (ganttWouldCreateDependencyCycle(prev, projectId, fromKey, toKey)) return prev;
-      return normalizeGanttTaskMeta({ ...prev, [toKey]: { ...(prev[toKey] || {}), predecessorKey: fromKey } });
+      const keys = ganttTaskPredecessorKeys(prev[toKey], projectId);
+      if (keys.includes(fromKey)) return prev;
+      return normalizeGanttTaskMeta({
+        ...prev,
+        [toKey]: ganttWithPredecessorKeys(prev[toKey], [...keys, fromKey])
+      });
     });
     const dates = linkDates || {};
     if (ganttLinkViolation(dates.succStartIso, dates.predEndIso)) {
@@ -3118,20 +3124,23 @@ function App() {
     const toKey = ganttTaskMetaKey(projectId, toRowId);
     if (!fromKey || !toKey || fromKey === toKey) return;
     const current = ganttTaskMetaFor(ganttTaskMeta, projectId, toRowId);
-    if (current.predecessorKey !== fromKey) return;
-    handleSaveTaskMeta(projectId, toRowId, { predecessorKey: null });
+    const currentPreds = ganttTaskPredecessorKeys(current, projectId);
+    if (!currentPreds.includes(fromKey)) return;
+    const remaining = currentPreds.filter((candidate) => candidate !== fromKey);
+    handleSaveTaskMeta(projectId, toRowId, { predecessorKeys: remaining.length ? remaining : null });
     showToast('Deleted dependency link', 'success', {
       action: {
         label: 'Undo',
         onClick: () => {
           setGanttTaskMeta((prev) => {
-            // Keep a newer predecessor chosen after the delete, and reject a
+            // Keep newer predecessors chosen after the delete, and reject a
             // restore that would now close a dependency loop.
-            if (prev[toKey]?.predecessorKey) return prev;
+            const currentKeys = ganttTaskPredecessorKeys(prev[toKey], projectId);
+            if (currentKeys.includes(fromKey)) return prev;
             if (ganttWouldCreateDependencyCycle(prev, projectId, fromKey, toKey)) return prev;
             return normalizeGanttTaskMeta({
               ...prev,
-              [toKey]: { ...(prev[toKey] || {}), predecessorKey: fromKey }
+              [toKey]: ganttWithPredecessorKeys(prev[toKey], [...currentKeys, fromKey])
             });
           });
         }
@@ -3211,10 +3220,17 @@ function App() {
         const nextStatus = nextMetaPatch.status || null;
         if (nextStatus !== (previousMeta.status || null)) undoMetaPatch.status = previousMeta.status || null;
       }
-      if (nextMetaPatch.predecessorKey !== undefined) {
-        const nextPred = nextMetaPatch.predecessorKey || null;
-        if (nextPred !== (previousMeta.predecessorKey || null)) {
-          undoMetaPatch.predecessorKey = previousMeta.predecessorKey || null;
+      if (
+        nextMetaPatch.predecessorKey !== undefined ||
+        nextMetaPatch.predecessorKeys !== undefined
+      ) {
+        const nextPredKeys = ganttTaskPredecessorKeys(nextMetaPatch, projectId);
+        const prevPredKeys = ganttTaskPredecessorKeys(previousMeta, projectId);
+        const changed =
+          nextPredKeys.length !== prevPredKeys.length ||
+          nextPredKeys.some((key) => !prevPredKeys.includes(key));
+        if (changed) {
+          undoMetaPatch.predecessorKeys = prevPredKeys.length ? prevPredKeys : null;
         }
       }
       if (target.kind !== 'custom' && nextMetaPatch.title !== undefined) {
@@ -3256,26 +3272,33 @@ function App() {
       newFinish = union.end;
     }
     const selfKey = target.rowId ? ganttTaskMetaKey(projectId, target.rowId) : null;
-    const previousPredKey = (target.meta && target.meta.predecessorKey) || null;
-    const requestedPredKey =
-      metaPatch && metaPatch.predecessorKey !== undefined ? metaPatch.predecessorKey : previousPredKey;
+    const previousPredKeys = ganttTaskPredecessorKeys(target.meta, projectId);
+    const requestedPredKeys =
+      metaPatch &&
+      (metaPatch.predecessorKey !== undefined || metaPatch.predecessorKeys !== undefined)
+        ? ganttTaskPredecessorKeys(metaPatch, projectId)
+        : previousPredKeys;
     // Mirror the saved result: a circular picker choice is rejected, so the
-    // warning check reads the predecessor that is actually stored.
-    const predKey =
-      requestedPredKey &&
+    // warning check reads the predecessors that are actually stored.
+    const predKeys =
       selfKey &&
-      ganttWouldCreateDependencyCycle(ganttTaskMeta, projectId, requestedPredKey, selfKey)
-        ? previousPredKey
-        : requestedPredKey;
+      requestedPredKeys.some((candidate) =>
+        ganttWouldCreateDependencyCycle(ganttTaskMeta, projectId, candidate, selfKey)
+      )
+        ? previousPredKeys
+        : requestedPredKeys;
     let violated = false;
-    if (predKey && newStart) {
-      const pred = descriptors.find((d) => ganttTaskMetaKey(projectId, d.rowId) === predKey);
-      if (pred && ganttLinkViolation(newStart, pred.endIso)) violated = true;
+    if (predKeys.length && newStart) {
+      violated = predKeys.some((predKey) => {
+        const pred = descriptors.find((d) => ganttTaskMetaKey(projectId, d.rowId) === predKey);
+        return Boolean(pred && ganttLinkViolation(newStart, pred.endIso));
+      });
     }
     if (!violated && selfKey && newFinish) {
-      violated = descriptors.some(
-        (d) => d.predecessorKey === selfKey && ganttLinkViolation(d.startIso, newFinish)
-      );
+      violated = descriptors.some((d) => {
+        if (!ganttTaskPredecessorKeys(d, projectId).includes(selfKey)) return false;
+        return ganttLinkViolation(d.startIso, newFinish);
+      });
     }
     const undoMetaKeys = Object.keys(undoMetaPatch);
     const hasUndo = undoMetaKeys.length > 0 || Boolean(undoCustom);
