@@ -2598,21 +2598,22 @@ function BuildTimelineGanttView({
       ? tr(r.labelKey)
       : r.label;
 
+  const depRowMilestoneIso = (r) =>
+    r.kind === 'milestone' || r.customMilestone ? r.milestoneIso : null;
+  const depRowIsMilestone = (r) => Boolean(depRowMilestoneIso(r));
+  const depRowStartOf = (r) => depRowMilestoneIso(r) || r.startIso;
+  const depRowEndOf = (r) => depRowMilestoneIso(r) || r.endIso;
+
   const outlineFilterActive = Boolean(outlineSearch.trim()) || outlineFilter !== 'all';
 
   // One row's search text and quick-filter state, shared by the visible list
   // and the empty-result message.
   const outlineRowMatches = (project, row, pathInfo, byId) => {
     const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, row.id);
-    const milestoneIso = row.kind === 'milestone' || row.customMilestone ? row.milestoneIso : null;
-    const rowStartIso = milestoneIso || row.startIso;
     const violated = ganttTaskPredecessorKeys(meta, project.id)
       .map((key) => byId[key.slice(project.id.length + 2)])
       .filter(Boolean)
-      .some((pred) => {
-        const predMilestoneIso = pred.kind === 'milestone' || pred.customMilestone ? pred.milestoneIso : null;
-        return ganttLinkViolation(rowStartIso, predMilestoneIso || pred.endIso);
-      });
+      .some((pred) => ganttLinkViolation(depRowStartOf(row), depRowEndOf(pred)));
     return ganttOutlineRowMatches(row, meta, project, {
       label: taskRowLabel(row),
       search: outlineSearch,
@@ -2834,10 +2835,9 @@ function BuildTimelineGanttView({
     el.scrollTo({ left: Math.max(0, todayOffsetPx - 120) });
   }, [showTodayLine, todayOffsetPx]);
 
-  let outlineHasMatch = true;
   const outlineMatchedRows = {};
+  let outlineHasMatch = true;
   if (outlineFilterActive) {
-    outlineHasMatch = false;
     timelineGroups.forEach(({ project }) => {
       const rows = appliedTaskPlanByProject[project.id] || [];
       const pathInfo = ganttCriticalPathInfo(rows, ganttTaskMeta, project.id);
@@ -2845,10 +2845,9 @@ function BuildTimelineGanttView({
       rows.forEach((r) => {
         byId[r.id] = r;
       });
-      const matched = rows.filter((r) => outlineRowMatches(project, r, pathInfo, byId));
-      outlineMatchedRows[project.id] = matched;
-      if (matched.length) outlineHasMatch = true;
+      outlineMatchedRows[project.id] = rows.filter((r) => outlineRowMatches(project, r, pathInfo, byId));
     });
+    outlineHasMatch = Object.values(outlineMatchedRows).some((matched) => matched.length > 0);
   }
 
   if (projects.length === 0) {
@@ -3263,10 +3262,11 @@ function BuildTimelineGanttView({
                 // Same applied plan as the day popup and dependency pickers.
                 const projRows = appliedTaskPlanByProject[project.id] || [];
                 const pathInfo = ganttCriticalPathInfo(projRows, ganttTaskMeta, project.id);
+                if (outlineFilterActive && outlineMatchedRows[project.id].length === 0) return null;
                 // A search or quick filter shows matching rows flat, with
                 // every section open so matches inside collapsed rows show.
                 const visibleEntries = outlineFilterActive
-                  ? (outlineMatchedRows[project.id] || []).map((r) => ({ row: r, hasChildren: false }))
+                  ? outlineMatchedRows[project.id].map((r) => ({ row: r, hasChildren: false }))
                   : [];
                 if (!outlineFilterActive) {
                   let hiddenDepth = null;
@@ -3286,17 +3286,11 @@ function BuildTimelineGanttView({
                     if (collapsedTaskRows[r.id]) hiddenDepth = d;
                   });
                 }
-                if (outlineFilterActive && visibleEntries.length === 0) return null;
 
                 const rowIndexById = {};
                 visibleEntries.forEach((entry, entryIdx) => {
                   rowIndexById[entry.row.id] = entryIdx;
                 });
-                const depRowMilestoneIso = (r) =>
-                  r.kind === 'milestone' || r.customMilestone ? r.milestoneIso : null;
-                const depRowIsMilestone = (r) => Boolean(depRowMilestoneIso(r));
-                const depRowStartOf = (r) => depRowMilestoneIso(r) || r.startIso;
-                const depRowEndOf = (r) => depRowMilestoneIso(r) || r.endIso;
                 // Row pitch for the overlay SVG. An open insert draft row takes
                 // one row slot after its anchor row, so rows below it shift down.
                 const DEP_ROW_SLOT_PX = 37;
