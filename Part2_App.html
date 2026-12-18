@@ -3160,7 +3160,6 @@ function App() {
     const rows = ganttBaseline && ganttBaseline.rows ? ganttBaseline.rows : {};
     if (!Object.keys(rows).length) return;
     pushGanttUndo();
-    const priorMeta = ganttTaskMeta;
     setGanttTaskMeta((prev) => {
       const next = { ...prev };
       Object.entries(rows).forEach(([key, dates]) => {
@@ -3171,10 +3170,27 @@ function App() {
       });
       return normalizeGanttTaskMeta(next);
     });
+    setParallelTasks((prev) => {
+      const next = { ...prev };
+      Object.entries(rows).forEach(([key, dates]) => {
+        const sep = key.indexOf('::');
+        if (sep <= 0) return;
+        const projectId = key.slice(0, sep);
+        const rowId = key.slice(sep + 2);
+        const customPrefix = `${projectId}-custom-`;
+        if (!rowId.startsWith(customPrefix) || !Array.isArray(next[projectId])) return;
+        const customId = rowId.slice(customPrefix.length);
+        next[projectId] = next[projectId].map((item) =>
+          item.id === customId ? { ...item, startIso: dates.startIso, endIso: dates.endIso } : item
+        );
+      });
+      return next;
+    });
+    setScheduleOverrides({});
     showToast(t('timeline.baselineRestored'), 'success', {
       action: {
         label: t('ui.undo'),
-        onClick: () => setGanttTaskMeta(priorMeta)
+        onClick: () => undoGanttChange()
       }
     });
   };

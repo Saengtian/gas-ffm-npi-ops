@@ -5188,7 +5188,7 @@ function ganttCriticalPathInfo(rows, meta, projectId) {
 /**
  * True when a Gantt outline row passes the search text and quick filter.
  * Search matches the row label, project model, status and assignee.
- * Filters: all | critical | inProgress | atRisk.
+ * Filters: all | critical | inProgress | atRisk | late | early.
  * At risk means the row has a hold, its status is Blocked, or an incoming
  * dependency link is violated.
  */
@@ -5208,6 +5208,8 @@ function ganttOutlineRowMatches(row, meta, project, options) {
   if (filter === 'atRisk') {
     return Boolean((row && row.hasHold) || (meta && meta.status === 'Blocked') || opts.violated);
   }
+  if (filter === 'late') return Boolean(opts.late);
+  if (filter === 'early') return Boolean(opts.early);
   return true;
 }
 
@@ -13019,6 +13021,19 @@ const LANGUAGE_MESSAGES = {
     'timeline.varianceEarly': 'Early {days}d',
     'timeline.outline.variance': 'Change versus baseline',
     'timeline.baselineSummary': 'Baseline: {late} late, {early} early',
+    'timeline.baselineSummaryLabel': 'Baseline:',
+    'timeline.lateCount': '{count} late',
+    'timeline.earlyCount': '{count} early',
+    'timeline.filterLate': 'Late',
+    'timeline.filterEarly': 'Early',
+    'timeline.bulkConflictRow': 'Conflicts with this bulk change',
+    'timeline.clearEdits': 'Clear edits since baseline',
+    'timeline.clearEditsHint': 'Move all dates back to the saved baseline',
+    'timeline.compareSelectLabel': 'Compare with baseline',
+    'timeline.comparePlaceholder': 'Compare with…',
+    'timeline.compareSummary': 'Compare: {changed} changed, {later} later, {earlier} earlier',
+    'timeline.activeBaselineShort': 'Active:',
+    'timeline.compareShort': 'Compare:',
     'timeline.kpiSequence': 'Active Sequence Rule',
     'timeline.kpiRuns': '{count} runs',
     'timeline.kpiNextMih': 'Next FATP MIH Target',
@@ -14277,6 +14292,19 @@ const LANGUAGE_MESSAGES = {
     'timeline.varianceEarly': 'เร็วขึ้น {days} วัน',
     'timeline.outline.variance': 'การเปลี่ยนแปลงเทียบแผนฐาน',
     'timeline.baselineSummary': 'แผนฐาน: ช้า {late} รายการ เร็วขึ้น {early} รายการ',
+    'timeline.baselineSummaryLabel': 'แผนฐาน:',
+    'timeline.lateCount': 'ช้า {count}',
+    'timeline.earlyCount': 'เร็วขึ้น {count}',
+    'timeline.filterLate': 'ช้า',
+    'timeline.filterEarly': 'เร็วขึ้น',
+    'timeline.bulkConflictRow': 'ขัดแย้งกับการเปลี่ยนแปลงแบบกลุ่มนี้',
+    'timeline.clearEdits': 'ล้างการแก้ไขตั้งแต่แผนฐาน',
+    'timeline.clearEditsHint': 'ย้ายวันที่ทั้งหมดกลับไปยังแผนฐานที่บันทึกไว้',
+    'timeline.compareSelectLabel': 'เปรียบเทียบกับแผนฐาน',
+    'timeline.comparePlaceholder': 'เปรียบเทียบกับ…',
+    'timeline.compareSummary': 'เปรียบเทียบ: เปลี่ยน {changed} รายการ ช้า {later} เร็วขึ้น {earlier}',
+    'timeline.activeBaselineShort': 'ใช้งาน:',
+    'timeline.compareShort': 'เปรียบเทียบ:',
     'timeline.kpiSequence': 'กฎลำดับที่ใช้งาน',
     'timeline.kpiRuns': '{count} รอบ',
     'timeline.kpiNextMih': 'เป้าหมาย FATP MIH ถัดไป',
@@ -15535,6 +15563,19 @@ const LANGUAGE_MESSAGES = {
     'timeline.varianceEarly': '{days} 日早い',
     'timeline.outline.variance': '基準計画との差',
     'timeline.baselineSummary': '基準計画: 遅れ {late} 件、早い {early} 件',
+    'timeline.baselineSummaryLabel': '基準計画:',
+    'timeline.lateCount': '遅れ {count}',
+    'timeline.earlyCount': '早い {count}',
+    'timeline.filterLate': '遅れ',
+    'timeline.filterEarly': '早い',
+    'timeline.bulkConflictRow': 'この一括変更と競合します',
+    'timeline.clearEdits': '基準計画以降の変更を消去',
+    'timeline.clearEditsHint': 'すべての日付を保存済みの基準計画に戻します',
+    'timeline.compareSelectLabel': '基準計画と比較',
+    'timeline.comparePlaceholder': '比較対象…',
+    'timeline.compareSummary': '比較: 変更 {changed} 件、遅れ {later} 件、早い {earlier} 件',
+    'timeline.activeBaselineShort': '使用中:',
+    'timeline.compareShort': '比較:',
     'timeline.kpiSequence': '適用中の順序ルール',
     'timeline.kpiRuns': '{count} ラン',
     'timeline.kpiNextMih': '次の FATP MIH 目標',

@@ -295,6 +295,10 @@ check('outline search and quick filters match rows and are wired to the toolbar'
   assert.equal(ganttOutlineRowMatches({ hasHold: true }, {}, project, { filter: 'atRisk' }), true);
   assert.equal(ganttOutlineRowMatches(row, { status: 'Blocked' }, project, { filter: 'atRisk' }), true);
   assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'atRisk', violated: true }), true);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'late', late: true }), true);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'late', late: false }), false);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'early', early: true }), true);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'early', early: false }), false);
   assert.equal(ganttOutlineRowMatches(row, {}, project, { label: 'Main Build', search: 'main', filter: 'critical', critical: true }), true);
   for (const key of ['timeline.searchPlaceholder', 'timeline.filterAll', 'timeline.filterCritical', 'timeline.filterInProgress', 'timeline.filterAtRisk', 'timeline.filterClear', 'timeline.emptyFilter']) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
@@ -485,7 +489,9 @@ check('named baselines keep up to 10 normalized snapshots and switch the active 
   assert.ok(ganttSrc.includes("placeholder={tr('timeline.baselineNamePlaceholder')}"), 'baseline name input is missing');
   assert.ok(ganttSrc.includes('name: baselineName.trim()'), 'save baseline does not send the name');
   assert.ok(ganttSrc.includes("ganttBaseline.snapshots.length > 1 && onSelectGanttBaseline"), 'baseline selector is missing');
-  assert.ok(ganttSrc.includes('onChange={(e) => onSelectGanttBaseline(e.target.value)}'), 'baseline selector is not wired');
+  assert.ok(ganttSrc.includes('onSelectGanttBaseline(e.target.value);'), 'baseline selector is not wired');
+  assert.ok(ganttSrc.includes("tr('timeline.activeBaselineShort')") && ganttSrc.includes("tr('timeline.compareShort')"), 'baseline selects need visible labels');
+  assert.ok(ganttSrc.includes('snap.id !== (ganttBaseline.activeId || \'\')'), 'compare list should exclude the active baseline');
   assert.ok(appSrc.includes('const handleSelectGanttBaseline = (id) => {'), 'select baseline handler is missing');
   assert.ok(appSrc.includes('const snapshots = [...existing, entry].slice(-10);'), 'named baselines are not capped at 10');
   assert.ok(appSrc.includes('const name = String((snapshot && snapshot.name) || \'\').trim() || next.savedAt;'), 'unnamed baseline should fall back to the saved date');
@@ -510,6 +516,13 @@ check('keyboard and drag moves announce results, auto-scroll near edges, jump to
   assert.ok(ganttSrc.includes('diffDaysIso(baseRow.startIso, rowStartIso)'), 'start variance does not compare start dates');
   assert.ok(ganttSrc.includes("tr('timeline.baselineSummary'"), 'baseline summary is missing');
   assert.ok(ganttSrc.includes('late += 1') && ganttSrc.includes('early += 1'), 'baseline summary does not count late and early rows');
+  assert.ok(ganttSrc.includes('rowBaselineMoves(') && ganttSrc.includes('startDelta > 0 || endDelta > 0'), 'baseline summary ignores start variance');
+  assert.ok(ganttSrc.includes("setOutlineFilter('late')") && ganttSrc.includes("setOutlineFilter('early')"), 'baseline summary counts are not clickable filters');
+  assert.ok(ganttSrc.includes('setBulkConflictKeys(Object.fromEntries(stageKeys'), 'bulk stage conflicts do not highlight rows');
+  assert.ok(ganttSrc.includes('setBulkConflictKeys(Object.fromEntries(linkKeys'), 'bulk link conflicts do not highlight rows');
+  assert.ok(ganttSrc.includes("tr('timeline.clearEdits')"), 'clear edits since baseline button is missing');
+  assert.ok(ganttSrc.includes('compareBaselineId') && ganttSrc.includes("tr('timeline.compareSummary'"), 'baseline compare control is missing');
+  assert.ok(readFileSync(ROOT + '/Part2_App.html', 'utf8').includes('setScheduleOverrides({});'), 'clear edits does not reset schedule overrides');
 });
 
 check('new undo, bulk, baseline, screen reader, jump and variance labels exist in English, Thai and Japanese', () => {
@@ -533,7 +546,20 @@ check('new undo, bulk, baseline, screen reader, jump and variance labels exist i
     'timeline.varianceLate',
     'timeline.varianceEarly',
     'timeline.outline.variance',
-    'timeline.baselineSummary'
+    'timeline.baselineSummary',
+    'timeline.baselineSummaryLabel',
+    'timeline.lateCount',
+    'timeline.earlyCount',
+    'timeline.filterLate',
+    'timeline.filterEarly',
+    'timeline.bulkConflictRow',
+    'timeline.clearEdits',
+    'timeline.clearEditsHint',
+    'timeline.compareSelectLabel',
+    'timeline.comparePlaceholder',
+    'timeline.compareSummary',
+    'timeline.activeBaselineShort',
+    'timeline.compareShort'
   ];
   for (const key of keys) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
@@ -670,12 +696,14 @@ check('bulk date helper moves and resizes rows by working days, preserves length
     'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
     'showToast', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
     'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
-    bulkSlice + '\nreturn { bulkRowDates, applyBulkSelected, isBulkSelectableRow };'
+    'setBulkConflictKeys', 'useMemo', 'ganttBaseline', 'compareBaselineId', 'baselinePlanByProject', 'hasFrozenBaseline',
+    bulkSlice + '\nreturn { bulkRowDates, applyBulkSelected, isBulkSelectableRow, bulkLinkConflictKeys };'
   )(
     dataApi.shiftWorkingDaysIso, dataApi.addDaysIso, dataApi.diffDaysIso, cfg.holidays, cfg.projects,
     cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys, () => {},
     cfg.setSrAnnouncement, cfg.onBulkUpdateTaskDates, cfg.tr,
-    () => {}, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}
+    () => {}, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}, () => {}, () => null,
+    {}, '', {}, false
   );
   const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
   const rows = [
@@ -858,6 +886,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
       'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
       'showToast', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
       'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
+      'setBulkConflictKeys', 'useMemo', 'ganttBaseline', 'compareBaselineId', 'baselinePlanByProject', 'hasFrozenBaseline',
       bulkSlice + '\nreturn { applyBulkSelected, bulkStageConflict, bulkLinkConflict };'
     )(
       realApi.shiftWorkingDaysIso, realApi.addDaysIso, realApi.diffDaysIso, cfg.holidays || [],
@@ -870,7 +899,8 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
       (metaMap, projectId, rowId) => (metaMap || {})[`${projectId}::${rowId}`] || {},
       (meta) => (meta && meta.predecessorKey ? [meta.predecessorKey] : []),
       realApi.ganttLinkViolation, realApi.stageMoveConflict, realApi.shiftScheduleBuildSpan,
-      cfg.lineGateSchedule || null, scheduleOverrides
+      cfg.lineGateSchedule || null, scheduleOverrides, () => {}, () => null,
+      {}, '', {}, false
     );
     return { api, calls, announcements, toasts, depWarns: () => depWarns, scheduleOverrides };
   };
