@@ -338,4 +338,226 @@ check('outline auto-opens matched programs, jumps to a date, moves by keyboard, 
   assert.ok(dataSrc.includes('バーにフォーカスして左右キー'), 'Japanese keyboard hint is missing');
 });
 
+check('saved frozen baseline can be saved, shown or hidden, restored, persisted and is fully translated', () => {
+  const codeSrc = readFileSync(ROOT + '/Code.js', 'utf8').replace(/\r\n/g, '\n');
+  const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  const baselineApi = new Function(
+    [
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'normalizeGanttBaseline'),
+      'return { normalizeGanttBaseline };'
+    ].join('\n')
+  )();
+  const { normalizeGanttBaseline } = baselineApi;
+  const saved = normalizeGanttBaseline({
+    savedAt: '2026-12-18',
+    rows: {
+      'p1::main': { startIso: '2026-12-01', endIso: '2026-12-20', extra: 'x' },
+      'p1::bad': { startIso: 'nope', endIso: '2026-12-20' }
+    }
+  });
+  assert.equal(saved.savedAt, '2026-12-18');
+  assert.deepEqual(Object.keys(saved.rows), ['p1::main']);
+  assert.deepEqual(saved.rows['p1::main'], { startIso: '2026-12-01', endIso: '2026-12-20' });
+  assert.deepEqual(normalizeGanttBaseline(null), { savedAt: '', rows: {} });
+  assert.ok(ganttSrc.includes('const saveBaselineSnapshot = () => {'), 'save baseline handler is missing');
+  assert.ok(ganttSrc.includes('onClick={saveBaselineSnapshot}'), 'save baseline button is not wired');
+  assert.ok(ganttSrc.includes('onSaveGanttBaseline({ savedAt: todayIso(), rows, name:'), 'save baseline does not send a dated snapshot');
+  assert.ok(ganttSrc.includes('const [showBaseline, setShowBaseline] = useState(true);'), 'baseline is not shown by default');
+  assert.ok(ganttSrc.includes('onClick={() => setShowBaseline((prev) => !prev)}'), 'show/hide toggle is not wired');
+  assert.ok(ganttSrc.includes('aria-pressed={showBaseline}'), 'show/hide toggle does not expose pressed state');
+  assert.ok(ganttSrc.includes("showBaseline ? tr('timeline.hideBaseline') : tr('timeline.showBaseline')"), 'toggle label does not switch');
+  assert.ok(ganttSrc.includes('{showBaseline && baselineBar ? ('), 'baseline bars do not follow the toggle');
+  assert.ok(ganttSrc.includes('hasFrozenBaseline && onRestoreGanttBaseline'), 'restore button ignores the saved snapshot');
+  assert.ok(ganttSrc.includes('onClick={onRestoreGanttBaseline}'), 'restore button is not wired');
+  assert.ok(ganttSrc.includes("ganttBaseline && ganttBaseline.savedAt ? ` (${ganttBaseline.savedAt})` : ''"), 'legend does not show the saved date');
+  assert.ok(codeSrc.includes("'ganttBaseline',") && codeSrc.includes('PERSISTED_SLICES'), 'ganttBaseline is not a persisted workspace slice');
+  assert.ok(appSrc.includes('const [ganttBaseline, setGanttBaseline] = useState({ savedAt: \'\', rows: {} });'), 'ganttBaseline state is missing');
+  assert.ok(appSrc.includes('setGanttBaseline(normalizeGanttBaseline(data.ganttBaseline));'), 'ganttBaseline is not hydrated');
+  assert.ok(appSrc.includes('const handleSaveGanttBaseline = (snapshot) => {'), 'save handler is missing');
+  assert.ok(appSrc.includes('const handleRestoreGanttBaseline = () => {'), 'restore handler is missing');
+  assert.ok(appSrc.includes("t('timeline.baselineRestored')") && appSrc.includes("t('ui.undo')"), 'restore toast has no Undo');
+  assert.ok(appSrc.includes('onRestoreGanttBaseline={handleRestoreGanttBaseline}'), 'restore handler is not passed to the view');
+  const keys = [
+    'timeline.baseline',
+    'timeline.saveBaseline',
+    'timeline.showBaseline',
+    'timeline.hideBaseline',
+    'timeline.restoreBaseline',
+    'timeline.baselineSaved',
+    'timeline.baselineRestored'
+  ];
+  for (const key of keys) {
+    const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
+    assert.equal((dataSrc.match(re) || []).length, 3, `${key} should appear once per language`);
+  }
+  for (const label of [
+    'Save baseline',
+    'บันทึกแผนฐาน',
+    '基準計画を保存',
+    'Show baseline',
+    'แสดงแผนฐาน',
+    '基準計画を表示',
+    'Hide baseline',
+    'ซ่อนแผนฐาน',
+    '基準計画を隠す',
+    'Restore baseline',
+    'คืนค่าแผนฐาน',
+    '基準計画に戻す'
+  ]) {
+    assert.ok(dataSrc.includes(`'${label}'`), `missing translated label: ${label}`);
+  }
+});
+
+check('multi-step undo keeps a history stack and wires a toolbar button and Ctrl+Z', () => {
+  const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(appSrc.includes('const ganttUndoRef = useRef([]);'), 'undo history ref is missing');
+  assert.ok(appSrc.includes('const [ganttUndoCount, setGanttUndoCount] = useState(0);'), 'undo count state is missing');
+  assert.ok(appSrc.includes('const pushGanttUndo = () => {'), 'undo push helper is missing');
+  assert.ok(appSrc.includes('const undoGanttChange = () => {'), 'undo handler is missing');
+  assert.ok(appSrc.includes('ganttUndoRef.current.push({ ganttTaskMeta, parallelTasks, scheduleOverrides });'), 'undo does not capture all three state slices');
+  assert.ok(appSrc.includes('ganttUndoRef.current.length > 30'), 'undo stack is not capped');
+  assert.ok(appSrc.includes("setGanttTaskMeta(normalizeGanttTaskMeta(prior.ganttTaskMeta || {}));"), 'undo does not restore task meta');
+  assert.ok(appSrc.includes('setParallelTasks(prior.parallelTasks || {});'), 'undo does not restore custom tasks');
+  assert.ok(appSrc.includes('setScheduleOverrides(prior.scheduleOverrides || {});'), 'undo does not restore schedule overrides');
+  assert.ok(appSrc.includes("showToast(t('timeline.undone'), 'success');"), 'undo does not toast');
+  const pushSites = (appSrc.match(/pushGanttUndo\(\)/g) || []).length;
+  assert.ok(pushSites >= 4, 'undo is not pushed before date edits, drags, custom moves and baseline restore');
+  assert.ok(appSrc.includes('onUndoGantt={undoGanttChange}') && appSrc.includes('canUndoGantt={ganttUndoCount > 0}'), 'undo is not wired to the view');
+  assert.ok(ganttSrc.includes("String(e.key).toLowerCase() !== 'z'"), 'Ctrl+Z handler is missing');
+  assert.ok(ganttSrc.includes('onClick={() => onUndoGantt && onUndoGantt()}'), 'toolbar Undo button is not wired');
+  assert.ok(ganttSrc.includes('disabled={!canUndoGantt || !onUndoGantt}'), 'Undo button is not disabled without history');
+});
+
+check('selected rows can be moved and resized in one bulk action', () => {
+  const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(ganttSrc.includes('const [selectedTaskKeys, setSelectedTaskKeys] = useState({});'), 'selection state is missing');
+  assert.ok(ganttSrc.includes("role=\"checkbox\""), 'row selection checkbox is missing');
+  assert.ok(ganttSrc.includes('onClick={(e) => {') && ganttSrc.includes('toggleTaskSelection('), 'checkbox is not wired to selection');
+  assert.ok(ganttSrc.includes("applyBulkSelected('move', -1)") && ganttSrc.includes("applyBulkSelected('move', 1)"), 'bulk move buttons are missing');
+  assert.ok(ganttSrc.includes("applyBulkSelected('resize', 1)") && ganttSrc.includes("applyBulkSelected('resize', -1)"), 'bulk resize buttons are missing');
+  assert.ok(ganttSrc.includes("tr('timeline.selected', { count: selectedCount })"), 'selection count label is missing');
+  assert.ok(ganttSrc.includes("tr('timeline.clearSelection')"), 'clear selection button is missing');
+  assert.ok(ganttSrc.includes('const bulkRowDates = (row, mode, deltaDays) =>'), 'bulk date helper is missing');
+  assert.ok(ganttSrc.includes('shiftWorkingDaysIso(endIso, deltaDays, holidays)'), 'bulk resize does not move finishes by working days');
+  assert.ok(ganttSrc.includes('onBulkUpdateTaskDates(updates)'), 'bulk action does not send one batch');
+  assert.ok(ganttSrc.includes('selectedTaskKeys[`${project.id}::${row.id}`]'), 'selected bar keyboard and drag moves do not include selected rows');
+  assert.ok(appSrc.includes('const handleBulkUpdateTaskDates = (updatesList) => {'), 'bulk handler is missing');
+  assert.ok(appSrc.includes('const metaUpdates = updates.filter((u) => !u.customId);'), 'bulk handler does not split built-in and custom rows');
+  assert.ok(appSrc.includes('const customUpdates = updates.filter((u) => u.customId);'), 'bulk handler does not update custom rows');
+  assert.ok(appSrc.includes("onBulkUpdateTaskDates={handleBulkUpdateTaskDates}"), 'bulk handler is not wired to the view');
+  assert.ok(appSrc.includes("showToast(t('timeline.bulkMoved', { count: updates.length })"), 'bulk action has no toast');
+  const bulkStart = appSrc.indexOf('const handleBulkUpdateTaskDates');
+  assert.ok(appSrc.slice(bulkStart, bulkStart + 1200).includes('pushGanttUndo();'), 'bulk action is not one undo step');
+});
+
+check('named baselines keep up to 10 normalized snapshots and switch the active one', () => {
+  const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  const api = new Function(
+    [
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'normalizeGanttBaseline'),
+      'return { normalizeGanttBaseline };'
+    ].join('\n')
+  )();
+  const norm = api.normalizeGanttBaseline;
+  const withSnaps = norm({
+    savedAt: '2026-12-18',
+    rows: { 'p1::main': { startIso: '2026-12-01', endIso: '2026-12-20' } },
+    activeId: 'b1',
+    snapshots: [
+      { id: 'b1', name: 'Gate 2', savedAt: '2026-12-18', rows: { 'p1::main': { startIso: '2026-12-01', endIso: '2026-12-20', junk: 1 } } },
+      { id: 'bad', name: 'Empty', savedAt: '2026-12-17', rows: { x: { startIso: 'nope', endIso: '2026-12-01' } } }
+    ]
+  });
+  assert.equal(withSnaps.snapshots.length, 1, 'invalid snapshot should be dropped');
+  assert.equal(withSnaps.snapshots[0].name, 'Gate 2');
+  assert.deepEqual(withSnaps.snapshots[0].rows['p1::main'], { startIso: '2026-12-01', endIso: '2026-12-20' });
+  assert.equal(withSnaps.activeId, 'b1');
+  const noSnaps = norm({ savedAt: '2026-12-18', rows: {} });
+  assert.equal('snapshots' in noSnaps, false, 'empty snapshot list should stay out of the shape');
+  assert.equal('activeId' in noSnaps, false, 'active id should stay out of the shape when no snapshots exist');
+  assert.ok(ganttSrc.includes('const [baselineName, setBaselineName] = useState(\'\');'), 'baseline name state is missing');
+  assert.ok(ganttSrc.includes("placeholder={tr('timeline.baselineNamePlaceholder')}"), 'baseline name input is missing');
+  assert.ok(ganttSrc.includes('name: baselineName.trim()'), 'save baseline does not send the name');
+  assert.ok(ganttSrc.includes("ganttBaseline.snapshots.length > 1 && onSelectGanttBaseline"), 'baseline selector is missing');
+  assert.ok(ganttSrc.includes('onChange={(e) => onSelectGanttBaseline(e.target.value)}'), 'baseline selector is not wired');
+  assert.ok(appSrc.includes('const handleSelectGanttBaseline = (id) => {'), 'select baseline handler is missing');
+  assert.ok(appSrc.includes('const snapshots = [...existing, entry].slice(-10);'), 'named baselines are not capped at 10');
+  assert.ok(appSrc.includes('const name = String((snapshot && snapshot.name) || \'\').trim() || next.savedAt;'), 'unnamed baseline should fall back to the saved date');
+  assert.ok(appSrc.includes('onSelectGanttBaseline={handleSelectGanttBaseline}'), 'select baseline handler is not wired');
+});
+
+check('keyboard and drag moves announce results, auto-scroll near edges, jump to base date and show finish variance', () => {
+  assert.ok(ganttSrc.includes('role="status" aria-live="polite"'), 'live region is missing');
+  assert.ok(ganttSrc.includes("tr('timeline.srMoved'"), 'screen reader move message is missing');
+  assert.ok(ganttSrc.includes("tr('timeline.srBulkMoved'"), 'screen reader bulk message is missing');
+  assert.ok(ganttSrc.includes('setSrAnnouncement('), 'move handlers do not set the announcement');
+  const moveStart = ganttSrc.indexOf('const handleBarPointerMove');
+  const moveWin = ganttSrc.slice(moveStart, moveStart + 1400);
+  assert.ok(moveWin.includes('boardScrollRef.current'), 'drag move does not read the board scroller');
+  assert.ok(moveWin.includes('const edge = 60'), 'drag auto-scroll edge zone is missing');
+  assert.ok(moveWin.includes('board.scrollLeft += step') && moveWin.includes('gesture.startX -= step'), 'drag auto-scroll does not keep the drag offset aligned');
+  assert.ok(ganttSrc.includes("tr('timeline.jumpBaseline')"), 'baseline jump button is missing');
+  assert.ok(ganttSrc.includes('getOffsetPx(ganttBaseline.savedAt) - 120'), 'baseline jump does not scroll to the saved date');
+  assert.ok(ganttSrc.includes("tr('timeline.outline.variance')"), 'variance title is missing');
+  assert.ok(ganttSrc.includes('diffDaysIso(baseRow.endIso, rowEndIso)'), 'variance does not compare finish dates');
+  assert.ok(ganttSrc.includes("tr('timeline.varianceLate'") && ganttSrc.includes("tr('timeline.varianceEarly'"), 'variance labels are missing');
+});
+
+check('new undo, bulk, baseline, screen reader, jump and variance labels exist in English, Thai and Japanese', () => {
+  const keys = [
+    'timeline.undo',
+    'timeline.undone',
+    'timeline.selected',
+    'timeline.clearSelection',
+    'timeline.moveEarlier',
+    'timeline.moveLater',
+    'timeline.finishLater',
+    'timeline.finishEarlier',
+    'timeline.bulkMoved',
+    'timeline.bulkResized',
+    'timeline.srMoved',
+    'timeline.srBulkMoved',
+    'timeline.selectRow',
+    'timeline.baselineNamePlaceholder',
+    'timeline.baselineSelectLabel',
+    'timeline.jumpBaseline',
+    'timeline.varianceLate',
+    'timeline.varianceEarly',
+    'timeline.outline.variance'
+  ];
+  for (const key of keys) {
+    const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
+    assert.equal((dataSrc.match(re) || []).length, 3, `${key} should appear once per language`);
+  }
+  for (const label of [
+    'Undo last change',
+    'เลิกแก้ไขล่าสุด',
+    '直前の変更を元に戻す',
+    'Move earlier',
+    'เลื่อนเร็วขึ้น',
+    '前へ移動',
+    'Finish later',
+    'เลื่อนวันเสร็จช้าลง',
+    '完了を後ろへ',
+    'Clear selection',
+    'ล้างการเลือก',
+    '選択を解除',
+    'Active baseline',
+    'แผนฐานที่ใช้งาน',
+    '使用中の基準計画',
+    'Baseline date',
+    'วันที่แผนฐาน',
+    '基準計画の日付',
+    'Late {days}d',
+    'ช้า {days} วัน',
+    '{days} 日遅れ'
+  ]) {
+    assert.ok(dataSrc.includes(`'${label}'`), `missing translated label: ${label}`);
+  }
+});
+
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

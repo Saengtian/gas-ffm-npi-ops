@@ -4618,14 +4618,39 @@ function isWorkingDayIso(iso, holidays) {
  * calendar holidays are skipped, and a marked working weekend day counts.
  */
 function normalizeGanttBaseline(raw) {
-  const rowsIn = raw && typeof raw === 'object' && raw.rows && typeof raw.rows === 'object' ? raw.rows : {};
-  const rows = {};
-  Object.entries(rowsIn).forEach(([key, value]) => {
-    if (!key || !value || !isoDateParts(value.startIso) || !isoDateParts(value.endIso)) return;
-    rows[key] = { startIso: value.startIso, endIso: value.endIso };
-  });
-  const savedAt = raw && typeof raw.savedAt === 'string' && isoDateParts(raw.savedAt) ? raw.savedAt : '';
-  return { savedAt, rows };
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const normalizeRows = (rowsIn) => {
+    const rows = {};
+    const src = rowsIn && typeof rowsIn === 'object' ? rowsIn : {};
+    Object.entries(src).forEach(([key, value]) => {
+      if (!key || !value || !isoDateParts(value.startIso) || !isoDateParts(value.endIso)) return;
+      rows[key] = { startIso: value.startIso, endIso: value.endIso };
+    });
+    return rows;
+  };
+  const rows = normalizeRows(source.rows);
+  const savedAt = typeof source.savedAt === 'string' && isoDateParts(source.savedAt) ? source.savedAt : '';
+  const out = { savedAt, rows };
+  if (Array.isArray(source.snapshots) && source.snapshots.length) {
+    const snapshots = source.snapshots
+      .map((snap) => {
+        if (!snap || typeof snap !== 'object') return null;
+        const snapRows = normalizeRows(snap.rows);
+        if (!Object.keys(snapRows).length) return null;
+        return {
+          id: String(snap.id || ''),
+          name: String(snap.name || ''),
+          savedAt: typeof snap.savedAt === 'string' && isoDateParts(snap.savedAt) ? snap.savedAt : '',
+          rows: snapRows
+        };
+      })
+      .filter(Boolean);
+    if (snapshots.length) {
+      out.snapshots = snapshots;
+      if (typeof source.activeId === 'string' && source.activeId) out.activeId = source.activeId;
+    }
+  }
+  return out;
 }
 
 function shiftWorkingDaysIso(iso, deltaDays, holidays) {
@@ -12974,6 +12999,25 @@ const LANGUAGE_MESSAGES = {
     'timeline.restoreBaseline': 'Restore baseline',
     'timeline.baselineSaved': 'Baseline saved on {date}',
     'timeline.baselineRestored': 'Task dates restored to the baseline',
+    'timeline.undo': 'Undo last change',
+    'timeline.undone': 'Last Gantt change undone',
+    'timeline.selected': '{count} selected',
+    'timeline.clearSelection': 'Clear selection',
+    'timeline.moveEarlier': 'Move earlier',
+    'timeline.moveLater': 'Move later',
+    'timeline.finishLater': 'Finish later',
+    'timeline.finishEarlier': 'Finish earlier',
+    'timeline.bulkMoved': '{count} tasks moved',
+    'timeline.bulkResized': '{count} task finishes changed',
+    'timeline.srMoved': '{label}: {start} to {end}',
+    'timeline.srBulkMoved': '{count} selected tasks moved',
+    'timeline.selectRow': 'Select {label}',
+    'timeline.baselineNamePlaceholder': 'Baseline name (optional)',
+    'timeline.baselineSelectLabel': 'Active baseline',
+    'timeline.jumpBaseline': 'Baseline date',
+    'timeline.varianceLate': 'Late {days}d',
+    'timeline.varianceEarly': 'Early {days}d',
+    'timeline.outline.variance': 'Change versus baseline',
     'timeline.kpiSequence': 'Active Sequence Rule',
     'timeline.kpiRuns': '{count} runs',
     'timeline.kpiNextMih': 'Next FATP MIH Target',
@@ -14212,6 +14256,25 @@ const LANGUAGE_MESSAGES = {
     'timeline.restoreBaseline': 'คืนค่าแผนฐาน',
     'timeline.baselineSaved': 'บันทึกแผนฐานเมื่อ {date}',
     'timeline.baselineRestored': 'คืนค่าวันที่งานเป็นแผนฐานแล้ว',
+    'timeline.undo': 'เลิกแก้ไขล่าสุด',
+    'timeline.undone': 'เลิกแก้ไขแกนต์ล่าสุดแล้ว',
+    'timeline.selected': 'เลือก {count} แถว',
+    'timeline.clearSelection': 'ล้างการเลือก',
+    'timeline.moveEarlier': 'เลื่อนเร็วขึ้น',
+    'timeline.moveLater': 'เลื่อนช้าลง',
+    'timeline.finishLater': 'เลื่อนวันเสร็จช้าลง',
+    'timeline.finishEarlier': 'เลื่อนวันเสร็จเร็วขึ้น',
+    'timeline.bulkMoved': 'เลื่อน {count} งานแล้ว',
+    'timeline.bulkResized': 'เปลี่ยนวันเสร็จ {count} งานแล้ว',
+    'timeline.srMoved': '{label}: {start} ถึง {end}',
+    'timeline.srBulkMoved': 'เลื่อนงานที่เลือก {count} งานแล้ว',
+    'timeline.selectRow': 'เลือก {label}',
+    'timeline.baselineNamePlaceholder': 'ชื่อแผนฐาน (ไม่บังคับ)',
+    'timeline.baselineSelectLabel': 'แผนฐานที่ใช้งาน',
+    'timeline.jumpBaseline': 'วันที่แผนฐาน',
+    'timeline.varianceLate': 'ช้า {days} วัน',
+    'timeline.varianceEarly': 'เร็วขึ้น {days} วัน',
+    'timeline.outline.variance': 'การเปลี่ยนแปลงเทียบแผนฐาน',
     'timeline.kpiSequence': 'กฎลำดับที่ใช้งาน',
     'timeline.kpiRuns': '{count} รอบ',
     'timeline.kpiNextMih': 'เป้าหมาย FATP MIH ถัดไป',
@@ -15450,6 +15513,25 @@ const LANGUAGE_MESSAGES = {
     'timeline.restoreBaseline': '基準計画に戻す',
     'timeline.baselineSaved': '{date} に基準計画を保存しました',
     'timeline.baselineRestored': 'タスクの日付を基準計画に戻しました',
+    'timeline.undo': '直前の変更を元に戻す',
+    'timeline.undone': '直前のガント変更を元に戻しました',
+    'timeline.selected': '{count} 件選択',
+    'timeline.clearSelection': '選択を解除',
+    'timeline.moveEarlier': '前へ移動',
+    'timeline.moveLater': '後へ移動',
+    'timeline.finishLater': '完了を後ろへ',
+    'timeline.finishEarlier': '完了を前へ',
+    'timeline.bulkMoved': '{count} 件のタスクを移動しました',
+    'timeline.bulkResized': '{count} 件の完了日を変更しました',
+    'timeline.srMoved': '{label}: {start} から {end}',
+    'timeline.srBulkMoved': '選択した {count} 件のタスクを移動しました',
+    'timeline.selectRow': '{label} を選択',
+    'timeline.baselineNamePlaceholder': '基準計画の名前（任意）',
+    'timeline.baselineSelectLabel': '使用中の基準計画',
+    'timeline.jumpBaseline': '基準計画の日付',
+    'timeline.varianceLate': '{days} 日遅れ',
+    'timeline.varianceEarly': '{days} 日早い',
+    'timeline.outline.variance': '基準計画との差',
     'timeline.kpiSequence': '適用中の順序ルール',
     'timeline.kpiRuns': '{count} ラン',
     'timeline.kpiNextMih': '次の FATP MIH 目標',

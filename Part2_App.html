@@ -889,6 +889,8 @@ function App() {
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [ganttTaskMeta, setGanttTaskMeta] = useState({});
   const [ganttBaseline, setGanttBaseline] = useState({ savedAt: '', rows: {} });
+  const [ganttUndoCount, setGanttUndoCount] = useState(0);
+  const ganttUndoRef = useRef([]);
   // User-added parallel task rows on the Model × phase timeline plan, per
   // program: { [projectId]: [{ id, title, startIso, endIso }] }. Mirrored to
   // localStorage in preview; persisted live as a slice.
@@ -2812,6 +2814,7 @@ function App() {
     const titleChanged = Boolean(prior && nextTitle && prior.title !== nextTitle);
     const datesChanged = Boolean(prior && (prior.startIso !== startIso || prior.endIso !== endIso));
     if (!options.undoOf && !datesChanged && !titleChanged) return;
+    if (!options.undoOf && !options.silent && typeof pushGanttUndo === 'function') pushGanttUndo();
     const restoreTitle = titleChanged || (options.undoOf && Boolean(nextTitle));
     setParallelTasks((prev) => ({
       ...prev,
@@ -2959,7 +2962,10 @@ function App() {
   const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) =>
     applyScheduleMoves(projectId, [{ rowKeys, schedule: scheduleForm }]);
 
-  const handleDragReschedule = (projectId, moves) => applyScheduleMoves(projectId, moves);
+  const handleDragReschedule = (projectId, moves) => {
+    if (typeof pushGanttUndo === 'function') pushGanttUndo();
+    applyScheduleMoves(projectId, moves);
+  };
 
   // Per-row Gantt task meta (assignee/status/dependency/title/dates), keyed like
   // scheduleOverrides. Patch fields set to null/undefined/'' are deleted;
@@ -3052,16 +3058,81 @@ function App() {
     });
   };
 
+  const pushGanttUndo = () => {
+    ganttUndoRef.current.push({ ganttTaskMeta, parallelTasks, scheduleOverrides });
+    if (ganttUndoRef.current.length > 30) ganttUndoRef.current.shift();
+    setGanttUndoCount(ganttUndoRef.current.length);
+  };
+
+  const undoGanttChange = () => {
+    const prior = ganttUndoRef.current.pop();
+    if (!prior) return;
+    setGanttTaskMeta(normalizeGanttTaskMeta(prior.ganttTaskMeta || {}));
+    setParallelTasks(prior.parallelTasks || {});
+    setScheduleOverrides(prior.scheduleOverrides || {});
+    setGanttUndoCount(ganttUndoRef.current.length);
+    showToast(t('timeline.undone'), 'success');
+  };
+
   const handleSaveGanttBaseline = (snapshot) => {
     const next = normalizeGanttBaseline(snapshot);
     if (!Object.keys(next.rows).length) return;
-    setGanttBaseline(next);
+    const existing = ganttBaseline && Array.isArray(ganttBaseline.snapshots) ? ganttBaseline.snapshots : [];
+    const name = String((snapshot && snapshot.name) || '').trim() || next.savedAt;
+    const id = `b-${Date.now().toString(36)}-${existing.length + 1}`;
+    const entry = { id, name, savedAt: next.savedAt, rows: next.rows };
+    const snapshots = [...existing, entry].slice(-10);
+    setGanttBaseline({ savedAt: next.savedAt, rows: next.rows, activeId: id, snapshots });
     showToast(t('timeline.baselineSaved', { date: next.savedAt }), 'success');
+  };
+
+  const handleSelectGanttBaseline = (id) => {
+    const snapshots = ganttBaseline && Array.isArray(ganttBaseline.snapshots) ? ganttBaseline.snapshots : [];
+    const chosen = snapshots.find((snap) => snap.id === id);
+    if (!chosen) return;
+    setGanttBaseline({ savedAt: chosen.savedAt, rows: chosen.rows, activeId: chosen.id, snapshots });
+  };
+
+  const handleBulkUpdateTaskDates = (updatesList) => {
+    const updates = Array.isArray(updatesList) ? updatesList.filter((u) => u && u.projectId && u.rowId) : [];
+    if (!updates.length) return;
+    pushGanttUndo();
+    const metaUpdates = updates.filter((u) => !u.customId);
+    const customUpdates = updates.filter((u) => u.customId);
+    if (metaUpdates.length) {
+      setGanttTaskMeta((prev) => {
+        const next = { ...prev };
+        metaUpdates.forEach((u) => {
+          const key = ganttTaskMetaKey(u.projectId, u.rowId);
+          if (!key) return;
+          const entry = { ...(next[key] || {}), startIso: u.startIso, endIso: u.endIso };
+          const normalized = normalizeGanttTaskMeta({ [key]: entry })[key];
+          if (normalized) next[key] = normalized;
+          else delete next[key];
+        });
+        return normalizeGanttTaskMeta(next);
+      });
+    }
+    if (customUpdates.length) {
+      setParallelTasks((prev) => {
+        const next = { ...prev };
+        customUpdates.forEach((u) => {
+          next[u.projectId] = (next[u.projectId] || []).map((item) =>
+            item.id === u.customId ? { ...item, startIso: u.startIso, endIso: u.endIso } : item
+          );
+        });
+        return next;
+      });
+    }
+    showToast(t('timeline.bulkMoved', { count: updates.length }), 'success', {
+      action: { label: t('ui.undo'), onClick: () => undoGanttChange() }
+    });
   };
 
   const handleRestoreGanttBaseline = () => {
     const rows = ganttBaseline && ganttBaseline.rows ? ganttBaseline.rows : {};
     if (!Object.keys(rows).length) return;
+    pushGanttUndo();
     const priorMeta = ganttTaskMeta;
     setGanttTaskMeta((prev) => {
       const next = { ...prev };
@@ -3087,6 +3158,7 @@ function App() {
     const key = ganttTaskMetaKey(projectId, rowId);
     if (!key || !startIso || !endIso) return;
     const prior = ganttTaskMeta[key] || {};
+    if (typeof pushGanttUndo === 'function') pushGanttUndo();
     handleSaveTaskMeta(projectId, rowId, { startIso, endIso });
     showToast(t('ganttTask.datesAdjusted', { label: options.label || rowId }), 'success', {
       action: {
@@ -6146,7 +6218,11 @@ function App() {
                     ganttTaskMeta={ganttTaskMeta}
                     ganttBaseline={ganttBaseline}
                     onSaveGanttBaseline={handleSaveGanttBaseline}
+                    onSelectGanttBaseline={handleSelectGanttBaseline}
                     onRestoreGanttBaseline={handleRestoreGanttBaseline}
+                    onUndoGantt={undoGanttChange}
+                    canUndoGantt={ganttUndoCount > 0}
+                    onBulkUpdateTaskDates={handleBulkUpdateTaskDates}
                     onReschedule={({ project, rowKeys, schedule }) =>
                       handleSaveScheduleOverride(project.id, rowKeys, schedule)
                     }

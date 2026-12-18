@@ -1719,7 +1719,11 @@ function ProjectsMatrixView({
   onAddProject,
   ganttBaseline = { savedAt: '', rows: {} },
   onSaveGanttBaseline,
-  onRestoreGanttBaseline
+  onSelectGanttBaseline,
+  onRestoreGanttBaseline,
+  onUndoGantt,
+  canUndoGantt = false,
+  onBulkUpdateTaskDates
 }) {
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
@@ -1900,7 +1904,11 @@ function ProjectsMatrixView({
           ganttTaskMeta={ganttTaskMeta}
           ganttBaseline={ganttBaseline}
           onSaveGanttBaseline={onSaveGanttBaseline}
+          onSelectGanttBaseline={onSelectGanttBaseline}
           onRestoreGanttBaseline={onRestoreGanttBaseline}
+          onUndoGantt={onUndoGantt}
+          canUndoGantt={canUndoGantt}
+          onBulkUpdateTaskDates={onBulkUpdateTaskDates}
           onReschedule={onReschedule}
           onRealignSchedules={onRealignSchedules}
           parallelTasks={parallelTasks}
@@ -2441,7 +2449,7 @@ function ProjectsMatrixView({
 // · edit scroll with the canvas, so the sticky pane is just the frozen grid
 // and the meta grid beside it. Each grid template lives in one place so the
 // header and every data row stay aligned.
-const TIMELINE_FROZEN_GRID = 'grid grid-cols-[16px_24px_minmax(0,1fr)] items-center gap-1';
+const TIMELINE_FROZEN_GRID = 'grid grid-cols-[14px_16px_24px_minmax(0,1fr)] items-center gap-1';
 const TIMELINE_META_GRID = 'grid grid-cols-[36px_36px_36px_36px_24px_18px] items-center gap-1';
 
 /** CSV for the Gantt outline: one line per exported timeline row. */
@@ -2468,7 +2476,11 @@ function BuildTimelineGanttView({
   ganttTaskMeta = {},
   ganttBaseline = { savedAt: '', rows: {} },
   onSaveGanttBaseline,
+  onSelectGanttBaseline,
   onRestoreGanttBaseline,
+  onUndoGantt,
+  canUndoGantt = false,
+  onBulkUpdateTaskDates,
   onReschedule,
   onRealignSchedules,
   parallelTasks,
@@ -2501,6 +2513,9 @@ function BuildTimelineGanttView({
   const [newTaskDrafts, setNewTaskDrafts] = useState({});
   const [collapsedProjects, setCollapsedProjects] = useState({}); // projectId -> true
   const [showBaseline, setShowBaseline] = useState(true);
+  const [selectedTaskKeys, setSelectedTaskKeys] = useState({});
+  const [srAnnouncement, setSrAnnouncement] = useState('');
+  const [baselineName, setBaselineName] = useState('');
   const boardScrollRef = useRef(null);
   const [collapsedTaskRows, setCollapsedTaskRows] = useState({}); // rowId -> true (view state)
   const [insertDraft, setInsertDraft] = useState(null); // {projectId, afterId, parentId, afterRowId, title, startIso, endIso}
@@ -2530,6 +2545,21 @@ function BuildTimelineGanttView({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [selectedDepLink, onRemoveDependency]);
+
+  // Multi-step Undo: Ctrl+Z / Cmd+Z outside text fields undoes the last Gantt change.
+  useEffect(() => {
+    if (!onUndoGantt) return undefined;
+    const handleUndoKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 'z') return;
+      const el = e.target;
+      const tag = String(el?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || el?.isContentEditable) return;
+      e.preventDefault();
+      onUndoGantt();
+    };
+    window.addEventListener('keydown', handleUndoKey);
+    return () => window.removeEventListener('keydown', handleUndoKey);
+  }, [onUndoGantt]);
 
   // Build the Model x phase task plan from the readiness-sequenced line items.
   const timelineGroups = useMemo(() => {
@@ -2657,7 +2687,8 @@ function BuildTimelineGanttView({
     });
     if (!Object.keys(rows).length) return;
     setShowBaseline(true);
-    if (onSaveGanttBaseline) onSaveGanttBaseline({ savedAt: todayIso(), rows });
+    if (onSaveGanttBaseline) onSaveGanttBaseline({ savedAt: todayIso(), rows, name: baselineName.trim() });
+    setBaselineName('');
   };
 
   const taskRowLabel = (r) =>
@@ -2672,6 +2703,70 @@ function BuildTimelineGanttView({
   const depRowIsMilestone = (r) => Boolean(depRowMilestoneIso(r));
   const depRowStartOf = (r) => depRowMilestoneIso(r) || r.startIso;
   const depRowEndOf = (r) => depRowMilestoneIso(r) || r.endIso;
+
+  const BULK_MILESTONE_KINDS = ['PBR', 'OK2S', 'BBR', 'BRR'];
+  const isBulkSelectableRow = (row) =>
+    row.kind === 'line' ||
+    row.kind === 'summary' ||
+    row.kind === 'custom' ||
+    row.kind === 'task' ||
+    row.kind === 'shipment' ||
+    (row.kind === 'milestone' && BULK_MILESTONE_KINDS.includes(row.milestoneKind));
+  const selectedTaskKeysList = Object.keys(selectedTaskKeys).filter((key) => selectedTaskKeys[key]);
+  const selectedCount = selectedTaskKeysList.length;
+  const toggleTaskSelection = (key) =>
+    setSelectedTaskKeys((prev) => {
+      const next = { ...prev };
+      if (next[key]) delete next[key];
+      else next[key] = true;
+      return next;
+    });
+  const bulkRowDates = (row, mode, deltaDays) => {
+    const startIso = depRowStartOf(row);
+    const endIso = depRowEndOf(row);
+    if (!startIso || !endIso) return null;
+    if (mode === 'resize') {
+      if (row.kind === 'milestone' || row.customMilestone) return null;
+      const nextEnd = shiftWorkingDaysIso(endIso, deltaDays, holidays);
+      if (nextEnd < startIso || nextEnd === endIso) return null;
+      return [startIso, nextEnd];
+    }
+    if (row.kind === 'milestone') {
+      const nextIso = shiftWorkingDaysIso(startIso, deltaDays, holidays);
+      if (nextIso === startIso) return null;
+      return [nextIso, nextIso];
+    }
+    const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
+    const nextEnd = addDaysIso(nextStart, diffDaysIso(startIso, endIso));
+    if (nextStart === startIso && nextEnd === endIso) return null;
+    return [nextStart, nextEnd];
+  };
+  const applyBulkSelected = (mode, deltaDays) => {
+    if (!onBulkUpdateTaskDates || !selectedCount) return;
+    const updates = [];
+    projects.forEach((project) => {
+      (appliedTaskPlanByProject[project.id] || []).forEach((row) => {
+        const key = `${project.id}::${row.id}`;
+        if (!selectedTaskKeys[key] || !isBulkSelectableRow(row)) return;
+        const dates = bulkRowDates(row, mode, deltaDays);
+        if (!dates) return;
+        updates.push({
+          projectId: project.id,
+          rowId: row.id,
+          ...(row.kind === 'custom' ? { customId: row.customId } : {}),
+          startIso: dates[0],
+          endIso: dates[1]
+        });
+      });
+    });
+    if (!updates.length) return;
+    onBulkUpdateTaskDates(updates);
+    setSrAnnouncement(
+      mode === 'resize'
+        ? tr('timeline.bulkResized', { count: updates.length })
+        : tr('timeline.srBulkMoved', { count: updates.length })
+    );
+  };
 
   const outlineFilterOptions = [
     { id: 'all', labelKey: 'timeline.filterAll' },
@@ -2941,6 +3036,7 @@ function BuildTimelineGanttView({
 
   return (
     <div className="space-y-5">
+      <div className="sr-only" role="status" aria-live="polite">{srAnnouncement}</div>
       {/* Timeline KPI Summary Strip (compact) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
@@ -3040,6 +3136,39 @@ function BuildTimelineGanttView({
                 className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
 
+              {ganttBaseline && ganttBaseline.savedAt ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = boardScrollRef.current;
+                    if (el) el.scrollTo({ left: Math.max(0, getOffsetPx(ganttBaseline.savedAt) - 120), behavior: 'smooth' });
+                  }}
+                  title={tr('timeline.jumpBaseline')}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {tr('timeline.jumpBaseline')}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => onUndoGantt && onUndoGantt()}
+                disabled={!canUndoGantt || !onUndoGantt}
+                title={tr('timeline.undo')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <span>{tr('ui.undo')}</span>
+              </button>
+
+              <input
+                type="text"
+                value={baselineName}
+                onChange={(e) => setBaselineName(e.target.value)}
+                placeholder={tr('timeline.baselineNamePlaceholder')}
+                aria-label={tr('timeline.baselineNamePlaceholder')}
+                className="w-36 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              />
+
               <button
                 type="button"
                 onClick={saveBaselineSnapshot}
@@ -3057,6 +3186,22 @@ function BuildTimelineGanttView({
               >
                 {showBaseline ? tr('timeline.hideBaseline') : tr('timeline.showBaseline')}
               </button>
+
+              {ganttBaseline && Array.isArray(ganttBaseline.snapshots) && ganttBaseline.snapshots.length > 1 && onSelectGanttBaseline ? (
+                <select
+                  value={ganttBaseline.activeId || ''}
+                  aria-label={tr('timeline.baselineSelectLabel')}
+                  title={tr('timeline.baselineSelectLabel')}
+                  onChange={(e) => onSelectGanttBaseline(e.target.value)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {ganttBaseline.snapshots.map((snap) => (
+                    <option key={snap.id} value={snap.id}>
+                      {snap.name} ({snap.savedAt})
+                    </option>
+                  ))}
+                </select>
+              ) : null}
 
               {hasFrozenBaseline && onRestoreGanttBaseline ? (
                 <button
@@ -3223,6 +3368,48 @@ function BuildTimelineGanttView({
             >
               {tr('timeline.filterClear')}
             </button>
+            {selectedCount > 0 && (
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <span className="px-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                  {tr('timeline.selected', { count: selectedCount })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => applyBulkSelected('move', -1)}
+                  className="px-2 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {tr('timeline.moveEarlier')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyBulkSelected('move', 1)}
+                  className="px-2 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {tr('timeline.moveLater')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyBulkSelected('resize', 1)}
+                  className="px-2 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {tr('timeline.finishLater')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyBulkSelected('resize', -1)}
+                  className="px-2 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {tr('timeline.finishEarlier')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTaskKeys({})}
+                  className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {tr('timeline.clearSelection')}
+                </button>
+              </span>
+            )}
           </div>
 
           {/* Gate Sign-Off & Milestone Legend */}
@@ -3302,6 +3489,7 @@ function BuildTimelineGanttView({
                 <div
                   className={`${TIMELINE_FROZEN_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
                 >
+                  <span />
                   <span />
                   <span>{tr('timeline.outline.id')}</span>
                   <span>{tr('timeline.outline.task')}</span>
@@ -3723,7 +3911,18 @@ function BuildTimelineGanttView({
                   }
                   if (nextEnd < nextStart) return;
                   if (nextStart === startIso && nextEnd === endIso) return;
+                  if (!e.shiftKey && !e.altKey && selectedCount > 1 && selectedTaskKeys[`${project.id}::${row.id}`]) {
+                    applyBulkSelected('move', deltaDays);
+                    return;
+                  }
                   saveBarDates(row, nextStart, nextEnd);
+                  setSrAnnouncement(
+                    tr('timeline.srMoved', {
+                      label: taskRowLabel(row),
+                      start: formatShortDate(nextStart),
+                      end: formatShortDate(nextEnd)
+                    })
+                  );
                 };
                 const handleBarPointerDown = (row, mode = 'move') => (e) => {
                   if (e.button !== 0) return;
@@ -3747,6 +3946,19 @@ function BuildTimelineGanttView({
                 const handleBarPointerMove = (e) => {
                   const gesture = barGestureRef.current;
                   if (!gesture || gesture.pointerId !== e.pointerId) return;
+                  const board = boardScrollRef.current;
+                  if (board && (gesture.moved || Math.abs(e.clientX - gesture.startX) >= 4)) {
+                    const rect = board.getBoundingClientRect();
+                    const edge = 60;
+                    const step = 18;
+                    if (e.clientX > rect.right - edge && board.scrollLeft < board.scrollWidth - board.clientWidth) {
+                      board.scrollLeft += step;
+                      gesture.startX -= step;
+                    } else if (e.clientX < rect.left + edge && board.scrollLeft > 0) {
+                      board.scrollLeft = Math.max(0, board.scrollLeft - step);
+                      gesture.startX += step;
+                    }
+                  }
                   const dx = e.clientX - gesture.startX;
                   if (!gesture.moved && Math.abs(dx) < 4) return;
                   gesture.moved = true;
@@ -3785,6 +3997,14 @@ function BuildTimelineGanttView({
                   }
                   suppressBarClickRef.current = true;
                   if (deltaDays === 0) return;
+                  if (
+                    selectedCount > 1 &&
+                    selectedTaskKeys[`${project.id}::${row.id}`] &&
+                    (row.kind === 'custom' || row.kind === 'task' || row.kind === 'shipment' || row.kind === 'line' || row.kind === 'summary')
+                  ) {
+                    applyBulkSelected('move', deltaDays);
+                    return;
+                  }
                   const warnIfViolated = () => {
                     if (!onDepWarn) return;
                     const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, row.id);
@@ -3818,6 +4038,13 @@ function BuildTimelineGanttView({
                     warnIfViolated();
                     const [movedStart, movedEnd] = shiftRangeByWorkingDays(startIso, endIso, deltaDays);
                     saveBarDates(row, movedStart, movedEnd);
+                    setSrAnnouncement(
+                      tr('timeline.srMoved', {
+                        label: taskRowLabel(row),
+                        start: formatShortDate(movedStart),
+                        end: formatShortDate(movedEnd)
+                      })
+                    );
                     return;
                   }
                   if (row.kind === 'milestone') {
@@ -3852,6 +4079,14 @@ function BuildTimelineGanttView({
                     }
                     warnIfViolated();
                     onRescheduleMoves(project.id, moves);
+                    const movedIso = moves[0] && moves[0].schedule ? moves[0].schedule[row.milestoneKind === 'OK2S' ? 'ok2sEnd' : row.milestoneKind === 'BBR' ? 'bbr' : row.milestoneKind === 'PBR' ? 'pbr' : 'brrEnd'] : depRowStartOf(row);
+                    setSrAnnouncement(
+                      tr('timeline.srMoved', {
+                        label: taskRowLabel(row),
+                        start: formatShortDate(movedIso),
+                        end: formatShortDate(movedIso)
+                      })
+                    );
                     return;
                   }
                   const items =
@@ -3868,6 +4103,13 @@ function BuildTimelineGanttView({
                   }
                   warnIfViolated();
                   onRescheduleMoves(project.id, moves);
+                  setSrAnnouncement(
+                    tr('timeline.srMoved', {
+                      label: taskRowLabel(row),
+                      start: formatShortDate(depRowStartOf(row)),
+                      end: formatShortDate(depRowEndOf(row))
+                    })
+                  );
                 };
 
                 const handleBarPointerCancel = (e) => {
@@ -4217,6 +4459,28 @@ function BuildTimelineGanttView({
                         >
                           <div className="w-[280px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-20 bg-white dark:bg-slate-900 flex items-center">
                             <div className={`${TIMELINE_FROZEN_GRID} w-full text-[11px] text-slate-600 dark:text-slate-300`}>
+                              {isBulkSelectableRow(taskRow) ? (
+                                <button
+                                  type="button"
+                                  role="checkbox"
+                                  aria-checked={selectedTaskKeys[`${project.id}::${taskRow.id}`] ? 'true' : 'false'}
+                                  aria-label={tr('timeline.selectRow', { label: rowLabel })}
+                                  title={tr('timeline.selectRow', { label: rowLabel })}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleTaskSelection(`${project.id}::${taskRow.id}`);
+                                  }}
+                                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded border text-[10px] leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                    selectedTaskKeys[`${project.id}::${taskRow.id}`]
+                                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-transparent hover:border-indigo-400'
+                                  }`}
+                                >
+                                  ✓
+                                </button>
+                              ) : (
+                                <span />
+                              )}
                               {taskRow.kind === 'custom' && onReorderParallelTask ? (
                                 <button
                                   type="button"
@@ -4411,8 +4675,28 @@ function BuildTimelineGanttView({
                               <span className="tabular-nums text-right text-slate-600 dark:text-slate-400">
                                 {formatShortDate(rowStartIso)}
                               </span>
-                              <span className="tabular-nums text-right font-semibold text-emerald-700 dark:text-emerald-300">
+                              <span
+                                className="tabular-nums text-right font-semibold text-emerald-700 dark:text-emerald-300"
+                                title={
+                                  baseRow && baseRow.endIso
+                                    ? `${tr('timeline.outline.variance')}: ${formatShortDate(baseRow.endIso)}`
+                                    : undefined
+                                }
+                              >
                                 {formatShortDate(rowEndIso)}
+                                {baseRow && baseRow.endIso && rowEndIso && diffDaysIso(baseRow.endIso, rowEndIso) !== 0 ? (
+                                  <span
+                                    className={`ml-1 text-[10px] font-bold ${
+                                      diffDaysIso(baseRow.endIso, rowEndIso) > 0
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                    }`}
+                                  >
+                                    {diffDaysIso(baseRow.endIso, rowEndIso) > 0
+                                      ? tr('timeline.varianceLate', { days: diffDaysIso(baseRow.endIso, rowEndIso) })
+                                      : tr('timeline.varianceEarly', { days: Math.abs(diffDaysIso(baseRow.endIso, rowEndIso)) })}
+                                  </span>
+                                ) : null}
                               </span>
                               <span
                                 className={`tabular-nums text-right font-semibold ${
