@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@169` (as of 2026-12-18, build `195bc9d`) |
+| Version | `@170` (as of 2026-12-18, build `db6db5f`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@170` is release @170: **Gantt jump-to-date, keyboard move/resize, baseline bars and filter persistence**. The Build Timeline gains a Go to date input, keyboard bar controls (Left/Right moves a bar, Shift+Left/Right resizes the finish, Alt+Left/Right resizes the start, with a focus ring on multi-segment bars), a baseline plan bar for tasks whose dates differ from the base plan, a program header match count while a search or filter is active, collapsed programs that auto-open while filtering, a clearer selected dependency link highlight with a larger delete button, and timeline search/filter state that persists across tabs. All new labels and the footer keyboard hints exist in English, Thai and Japanese. Deployed from commit `94bd707` (clasp created version 170, then the deployment was updated to 170 from the same pushed code; the deployment serves 170, build `db6db5f`, and the pulled-back bundle matches local).
 
 `@169` is release @169: **Gantt outline filter counts, Clear button and filtered CSV export**. Each Build Timeline quick filter button now shows how many rows it would show under the current search text, and a Clear button resets the search and filters in one click. Export CSV now saves only the rows that match the current outline search and quick filter, so the file matches the visible outline; with no search or filter it still saves all rows. Deployed from commit `6b2c367` (clasp created version 169, then the deployment was updated to 169 from the same pushed code; the deployment serves 169, build `195bc9d`, and the pulled-back bundle matches local).
 
