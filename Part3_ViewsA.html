@@ -3106,11 +3106,11 @@ function BuildTimelineGanttView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               title={tr('timeline.toolbarHint')}
-              className="hidden md:flex min-w-0 flex-1 items-center text-[11px] text-slate-500 dark:text-slate-400"
+              className="hidden md:flex min-w-0 items-center text-[11px] text-slate-500 dark:text-slate-400"
             >
               <span className="truncate">{tr('timeline.toolbarHint')}</span>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -4686,7 +4686,7 @@ function BuildTimelineGanttView({
                                 {formatShortDate(rowEndIso)}
                                 {baseRow && baseRow.endIso && rowEndIso && diffDaysIso(baseRow.endIso, rowEndIso) !== 0 ? (
                                   <span
-                                    className={`ml-1 text-[10px] font-bold ${
+                                    className={`block mt-0.5 text-[9px] leading-none whitespace-nowrap font-bold ${
                                       diffDaysIso(baseRow.endIso, rowEndIso) > 0
                                         ? 'text-rose-600 dark:text-rose-400'
                                         : 'text-emerald-600 dark:text-emerald-400'

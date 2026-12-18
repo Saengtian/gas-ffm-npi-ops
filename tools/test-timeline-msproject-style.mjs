@@ -416,7 +416,9 @@ check('multi-step undo keeps a history stack and wires a toolbar button and Ctrl
   assert.ok(appSrc.includes('const [ganttUndoCount, setGanttUndoCount] = useState(0);'), 'undo count state is missing');
   assert.ok(appSrc.includes('const pushGanttUndo = () => {'), 'undo push helper is missing');
   assert.ok(appSrc.includes('const undoGanttChange = () => {'), 'undo handler is missing');
-  assert.ok(appSrc.includes('ganttUndoRef.current.push({ ganttTaskMeta, parallelTasks, scheduleOverrides });'), 'undo does not capture all three state slices');
+  assert.ok(appSrc.includes('ganttUndoRef.current.push({ ganttTaskMeta, parallelTasks, scheduleOverrides, fatpMihByProject });'), 'undo does not capture all three state slices and FATP MIH');
+  assert.ok(appSrc.includes('fatpMihByProject[project.id] = byLineKey;'), 'undo does not snapshot buildMatrix FATP MIH');
+  assert.ok(appSrc.includes("if (prior.fatpMihByProject && typeof setProjects === 'function')"), 'undo does not restore buildMatrix FATP MIH');
   assert.ok(appSrc.includes('ganttUndoRef.current.length > 30'), 'undo stack is not capped');
   assert.ok(appSrc.includes("setGanttTaskMeta(normalizeGanttTaskMeta(prior.ganttTaskMeta || {}));"), 'undo does not restore task meta');
   assert.ok(appSrc.includes('setParallelTasks(prior.parallelTasks || {});'), 'undo does not restore custom tasks');
@@ -558,6 +560,251 @@ check('new undo, bulk, baseline, screen reader, jump and variance labels exist i
   ]) {
     assert.ok(dataSrc.includes(`'${label}'`), `missing translated label: ${label}`);
   }
+});
+
+check('undo stack runs: undo restores task meta, custom tasks, overrides and buildMatrix FATP MIH in order and caps at 30', () => {
+  const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  const start = appSrc.indexOf('const pushGanttUndo = () => {');
+  const end = appSrc.indexOf('const handleSaveGanttBaseline = (snapshot) => {');
+  assert.ok(start !== -1 && end > start, 'undo handlers not found');
+  const undoSlice = appSrc.slice(start, end);
+  const makeRunner = (initial) => {
+    const state = { ...initial, toasts: [], undoCount: 0, ganttUndoRef: { current: [] } };
+    const src = [
+      'const ganttUndoRef = state.ganttUndoRef;',
+      'let ganttTaskMeta = state.ganttTaskMeta;',
+      'let parallelTasks = state.parallelTasks;',
+      'let scheduleOverrides = state.scheduleOverrides;',
+      'let projects = state.projects;',
+      'const setGanttTaskMeta = (v) => { ganttTaskMeta = typeof v === "function" ? v(ganttTaskMeta) : v; state.ganttTaskMeta = ganttTaskMeta; };',
+      'const setParallelTasks = (v) => { parallelTasks = typeof v === "function" ? v(parallelTasks) : v; state.parallelTasks = parallelTasks; };',
+      'const setScheduleOverrides = (v) => { scheduleOverrides = typeof v === "function" ? v(scheduleOverrides) : v; state.scheduleOverrides = scheduleOverrides; };',
+      'const setProjects = (v) => { projects = typeof v === "function" ? v(projects) : v; state.projects = projects; };',
+      'const setGanttUndoCount = (n) => { state.undoCount = n; };',
+      'const normalizeGanttTaskMeta = (v) => (v && typeof v === "object" ? { ...v } : {});',
+      'const showToast = (key, type, opts) => { state.toasts.push({ key, type, opts }); };',
+      'const t = (key) => key;',
+      undoSlice,
+      'return { pushGanttUndo, undoGanttChange, setCurrent: (v) => { ganttTaskMeta = v.ganttTaskMeta; parallelTasks = v.parallelTasks; scheduleOverrides = v.scheduleOverrides; projects = v.projects; state.ganttTaskMeta = ganttTaskMeta; state.parallelTasks = parallelTasks; state.scheduleOverrides = scheduleOverrides; state.projects = projects; } };'
+    ].join('\n');
+    return { state, runner: new Function('state', src)(state) };
+  };
+  const snap = (marker, mih = '2027-03-01') => ({
+    ganttTaskMeta: { [`p::${marker}`]: { startIso: '2026-12-01', endIso: '2026-12-05' } },
+    parallelTasks: { p: [{ id: 'c1', startIso: '2026-12-01' }] },
+    scheduleOverrides: { p: { marker } },
+    projects: [{
+      id: 'p',
+      model: 'X4026',
+      buildMatrix: [
+        { config: 'ME11', side: 'LHS', fatpMih: mih, total: 100 },
+        { config: 'ME12', side: 'RHS', fatpMih: '2027-02-02', total: 200 }
+      ]
+    }]
+  });
+  const first = makeRunner(snap(0, '2027-03-01'));
+  first.runner.pushGanttUndo();
+  first.runner.setCurrent(snap(1, '2027-04-01'));
+  first.runner.pushGanttUndo();
+  first.runner.setCurrent(snap(2, '2027-05-01'));
+  first.runner.undoGanttChange();
+  assert.deepEqual(first.state.ganttTaskMeta, snap(1).ganttTaskMeta);
+  assert.deepEqual(first.state.parallelTasks, snap(1).parallelTasks);
+  assert.deepEqual(first.state.scheduleOverrides, snap(1).scheduleOverrides);
+  assert.deepEqual(first.state.projects, snap(1, '2027-04-01').projects, 'undo should restore buildMatrix FATP MIH');
+  assert.equal(first.state.undoCount, 1);
+  assert.equal(first.state.toasts.length, 1);
+  assert.equal(first.state.toasts[0].key, 'timeline.undone');
+  assert.equal(first.state.toasts[0].type, 'success');
+  first.runner.undoGanttChange();
+  assert.deepEqual(first.state.ganttTaskMeta, snap(0).ganttTaskMeta);
+  assert.deepEqual(first.state.parallelTasks, snap(0).parallelTasks);
+  assert.deepEqual(first.state.scheduleOverrides, snap(0).scheduleOverrides);
+  assert.deepEqual(first.state.projects, snap(0, '2027-03-01').projects, 'second undo should restore the older FATP MIH');
+  assert.equal(first.state.projects[0].buildMatrix[0].total, 100, 'undo should keep other buildMatrix fields');
+  assert.equal(first.state.undoCount, 0);
+  first.runner.undoGanttChange();
+  assert.equal(first.state.toasts.length, 2, 'empty undo should do nothing');
+  assert.deepEqual(first.state.scheduleOverrides, snap(0).scheduleOverrides);
+
+  const capped = makeRunner(snap(0));
+  for (let i = 0; i < 35; i += 1) {
+    capped.runner.setCurrent(snap(i));
+    capped.runner.pushGanttUndo();
+  }
+  assert.equal(capped.state.ganttUndoRef.current.length, 30, 'undo stack should keep only 30 entries');
+  capped.runner.setCurrent(snap(99));
+  for (let i = 0; i < 30; i += 1) capped.runner.undoGanttChange();
+  assert.deepEqual(capped.state.scheduleOverrides, snap(5).scheduleOverrides, 'oldest kept undo should be restored last');
+  assert.equal(capped.state.undoCount, 0);
+  capped.runner.undoGanttChange();
+  assert.deepEqual(capped.state.scheduleOverrides, snap(5).scheduleOverrides, 'undo with empty stack should keep state');
+});
+
+check('bulk date helper moves and resizes rows by working days, preserves length and skips unselectable rows', () => {
+  const dataApi = new Function(
+    [
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'addDaysIso'),
+      extractFunction(dataSrc, 'diffDaysIso'),
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'holidayTypeMap'),
+      extractFunction(dataSrc, 'isWorkingDayIso'),
+      extractFunction(dataSrc, 'shiftWorkingDaysIso'),
+      'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso };'
+    ].join('\n')
+  )();
+  const start = viewsSrc.indexOf('const depRowMilestoneIso =');
+  const end = viewsSrc.indexOf('const outlineFilterOptions =', start);
+  assert.ok(start !== -1 && end > start, 'bulk helper slice not found');
+  const bulkSlice = viewsSrc.slice(start, end);
+  const runBulk = (cfg) => new Function(
+    'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
+    'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
+    bulkSlice + '\nreturn { bulkRowDates, applyBulkSelected, isBulkSelectableRow };'
+  )(
+    dataApi.shiftWorkingDaysIso, dataApi.addDaysIso, dataApi.diffDaysIso, cfg.holidays, cfg.projects,
+    cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys, () => {},
+    cfg.setSrAnnouncement, cfg.onBulkUpdateTaskDates, cfg.tr
+  );
+  const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
+  const rows = [
+    { id: 't1', kind: 'task', label: 'Task 1', startIso: '2026-12-18', endIso: '2026-12-22' },
+    { id: 'm1', kind: 'milestone', milestoneKind: 'PBR', milestoneIso: '2026-12-18', label: 'PBR' },
+    { id: 'c1', kind: 'custom', customId: 'cust-1', startIso: '2026-12-18', endIso: '2026-12-22', label: 'Custom' },
+    { id: 'e1', kind: 'milestone', milestoneKind: 'ETD', milestoneIso: '2026-12-18', label: 'ETD' },
+    { id: 'u1', kind: 'task', label: 'Unselected', startIso: '2026-12-18', endIso: '2026-12-22' }
+  ];
+  const calls = [];
+  const announcements = [];
+  const api = runBulk({
+    holidays,
+    projects: [{ id: 'p1' }],
+    appliedTaskPlanByProject: { p1: rows },
+    selectedTaskKeys: { 'p1::t1': true, 'p1::m1': true, 'p1::c1': true, 'p1::e1': true },
+    selectedCount: 4,
+    onBulkUpdateTaskDates: (updates) => calls.push(updates),
+    setSrAnnouncement: (text) => announcements.push(text),
+    tr: (key, vars) => `${key}:${JSON.stringify(vars || {})}`
+  });
+  assert.equal(api.isBulkSelectableRow(rows[0]), true);
+  assert.equal(api.isBulkSelectableRow(rows[1]), true);
+  assert.equal(api.isBulkSelectableRow(rows[3]), false);
+  assert.deepEqual(api.bulkRowDates(rows[0], 'move', 1), ['2026-12-22', '2026-12-26'], 'move should skip the holiday and keep calendar length');
+  assert.deepEqual(api.bulkRowDates(rows[1], 'move', 1), ['2026-12-22', '2026-12-22'], 'milestone move should land on the next working day');
+  assert.equal(api.bulkRowDates(rows[1], 'resize', 1), null, 'milestone resize should be skipped');
+  assert.deepEqual(api.bulkRowDates(rows[2], 'resize', 1), ['2026-12-18', '2026-12-23'], 'resize should move finish one working day');
+  assert.equal(api.bulkRowDates({ id: 's1', kind: 'task', startIso: '2026-12-22', endIso: '2026-12-22' }, 'resize', -1), null, 'resize should not move finish before start');
+  api.applyBulkSelected('move', 1);
+  assert.equal(calls.length, 1, 'bulk move should send one batch');
+  assert.deepEqual(calls[0].map((u) => u.rowId), ['t1', 'm1', 'c1']);
+  assert.equal('customId' in calls[0][0], false);
+  assert.equal(calls[0][2].customId, 'cust-1');
+  assert.deepEqual({ startIso: calls[0][0].startIso, endIso: calls[0][0].endIso }, { startIso: '2026-12-22', endIso: '2026-12-26' });
+  assert.ok(announcements[0].startsWith('timeline.srBulkMoved:'));
+  assert.deepEqual(JSON.parse(announcements[0].slice(announcements[0].indexOf(':') + 1)), { count: 3 });
+
+  const resizeCalls = [];
+  const resizeAnnouncements = [];
+  const resizeApi = runBulk({
+    holidays,
+    projects: [{ id: 'p1' }],
+    appliedTaskPlanByProject: { p1: rows },
+    selectedTaskKeys: { 'p1::t1': true, 'p1::m1': true, 'p1::c1': true, 'p1::e1': true },
+    selectedCount: 4,
+    onBulkUpdateTaskDates: (updates) => resizeCalls.push(updates),
+    setSrAnnouncement: (text) => resizeAnnouncements.push(text),
+    tr: (key, vars) => `${key}:${JSON.stringify(vars || {})}`
+  });
+  resizeApi.applyBulkSelected('resize', 1);
+  assert.equal(resizeCalls.length, 1);
+  assert.deepEqual(resizeCalls[0].map((u) => u.rowId), ['t1', 'c1']);
+  assert.deepEqual({ startIso: resizeCalls[0][0].startIso, endIso: resizeCalls[0][0].endIso }, { startIso: '2026-12-18', endIso: '2026-12-23' });
+  assert.ok(resizeAnnouncements[0].startsWith('timeline.bulkResized:'));
+  assert.deepEqual(JSON.parse(resizeAnnouncements[0].slice(resizeAnnouncements[0].indexOf(':') + 1)), { count: 2 });
+
+  let noCall = 0;
+  const noneApi = runBulk({
+    holidays,
+    projects: [{ id: 'p1' }],
+    appliedTaskPlanByProject: { p1: rows },
+    selectedTaskKeys: {},
+    selectedCount: 0,
+    onBulkUpdateTaskDates: () => { noCall += 1; },
+    setSrAnnouncement: () => {},
+    tr: (key) => key
+  });
+  noneApi.applyBulkSelected('move', 1);
+  assert.equal(noCall, 0, 'bulk action with no selection should not send an update');
+});
+
+check('named baseline save and select run: caps at 10, defaults the name, normalizes rows and switches active snapshot', () => {
+  const dataApi = new Function(
+    [
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'normalizeGanttBaseline'),
+      'return { normalizeGanttBaseline };'
+    ].join('\n')
+  )();
+  const appSrc = readFileSync(ROOT + '/Part2_App.html', 'utf8').replace(/\r\n/g, '\n');
+  const start = appSrc.indexOf('const handleSaveGanttBaseline = (snapshot) => {');
+  const end = appSrc.indexOf('const handleBulkUpdateTaskDates = (updatesList) => {', start);
+  assert.ok(start !== -1 && end > start, 'baseline handlers not found');
+  const baselineSlice = appSrc.slice(start, end);
+  const state = { ganttBaseline: { savedAt: '', rows: {} }, toasts: [], clock: 1000 };
+  const src = [
+    'let ganttBaseline = state.ganttBaseline;',
+    'const Date = { now: () => (state.clock += 1) };',
+    'const setGanttBaseline = (v) => { ganttBaseline = v; state.ganttBaseline = v; };',
+    'const showToast = (...args) => state.toasts.push(args);',
+    "const t = (key, vars) => `${key}:${JSON.stringify(vars || {})}`;",
+    baselineSlice,
+    'return { handleSaveGanttBaseline, handleSelectGanttBaseline };'
+  ].join('\n');
+  const runner = new Function('state', 'normalizeGanttBaseline', src)(state, dataApi.normalizeGanttBaseline);
+  runner.handleSaveGanttBaseline({ savedAt: '2026-12-18', rows: { bad: { startIso: 'nope', endIso: 'nope' } }, name: 'Bad' });
+  assert.deepEqual(state.ganttBaseline, { savedAt: '', rows: {} }, 'baseline with no valid rows should not save');
+  assert.equal(state.toasts.length, 0);
+
+  runner.handleSaveGanttBaseline({ savedAt: '2026-12-18', rows: { 'p1::a': { startIso: '2026-12-01', endIso: '2026-12-05', junk: 1 } }, name: ' Gate 2 ' });
+  let gb = state.ganttBaseline;
+  assert.equal(gb.savedAt, '2026-12-18');
+  assert.deepEqual(gb.rows, { 'p1::a': { startIso: '2026-12-01', endIso: '2026-12-05' } });
+  assert.equal(gb.snapshots.length, 1);
+  assert.equal(gb.snapshots[0].name, 'Gate 2');
+  assert.equal(gb.activeId, gb.snapshots[0].id);
+  assert.ok(state.toasts[0][0].startsWith('timeline.baselineSaved:'));
+  assert.equal(state.toasts[0][1], 'success');
+
+  runner.handleSaveGanttBaseline({ savedAt: '2026-12-17', rows: { 'p1::b': { startIso: '2026-12-02', endIso: '2026-12-06' } }, name: '   ' });
+  gb = state.ganttBaseline;
+  assert.equal(gb.snapshots.length, 2);
+  assert.equal(gb.snapshots[1].name, '2026-12-17', 'blank name should fall back to the saved date');
+
+  for (let i = 0; i < 12; i += 1) {
+    runner.handleSaveGanttBaseline({ savedAt: '2026-12-16', rows: { [`p1::n${i}`]: { startIso: '2026-12-03', endIso: '2026-12-07' } }, name: `B${i}` });
+  }
+  gb = state.ganttBaseline;
+  assert.equal(gb.snapshots.length, 10, 'baseline history should cap at 10 snapshots');
+  assert.deepEqual(gb.snapshots.map((snap) => snap.name), ['B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11']);
+  assert.equal(gb.activeId, gb.snapshots[9].id);
+  assert.deepEqual(gb.rows, { 'p1::n11': { startIso: '2026-12-03', endIso: '2026-12-07' } });
+  assert.equal(new Set(gb.snapshots.map((snap) => snap.id)).size, 10, 'snapshot ids should be unique');
+
+  const first = gb.snapshots[0];
+  const snapshotsBefore = JSON.stringify(gb.snapshots);
+  runner.handleSelectGanttBaseline(first.id);
+  gb = state.ganttBaseline;
+  assert.equal(gb.activeId, first.id);
+  assert.equal(gb.savedAt, first.savedAt);
+  assert.deepEqual(gb.rows, first.rows);
+  assert.equal(JSON.stringify(gb.snapshots), snapshotsBefore, 'switching baseline should keep all snapshots');
+  const beforeMissing = JSON.stringify(gb);
+  const toastCount = state.toasts.length;
+  runner.handleSelectGanttBaseline('missing-id');
+  assert.equal(JSON.stringify(state.ganttBaseline), beforeMissing, 'unknown baseline id should not change state');
+  assert.equal(state.toasts.length, toastCount, 'unknown baseline id should not toast');
 });
 
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

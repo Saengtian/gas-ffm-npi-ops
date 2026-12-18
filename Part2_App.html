@@ -2959,8 +2959,10 @@ function App() {
   // saves one shifted schedule per affected line. Same core, one move vs many.
   // Only lines that actually move get an override; saving unchanged dates stores
   // nothing, and an override that only repeats the default plan is dropped.
-  const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) =>
+  const handleSaveScheduleOverride = (projectId, rowKeys, scheduleForm) => {
+    if (typeof pushGanttUndo === 'function') pushGanttUndo();
     applyScheduleMoves(projectId, [{ rowKeys, schedule: scheduleForm }]);
+  };
 
   const handleDragReschedule = (projectId, moves) => {
     if (typeof pushGanttUndo === 'function') pushGanttUndo();
@@ -3059,7 +3061,15 @@ function App() {
   };
 
   const pushGanttUndo = () => {
-    ganttUndoRef.current.push({ ganttTaskMeta, parallelTasks, scheduleOverrides });
+    const fatpMihByProject = {};
+    (Array.isArray(projects) ? projects : []).forEach((project) => {
+      const byLineKey = {};
+      (project.buildMatrix || []).forEach((row) => {
+        byLineKey[`${row.config}-${row.side || 'RHS'}`] = row.fatpMih;
+      });
+      fatpMihByProject[project.id] = byLineKey;
+    });
+    ganttUndoRef.current.push({ ganttTaskMeta, parallelTasks, scheduleOverrides, fatpMihByProject });
     if (ganttUndoRef.current.length > 30) ganttUndoRef.current.shift();
     setGanttUndoCount(ganttUndoRef.current.length);
   };
@@ -3070,6 +3080,23 @@ function App() {
     setGanttTaskMeta(normalizeGanttTaskMeta(prior.ganttTaskMeta || {}));
     setParallelTasks(prior.parallelTasks || {});
     setScheduleOverrides(prior.scheduleOverrides || {});
+    if (prior.fatpMihByProject && typeof setProjects === 'function') {
+      setProjects((prev) =>
+        (Array.isArray(prev) ? prev : []).map((project) => {
+          const byLineKey = prior.fatpMihByProject[project.id];
+          if (!byLineKey) return project;
+          let changed = false;
+          const buildMatrix = (project.buildMatrix || []).map((row) => {
+            const lineKey = `${row.config}-${row.side || 'RHS'}`;
+            if (!Object.prototype.hasOwnProperty.call(byLineKey, lineKey)) return row;
+            if (row.fatpMih === byLineKey[lineKey]) return row;
+            changed = true;
+            return { ...row, fatpMih: byLineKey[lineKey] };
+          });
+          return changed ? { ...project, buildMatrix } : project;
+        })
+      );
+    }
     setGanttUndoCount(ganttUndoRef.current.length);
     showToast(t('timeline.undone'), 'success');
   };
