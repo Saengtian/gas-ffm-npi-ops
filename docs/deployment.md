@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@176` (as of 2026-12-18, build `193dbbb`) |
+| Version | `@177` (as of 2026-12-18, build `49e344f`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@177` is release @177: **Start variance and baseline summary**. Build Timeline outline rows now show start variance beside finish variance, and the baseline legend shows counts of late and early rows by finish date. The new text exists in English, Thai and Japanese. Deployed from commit `70713ab` (clasp created version 177, then the deployment was updated to 177 from the same pushed code; the deployment serves 177, build `49e344f`, and the pulled-back bundle matches local).
 
 `@176` is release @176: **Bulk Gantt conflict checks**. Bulk moves and resizes on the Build Timeline now check selected rows against stage conflicts and dependency links before saving. A conflict shows a warning and saves no rows, so no partial updates occur. Valid bulk changes still save as one undo step. Deployed from commit `1574286` (clasp created version 176, then the deployment was updated to 176 from the same pushed code; the deployment serves 176, build `193dbbb`, and the pulled-back bundle matches local).
 
