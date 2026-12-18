@@ -296,7 +296,7 @@ check('outline search and quick filters match rows and are wired to the toolbar'
   assert.equal(ganttOutlineRowMatches(row, { status: 'Blocked' }, project, { filter: 'atRisk' }), true);
   assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'atRisk', violated: true }), true);
   assert.equal(ganttOutlineRowMatches(row, {}, project, { label: 'Main Build', search: 'main', filter: 'critical', critical: true }), true);
-  for (const key of ['timeline.searchPlaceholder', 'timeline.filterAll', 'timeline.filterCritical', 'timeline.filterInProgress', 'timeline.filterAtRisk', 'timeline.emptyFilter']) {
+  for (const key of ['timeline.searchPlaceholder', 'timeline.filterAll', 'timeline.filterCritical', 'timeline.filterInProgress', 'timeline.filterAtRisk', 'timeline.filterClear', 'timeline.emptyFilter']) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
     assert.equal((dataSrc.match(re) || []).length, 3, `${key} should appear once per language`);
   }
@@ -304,6 +304,8 @@ check('outline search and quick filters match rows and are wired to the toolbar'
   assert.ok(ganttSrc.includes('setOutlineFilter(option.id)'), 'quick filter buttons are not wired');
   assert.ok(ganttSrc.includes('aria-pressed={outlineFilter === option.id}'), 'quick filters do not expose pressed state');
   assert.ok(ganttSrc.includes("tr('timeline.emptyFilter')"), 'empty filtered result has no message');
+  assert.ok(ganttSrc.includes('outlineFilterCounts[option.id]'), 'quick filters do not show result counts');
+  assert.ok(ganttSrc.includes("tr('timeline.filterClear')"), 'no Clear button for search and filters');
 });
 
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);
