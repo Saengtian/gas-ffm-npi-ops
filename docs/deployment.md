@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@173` (as of 2026-12-18, build `86ab515`) |
+| Version | `@174` (as of 2026-12-18, build `06b1245`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@174` is release @174: **Gantt undo history, bulk row moves, named baselines and finish variance**. The Build Timeline gains a multi-step Undo stack with a toolbar button and Ctrl+Z, bulk selection with move and resize buttons, up to 10 named baselines with a baseline date jump, screen reader move messages, drag auto-scroll near the board edges, and late or early finish labels against the active baseline. New labels and messages exist in English, Thai and Japanese. Deployed from commit `7e19a74` (clasp created version 174, then the deployment was updated to 174 from the same pushed code; the deployment serves 174, build `06b1245`, and the pulled-back bundle matches local).
 
 `@173` is release @173: **Saved frozen Gantt baseline**. The Build Timeline gains a Save baseline button that stores a dated snapshot of every row's start and finish dates in a new `ganttBaseline` workspace slice. A Show/Hide baseline button toggles the baseline bars and the legend shows the saved date. A Restore baseline button puts the saved dates back on all saved rows, with Undo. Without a saved snapshot the baseline still comes from the base plan. New labels and messages exist in English, Thai and Japanese. Deployed from commit `d9fa1eb` (clasp created version 173, then the deployment was updated to 173 from the same pushed code; the deployment serves 173, build `86ab515`, and the pulled-back bundle matches local).
 
