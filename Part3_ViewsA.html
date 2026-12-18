@@ -2612,6 +2612,42 @@ function BuildTimelineGanttView({
   ];
   const outlineFilterActive = Boolean(outlineSearch.trim()) || outlineFilter !== 'all';
 
+  // Filter counts follow the search text, so each button shows how many rows
+  // it would show. Matched rows follow both the search and the active filter.
+  const outlineFilterCounts = { all: 0, critical: 0, inProgress: 0, atRisk: 0 };
+  const outlineMatchedRows = {};
+  timelineGroups.forEach(({ project }) => {
+    const rows = appliedTaskPlanByProject[project.id] || [];
+    const pathInfo = ganttCriticalPathInfo(rows, ganttTaskMeta, project.id);
+    const byId = {};
+    rows.forEach((r) => {
+      byId[r.id] = r;
+    });
+    const matched = [];
+    rows.forEach((row) => {
+      const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, row.id);
+      const violated = ganttTaskPredecessorKeys(meta, project.id)
+        .map((key) => byId[key.slice(project.id.length + 2)])
+        .filter(Boolean)
+        .some((pred) => ganttLinkViolation(depRowStartOf(row), depRowEndOf(pred)));
+      const facts = {
+        label: taskRowLabel(row),
+        search: outlineSearch,
+        critical: Boolean(pathInfo[row.id]?.critical),
+        violated
+      };
+      outlineFilterOptions.forEach((option) => {
+        if (ganttOutlineRowMatches(row, meta, project, { ...facts, filter: option.id })) {
+          outlineFilterCounts[option.id] += 1;
+          if (option.id === outlineFilter) matched.push(row);
+        }
+      });
+    });
+    outlineMatchedRows[project.id] = matched;
+  });
+  const outlineHasMatch =
+    !outlineFilterActive || Object.values(outlineMatchedRows).some((matched) => matched.length > 0);
+
   // Every task-plan row landing on one date: milestones on the day itself,
   // spans covering it. Phase summary rows are skipped — their slices say it again.
   const tasksOnIso = (iso) => {
@@ -2780,12 +2816,14 @@ function BuildTimelineGanttView({
     };
   }, [allBuildRows]);
 
-  // Save every Gantt row as a CSV file for reviews.
+  // Save the Gantt rows as a CSV file for reviews. The rows already match the
+  // current outline search and quick filter.
   const handleExportTimeline = () => {
     const exportRows = [];
     timelineGroups.forEach(({ project }) => {
       const gateLines = gateRecords[project.id] || {};
-      (appliedTaskPlanByProject[project.id] || []).forEach((r) => {
+      const rows = outlineMatchedRows[project.id] || [];
+      rows.forEach((r) => {
         let progressPct = 0;
         if (r.kind === 'summary' || r.kind === 'line') {
           progressPct = ganttLineProgressPct(gateLines, r.rowKeys);
@@ -2823,42 +2861,6 @@ function BuildTimelineGanttView({
     didInitialScrollRef.current = true;
     el.scrollTo({ left: Math.max(0, todayOffsetPx - 120) });
   }, [showTodayLine, todayOffsetPx]);
-
-  // Filter counts follow the search text, so each button shows how many rows
-  // it would show. The active filter uses the same per-row facts.
-  const outlineFilterCounts = { all: 0, critical: 0, inProgress: 0, atRisk: 0 };
-  const outlineMatchedRows = {};
-  timelineGroups.forEach(({ project }) => {
-    const rows = appliedTaskPlanByProject[project.id] || [];
-    const pathInfo = ganttCriticalPathInfo(rows, ganttTaskMeta, project.id);
-    const byId = {};
-    rows.forEach((r) => {
-      byId[r.id] = r;
-    });
-    const matched = [];
-    rows.forEach((row) => {
-      const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, row.id);
-      const violated = ganttTaskPredecessorKeys(meta, project.id)
-        .map((key) => byId[key.slice(project.id.length + 2)])
-        .filter(Boolean)
-        .some((pred) => ganttLinkViolation(depRowStartOf(row), depRowEndOf(pred)));
-      const facts = {
-        label: taskRowLabel(row),
-        search: outlineSearch,
-        critical: Boolean(pathInfo[row.id]?.critical),
-        violated
-      };
-      outlineFilterOptions.forEach((option) => {
-        if (ganttOutlineRowMatches(row, meta, project, { ...facts, filter: option.id })) {
-          outlineFilterCounts[option.id] += 1;
-          if (outlineFilterActive && option.id === outlineFilter) matched.push(row);
-        }
-      });
-    });
-    outlineMatchedRows[project.id] = matched;
-  });
-  const outlineHasMatch =
-    !outlineFilterActive || Object.values(outlineMatchedRows).some((matched) => matched.length > 0);
 
   if (projects.length === 0) {
     return (
