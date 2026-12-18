@@ -3617,6 +3617,24 @@ function BuildTimelineGanttView({
                     });
                   }
                 };
+                // Shift a date span by working days, keeping its calendar length.
+                const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => {
+                  const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
+                  return [nextStart, addDaysIso(nextStart, diffDaysIso(startIso, endIso))];
+                };
+                // Shift a build-span schedule by working days from its anchor date.
+                const shiftBuildSpanByWorkingDays = (schedule, deltaDays) => {
+                  const anchor =
+                    schedule.mboStart ||
+                    schedule.mainStart ||
+                    schedule.oqcStart ||
+                    schedule.etd ||
+                    schedule.mih ||
+                    schedule.ok2sEnd;
+                  if (!anchor) return shiftScheduleBuildSpan(schedule, deltaDays);
+                  const shiftedAnchor = shiftWorkingDaysIso(anchor, deltaDays, holidays);
+                  return shiftScheduleBuildSpan(schedule, diffDaysIso(anchor, shiftedAnchor));
+                };
                 const handleBarKeyDown = (row) => (e) => {
                   if (!isDraggableBar(row)) return;
                   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -3629,8 +3647,14 @@ function BuildTimelineGanttView({
                   const deltaDays = e.key === 'ArrowRight' ? 1 : -1;
                   let nextStart = startIso;
                   let nextEnd = endIso;
-                  if (!e.shiftKey) nextStart = addDaysIso(startIso, deltaDays);
-                  if (!e.altKey) nextEnd = addDaysIso(endIso, deltaDays);
+                  if (e.shiftKey && e.altKey) return;
+                  if (e.shiftKey) {
+                    nextEnd = shiftWorkingDaysIso(endIso, deltaDays, holidays);
+                  } else if (e.altKey) {
+                    nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
+                  } else {
+                    [nextStart, nextEnd] = shiftRangeByWorkingDays(startIso, endIso, deltaDays);
+                  }
                   if (nextEnd < nextStart) return;
                   if (nextStart === startIso && nextEnd === endIso) return;
                   saveBarDates(row, nextStart, nextEnd);
@@ -3682,10 +3706,10 @@ function BuildTimelineGanttView({
                     let nextStart = startIso;
                     let nextEnd = endIso;
                     if (gesture.mode === 'start') {
-                      nextStart = addDaysIso(startIso, deltaDays);
+                      nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
                       if (nextStart > endIso) nextStart = endIso;
                     } else {
-                      nextEnd = addDaysIso(endIso, deltaDays);
+                      nextEnd = shiftWorkingDaysIso(endIso, deltaDays, holidays);
                       if (nextEnd < startIso) nextEnd = startIso;
                     }
                     if (nextStart !== startIso || nextEnd !== endIso) {
@@ -3702,8 +3726,7 @@ function BuildTimelineGanttView({
                     const startIso = depRowStartOf(row);
                     const endIso = depRowEndOf(row);
                     if (!startIso || !endIso) return;
-                    const shiftedStart = addDaysIso(startIso, deltaDays);
-                    const shiftedEnd = addDaysIso(endIso, deltaDays);
+                    const [shiftedStart, shiftedEnd] = shiftRangeByWorkingDays(startIso, endIso, deltaDays);
                     let violated = false;
                     const predKeys = ganttTaskPredecessorKeys(meta, project.id);
                     if (predKeys.length) {
@@ -3727,7 +3750,8 @@ function BuildTimelineGanttView({
                     const endIso = depRowEndOf(row);
                     if (!startIso || !endIso) return;
                     warnIfViolated();
-                    saveBarDates(row, addDaysIso(startIso, deltaDays), addDaysIso(endIso, deltaDays));
+                    const [movedStart, movedEnd] = shiftRangeByWorkingDays(startIso, endIso, deltaDays);
+                    saveBarDates(row, movedStart, movedEnd);
                     return;
                   }
                   if (row.kind === 'milestone') {
@@ -3748,7 +3772,7 @@ function BuildTimelineGanttView({
                           ? 'pbr'
                           : 'brrEnd';
                       if (!sched[field]) return;
-                      const shifted = addDaysIso(sched[field], deltaDays);
+                      const shifted = shiftWorkingDaysIso(sched[field], deltaDays, holidays);
                       const idx = FIELD_ORDER.indexOf(field);
                       const prevField = [...FIELD_ORDER.slice(0, idx)].reverse().find((f) => sched[f]);
                       const nextField = FIELD_ORDER.slice(idx + 1).find((f) => sched[f]);
@@ -3770,7 +3794,7 @@ function BuildTimelineGanttView({
                       : [{ rowKeys: row.rowKeys, schedule: row.schedule }];
                   const moves = items.map((item) => ({
                     rowKeys: item.rowKeys,
-                    schedule: shiftScheduleBuildSpan(item.schedule, deltaDays)
+                    schedule: shiftBuildSpanByWorkingDays(item.schedule, deltaDays)
                   }));
                   if (moves.some((m) => stageMoveConflict(m.schedule, 'mbo'))) {
                     showToast?.(tr('timeline.dragConflict'), 'warning');

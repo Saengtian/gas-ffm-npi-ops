@@ -4614,6 +4614,24 @@ function isWorkingDayIso(iso, holidays) {
 }
 
 /**
+ * Move `iso` by `deltaDays` working days (negative walks back). Weekends and
+ * calendar holidays are skipped, and a marked working weekend day counts.
+ */
+function shiftWorkingDaysIso(iso, deltaDays, holidays) {
+  if (!iso || !deltaDays) return iso;
+  const step = deltaDays > 0 ? 1 : -1;
+  let remaining = Math.abs(deltaDays);
+  let cursor = iso;
+  let guard = 0;
+  while (remaining > 0 && guard < 3660) {
+    cursor = addDaysIso(cursor, step);
+    guard += 1;
+    if (isWorkingDayIso(cursor, holidays)) remaining -= 1;
+  }
+  return cursor;
+}
+
+/**
  * The date `count` working days strictly before `iso` (count 0 returns `iso`
  * itself). The walk is capped so a calendar marking months off still ends.
  */
