@@ -3072,12 +3072,13 @@ function App() {
   // predecessor, the same field the task dialog edits. A link that would close
   // a loop (the source already depends on the target) is rejected. A valid link
   // whose successor starts before its predecessor finishes still saves and
-  // shows the same warning toast as the task dialog.
+  // shows the same warning toast as the task dialog. A saved link offers Undo.
   const handleAddDependency = (projectId, fromRowId, toRowId, linkDates) => {
     const fromKey = ganttTaskMetaKey(projectId, fromRowId);
     const toKey = ganttTaskMetaKey(projectId, toRowId);
     if (!fromKey || !toKey || fromKey === toKey) return;
     if (ganttWouldCreateDependencyCycle(ganttTaskMeta, projectId, fromKey, toKey)) return;
+    if (ganttTaskPredecessorKeys(ganttTaskMeta[toKey], projectId).includes(fromKey)) return;
     setGanttTaskMeta((prev) => {
       if (ganttWouldCreateDependencyCycle(prev, projectId, fromKey, toKey)) return prev;
       const keys = ganttTaskPredecessorKeys(prev[toKey], projectId);
@@ -3088,9 +3089,22 @@ function App() {
       });
     });
     const dates = linkDates || {};
-    if (ganttLinkViolation(dates.succStartIso, dates.predEndIso)) {
-      showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 });
-    }
+    const violated = ganttLinkViolation(dates.succStartIso, dates.predEndIso);
+    showToast(violated ? t('ganttTask.depWarn') : 'Added dependency link', violated ? 'warning' : 'success', {
+      durationMs: violated ? 20000 : undefined,
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          setGanttTaskMeta((prev) => {
+            const currentKeys = ganttTaskPredecessorKeys(prev[toKey], projectId);
+            if (!currentKeys.includes(fromKey)) return prev;
+            return normalizeGanttTaskMeta({
+              ...prev,
+              [toKey]: ganttWithPredecessorKeys(prev[toKey], currentKeys.filter((key) => key !== fromKey))
+            });
+          })
+      }
+    });
   };
 
   // Remove one drawn dependency link: only when the stored link still matches

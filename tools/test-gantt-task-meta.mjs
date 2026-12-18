@@ -738,6 +738,36 @@ check('successor tasks picker is removed', () => {
   assert.ok(!modal.includes('successorSetup'), 'modal still passes the successor setup');
 });
 
+const makeDependencyAdder = (getStored, setStored, toasts) => {
+  const start = part2Src.indexOf('const handleAddDependency');
+  const end = part2Src.indexOf('// Task modal save', start);
+  assert.ok(start !== -1 && end > start, 'handleAddDependency not found');
+  return new Function(
+    'ganttTaskMetaKey',
+    'normalizeGanttTaskMeta',
+    'ganttWouldCreateDependencyCycle',
+    'ganttTaskPredecessorKeys',
+    'ganttWithPredecessorKeys',
+    'ganttLinkViolation',
+    't',
+    'showToast',
+    'ganttTaskMeta',
+    'setGanttTaskMeta',
+    `${part2Src.slice(start, end)}; return handleAddDependency;`
+  )(
+    ganttTaskMetaKey,
+    normalizeGanttTaskMeta,
+    ganttWouldCreateDependencyCycle,
+    ganttTaskPredecessorKeys,
+    ganttWithPredecessorKeys,
+    ganttLinkViolation,
+    (key) => key,
+    (message, tone, options) => toasts.push({ message, tone, options }),
+    getStored(),
+    (updater) => setStored(updater(getStored()))
+  );
+};
+
 check('dependency lines can be drawn by dragging a bar handle and snap to target rows', () => {
   assert.ok(part2Src.includes('handleAddDependency'), 'Part2 has no dependency handler');
   assert.ok(part2Src.includes('onAddDependency={handleAddDependency}'), 'dependency handler not passed to views');
@@ -786,40 +816,15 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
   const finishSrc = part3Src.slice(finishStart, finishEnd);
   assert.ok(finishSrc.includes('predEndIso: depRowEndOf(sourceRow)'), 'drop does not pass predecessor finish');
   assert.ok(finishSrc.includes('succStartIso:'), 'drop does not pass successor start');
-  const start = part2Src.indexOf('const handleAddDependency');
-  assert.ok(start !== -1, 'handleAddDependency not found');
-  const end = part2Src.indexOf('// Task modal save', start);
   let stored = { 'P1::B': { status: 'To Do' } };
   let toasts = [];
-  const makeHandler = () =>
-    new Function(
-      'ganttTaskMetaKey',
-      'normalizeGanttTaskMeta',
-      'ganttWouldCreateDependencyCycle',
-      'ganttTaskPredecessorKeys',
-      'ganttWithPredecessorKeys',
-      'ganttLinkViolation',
-      't',
-      'showToast',
-      'ganttTaskMeta',
-      'setGanttTaskMeta',
-      `${part2Src.slice(start, end)}; return handleAddDependency;`
-    )(
-      ganttTaskMetaKey,
-      normalizeGanttTaskMeta,
-      ganttWouldCreateDependencyCycle,
-      ganttTaskPredecessorKeys,
-      ganttWithPredecessorKeys,
-      ganttLinkViolation,
-      (key) => key,
-      (message, tone, options) => toasts.push({ message, tone, options }),
-      stored,
-      (updater) => { stored = updater(stored); }
-    );
+  const makeHandler = () => makeDependencyAdder(() => stored, (next) => { stored = next; }, toasts);
   makeHandler()('P1', 'A', 'B');
   assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'drawn link does not set predecessor');
   assert.equal(stored['P1::B'].status, 'To Do', 'drawn link loses other task fields');
-  assert.equal(toasts.length, 0, 'valid drawn link must not warn');
+  assert.equal(toasts.length, 1, 'valid drawn link must show one saved toast');
+  assert.equal(toasts[0].tone, 'success', 'saved link toast must use success tone');
+  assert.equal(toasts[0].options.action.label, 'Undo', 'saved link toast must offer Undo');
   makeHandler()('P1', 'B', 'A');
   assert.equal(stored['P1::A'], undefined, 'reverse drawn link must be rejected as a cycle');
   assert.equal(stored['P1::B'].predecessorKey, 'P1::A', 'rejected cycle must not change scaffold');
@@ -829,13 +834,28 @@ check('dependency lines can be drawn by dragging a bar handle and snap to target
   assert.equal(stored['P1::A'], undefined, 'indirect cycle must be rejected');
   makeHandler()('P1', 'A', 'A');
   assert.equal(stored['P1::A'], undefined, 'self dependency must be ignored');
+  toasts = [];
   makeHandler()('P1', 'A', 'D', { predEndIso: '2026-12-20', succStartIso: '2026-12-18' });
   assert.equal(stored['P1::D'].predecessorKey, 'P1::A', 'violating drawn link must still save');
   assert.equal(toasts.length, 1, 'violating drawn link must show one warning toast');
   assert.equal(toasts[0].message, 'ganttTask.depWarn', 'warning toast must use the dependency warning text');
   assert.equal(toasts[0].tone, 'warning', 'drawn dependency warning must use warning tone');
+  toasts = [];
   makeHandler()('P1', 'A', 'E', { predEndIso: '2026-12-18', succStartIso: '2026-12-18' });
   assert.equal(toasts.length, 1, 'link starting when predecessor finishes must not warn');
+  assert.equal(toasts[0].tone, 'success', 'non-violating link toast must use success tone');
+});
+
+check('Undo removes a drawn dependency link and keeps older links', () => {
+  let stored = { 'P1::B': { status: 'To Do', predecessorKey: 'P1::X' } };
+  const toasts = [];
+  const add = makeDependencyAdder(() => stored, (next) => { stored = next; }, toasts);
+  add('P1', 'A', 'B');
+  assert.deepEqual(ganttTaskPredecessorKeys(stored['P1::B'], 'P1').sort(), ['P1::A', 'P1::X'], 'new link was not added beside the old link');
+  assert.equal(toasts.length, 1, 'adding a link must show one toast');
+  toasts[0].options.action.onClick();
+  assert.deepEqual(ganttTaskPredecessorKeys(stored['P1::B'], 'P1'), ['P1::X'], 'Undo did not remove only the new link');
+  assert.equal(stored['P1::B'].status, 'To Do', 'Undo lost other task fields');
 });
 
 

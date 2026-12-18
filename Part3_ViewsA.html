@@ -2791,10 +2791,20 @@ function BuildTimelineGanttView({
   const todayOffsetPx = getOffsetPx(todayIso());
   const showTodayLine = todayOffsetPx >= 0 && todayOffsetPx <= chartWidthPx;
 
+  // On first open, bring today into view instead of the earliest plan date.
+  const didInitialScrollRef = useRef(false);
+  useEffect(() => {
+    if (didInitialScrollRef.current || !showTodayLine) return;
+    const el = boardScrollRef.current;
+    if (!el) return;
+    didInitialScrollRef.current = true;
+    el.scrollTo({ left: Math.max(0, todayOffsetPx - 120) });
+  }, [showTodayLine, todayOffsetPx]);
+
   if (projects.length === 0) {
     return (
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-500 dark:text-slate-400">
-        No programs match the current scope. Reset filters above to view the build timeline.
+        {tr('timeline.emptyScope')}
       </div>
     );
   }
@@ -2867,8 +2877,14 @@ function BuildTimelineGanttView({
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Toolbar: View Mode + Zoom */}
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              title={tr('timeline.toolbarHint')}
+              className="hidden md:flex min-w-0 flex-1 items-center text-[11px] text-slate-500 dark:text-slate-400"
+            >
+              <span className="truncate">{tr('timeline.toolbarHint')}</span>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -2876,7 +2892,7 @@ function BuildTimelineGanttView({
                   if (el) el.scrollTo({ left: Math.max(0, todayOffsetPx - 120), behavior: 'smooth' });
                 }}
                 title="Scroll the timeline so today is in view"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
               >
                 <Calendar className="w-3.5 h-3.5" />
                 <span>{tr('ui.today')}</span>
@@ -2917,12 +2933,19 @@ function BuildTimelineGanttView({
                 )}
               </button>
 
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800">
+              <div
+                role="group"
+                aria-label={tr('timeline.zoomLabel')}
+                className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800"
+              >
                 <button
                   type="button"
                   onClick={() => setZoomLevel('month')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    zoomLevel === 'month' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
+                  aria-pressed={zoomLevel === 'month'}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    zoomLevel === 'month'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   {tr('timeline.zoomMonths')}
@@ -2930,8 +2953,11 @@ function BuildTimelineGanttView({
                 <button
                   type="button"
                   onClick={() => setZoomLevel('week')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    zoomLevel === 'week' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
+                  aria-pressed={zoomLevel === 'week'}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    zoomLevel === 'week'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   {tr('timeline.zoomWeeks')}
@@ -2939,8 +2965,11 @@ function BuildTimelineGanttView({
                 <button
                   type="button"
                   onClick={() => setZoomLevel('day')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    zoomLevel === 'day' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'
+                  aria-pressed={zoomLevel === 'day'}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    zoomLevel === 'day'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   {tr('timeline.zoomDays')}
@@ -3098,7 +3127,7 @@ function BuildTimelineGanttView({
                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDayModal(d.iso); } }}
                           style={{ left: `${d.idx * dayWidthPx}px`, width: `${dayWidthPx}px` }}
                           title={d.holidayName ? `${d.iso} — ${d.holidayName}` : d.iso}
-                          className={`absolute top-0 bottom-0 border-l border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center leading-tight cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-900/40 ${
+                          className={`absolute top-0 bottom-0 border-l border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center leading-tight cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                             d.iso === todayIso()
                               ? 'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300 font-bold'
                               : !isWorkingDayIso(d.iso, holidayMap)
@@ -3695,7 +3724,7 @@ function BuildTimelineGanttView({
                       onPointerMove={moveDepDraw}
                       onPointerUp={finishDepDraw(taskRow)}
                       onPointerCancel={cancelDepDraw}
-                      className="absolute top-[13px] h-2.5 w-2.5 rounded-full border border-indigo-700 bg-white dark:bg-slate-900 opacity-0 group-hover:opacity-100 hover:scale-125 transition-transform cursor-crosshair z-20"
+                      className="absolute top-[13px] h-2.5 w-2.5 rounded-full border border-indigo-700 bg-white dark:bg-slate-900 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:scale-125 transition-transform cursor-crosshair z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
                       style={{ left: `${leftPx + widthPx - 5}px` }}
                     />
                   );
@@ -4041,7 +4070,7 @@ function BuildTimelineGanttView({
                                   </span>
                                 ) : null}
                                 {onAddParallelTask && (
-                                  <span className="inline-flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <span className="inline-flex items-center gap-0.5 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                                         <button
                                           type="button"
                                           title={tr('timeline.tasks.addBelow')}
@@ -4282,7 +4311,7 @@ function BuildTimelineGanttView({
                                   onPointerCancel={handleBarPointerCancel}
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ left: '0px' }}
-                                  className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-l-sm bg-slate-900/25 opacity-0 group-hover:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity"
+                                  className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-l-sm bg-slate-900/25 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                 />
                                 <button
                                   type="button"
@@ -4295,7 +4324,7 @@ function BuildTimelineGanttView({
                                   onPointerCancel={handleBarPointerCancel}
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ left: `${Math.max(0, shownWidthPx - 6)}px` }}
-                                  className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-r-sm bg-slate-900/25 opacity-0 group-hover:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity"
+                                  className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-r-sm bg-slate-900/25 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                 />
                                 {rowEndIso && (
                                   <span className="pointer-events-none ml-1 shrink-0 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">

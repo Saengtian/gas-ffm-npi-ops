@@ -177,6 +177,8 @@ check('the footer explains the shaded column and the % fill', () => {
 check('zoom offers a Month scale beside Weeks and Days', () => {
   assert.ok(ganttSrc.includes("setZoomLevel('month')"), 'no month zoom control');
   assert.ok(ganttSrc.includes("tr('timeline.zoomMonths')"), 'the month zoom is not translated');
+  assert.ok(ganttSrc.includes('aria-pressed={zoomLevel === \'month\'}'), 'zoom buttons do not expose pressed state');
+  assert.ok(ganttSrc.includes("tr('timeline.zoomLabel')"), 'zoom control has no group label');
 });
 
 check('the program header carries an overall summary bar', () => {
@@ -197,6 +199,9 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
     'timeline.footer.help',
     'timeline.conversions',
     'timeline.zoomMonths',
+    'timeline.zoomLabel',
+    'timeline.toolbarHint',
+    'timeline.emptyScope',
     'timeline.overall',
     'timeline.tasks.addParallel',
     'timeline.tasks.titlePlaceholder',
@@ -231,6 +236,11 @@ check('Today button scrolls the board to the today column', () => {
   const win = ganttSrc.slice(scrollStart, scrollStart + 400);
   assert.ok(win.includes('todayOffsetPx - 120'), 'today button does not scroll to the today offset');
   assert.ok(ganttSrc.includes("tr('ui.today')"), 'today button label missing');
+  const autoScrollStart = ganttSrc.indexOf('didInitialScrollRef');
+  assert.ok(
+    autoScrollStart !== -1 && ganttSrc.slice(autoScrollStart, autoScrollStart + 450).includes('todayOffsetPx - 120'),
+    'board does not scroll to today on first open'
+  );
 });
 
 check('task bars keep their date width and clip labels at every zoom', () => {
