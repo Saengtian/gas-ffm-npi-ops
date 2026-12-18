@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@167` (as of 2026-12-18, build `5641506`) |
+| Version | `@168` (as of 2026-12-18, build `df92533`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@168` is release @168: **Gantt outline search and quick filters**. The Build Timeline toolbar gains a task search box (task label, model, status and assignee) and quick filter buttons for All, Critical path only, In Progress and At risk. At risk means a hold flag, Blocked status, or a violated incoming dependency link. Changing the search or filter clears the selected dependency link so a hidden link cannot be deleted with Delete, and a localized message shows when no task matches. All labels exist in English, Thai and Japanese. Deployed from commit `4d3bd6e` (clasp created version 168, then the deployment was updated to 168 from the same pushed code; the deployment serves 168, build `df92533`, and the pulled-back bundle matches local).
 
 `@167` is release @167: **Gantt dependency-link Undo and UX/UI polish**. Drawing a dependency link now shows a saved toast with Undo that removes only the new link. The Build Timeline opens at Today, shows a short drag/resize/link hint in the toolbar, gives the zoom buttons a group label and pressed state, keeps link and resize handles usable on touch screens and by keyboard, and translates the empty-scope message and dependency linking in the footer help. Deployed from commit `d165b05` (clasp created version 167, then the deployment was updated to 167 from the same pushed code; the deployment serves 167, build `5641506`, and the pulled-back bundle matches local).
 
