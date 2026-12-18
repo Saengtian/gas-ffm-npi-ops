@@ -133,10 +133,12 @@ check('legend milestones are small dots; canvas diamonds are unchanged', () => {
   assert.ok(ganttSrc.includes('w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-200'), 'canvas milestone diamonds changed');
 });
 
-check('bars carry an MS-style % fill and a printed percentage', () => {
+check('bars carry an MS-style % fill and a printed finish date', () => {
   assert.ok(ganttSrc.includes('stageGateProgressPct('), 'the stage fill does not read the helper');
   assert.ok(ganttSrc.includes('width: `${progressPct}%`'), 'the % complete fill width is missing');
-  assert.ok(ganttSrc.includes('{progressPct}%'), 'the printed % text is missing');
+  assert.ok(ganttSrc.includes('{formatMonthDay(rowEndIso)}'), 'the printed finish date is missing');
+  assert.ok(!/^[ 	]*\{progressPct\}%[ 	]*$/m.test(ganttSrc), 'the printed % text should be replaced by the finish date');
+  assert.ok(ganttSrc.includes("taskRow.kind === 'phase' || taskRow.kind === 'summary' ? '—'"), 'phase or summary rows still print a percent');
   assert.ok(ganttSrc.includes('ganttLineProgressPct('), 'the outline % does not read the row helper');
 });
 
@@ -216,6 +218,8 @@ check('task bars are green at 100% or Done status, yellow while ongoing, grey be
   assert.ok(ganttSrc.includes("rowMeta.status === 'Done'"), 'Done task status is not green');
   assert.ok(ganttSrc.includes('STATUS_TONES.emerald.solid'), 'Done bar is not green');
   assert.ok(ganttSrc.includes('progressPct > 0'), 'no ongoing threshold for the yellow colour');
+  assert.ok(ganttSrc.includes("rowMeta.status === 'In Progress'"), 'In Progress task status is not yellow');
+  assert.ok(ganttSrc.includes('progressPct > 0 || isInProgress'), 'In Progress is not included in the yellow rule');
   assert.ok(ganttSrc.includes('STATUS_TONES.yellow.solid'), 'Ongoing bar is not yellow');
   assert.ok(ganttSrc.includes('STATUS_TONES.slate.solid'), 'Pending bar is not grey');
   assert.ok(ganttSrc.includes("barClass += ' border-dashed'"), 'custom bars lost their dashed border');
@@ -238,6 +242,27 @@ check('task bars keep their date width and clip labels at every zoom', () => {
     assert.ok(!tokens.some((token) => token.startsWith('px-')), 'a task bar padding sets a minimum wider than a one-day month bar');
   }
   assert.ok(ganttSrc.includes('style={{ width: `${shownWidthPx}px` }}'), 'task bar width is not tied to the day width');
+});
+
+check('Gantt Export CSV button saves the timeline rows as a file', () => {
+  const csvApi = new Function(
+    [
+      extractFunction(dataSrc, 'csvText'),
+      extractFunction(viewsSrc, 'ganttTimelineCsv'),
+      'return { ganttTimelineCsv };'
+    ].join('\n')
+  )();
+  const csv = csvApi.ganttTimelineCsv([
+    { model: 'X4152', task: 'Preparation, ready', startIso: '2026-12-01', endIso: '2027-01-10', progressPct: 40, status: 'In Progress' },
+    { model: 'X4152', task: '=SUM(A1)', startIso: '2026-12-05', endIso: '2026-12-05', progressPct: 100, status: 'Done' }
+  ]);
+  const lines = csv.split('\n');
+  assert.equal(lines[0], 'Model,Task,Start,Finish,ProgressPct,Status');
+  assert.equal(lines[1], '"X4152","Preparation, ready","2026-12-01","2027-01-10","40","In Progress"');
+  assert.equal(lines[2], '"X4152","\'=SUM(A1)","2026-12-05","2026-12-05","100","Done"');
+  assert.ok(ganttSrc.includes('triggerCsvDownload(`FFM-Gantt_${todayIso()}.csv`, ganttTimelineCsv(exportRows))'), 'export handler does not download the CSV');
+  assert.ok(ganttSrc.includes('onClick={handleExportTimeline}'), 'export button is not wired');
+  assert.ok(ganttSrc.includes("tr('ui.exportCsv')"), 'export button has no label');
 });
 
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

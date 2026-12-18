@@ -2432,6 +2432,17 @@ function ProjectsMatrixView({
 const TIMELINE_FROZEN_GRID = 'grid grid-cols-[16px_24px_minmax(0,1fr)] items-center gap-1';
 const TIMELINE_META_GRID = 'grid grid-cols-[36px_36px_36px_36px_24px_18px] items-center gap-1';
 
+/** CSV for the Gantt outline: one line per exported timeline row. */
+function ganttTimelineCsv(rows) {
+  const header = ['Model', 'Task', 'Start', 'Finish', 'ProgressPct', 'Status'].join(',');
+  const lines = (rows || []).map((row) =>
+    [row.model, row.task, row.startIso, row.endIso, row.progressPct, row.status]
+      .map(csvText)
+      .join(',')
+  );
+  return [header, ...lines].join('\n');
+}
+
 function BuildTimelineGanttView({
   projects,
   gateRecords,
@@ -2746,6 +2757,37 @@ function BuildTimelineGanttView({
     };
   }, [allBuildRows]);
 
+  // Save every Gantt row as a CSV file for reviews.
+  const handleExportTimeline = () => {
+    const exportRows = [];
+    timelineGroups.forEach(({ project }) => {
+      const gateLines = gateRecords[project.id] || {};
+      (appliedTaskPlanByProject[project.id] || []).forEach((r) => {
+        let progressPct = 0;
+        if (r.kind === 'summary' || r.kind === 'line') {
+          progressPct = ganttLineProgressPct(gateLines, r.rowKeys);
+        } else if (r.gateId) {
+          const driver = ganttStageGateDriver(gateLines, r.rowKeys, r.gateId);
+          progressPct = stageGateProgressPct(
+            driver.lineKey ? gateLines[driver.lineKey]?.[r.gateId] : null
+          );
+        }
+        const meta = ganttTaskMetaFor(ganttTaskMeta, project.id, r.id);
+        if (meta.progressPct != null) progressPct = meta.progressPct;
+        const milestoneIso = r.kind === 'milestone' || r.customMilestone ? r.milestoneIso : null;
+        exportRows.push({
+          model: project.model,
+          task: r.labelKey ? tr(r.labelKey) : r.label || '',
+          startIso: milestoneIso || r.startIso || '',
+          endIso: milestoneIso || r.endIso || '',
+          progressPct,
+          status: meta.status || ''
+        });
+      });
+    });
+    triggerCsvDownload(`FFM-Gantt_${todayIso()}.csv`, ganttTimelineCsv(exportRows));
+  };
+
   const todayOffsetPx = getOffsetPx(todayIso());
   const showTodayLine = todayOffsetPx >= 0 && todayOffsetPx <= chartWidthPx;
 
@@ -2838,6 +2880,16 @@ function BuildTimelineGanttView({
               >
                 <Calendar className="w-3.5 h-3.5" />
                 <span>{tr('ui.today')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportTimeline}
+                title="Download the timeline rows as a CSV file"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{tr('ui.exportCsv')}</span>
               </button>
 
               <button
@@ -3781,14 +3833,16 @@ function BuildTimelineGanttView({
                       // Task bars take their colour from progress: Done (100%) is
                       // green, Ongoing (some progress left) is yellow, and a task
                       // that has not started is grey. A task marked Done is green
-                      // even when its progress is not 100%.
+                      // even when its progress is not 100%, and a task marked
+                      // In Progress is yellow even when its progress is 0%.
                       const isDone = progressPct >= 100 || rowMeta.status === 'Done';
+                      const isInProgress = rowMeta.status === 'In Progress';
                       let barClass = isDone
                         ? STATUS_TONES.emerald.solid
-                        : progressPct > 0
+                        : progressPct > 0 || isInProgress
                         ? STATUS_TONES.yellow.solid
                         : STATUS_TONES.slate.solid;
-                      if (taskRow.kind === 'shipment' && !isDone) {
+                      if (taskRow.kind === 'shipment' && !isDone && !isInProgress) {
                         const shipGate = ganttStageGateDriver(rowGateLines, taskRow.rowKeys, 'ship');
                         barClass = shipGate.tone.barClass;
                       } else if (taskRow.kind === 'custom') {
@@ -4060,7 +4114,7 @@ function BuildTimelineGanttView({
                                 {rowFloatDays === null ? '—' : `${rowFloatDays}d`}
                               </span>
                               <span className="tabular-nums text-right font-semibold text-slate-700 dark:text-slate-300">
-                                {progressPct === null ? '—' : `${progressPct}%`}
+                                {progressPct === null || taskRow.kind === 'phase' || taskRow.kind === 'summary' ? '—' : `${progressPct}%`}
                               </span>
                               <span className="flex items-center justify-end gap-0.5">
                                 {taskRow.kind === 'summary' && taskRow.buildItems?.[0] ? (
@@ -4243,9 +4297,9 @@ function BuildTimelineGanttView({
                                   style={{ left: `${Math.max(0, shownWidthPx - 6)}px` }}
                                   className="absolute top-0 h-4 w-1.5 cursor-ew-resize rounded-r-sm bg-slate-900/25 opacity-0 group-hover:opacity-100 hover:bg-indigo-600/70 z-30 transition-opacity"
                                 />
-                                {progressPct !== null && (
+                                {rowEndIso && (
                                   <span className="pointer-events-none ml-1 shrink-0 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                                    {progressPct}%
+                                    {formatMonthDay(rowEndIso)}
                                   </span>
                                 )}
                                 {rowMeta.assignee && (
