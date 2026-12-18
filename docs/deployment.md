@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@166` (as of 2026-12-18, build `eaafc37`) |
+| Version | `@167` (as of 2026-12-18, build `5641506`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@167` is release @167: **Gantt dependency-link Undo and UX/UI polish**. Drawing a dependency link now shows a saved toast with Undo that removes only the new link. The Build Timeline opens at Today, shows a short drag/resize/link hint in the toolbar, gives the zoom buttons a group label and pressed state, keeps link and resize handles usable on touch screens and by keyboard, and translates the empty-scope message and dependency linking in the footer help. Deployed from commit `d165b05` (clasp created version 167, then the deployment was updated to 167 from the same pushed code; the deployment serves 167, build `5641506`, and the pulled-back bundle matches local).
 
 `@166` is release @166: **Gantt CSV export, finish-date bar labels and In Progress yellow bars**. The Build Timeline toolbar gains a small **Export CSV** button that saves every Gantt row as `FFM-Gantt_<date>.csv` with columns Model, Task, Start, Finish, ProgressPct and Status. Each task bar now prints its finish date as MM/DD instead of a percent; the bar fill still shows progress. Phase and summary rows show `—` in the left Pct column. A task with Task details status In Progress now shows a yellow bar even at 0% progress, and an In Progress shipment row also takes yellow. Deployed from commit `c6a7ba4` (clasp created version 166, then the deployment was updated to 166 from the same pushed code; the deployment serves 166, build `eaafc37`, and the pulled-back bundle matches local).
 
