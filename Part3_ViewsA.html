@@ -3622,16 +3622,10 @@ function BuildTimelineGanttView({
                   const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
                   return [nextStart, addDaysIso(nextStart, diffDaysIso(startIso, endIso))];
                 };
-                // Shift a build-span schedule by working days from its anchor date.
+                // Shift a build-span schedule by the working-day move of its first date.
                 const shiftBuildSpanByWorkingDays = (schedule, deltaDays) => {
-                  const anchor =
-                    schedule.mboStart ||
-                    schedule.mainStart ||
-                    schedule.oqcStart ||
-                    schedule.etd ||
-                    schedule.mih ||
-                    schedule.ok2sEnd;
-                  if (!anchor) return shiftScheduleBuildSpan(schedule, deltaDays);
+                  const anchor = schedule.mboStart || schedule.mainStart || schedule.etd || schedule.mih;
+                  if (!anchor || !deltaDays) return shiftScheduleBuildSpan(schedule, deltaDays);
                   const shiftedAnchor = shiftWorkingDaysIso(anchor, deltaDays, holidays);
                   return shiftScheduleBuildSpan(schedule, diffDaysIso(anchor, shiftedAnchor));
                 };
@@ -3644,10 +3638,10 @@ function BuildTimelineGanttView({
                   if (row.kind !== 'custom' && !onUpdateTaskMeta) return;
                   e.preventDefault();
                   e.stopPropagation();
+                  if (e.shiftKey && e.altKey) return;
                   const deltaDays = e.key === 'ArrowRight' ? 1 : -1;
                   let nextStart = startIso;
                   let nextEnd = endIso;
-                  if (e.shiftKey && e.altKey) return;
                   if (e.shiftKey) {
                     nextEnd = shiftWorkingDaysIso(endIso, deltaDays, holidays);
                   } else if (e.altKey) {
