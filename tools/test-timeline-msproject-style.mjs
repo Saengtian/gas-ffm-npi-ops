@@ -308,4 +308,34 @@ check('outline search and quick filters match rows and are wired to the toolbar'
   assert.ok(ganttSrc.includes("tr('timeline.filterClear')"), 'no Clear button for search and filters');
 });
 
+check('outline auto-opens matched programs, jumps to a date, moves by keyboard, shows match counts, baseline bars and keeps filter state', () => {
+  assert.ok(
+    ganttSrc.includes('Boolean(collapsedProjects[project.id]) && !outlineFilterActive'),
+    'collapsed programs do not auto-open while a filter is active'
+  );
+  assert.ok(ganttSrc.includes("tr('timeline.jumpDate')"), 'jump-to-date input is missing');
+  assert.ok(ganttSrc.includes('getOffsetPx(e.target.value) - 120'), 'jump-to-date does not scroll to the chosen date');
+  assert.ok(ganttSrc.includes('handleBarKeyDown'), 'keyboard bar handler is missing');
+  assert.ok(ganttSrc.includes("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'"), 'arrow keys are not handled');
+  assert.ok(ganttSrc.includes('e.shiftKey') && ganttSrc.includes('e.altKey'), 'keyboard resize keys are missing');
+  assert.ok(ganttSrc.includes('tabIndex={isDraggableBar(taskRow) ? 0 : undefined}'), 'bars are not keyboard focusable');
+  assert.ok(
+    ganttSrc.includes("tr('timeline.matching', { count: outlineMatchedRows[project.id].length })"),
+    'program header does not show the match count'
+  );
+  assert.ok(ganttSrc.includes('baselinePlanByProject'), 'baseline plan is not computed');
+  assert.ok(ganttSrc.includes('data-baseline-bar'), 'baseline bars are not rendered');
+  assert.ok(ganttSrc.includes("tr('timeline.baseline')"), 'baseline label is not translated');
+  assert.ok(ganttSrc.includes('focus-visible:ring-offset-1'), 'multi-segment bars have no keyboard focus ring');
+  assert.ok(viewsSrc.includes('timelineOutlineSearch') && viewsSrc.includes('timelineOutlineFilter'), 'outline filter state is not held by the parent view');
+  assert.ok(ganttSrc.includes('useState(persistedOutlineSearch') && ganttSrc.includes('onOutlineFilterChange'), 'outline filter state does not persist across tabs');
+  for (const key of ['timeline.matching', 'timeline.jumpDate', 'timeline.jumpDateHint', 'timeline.baseline', 'timeline.kpiSequence', 'timeline.kpiRuns', 'timeline.kpiNextMih', 'timeline.kpiDaysLeft', 'timeline.kpiConversions', 'timeline.kpiChangeover', 'timeline.kpiConversionNote', 'timeline.kpiHolds', 'timeline.kpiHoldsSome', 'timeline.kpiHoldsClear', 'timeline.todayHint', 'timeline.exportHint', 'timeline.addProject', 'timeline.realign', 'timeline.realignHint', 'timeline.legendTitle', 'timeline.legendShipment']) {
+    const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
+    assert.equal((dataSrc.match(re) || []).length, 3, `${key} should appear once per language`);
+  }
+  assert.ok(dataSrc.includes('Focus a bar and press Left/Right'), 'English keyboard hint is missing');
+  assert.ok(dataSrc.includes('โฟกัสแท่งแล้วกดซ้าย/ขวา'), 'Thai keyboard hint is missing');
+  assert.ok(dataSrc.includes('バーにフォーカスして左右キー'), 'Japanese keyboard hint is missing');
+});
+
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

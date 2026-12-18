@@ -1721,6 +1721,8 @@ function ProjectsMatrixView({
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
   const [query, setQuery] = useState('');
+  const [timelineOutlineSearch, setTimelineOutlineSearch] = useState('');
+  const [timelineOutlineFilter, setTimelineOutlineFilter] = useState('all');
   const [sideFirst, setSideFirst] = useState(true);
   // Build Matrix / Build Timeline / Portfolio Dependency Matrix / Gate Sign-Off
   // / Sign-off Ledger tabs. Controlled by the app when it passes activeTab (so
@@ -1905,6 +1907,10 @@ function ProjectsMatrixView({
           holidays={holidays}
           onSaveHolidays={onSaveHolidays}
           onAddProject={onAddProject}
+          outlineSearch={timelineOutlineSearch}
+          onOutlineSearchChange={setTimelineOutlineSearch}
+          outlineFilter={timelineOutlineFilter}
+          onOutlineFilterChange={setTimelineOutlineFilter}
         />
       </div>
     );
@@ -2465,11 +2471,23 @@ function BuildTimelineGanttView({
   showToast,
   holidays = [],
   onSaveHolidays,
-  onAddProject
+  onAddProject,
+  outlineSearch: persistedOutlineSearch = '',
+  onOutlineSearchChange,
+  outlineFilter: persistedOutlineFilter = 'all',
+  onOutlineFilterChange
 }) {
   const [zoomLevel, setZoomLevel] = useState('week'); // 'month' | 'week' | 'day'
-  const [outlineSearch, setOutlineSearch] = useState('');
-  const [outlineFilter, setOutlineFilter] = useState('all'); // 'all' | 'critical' | 'inProgress' | 'atRisk'
+  const [outlineSearch, setOutlineSearchState] = useState(persistedOutlineSearch);
+  const [outlineFilter, setOutlineFilterState] = useState(persistedOutlineFilter); // 'all' | 'critical' | 'inProgress' | 'atRisk'
+  const setOutlineSearch = (next) => {
+    setOutlineSearchState(next);
+    if (onOutlineSearchChange) onOutlineSearchChange(next);
+  };
+  const setOutlineFilter = (next) => {
+    setOutlineFilterState(next);
+    if (onOutlineFilterChange) onOutlineFilterChange(next);
+  };
   // Drafts for the per-program "add parallel task" row: projectId -> form values.
   const [newTaskDrafts, setNewTaskDrafts] = useState({});
   const [collapsedProjects, setCollapsedProjects] = useState({}); // projectId -> true
@@ -2590,6 +2608,15 @@ function BuildTimelineGanttView({
     });
     return plans;
   }, [projects, taskPlanByProject, ganttTaskMeta]);
+
+  // Baseline plan: the task plan before per-row date overrides.
+  const baselinePlanByProject = useMemo(() => {
+    const plans = {};
+    projects.forEach((project) => {
+      plans[project.id] = rollUpMainTaskDates(taskPlanByProject[project.id] || []);
+    });
+    return plans;
+  }, [projects, taskPlanByProject]);
 
   const taskRowLabel = (r) =>
     r.kind === 'summary'
@@ -2875,24 +2902,24 @@ function BuildTimelineGanttView({
       {/* Timeline KPI Summary Strip (compact) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Active Sequence Rule</div>
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiSequence')}</div>
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
             {tr('timeline.sequenceReadinessLong')}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {formatShortDate(timelineBounds.minIso)} – {formatShortDate(timelineBounds.maxIso)} ·{' '}
-            {summaryStats.totalRows} runs
+            {tr('timeline.kpiRuns', { count: summaryStats.totalRows })}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Next FATP MIH Target</div>
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiNextMih')}</div>
           {summaryStats.nextMih ? (
             <>
               <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                 {formatShortDate(summaryStats.nextMih.mih)}{' '}
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  (T-{summaryStats.nextMih.daysLeft}d)
+                  {tr('timeline.kpiDaysLeft', { days: summaryStats.nextMih.daysLeft })}
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -2905,20 +2932,20 @@ function BuildTimelineGanttView({
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Line Conversions (LHS ↔ RHS)</div>
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiConversions')}</div>
           <div className="text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums leading-none">
             {totalConversions}{' '}
             <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-              ({totalConversions * 2}d changeover)
+              {tr('timeline.kpiChangeover', { days: totalConversions * 2 })}
             </span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Minimized by batching configs per side
+            {tr('timeline.kpiConversionNote')}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Gate Holds on Schedule</div>
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiHolds')}</div>
           <div
             className={`text-lg font-bold tabular-nums leading-none ${
               summaryStats.heldCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'
@@ -2928,8 +2955,8 @@ function BuildTimelineGanttView({
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             {summaryStats.heldCount > 0
-              ? 'Ka Shui OMM / IQC containment holds'
-              : 'All scheduled lines clear'}
+              ? tr('timeline.kpiHoldsSome')
+              : tr('timeline.kpiHoldsClear')}
           </div>
         </div>
       </div>
@@ -2952,17 +2979,29 @@ function BuildTimelineGanttView({
                   const el = boardScrollRef.current;
                   if (el) el.scrollTo({ left: Math.max(0, todayOffsetPx - 120), behavior: 'smooth' });
                 }}
-                title="Scroll the timeline so today is in view"
+                title={tr('timeline.todayHint')}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
               >
                 <Calendar className="w-3.5 h-3.5" />
                 <span>{tr('ui.today')}</span>
               </button>
 
+              <input
+                type="date"
+                aria-label={tr('timeline.jumpDate')}
+                title={tr('timeline.jumpDateHint')}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  const el = boardScrollRef.current;
+                  if (el) el.scrollTo({ left: Math.max(0, getOffsetPx(e.target.value) - 120), behavior: 'smooth' });
+                }}
+                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              />
+
               <button
                 type="button"
                 onClick={handleExportTimeline}
-                title="Download the timeline rows as a CSV file"
+                title={tr('timeline.exportHint')}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -3041,12 +3080,12 @@ function BuildTimelineGanttView({
                 <button
                   type="button"
                   data-testid="add-project-timeline"
-                  title="Add Project"
-                  aria-label="Add Project"
+                  title={tr('timeline.addProject')}
+                  aria-label={tr('timeline.addProject')}
                   onClick={onAddProject}
                   className="px-2.5 py-1 rounded-lg bg-indigo-600 dark:bg-indigo-500 text-white text-[11px] font-semibold hover:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors"
                 >
-                  + Add Project
+                  + {tr('timeline.addProject')}
                 </button>
               )}
 
@@ -3054,10 +3093,10 @@ function BuildTimelineGanttView({
                 <button
                   type="button"
                   onClick={onRealignSchedules}
-                  title="Apply the standard spacing to every saved line schedule: Preparation 45 days ending at BBR, BBR 1 week before BRR, BRR 1 week before MBO, PBR 1 week after Shipment"
+                  title={tr('timeline.realignHint')}
                   className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
-                  Realign schedules
+                  {tr('timeline.realign')}
                 </button>
               ) : null}
             </div>
@@ -3118,7 +3157,7 @@ function BuildTimelineGanttView({
           {/* Gate Sign-Off & Milestone Legend */}
           <div className="flex flex-wrap items-center gap-3 text-[11px] pt-1 border-t border-slate-100 dark:border-slate-800">
             <span className="font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
-              Bar colour · task status:
+              {tr('timeline.legendTitle')}
             </span>
             {GANTT_BAR_GROUPS.map((tone) => (
               <span
@@ -3141,7 +3180,7 @@ function BuildTimelineGanttView({
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
               <span className="w-6 h-2.5 rounded-[2px] bg-emerald-700 border border-emerald-900 dark:bg-emerald-500 dark:border-emerald-300 inline-block" />
-              <span>Shipment → MIH</span>
+              <span>{tr('timeline.legendShipment')}</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
               <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-200 inline-block" />
@@ -3162,6 +3201,13 @@ function BuildTimelineGanttView({
             >
               <span className="w-3 h-2.5 rounded-xs border-2 border-rose-500 bg-white dark:bg-slate-900 inline-block" />
               <span>{tr('timeline.criticalPath')}</span>
+            </span>
+            <span
+              title={tr('timeline.baseline')}
+              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium"
+            >
+              <span className="w-3 h-1 rounded-xs bg-slate-300 dark:bg-slate-600 inline-block" />
+              <span>{tr('timeline.baseline')}</span>
             </span>
           </div>
 
@@ -3267,7 +3313,7 @@ function BuildTimelineGanttView({
             {/* Gantt Body */}
             <div className="relative">
               {timelineGroups.map(({ project, items }, gIdx) => {
-                const isCollapsed = Boolean(collapsedProjects[project.id]);
+                const isCollapsed = Boolean(collapsedProjects[project.id]) && !outlineFilterActive;
                 const groupBuildRows = items.filter((it) => it.type === 'build');
                 const groupHolds = groupBuildRows.filter((it) => it.hasHold).length;
                 const groupNextMih = groupBuildRows
@@ -3288,6 +3334,9 @@ function BuildTimelineGanttView({
                 // Same applied plan as the day popup and dependency pickers.
                 const projRows = appliedTaskPlanByProject[project.id] || [];
                 const pathInfo = ganttCriticalPathInfo(projRows, ganttTaskMeta, project.id);
+                const baselineById = Object.fromEntries(
+                  (baselinePlanByProject[project.id] || []).map((r) => [r.id, r])
+                );
                 if (outlineFilterActive && outlineMatchedRows[project.id].length === 0) return null;
                 // A search or quick filter shows matching rows flat, with
                 // every section open so matches inside collapsed rows show.
@@ -3567,6 +3616,24 @@ function BuildTimelineGanttView({
                       label: taskRowLabel(row)
                     });
                   }
+                };
+                const handleBarKeyDown = (row) => (e) => {
+                  if (!isDraggableBar(row)) return;
+                  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                  const startIso = depRowStartOf(row);
+                  const endIso = depRowEndOf(row);
+                  if (!startIso || !endIso) return;
+                  if (row.kind !== 'custom' && !onUpdateTaskMeta) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const deltaDays = e.key === 'ArrowRight' ? 1 : -1;
+                  let nextStart = startIso;
+                  let nextEnd = endIso;
+                  if (!e.shiftKey) nextStart = addDaysIso(startIso, deltaDays);
+                  if (!e.altKey) nextEnd = addDaysIso(endIso, deltaDays);
+                  if (nextEnd < nextStart) return;
+                  if (nextStart === startIso && nextEnd === endIso) return;
+                  saveBarDates(row, nextStart, nextEnd);
                 };
                 const handleBarPointerDown = (row, mode = 'move') => (e) => {
                   if (e.button !== 0) return;
@@ -3912,7 +3979,9 @@ function BuildTimelineGanttView({
                       style={{ width: `${chartWidthPx}px` }}
                     >
                       <span className="truncate">
-                        {isCollapsed
+                        {outlineFilterActive
+                          ? tr('timeline.matching', { count: outlineMatchedRows[project.id].length })
+                          : isCollapsed
                           ? `${groupBuildRows.length} runs · next MIH ${groupNextMih ? formatShortDate(groupNextMih) : '—'}${groupHolds > 0 ? ` · ${groupHolds} hold` : ''}`
                           : `${project.moRange} · ${project.lineSpec}`}
                       </span>
@@ -3946,6 +4015,18 @@ function BuildTimelineGanttView({
                       const isMilestone = depRowIsMilestone(taskRow);
                       const rowStartIso = depRowStartOf(taskRow);
                       const rowEndIso = depRowEndOf(taskRow);
+                      const baseRow = baselineById[taskRow.id];
+                      const baselineBar =
+                        !isMilestone &&
+                        taskRow.kind !== 'phase' &&
+                        rowStartIso &&
+                        rowEndIso &&
+                        baseRow &&
+                        baseRow.startIso &&
+                        baseRow.endIso &&
+                        (baseRow.startIso !== rowStartIso || baseRow.endIso !== rowEndIso)
+                          ? baseRow
+                          : null;
                       const durationDays =
                         !rowStartIso || !rowEndIso ? null : isMilestone ? 0 : diffDaysIso(rowStartIso, rowEndIso) + 1;
                       const rowPath = pathInfo[taskRow.id] || {};
@@ -4313,11 +4394,24 @@ function BuildTimelineGanttView({
                                   ) : null
                                 )}
 
+                            {baselineBar ? (
+                              <div
+                                data-baseline-bar={taskRow.id}
+                                title={`${tr('timeline.baseline')}: ${formatShortDate(baselineBar.startIso)} - ${formatShortDate(baselineBar.endIso)}`}
+                                style={{
+                                  left: `${getOffsetPx(baselineBar.startIso)}px`,
+                                  width: `${Math.max(dayWidthPx, (diffDaysIso(baselineBar.startIso, baselineBar.endIso) + 1) * dayWidthPx)}px`
+                                }}
+                                className="absolute top-[29px] h-1 rounded-sm bg-slate-300 dark:bg-slate-600 pointer-events-none"
+                              />
+                            ) : null}
                             {isMilestone && taskRow.milestoneIso ? (
                               <>
                               <button
                                 type="button"
                                 data-critical-path={isCritical ? 'true' : undefined}
+                                tabIndex={isDraggableBar(taskRow) ? 0 : undefined}
+                                onKeyDown={handleBarKeyDown(taskRow)}
                                 onPointerDown={handleBarPointerDown(taskRow)}
                                 onPointerMove={handleBarPointerMove}
                                 onPointerUp={finishBarGesture(taskRow)}
@@ -4353,6 +4447,8 @@ function BuildTimelineGanttView({
                               >
                                 {gateSegments.length > 1 ? (
                                   <div
+                                    tabIndex={isDraggableBar(taskRow) ? 0 : undefined}
+                                    onKeyDown={handleBarKeyDown(taskRow)}
                                     onPointerDown={handleBarPointerDown(taskRow)}
                                     onPointerMove={handleBarPointerMove}
                                     onPointerUp={finishBarGesture(taskRow)}
@@ -4360,7 +4456,7 @@ function BuildTimelineGanttView({
                                     title={`${project.model} · ${rowLabel}: ${formatShortDate(rowStartIso)} - ${formatShortDate(rowEndIso)} · ${durationDays}d`}
                                     style={{ width: `${shownWidthPx}px` }}
                                     data-critical-path={isCritical ? 'true' : undefined}
-                                    className={`relative h-4 shrink-0 min-w-0 rounded-sm border text-[11px] font-bold shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all select-none overflow-hidden ${barClass} ${isDraggableBar(taskRow) ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                    className={`relative h-4 shrink-0 min-w-0 rounded-sm border text-[11px] font-bold shadow-sm hover:shadow-md hover:ring-2 hover:ring-slate-900/25 dark:hover:ring-white/40 transition-all select-none overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 ${barClass} ${isDraggableBar(taskRow) ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                   >
                                     <span
                                       aria-hidden="true"
@@ -4395,6 +4491,8 @@ function BuildTimelineGanttView({
                                 ) : (
                                 <button
                                   type="button"
+                                  tabIndex={isDraggableBar(taskRow) ? 0 : undefined}
+                                  onKeyDown={handleBarKeyDown(taskRow)}
                                   onPointerDown={handleBarPointerDown(taskRow)}
                                   onPointerMove={handleBarPointerMove}
                                   onPointerUp={finishBarGesture(taskRow)}
@@ -4595,11 +4693,21 @@ function BuildTimelineGanttView({
                         const selected = selectedMetaLink?.id === l.id;
                         return (
                           <g key={`meta-${l.id}`} data-critical-path={l.critical ? 'true' : undefined}>
+                            {selected && (
+                              <path
+                                d={l.d}
+                                fill="none"
+                                stroke="#c7d2fe"
+                                strokeWidth="6"
+                                strokeLinecap="round"
+                                pointerEvents="none"
+                              />
+                            )}
                             <path
                               d={l.d}
                               fill="none"
                               stroke={selected ? '#4f46e5' : l.violated ? '#f43f5e' : l.critical ? '#e11d48' : '#64748b'}
-                              strokeWidth={selected || l.critical ? '1.5' : '1'}
+                              strokeWidth={selected ? '2.5' : l.critical ? '1.5' : '1'}
                               strokeDasharray="4 3"
                               markerEnd={`url(#${l.violated || l.critical ? `${depMarkerId}-rose` : depMarkerId})`}
                               pointerEvents="none"
@@ -4647,7 +4755,7 @@ function BuildTimelineGanttView({
                           }
                           setSelectedDepLink(null);
                         }}
-                        className="absolute z-10 -translate-x-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-300 text-xs font-bold leading-none shadow hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
+                        className="absolute z-10 -translate-x-1/2 -translate-y-1/2 h-6 w-6 rounded-full bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-600 text-rose-600 dark:text-rose-300 text-sm font-bold leading-none shadow hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
                         style={{ left: `${GANTT_CHART_LEFT_PX + selectedMetaLink.labelX}px`, top: `${selectedMetaLink.labelY}px` }}
                       >
                         ×
