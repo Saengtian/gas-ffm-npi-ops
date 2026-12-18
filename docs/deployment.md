@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@164` (as of 2026-12-17, build `2ecc4b6`) |
+| Version | `@165` (as of 2026-12-18, build `86d1729`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@165` is release @165: **Show Gantt task bars green when task status is Done**. A Build Timeline task bar is now green when its task details status is Done, even when progress is not 100%; the yellow and grey rules and the custom-row dashed border are unchanged. Deployed from commit `7f185f9`. (clasp created version 165, then the deployment was updated to 165 from the same pushed code; the deployment serves 165, build `86d1729`.)
 
 `@164` is release @164: **Removed Gantt task copy selection**. Build Timeline tasks no longer show copy checkboxes, Copy selected or Cancel selection controls, or the copy hint, and Ctrl+drag task copy is removed. The copy helpers and labels are gone. Deployed from commit `13a9d1f`. (clasp created version 164, then the deployment was updated to 164 from the same pushed code; the deployment serves 164, build `2ecc4b6`.)
 
