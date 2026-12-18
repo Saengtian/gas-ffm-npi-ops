@@ -888,6 +888,7 @@ function App() {
   const [matrixModalState, setMatrixModalState] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [ganttTaskMeta, setGanttTaskMeta] = useState({});
+  const [ganttBaseline, setGanttBaseline] = useState({ savedAt: '', rows: {} });
   // User-added parallel task rows on the Model × phase timeline plan, per
   // program: { [projectId]: [{ id, title, startIso, endIso }] }. Mirrored to
   // localStorage in preview; persisted live as a slice.
@@ -1065,6 +1066,7 @@ function App() {
     settings: appSettings,
     scheduleOverrides,
     ganttTaskMeta,
+    ganttBaseline,
     parallelTasks,
     holidays
   });
@@ -1145,6 +1147,7 @@ function App() {
       if (Array.isArray(data.teamMembers)) setTeamMembers(data.teamMembers);
       if (data.scheduleOverrides && typeof data.scheduleOverrides === 'object') setScheduleOverrides(data.scheduleOverrides);
       setGanttTaskMeta(normalizeGanttTaskMeta(data.ganttTaskMeta));
+      setGanttBaseline(normalizeGanttBaseline(data.ganttBaseline));
       if (data.parallelTasks && typeof data.parallelTasks === 'object') setParallelTasks(data.parallelTasks);
       if (Array.isArray(data.holidays)) setHolidays(normalizeHolidays(data.holidays));
     } catch (err) {
@@ -1474,7 +1477,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttTaskMeta]);
+  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttBaseline, ganttTaskMeta]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -3045,6 +3048,35 @@ function App() {
             });
             return normalizeGanttTaskMeta(next);
           })
+      }
+    });
+  };
+
+  const handleSaveGanttBaseline = (snapshot) => {
+    const next = normalizeGanttBaseline(snapshot);
+    if (!Object.keys(next.rows).length) return;
+    setGanttBaseline(next);
+    showToast(t('timeline.baselineSaved', { date: next.savedAt }), 'success');
+  };
+
+  const handleRestoreGanttBaseline = () => {
+    const rows = ganttBaseline && ganttBaseline.rows ? ganttBaseline.rows : {};
+    if (!Object.keys(rows).length) return;
+    const priorMeta = ganttTaskMeta;
+    setGanttTaskMeta((prev) => {
+      const next = { ...prev };
+      Object.entries(rows).forEach(([key, dates]) => {
+        const entry = { ...(next[key] || {}), startIso: dates.startIso, endIso: dates.endIso };
+        const normalizedEntry = normalizeGanttTaskMeta({ [key]: entry })[key];
+        if (normalizedEntry) next[key] = normalizedEntry;
+        else delete next[key];
+      });
+      return normalizeGanttTaskMeta(next);
+    });
+    showToast(t('timeline.baselineRestored'), 'success', {
+      action: {
+        label: t('ui.undo'),
+        onClick: () => setGanttTaskMeta(priorMeta)
       }
     });
   };
@@ -6112,6 +6144,9 @@ function App() {
                     onRemoveDependency={handleRemoveDependency}
                     onDepWarn={() => showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 })}
                     ganttTaskMeta={ganttTaskMeta}
+                    ganttBaseline={ganttBaseline}
+                    onSaveGanttBaseline={handleSaveGanttBaseline}
+                    onRestoreGanttBaseline={handleRestoreGanttBaseline}
                     onReschedule={({ project, rowKeys, schedule }) =>
                       handleSaveScheduleOverride(project.id, rowKeys, schedule)
                     }

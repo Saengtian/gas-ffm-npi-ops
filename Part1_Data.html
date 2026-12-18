@@ -4617,6 +4617,17 @@ function isWorkingDayIso(iso, holidays) {
  * Move `iso` by `deltaDays` working days (negative walks back). Weekends and
  * calendar holidays are skipped, and a marked working weekend day counts.
  */
+function normalizeGanttBaseline(raw) {
+  const rowsIn = raw && typeof raw === 'object' && raw.rows && typeof raw.rows === 'object' ? raw.rows : {};
+  const rows = {};
+  Object.entries(rowsIn).forEach(([key, value]) => {
+    if (!key || !value || !isoDateParts(value.startIso) || !isoDateParts(value.endIso)) return;
+    rows[key] = { startIso: value.startIso, endIso: value.endIso };
+  });
+  const savedAt = raw && typeof raw.savedAt === 'string' && isoDateParts(raw.savedAt) ? raw.savedAt : '';
+  return { savedAt, rows };
+}
+
 function shiftWorkingDaysIso(iso, deltaDays, holidays) {
   if (!iso || !deltaDays) return iso;
   const step = deltaDays > 0 ? 1 : -1;
@@ -12957,6 +12968,12 @@ const LANGUAGE_MESSAGES = {
     'timeline.jumpDate': 'Go to date',
     'timeline.jumpDateHint': 'Scroll the timeline to the chosen date',
     'timeline.baseline': 'Baseline plan',
+    'timeline.saveBaseline': 'Save baseline',
+    'timeline.showBaseline': 'Show baseline',
+    'timeline.hideBaseline': 'Hide baseline',
+    'timeline.restoreBaseline': 'Restore baseline',
+    'timeline.baselineSaved': 'Baseline saved on {date}',
+    'timeline.baselineRestored': 'Task dates restored to the baseline',
     'timeline.kpiSequence': 'Active Sequence Rule',
     'timeline.kpiRuns': '{count} runs',
     'timeline.kpiNextMih': 'Next FATP MIH Target',
@@ -14189,6 +14206,12 @@ const LANGUAGE_MESSAGES = {
     'timeline.jumpDate': 'ไปยังวันที่',
     'timeline.jumpDateHint': 'เลื่อนไทม์ไลน์ไปยังวันที่ที่เลือก',
     'timeline.baseline': 'แผนฐาน',
+    'timeline.saveBaseline': 'บันทึกแผนฐาน',
+    'timeline.showBaseline': 'แสดงแผนฐาน',
+    'timeline.hideBaseline': 'ซ่อนแผนฐาน',
+    'timeline.restoreBaseline': 'คืนค่าแผนฐาน',
+    'timeline.baselineSaved': 'บันทึกแผนฐานเมื่อ {date}',
+    'timeline.baselineRestored': 'คืนค่าวันที่งานเป็นแผนฐานแล้ว',
     'timeline.kpiSequence': 'กฎลำดับที่ใช้งาน',
     'timeline.kpiRuns': '{count} รอบ',
     'timeline.kpiNextMih': 'เป้าหมาย FATP MIH ถัดไป',
@@ -15421,6 +15444,12 @@ const LANGUAGE_MESSAGES = {
     'timeline.jumpDate': '日付へ移動',
     'timeline.jumpDateHint': '選択した日付までタイムラインをスクロール',
     'timeline.baseline': '基準計画',
+    'timeline.saveBaseline': '基準計画を保存',
+    'timeline.showBaseline': '基準計画を表示',
+    'timeline.hideBaseline': '基準計画を隠す',
+    'timeline.restoreBaseline': '基準計画に戻す',
+    'timeline.baselineSaved': '{date} に基準計画を保存しました',
+    'timeline.baselineRestored': 'タスクの日付を基準計画に戻しました',
     'timeline.kpiSequence': '適用中の順序ルール',
     'timeline.kpiRuns': '{count} ラン',
     'timeline.kpiNextMih': '次の FATP MIH 目標',
