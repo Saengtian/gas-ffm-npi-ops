@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@165` (as of 2026-12-18, build `86d1729`) |
+| Version | `@166` (as of 2026-12-18, build `eaafc37`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@166` is release @166: **Gantt CSV export, finish-date bar labels and In Progress yellow bars**. The Build Timeline toolbar gains a small **Export CSV** button that saves every Gantt row as `FFM-Gantt_<date>.csv` with columns Model, Task, Start, Finish, ProgressPct and Status. Each task bar now prints its finish date as MM/DD instead of a percent; the bar fill still shows progress. Phase and summary rows show `—` in the left Pct column. A task with Task details status In Progress now shows a yellow bar even at 0% progress, and an In Progress shipment row also takes yellow. Deployed from commit `c6a7ba4` (clasp created version 166, then the deployment was updated to 166 from the same pushed code; the deployment serves 166, build `eaafc37`, and the pulled-back bundle matches local).
 
 `@165` is release @165: **Show Gantt task bars green when task status is Done**. A Build Timeline task bar is now green when its task details status is Done, even when progress is not 100%; the yellow and grey rules and the custom-row dashed border are unchanged. Deployed from commit `7f185f9`. (clasp created version 165, then the deployment was updated to 165 from the same pushed code; the deployment serves 165, build `86d1729`.)
 
