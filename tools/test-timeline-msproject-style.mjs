@@ -221,6 +221,14 @@ check('task bars are green at 100% or Done status, yellow while ongoing, grey be
   assert.ok(ganttSrc.includes("barClass += ' border-dashed'"), 'custom bars lost their dashed border');
 });
 
+check('Today button scrolls the board to the today column', () => {
+  const scrollStart = ganttSrc.indexOf('boardScrollRef.current');
+  assert.ok(scrollStart !== -1, 'today scroll target not found');
+  const win = ganttSrc.slice(scrollStart, scrollStart + 400);
+  assert.ok(win.includes('todayOffsetPx - 120'), 'today button does not scroll to the today offset');
+  assert.ok(ganttSrc.includes("tr('ui.today')"), 'today button label missing');
+});
+
 check('task bars keep their date width and clip labels at every zoom', () => {
   const barClasses = [...ganttSrc.matchAll(/className=\{`(relative h-4 [^`]*)`\}/g)].map((m) => m[1].split(/\s+/));
   assert.ok(barClasses.length >= 2, 'task bar classes were not found');
