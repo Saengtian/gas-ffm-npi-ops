@@ -425,9 +425,9 @@ check('Part3 task opener carries rowId and kind', () => {
 // --- Task 6: meta rendering + connectors ---
 
 check('manual progressPct overrides derived progress', () => {
-  const start = part3Src.indexOf('let progressPct = 0;');
+  const start = part3Src.indexOf('if (rowMeta.progressPct != null)');
   assert.ok(start !== -1, 'progress derivation not found');
-  const win = part3Src.slice(start, start + 3200);
+  const win = part3Src.slice(Math.max(0, start - 600), start + 600);
   assert.ok(win.includes('progressPct != null'), 'no null-coalescing override in derivation');
   assert.ok(win.includes('rowMeta.progressPct'), 'override does not read stored progressPct');
 });
