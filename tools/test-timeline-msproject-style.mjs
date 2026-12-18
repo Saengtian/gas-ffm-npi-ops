@@ -275,4 +275,35 @@ check('Gantt Export CSV button saves the timeline rows as a file', () => {
   assert.ok(ganttSrc.includes("tr('ui.exportCsv')"), 'export button has no label');
 });
 
+check('outline search and quick filters match rows and are wired to the toolbar', () => {
+  const filterApi = new Function(
+    [extractFunction(dataSrc, 'ganttOutlineRowMatches'), 'return { ganttOutlineRowMatches };'].join('\n')
+  )();
+  const { ganttOutlineRowMatches } = filterApi;
+  const project = { model: 'X4152' };
+  const row = { hasHold: false };
+  const meta = { status: 'In Progress', assignee: 'Ann' };
+  assert.equal(ganttOutlineRowMatches(row, meta, project, { label: 'Main Build', search: 'main build' }), true);
+  assert.equal(ganttOutlineRowMatches(row, meta, project, { label: 'Main Build', search: 'x4152' }), true);
+  assert.equal(ganttOutlineRowMatches(row, meta, project, { label: 'Main Build', search: 'ann' }), true);
+  assert.equal(ganttOutlineRowMatches(row, meta, project, { label: 'Main Build', search: 'shipment' }), false);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'critical', critical: true }), true);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'critical', critical: false }), false);
+  assert.equal(ganttOutlineRowMatches(row, { status: 'In Progress' }, project, { filter: 'inProgress' }), true);
+  assert.equal(ganttOutlineRowMatches(row, { status: 'Done' }, project, { filter: 'inProgress' }), false);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'atRisk' }), false);
+  assert.equal(ganttOutlineRowMatches({ hasHold: true }, {}, project, { filter: 'atRisk' }), true);
+  assert.equal(ganttOutlineRowMatches(row, { status: 'Blocked' }, project, { filter: 'atRisk' }), true);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { filter: 'atRisk', violated: true }), true);
+  assert.equal(ganttOutlineRowMatches(row, {}, project, { label: 'Main Build', search: 'main', filter: 'critical', critical: true }), true);
+  for (const key of ['timeline.searchPlaceholder', 'timeline.filterAll', 'timeline.filterCritical', 'timeline.filterInProgress', 'timeline.filterAtRisk', 'timeline.emptyFilter']) {
+    const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
+    assert.equal((dataSrc.match(re) || []).length, 3, `${key} should appear once per language`);
+  }
+  assert.ok(ganttSrc.includes('ganttOutlineRowMatches('), 'the outline does not use the row filter helper');
+  assert.ok(ganttSrc.includes('setOutlineFilter(option.id)'), 'quick filter buttons are not wired');
+  assert.ok(ganttSrc.includes('aria-pressed={outlineFilter === option.id}'), 'quick filters do not expose pressed state');
+  assert.ok(ganttSrc.includes("tr('timeline.emptyFilter')"), 'empty filtered result has no message');
+});
+
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);

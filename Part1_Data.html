@@ -5132,6 +5132,32 @@ function ganttCriticalPathInfo(rows, meta, projectId) {
 }
 
 /**
+ * True when a Gantt outline row passes the search text and quick filter.
+ * Search matches the row label, project model, status and assignee.
+ * Filters: all | critical | inProgress | atRisk.
+ * At risk means the row has a hold, its status is Blocked, or an incoming
+ * dependency link is violated.
+ */
+function ganttOutlineRowMatches(row, meta, project, options) {
+  const opts = options || {};
+  const query = String(opts.search || '').trim().toLowerCase();
+  if (query) {
+    const haystack = [opts.label, project && project.model, meta && meta.status, meta && meta.assignee]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    if (haystack.indexOf(query) === -1) return false;
+  }
+  const filter = opts.filter || 'all';
+  if (filter === 'critical') return Boolean(opts.critical);
+  if (filter === 'inProgress') return Boolean(meta && meta.status === 'In Progress');
+  if (filter === 'atRisk') {
+    return Boolean((row && row.hasHold) || (meta && meta.status === 'Blocked') || opts.violated);
+  }
+  return true;
+}
+
+/**
  * A finite depth stays itself; anything else (missing, null, non-numeric)
  * stays undefined so kinship keeps its legacy subset-only behaviour for
  * rows whose depth is unknown, instead of silently treating them as depth 0.
@@ -12903,6 +12929,12 @@ const LANGUAGE_MESSAGES = {
     'timeline.groupConfig': 'Compact Config',
     'timeline.toolbarHint': 'Drag bars to move or resize · drag the dot to link',
     'timeline.emptyScope': 'No programs match the current scope. Reset filters above to view the build timeline.',
+    'timeline.searchPlaceholder': 'Search tasks, models, status...',
+    'timeline.filterAll': 'All',
+    'timeline.filterCritical': 'Critical path only',
+    'timeline.filterInProgress': 'In Progress',
+    'timeline.filterAtRisk': 'At risk',
+    'timeline.emptyFilter': 'No tasks match the search or filter.',
     'timeline.overall': 'Overall',
     'timeline.zoomMonths': 'Months',
     'timeline.zoomLabel': 'Zoom',
@@ -14107,6 +14139,12 @@ const LANGUAGE_MESSAGES = {
     'timeline.groupConfig': 'คอนฟิกแบบกะทัดรัด',
     'timeline.toolbarHint': 'ลากแท่งเพื่อย้ายหรือปรับขนาด · ลากจุดเพื่อเชื่อมความสัมพันธ์งาน',
     'timeline.emptyScope': 'ไม่มีโปรแกรมที่ตรงกับขอบเขตปัจจุบัน รีเซ็ตตัวกรองด้านบนเพื่อดูไทม์ไลน์การสร้าง',
+    'timeline.searchPlaceholder': 'ค้นหางาน รุ่น สถานะ...',
+    'timeline.filterAll': 'ทั้งหมด',
+    'timeline.filterCritical': 'เส้นทางวิกฤตเท่านั้น',
+    'timeline.filterInProgress': 'กำลังดำเนินการ',
+    'timeline.filterAtRisk': 'เสี่ยง',
+    'timeline.emptyFilter': 'ไม่มีงานที่ตรงกับการค้นหาหรือตัวกรอง',
     'timeline.overall': 'ภาพรวม',
     'timeline.zoomMonths': 'เดือน',
     'timeline.zoomLabel': 'ซูม',
@@ -15311,6 +15349,12 @@ const LANGUAGE_MESSAGES = {
     'timeline.groupConfig': 'コンパクト構成',
     'timeline.toolbarHint': 'バーをドラッグして移動・サイズ変更 · 点をドラッグして依存関係をリンク',
     'timeline.emptyScope': '現在のスコープに一致するプログラムはありません。上のフィルターをリセットしてビルドタイムラインを表示してください。',
+    'timeline.searchPlaceholder': 'タスク・モデル・状態を検索...',
+    'timeline.filterAll': 'すべて',
+    'timeline.filterCritical': 'クリティカルパスのみ',
+    'timeline.filterInProgress': '進行中',
+    'timeline.filterAtRisk': 'リスクあり',
+    'timeline.emptyFilter': '検索またはフィルターに一致するタスクはありません。',
     'timeline.overall': '全体',
     'timeline.zoomMonths': '月',
     'timeline.zoomLabel': 'ズーム',
