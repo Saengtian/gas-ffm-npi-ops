@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@172` (as of 2026-12-18, build `62db4f9`) |
+| Version | `@173` (as of 2026-12-18, build `86ab515`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@173` is release @173: **Saved frozen Gantt baseline**. The Build Timeline gains a Save baseline button that stores a dated snapshot of every row's start and finish dates in a new `ganttBaseline` workspace slice. A Show/Hide baseline button toggles the baseline bars and the legend shows the saved date. A Restore baseline button puts the saved dates back on all saved rows, with Undo. Without a saved snapshot the baseline still comes from the base plan. New labels and messages exist in English, Thai and Japanese. Deployed from commit `d9fa1eb` (clasp created version 173, then the deployment was updated to 173 from the same pushed code; the deployment serves 173, build `86ab515`, and the pulled-back bundle matches local).
 
 `@172` is release @172: **Gantt working-day move helper cleanup**. The Build Timeline drag and keyboard helpers are simplified with no change in behavior: moved bars and milestones still skip weekends and holidays, resized edges snap to working days, and moved bars keep their calendar length. Deployed from commit `aa22517` (clasp created version 172, then the deployment was updated to 172 from the same pushed code; the deployment serves 172, build `62db4f9`, and the pulled-back bundle matches local).
 
