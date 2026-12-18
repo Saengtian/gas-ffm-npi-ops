@@ -2704,6 +2704,86 @@ function BuildTimelineGanttView({
   const depRowStartOf = (r) => depRowMilestoneIso(r) || r.startIso;
   const depRowEndOf = (r) => depRowMilestoneIso(r) || r.endIso;
 
+  // Shift a date span by working days, keeping its calendar length.
+  const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => {
+    const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
+    return [nextStart, addDaysIso(nextStart, diffDaysIso(startIso, endIso))];
+  };
+  // Shift a build-span schedule by the working-day move of its first date.
+  const shiftBuildSpanByWorkingDays = (schedule, deltaDays) => {
+    const anchor = schedule.mboStart || schedule.mainStart || schedule.etd || schedule.mih;
+    if (!anchor || !deltaDays) return shiftScheduleBuildSpan(schedule, deltaDays);
+    const shiftedAnchor = shiftWorkingDaysIso(anchor, deltaDays, holidays);
+    return shiftScheduleBuildSpan(schedule, diffDaysIso(anchor, shiftedAnchor));
+  };
+  const bulkStageConflict = (project, row, mode, deltaDays, nextEndIso) => {
+    const isNewConflict = (before, after, stageId) =>
+      Boolean(stageMoveConflict(after, stageId) && !stageMoveConflict(before, stageId));
+    if (row.kind === 'line' && row.schedule) {
+      const proposed =
+        mode === 'move' ? shiftBuildSpanByWorkingDays(row.schedule, deltaDays) : { ...row.schedule, oqcEnd: nextEndIso };
+      return isNewConflict(row.schedule, proposed, mode === 'move' ? 'mbo' : 'oqc');
+    }
+    if (row.kind === 'summary' && Array.isArray(row.buildItems)) {
+      return row.buildItems.some((item) => {
+        if (!item || !item.schedule) return false;
+        const proposed =
+          mode === 'move' ? shiftBuildSpanByWorkingDays(item.schedule, deltaDays) : { ...item.schedule, mih: nextEndIso };
+        return isNewConflict(item.schedule, proposed, 'mbo');
+      });
+    }
+    if (row.kind === 'milestone' && mode === 'move') {
+      const lineKeys = Array.isArray(row.lineKeys) ? row.lineKeys : row.rowKeys || [];
+      const order = ['prepStart', 'bbr', 'brrEnd', 'mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr'];
+      const fieldByKind = { BBR: 'bbr', PBR: 'pbr', BRR: 'brrEnd' };
+      return lineKeys.some((lineKey) => {
+        const sched = lineGateSchedule(project, lineKey, scheduleOverrides, holidays);
+        if (!sched) return false;
+        const field =
+          row.milestoneKind === 'OK2S'
+            ? sched.ok2sEnd
+              ? 'ok2sEnd'
+              : 'oqcEnd'
+            : fieldByKind[row.milestoneKind] || 'brrEnd';
+        if (!sched[field]) return false;
+        const shifted = shiftWorkingDaysIso(sched[field], deltaDays, holidays);
+        const idx = order.indexOf(field);
+        const prevField = order.slice(0, idx).reverse().find((f) => sched[f]);
+        const nextField = order.slice(idx + 1).find((f) => sched[f]);
+        if ((prevField && shifted < sched[prevField]) || (nextField && shifted > sched[nextField])) return true;
+        return isNewConflict(sched, { ...sched, [field]: shifted }, 'mbo');
+      });
+    }
+    return false;
+  };
+  const bulkLinkConflict = (pending) => {
+    const proposedByKey = {};
+    pending.forEach(({ update }) => {
+      proposedByKey[`${update.projectId}::${update.rowId}`] = update;
+    });
+    const rangeOf = (projectId, row) =>
+      proposedByKey[`${projectId}::${row.id}`] || {
+        startIso: depRowStartOf(row),
+        endIso: depRowEndOf(row)
+      };
+    return pending.some(({ update }) => {
+      const projectRows = appliedTaskPlanByProject[update.projectId] || [];
+      const selfKey = `${update.projectId}::${update.rowId}`;
+      const meta = ganttTaskMetaFor(ganttTaskMeta, update.projectId, update.rowId);
+      const predKeys = ganttTaskPredecessorKeys(meta, update.projectId);
+      const predViolated = predKeys.some((predKey) => {
+        const pred = projectRows.find((r) => `${update.projectId}::${r.id}` === predKey);
+        return Boolean(pred && ganttLinkViolation(update.startIso, rangeOf(update.projectId, pred).endIso));
+      });
+      if (predViolated) return true;
+      return projectRows.some((other) => {
+        if (other.id === update.rowId) return false;
+        const otherMeta = ganttTaskMetaFor(ganttTaskMeta, update.projectId, other.id);
+        if (!ganttTaskPredecessorKeys(otherMeta, update.projectId).includes(selfKey)) return false;
+        return ganttLinkViolation(rangeOf(update.projectId, other).startIso, update.endIso);
+      });
+    });
+  };
   const BULK_MILESTONE_KINDS = ['PBR', 'OK2S', 'BBR', 'BRR'];
   const isBulkSelectableRow = (row) =>
     row.kind === 'line' ||
@@ -2736,35 +2816,47 @@ function BuildTimelineGanttView({
       if (nextIso === startIso) return null;
       return [nextIso, nextIso];
     }
-    const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
-    const nextEnd = addDaysIso(nextStart, diffDaysIso(startIso, endIso));
-    if (nextStart === startIso && nextEnd === endIso) return null;
-    return [nextStart, nextEnd];
+    const next = shiftRangeByWorkingDays(startIso, endIso, deltaDays);
+    if (next[0] === startIso && next[1] === endIso) return null;
+    return next;
   };
   const applyBulkSelected = (mode, deltaDays) => {
     if (!onBulkUpdateTaskDates || !selectedCount) return;
-    const updates = [];
+    const pending = [];
     projects.forEach((project) => {
       (appliedTaskPlanByProject[project.id] || []).forEach((row) => {
         const key = `${project.id}::${row.id}`;
         if (!selectedTaskKeys[key] || !isBulkSelectableRow(row)) return;
         const dates = bulkRowDates(row, mode, deltaDays);
         if (!dates) return;
-        updates.push({
-          projectId: project.id,
-          rowId: row.id,
-          ...(row.kind === 'custom' ? { customId: row.customId } : {}),
-          startIso: dates[0],
-          endIso: dates[1]
+        pending.push({
+          project,
+          row,
+          update: {
+            projectId: project.id,
+            rowId: row.id,
+            ...(row.kind === 'custom' ? { customId: row.customId } : {}),
+            startIso: dates[0],
+            endIso: dates[1]
+          }
         });
       });
     });
-    if (!updates.length) return;
-    onBulkUpdateTaskDates(updates);
+    if (!pending.length) return;
+    if (pending.some(({ project, row, update }) => bulkStageConflict(project, row, mode, deltaDays, update.endIso))) {
+      showToast(tr('timeline.dragConflict'), 'warning');
+      return;
+    }
+    if (bulkLinkConflict(pending)) {
+      if (onDepWarn) onDepWarn();
+      else showToast(tr('ganttTask.depWarn'), 'warning');
+      return;
+    }
+    onBulkUpdateTaskDates(pending.map(({ update }) => update));
     setSrAnnouncement(
       mode === 'resize'
-        ? tr('timeline.bulkResized', { count: updates.length })
-        : tr('timeline.srBulkMoved', { count: updates.length })
+        ? tr('timeline.bulkResized', { count: pending.length })
+        : tr('timeline.srBulkMoved', { count: pending.length })
     );
   };
 
@@ -3876,18 +3968,6 @@ function BuildTimelineGanttView({
                       label: taskRowLabel(row)
                     });
                   }
-                };
-                // Shift a date span by working days, keeping its calendar length.
-                const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => {
-                  const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
-                  return [nextStart, addDaysIso(nextStart, diffDaysIso(startIso, endIso))];
-                };
-                // Shift a build-span schedule by the working-day move of its first date.
-                const shiftBuildSpanByWorkingDays = (schedule, deltaDays) => {
-                  const anchor = schedule.mboStart || schedule.mainStart || schedule.etd || schedule.mih;
-                  if (!anchor || !deltaDays) return shiftScheduleBuildSpan(schedule, deltaDays);
-                  const shiftedAnchor = shiftWorkingDaysIso(anchor, deltaDays, holidays);
-                  return shiftScheduleBuildSpan(schedule, diffDaysIso(anchor, shiftedAnchor));
                 };
                 const handleBarKeyDown = (row) => (e) => {
                   if (!isDraggableBar(row)) return;

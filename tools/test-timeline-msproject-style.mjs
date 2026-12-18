@@ -443,7 +443,7 @@ check('selected rows can be moved and resized in one bulk action', () => {
   assert.ok(ganttSrc.includes("tr('timeline.clearSelection')"), 'clear selection button is missing');
   assert.ok(ganttSrc.includes('const bulkRowDates = (row, mode, deltaDays) =>'), 'bulk date helper is missing');
   assert.ok(ganttSrc.includes('shiftWorkingDaysIso(endIso, deltaDays, holidays)'), 'bulk resize does not move finishes by working days');
-  assert.ok(ganttSrc.includes('onBulkUpdateTaskDates(updates)'), 'bulk action does not send one batch');
+  assert.ok(ganttSrc.includes('onBulkUpdateTaskDates(pending.map(({ update }) => update))'), 'bulk action does not send one batch');
   assert.ok(ganttSrc.includes('selectedTaskKeys[`${project.id}::${row.id}`]'), 'selected bar keyboard and drag moves do not include selected rows');
   assert.ok(appSrc.includes('const handleBulkUpdateTaskDates = (updatesList) => {'), 'bulk handler is missing');
   assert.ok(appSrc.includes('const metaUpdates = updates.filter((u) => !u.customId);'), 'bulk handler does not split built-in and custom rows');
@@ -661,11 +661,14 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   const runBulk = (cfg) => new Function(
     'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
     'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
+    'showToast', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
+    'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
     bulkSlice + '\nreturn { bulkRowDates, applyBulkSelected, isBulkSelectableRow };'
   )(
     dataApi.shiftWorkingDaysIso, dataApi.addDaysIso, dataApi.diffDaysIso, cfg.holidays, cfg.projects,
     cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys, () => {},
-    cfg.setSrAnnouncement, cfg.onBulkUpdateTaskDates, cfg.tr
+    cfg.setSrAnnouncement, cfg.onBulkUpdateTaskDates, cfg.tr,
+    () => {}, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}
   );
   const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
   const rows = [
@@ -805,6 +808,161 @@ check('named baseline save and select run: caps at 10, defaults the name, normal
   runner.handleSelectGanttBaseline('missing-id');
   assert.equal(JSON.stringify(state.ganttBaseline), beforeMissing, 'unknown baseline id should not change state');
   assert.equal(state.toasts.length, toastCount, 'unknown baseline id should not toast');
+});
+
+check('bulk moves and resizes reject stage and dependency conflicts with a warning and no updates', () => {
+  const sliceConst = (name) => {
+    const start = dataSrc.indexOf(`const ${name} =`);
+    assert.ok(start !== -1, `${name} not found`);
+    const end = dataSrc.indexOf('\n];', start);
+    assert.ok(end !== -1, `${name} has no closing bracket`);
+    return dataSrc.slice(start, end + 3);
+  };
+  const realApi = new Function(
+    [
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'addDaysIso'),
+      extractFunction(dataSrc, 'diffDaysIso'),
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'firstIsoDateIn'),
+      extractFunction(dataSrc, 'holidayTypeMap'),
+      extractFunction(dataSrc, 'isWorkingDayIso'),
+      extractFunction(dataSrc, 'shiftWorkingDaysIso'),
+      extractFunction(dataSrc, 'ganttLinkViolation'),
+      sliceConst('GANTT_STAGES'),
+      sliceConst('GANTT_BUILD_SPAN_FIELDS'),
+      extractFunction(dataSrc, 'stageMoveConflict'),
+      extractFunction(dataSrc, 'shiftScheduleBuildSpan'),
+      'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso, ganttLinkViolation, stageMoveConflict, shiftScheduleBuildSpan };'
+    ].join('\n')
+  )();
+  const start = viewsSrc.indexOf('const depRowMilestoneIso =');
+  const end = viewsSrc.indexOf('const outlineFilterOptions =', start);
+  assert.ok(start !== -1 && end > start, 'bulk helper slice not found');
+  const bulkSlice = viewsSrc.slice(start, end);
+  const runBulk = (cfg) => {
+    const calls = [];
+    const announcements = [];
+    const toasts = [];
+    let depWarns = 0;
+    const scheduleOverrides = cfg.scheduleOverrides || {};
+    const api = new Function(
+      'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
+      'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
+      'showToast', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
+      'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
+      bulkSlice + '\nreturn { applyBulkSelected, bulkStageConflict, bulkLinkConflict };'
+    )(
+      realApi.shiftWorkingDaysIso, realApi.addDaysIso, realApi.diffDaysIso, cfg.holidays || [],
+      cfg.projects || [{ id: 'p1' }], cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys,
+      () => {}, (text) => announcements.push(text), (updates) => calls.push(updates),
+      (key, vars) => (vars && Object.keys(vars).length ? `${key}:${JSON.stringify(vars)}` : key),
+      (message, tone) => toasts.push({ message, tone }),
+      cfg.onDepWarn === undefined ? () => { depWarns += 1; } : cfg.onDepWarn,
+      cfg.ganttTaskMeta || {},
+      (metaMap, projectId, rowId) => (metaMap || {})[`${projectId}::${rowId}`] || {},
+      (meta) => (meta && meta.predecessorKey ? [meta.predecessorKey] : []),
+      realApi.ganttLinkViolation, realApi.stageMoveConflict, realApi.shiftScheduleBuildSpan,
+      cfg.lineGateSchedule || null, scheduleOverrides
+    );
+    return { api, calls, announcements, toasts, depWarns: () => depWarns, scheduleOverrides };
+  };
+  const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
+  const lineSchedule = {
+    prepStart: '2026-12-01',
+    bbr: '2026-12-10',
+    mboStart: '2026-12-11',
+    mboEnd: '2026-12-20',
+    mainStart: '2026-12-22',
+    mainEnd: '2026-12-25',
+    oqcStart: '2026-12-26',
+    oqcEnd: '2026-12-27',
+    etd: '2026-12-28',
+    mih: '2026-12-30'
+  };
+  const lineRow = {
+    id: 'line1', kind: 'line', label: 'ME11-LHS', startIso: '2026-12-11', endIso: '2026-12-27',
+    schedule: lineSchedule
+  };
+  const taskRow = { id: 't1', kind: 'task', label: 'Task', startIso: '2026-12-18', endIso: '2026-12-22' };
+
+  const stageMove = runBulk({
+    holidays,
+    appliedTaskPlanByProject: { p1: [lineRow, taskRow] },
+    selectedTaskKeys: { 'p1::line1': true, 'p1::t1': true }
+  });
+  stageMove.api.applyBulkSelected('move', -1);
+  assert.equal(stageMove.calls.length, 0, 'stage-conflicting bulk move must not save any row');
+  assert.deepEqual(stageMove.toasts, [{ message: 'timeline.dragConflict', tone: 'warning' }]);
+  assert.equal(stageMove.depWarns(), 0);
+  assert.equal(stageMove.announcements.length, 0);
+
+  const resizeRow = {
+    id: 'line2', kind: 'line', label: 'ME11-RHS', startIso: '2026-12-11', endIso: '2026-12-30',
+    schedule: { ...lineSchedule, mainStart: '2026-12-22', mainEnd: '2026-12-25', oqcStart: '2026-12-26', oqcEnd: '2026-12-30', mih: '2026-12-30' }
+  };
+  const stageResize = runBulk({
+    holidays,
+    appliedTaskPlanByProject: { p1: [resizeRow, taskRow] },
+    selectedTaskKeys: { 'p1::line2': true, 'p1::t1': true }
+  });
+  stageResize.api.applyBulkSelected('resize', 1);
+  assert.equal(stageResize.calls.length, 0, 'stage-conflicting bulk resize must not save any row');
+  assert.deepEqual(stageResize.toasts, [{ message: 'timeline.dragConflict', tone: 'warning' }]);
+  assert.equal(stageResize.depWarns(), 0);
+
+  const dependentRows = [
+    { id: 'a', kind: 'task', label: 'A', startIso: '2026-12-18', endIso: '2026-12-22' },
+    { id: 'b', kind: 'task', label: 'B', startIso: '2026-12-23', endIso: '2026-12-25' },
+    { id: 'c', kind: 'task', label: 'C', startIso: '2026-12-28', endIso: '2026-12-30' }
+  ];
+  const meta = { 'p1::b': { predecessorKey: 'p1::a' } };
+  const linkMove = runBulk({
+    holidays,
+    appliedTaskPlanByProject: { p1: dependentRows },
+    selectedTaskKeys: { 'p1::a': true, 'p1::c': true },
+    ganttTaskMeta: meta
+  });
+  linkMove.api.applyBulkSelected('move', 1);
+  assert.equal(linkMove.calls.length, 0, 'dependency-breaking bulk move must not save any row');
+  assert.equal(linkMove.depWarns(), 1, 'dependency-breaking bulk move should warn about the link');
+  assert.equal(linkMove.toasts.length, 0);
+  assert.equal(linkMove.announcements.length, 0);
+
+  const linkResize = runBulk({
+    holidays,
+    appliedTaskPlanByProject: { p1: dependentRows },
+    selectedTaskKeys: { 'p1::a': true, 'p1::c': true },
+    ganttTaskMeta: meta
+  });
+  linkResize.api.applyBulkSelected('resize', 2);
+  assert.equal(linkResize.calls.length, 0, 'dependency-breaking bulk resize must not save any row');
+  assert.equal(linkResize.depWarns(), 1);
+  assert.equal(linkResize.toasts.length, 0);
+
+  const linkFallback = runBulk({
+    holidays,
+    appliedTaskPlanByProject: { p1: dependentRows },
+    selectedTaskKeys: { 'p1::a': true, 'p1::c': true },
+    ganttTaskMeta: meta,
+    onDepWarn: null
+  });
+  linkFallback.api.applyBulkSelected('move', 1);
+  assert.equal(linkFallback.calls.length, 0);
+  assert.deepEqual(linkFallback.toasts, [{ message: 'ganttTask.depWarn', tone: 'warning' }]);
+
+  const safeMove = runBulk({
+    holidays,
+    appliedTaskPlanByProject: { p1: dependentRows },
+    selectedTaskKeys: { 'p1::b': true },
+    ganttTaskMeta: meta
+  });
+  safeMove.api.applyBulkSelected('move', 1);
+  assert.equal(safeMove.calls.length, 1, 'a bulk move that keeps links valid should save once');
+  assert.equal(safeMove.calls[0].length, 1);
+  assert.equal(safeMove.depWarns(), 0);
+  assert.equal(safeMove.toasts.length, 0);
+  assert.ok(safeMove.announcements[0].startsWith('timeline.srBulkMoved:'));
 });
 
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);
