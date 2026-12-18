@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@171` (as of 2026-12-18, build `f0f1fe0`) |
+| Version | `@172` (as of 2026-12-18, build `62db4f9`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@172` is release @172: **Gantt working-day move helper cleanup**. The Build Timeline drag and keyboard helpers are simplified with no change in behavior: moved bars and milestones still skip weekends and holidays, resized edges snap to working days, and moved bars keep their calendar length. Deployed from commit `aa22517` (clasp created version 172, then the deployment was updated to 172 from the same pushed code; the deployment serves 172, build `62db4f9`, and the pulled-back bundle matches local).
 
 `@171` is release @171: **Gantt moves and resizes skip weekends and holidays**. Dragging or resizing a bar edge and using the keyboard bar controls now snap to working days using the master calendar, and calendar holidays and marked working weekends are respected. Moved ranges keep their calendar length; keyboard move and resize use one working day per key press. Deployed from commit `043913e` (clasp created version 171, then the deployment was updated to 171 from the same pushed code; the deployment serves 171, build `f0f1fe0`, and the pulled-back bundle matches local).
 
