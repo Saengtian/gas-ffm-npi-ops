@@ -2675,6 +2675,23 @@ function BuildTimelineGanttView({
     });
     return plans;
   }, [projects, taskPlanByProject, ganttBaseline]);
+  const baselineSummary = useMemo(() => {
+    let late = 0;
+    let early = 0;
+    if (hasFrozenBaseline) {
+      projects.forEach((project) => {
+        const baseById = baselinePlanByProject[project.id] || {};
+        (appliedTaskPlanByProject[project.id] || []).forEach((row) => {
+          const base = baseById[row.id];
+          if (!base || !base.endIso) return;
+          const delta = diffDaysIso(base.endIso, depRowEndOf(row));
+          if (delta > 0) late += 1;
+          else if (delta < 0) early += 1;
+        });
+      });
+    }
+    return { late, early };
+  }, [projects, appliedTaskPlanByProject, baselinePlanByProject, hasFrozenBaseline]);
   const saveBaselineSnapshot = () => {
     const rows = {};
     projects.forEach((project) => {
@@ -3562,6 +3579,11 @@ function BuildTimelineGanttView({
                 {ganttBaseline && ganttBaseline.savedAt ? ` (${ganttBaseline.savedAt})` : ''}
               </span>
             </span>
+            {hasFrozenBaseline && (
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {tr('timeline.baselineSummary', { late: baselineSummary.late, early: baselineSummary.early })}
+              </span>
+            )}
           </div>
 
         </div>
@@ -4752,8 +4774,28 @@ function BuildTimelineGanttView({
                               <span className="tabular-nums text-right text-slate-600 dark:text-slate-400">
                                 {durationDays === null ? '—' : `${durationDays}d`}
                               </span>
-                              <span className="tabular-nums text-right text-slate-600 dark:text-slate-400">
+                              <span
+                                className="tabular-nums text-right text-slate-600 dark:text-slate-400"
+                                title={
+                                  baseRow && baseRow.startIso
+                                    ? `${tr('timeline.outline.variance')}: ${formatShortDate(baseRow.startIso)}`
+                                    : undefined
+                                }
+                              >
                                 {formatShortDate(rowStartIso)}
+                                {baseRow && baseRow.startIso && rowStartIso && diffDaysIso(baseRow.startIso, rowStartIso) !== 0 ? (
+                                  <span
+                                    className={`block mt-0.5 text-[9px] leading-none whitespace-nowrap font-bold ${
+                                      diffDaysIso(baseRow.startIso, rowStartIso) > 0
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                    }`}
+                                  >
+                                    {diffDaysIso(baseRow.startIso, rowStartIso) > 0
+                                      ? tr('timeline.varianceLate', { days: diffDaysIso(baseRow.startIso, rowStartIso) })
+                                      : tr('timeline.varianceEarly', { days: Math.abs(diffDaysIso(baseRow.startIso, rowStartIso)) })}
+                                  </span>
+                                ) : null}
                               </span>
                               <span
                                 className="tabular-nums text-right font-semibold text-emerald-700 dark:text-emerald-300"

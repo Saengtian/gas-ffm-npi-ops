@@ -507,6 +507,9 @@ check('keyboard and drag moves announce results, auto-scroll near edges, jump to
   assert.ok(ganttSrc.includes("tr('timeline.outline.variance')"), 'variance title is missing');
   assert.ok(ganttSrc.includes('diffDaysIso(baseRow.endIso, rowEndIso)'), 'variance does not compare finish dates');
   assert.ok(ganttSrc.includes("tr('timeline.varianceLate'") && ganttSrc.includes("tr('timeline.varianceEarly'"), 'variance labels are missing');
+  assert.ok(ganttSrc.includes('diffDaysIso(baseRow.startIso, rowStartIso)'), 'start variance does not compare start dates');
+  assert.ok(ganttSrc.includes("tr('timeline.baselineSummary'"), 'baseline summary is missing');
+  assert.ok(ganttSrc.includes('late += 1') && ganttSrc.includes('early += 1'), 'baseline summary does not count late and early rows');
 });
 
 check('new undo, bulk, baseline, screen reader, jump and variance labels exist in English, Thai and Japanese', () => {
@@ -529,7 +532,8 @@ check('new undo, bulk, baseline, screen reader, jump and variance labels exist i
     'timeline.jumpBaseline',
     'timeline.varianceLate',
     'timeline.varianceEarly',
-    'timeline.outline.variance'
+    'timeline.outline.variance',
+    'timeline.baselineSummary'
   ];
   for (const key of keys) {
     const re = new RegExp("'" + key.replace(/\./g, '\\.') + "'", 'g');
@@ -556,7 +560,10 @@ check('new undo, bulk, baseline, screen reader, jump and variance labels exist i
     '基準計画の日付',
     'Late {days}d',
     'ช้า {days} วัน',
-    '{days} 日遅れ'
+    '{days} 日遅れ',
+    'Baseline: {late} late, {early} early',
+    'แผนฐาน: ช้า {late} รายการ เร็วขึ้น {early} รายการ',
+    '基準計画: 遅れ {late} 件、早い {early} 件'
   ]) {
     assert.ok(dataSrc.includes(`'${label}'`), `missing translated label: ${label}`);
   }
