@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@168` (as of 2026-12-18, build `df92533`) |
+| Version | `@169` (as of 2026-12-18, build `195bc9d`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@169` is release @169: **Gantt outline filter counts, Clear button and filtered CSV export**. Each Build Timeline quick filter button now shows how many rows it would show under the current search text, and a Clear button resets the search and filters in one click. Export CSV now saves only the rows that match the current outline search and quick filter, so the file matches the visible outline; with no search or filter it still saves all rows. Deployed from commit `6b2c367` (clasp created version 169, then the deployment was updated to 169 from the same pushed code; the deployment serves 169, build `195bc9d`, and the pulled-back bundle matches local).
 
 `@168` is release @168: **Gantt outline search and quick filters**. The Build Timeline toolbar gains a task search box (task label, model, status and assignee) and quick filter buttons for All, Critical path only, In Progress and At risk. At risk means a hold flag, Blocked status, or a violated incoming dependency link. Changing the search or filter clears the selected dependency link so a hidden link cannot be deleted with Delete, and a localized message shows when no task matches. All labels exist in English, Thai and Japanese. Deployed from commit `4d3bd6e` (clasp created version 168, then the deployment was updated to 168 from the same pushed code; the deployment serves 168, build `df92533`, and the pulled-back bundle matches local).
 
