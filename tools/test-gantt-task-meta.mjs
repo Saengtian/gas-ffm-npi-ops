@@ -438,7 +438,7 @@ check('assignee label and status render from row meta', () => {
 });
 
 check('violation badge shows rose AlertTriangle with depWarn title', () => {
-  const start = part3Src.indexOf('rowMeta.status');
+  const start = part3Src.indexOf('rowMeta.status && (');
   assert.ok(start !== -1, 'status render not found');
   const win = part3Src.slice(start, start + 1200);
   assert.ok(win.includes('incomingViolated'), 'badge not gated on incoming violation');

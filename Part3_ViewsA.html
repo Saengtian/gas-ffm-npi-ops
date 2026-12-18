@@ -3780,14 +3780,15 @@ function BuildTimelineGanttView({
 
                       // Task bars take their colour from progress: Done (100%) is
                       // green, Ongoing (some progress left) is yellow, and a task
-                      // that has not started is grey.
-                      let barClass =
-                        progressPct >= 100
-                          ? STATUS_TONES.emerald.solid
-                          : progressPct > 0
-                          ? STATUS_TONES.yellow.solid
-                          : STATUS_TONES.slate.solid;
-                      if (taskRow.kind === 'shipment') {
+                      // that has not started is grey. A task marked Done is green
+                      // even when its progress is not 100%.
+                      const isDone = progressPct >= 100 || rowMeta.status === 'Done';
+                      let barClass = isDone
+                        ? STATUS_TONES.emerald.solid
+                        : progressPct > 0
+                        ? STATUS_TONES.yellow.solid
+                        : STATUS_TONES.slate.solid;
+                      if (taskRow.kind === 'shipment' && !isDone) {
                         const shipGate = ganttStageGateDriver(rowGateLines, taskRow.rowKeys, 'ship');
                         barClass = shipGate.tone.barClass;
                       } else if (taskRow.kind === 'custom') {

@@ -211,8 +211,9 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
   }
 });
 
-check('task bars are green at 100%, yellow while ongoing, grey before start', () => {
+check('task bars are green at 100% or Done status, yellow while ongoing, grey before start', () => {
   assert.ok(ganttSrc.includes('progressPct >= 100'), 'no 100% threshold for the Done colour');
+  assert.ok(ganttSrc.includes("rowMeta.status === 'Done'"), 'Done task status is not green');
   assert.ok(ganttSrc.includes('STATUS_TONES.emerald.solid'), 'Done bar is not green');
   assert.ok(ganttSrc.includes('progressPct > 0'), 'no ongoing threshold for the yellow colour');
   assert.ok(ganttSrc.includes('STATUS_TONES.yellow.solid'), 'Ongoing bar is not yellow');
