@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@175` (as of 2026-12-18, build `00f2ae7`) |
+| Version | `@176` (as of 2026-12-18, build `193dbbb`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@176` is release @176: **Bulk Gantt conflict checks**. Bulk moves and resizes on the Build Timeline now check selected rows against stage conflicts and dependency links before saving. A conflict shows a warning and saves no rows, so no partial updates occur. Valid bulk changes still save as one undo step. Deployed from commit `1574286` (clasp created version 176, then the deployment was updated to 176 from the same pushed code; the deployment serves 176, build `193dbbb`, and the pulled-back bundle matches local).
 
 `@175` is release @175: **Gantt toolbar, variance label and undo fixes**. The Build Timeline toolbar wraps inside the board instead of clipping controls. The finish variance label stays on one line under the finish date. Gantt undo now also restores the build-matrix FATP MIH dates changed by schedule moves, and schedule saves from the task dialog record an undo step. The timeline tests now run the undo stack, bulk date helper and baseline save/select logic. Deployed from commit `e4ab963` (clasp created version 175, then the deployment was updated to 175 from the same pushed code; the deployment serves 175, build `00f2ae7`, and the pulled-back bundle matches local).
 
