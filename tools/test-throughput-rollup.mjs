@@ -778,7 +778,7 @@ check('the production delete toast offers Undo that puts the whole record back i
   const start = part2.indexOf('const handleDeleteProductionRecord');
   const end = part2.indexOf('\n  };', start);
   const handler = part2.slice(start, end);
-  assert.match(handler, /label: 'Undo'/, 'the delete toast carries an Undo action');
+  assert.match(handler, /label: t\('ui\.undo'\)/, 'the delete toast carries a translated Undo action');
   assert.match(handler, /restoreProductionRows\(prev, removed\)/, 'Undo restores the removed rows through the helper');
   assert.match(handler, /\.map\(\(record, index\) => \(\{ record, index \}\)\)/, 'the original positions are captured before the delete');
 });

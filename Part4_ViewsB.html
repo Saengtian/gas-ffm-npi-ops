@@ -3222,13 +3222,13 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
         field: 'station',
         code: PRODUCTION_RECORD_ISSUES.DUPLICATE_LINE,
         severity: 'block',
-        message: 'Each process can appear only once in one record.'
+        message: tr('production.duplicateProcessInRecord')
       });
     }
     return { proc, index, candidate, preview: computeProductionMetrics(candidate), issues };
   });
   const allIssues = [];
-  evaluated.forEach((row) => row.issues.forEach((issue) => allIssues.push({ ...issue, message: `Process ${row.index + 1}: ${issue.message}` })));
+  evaluated.forEach((row) => row.issues.forEach((issue) => allIssues.push({ ...issue, message: tr('production.processIssue', { number: row.index + 1, message: issue.message }) })));
   // A changed date, model, phase, config or side moves the record. Say when
   // that joins an existing record; a shared station is already blocked by
   // productionRecordIssues above.
@@ -3475,7 +3475,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
 
           {allIssues.length > 0 && (
             <div role="alert" aria-live="polite" className={`rounded-xl border px-3.5 py-2.5 space-y-1 ${blockingIssues.length > 0 ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200' : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200'}`}>
-              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{blockingIssues.length > 0 ? 'Cannot save this record' : 'Repaired on save'}</div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{tr(blockingIssues.length > 0 ? 'production.cannotSave' : 'production.repairedOnSave')}</div>
               <ul className="list-disc pl-5 space-y-0.5 text-[11px] leading-relaxed">{allIssues.map((issue, i) => (<li key={`${issue.code}-${i}`}>{issue.message}</li>))}</ul>
             </div>
           )}
@@ -3485,7 +3485,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
           <button type="button" onClick={onClose} className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700">{tr('ui.cancel')}</button>
           <button type="submit" disabled={blockingIssues.length > 0} title={blockingIssues.length > 0 ? blockingIssues[0].message : undefined}
             className="px-4 py-2 rounded-lg font-semibold bg-slate-900 dark:bg-slate-700 text-white hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed">
-            {isEditing ? 'Update Record' : 'Save Record'}
+            {tr(isEditing ? 'production.updateRecord' : 'production.saveRecord')}
           </button>
         </div>
       </form>
@@ -3516,7 +3516,7 @@ function DeleteProductionRecordModal({ record, siblings = [], onClose, onConfirm
 
         <div className="p-5 space-y-3 overflow-y-auto">
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-            Permanently remove this production record and all its processes from the ledger? Weighted FPY, FY, UPH, and Efficiency totals will recalculate immediately.
+            {tr('production.deleteConfirm')}
           </p>
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 space-y-1.5 tabular-nums">
             <div className="font-bold text-slate-900 dark:text-slate-100">
@@ -3526,7 +3526,7 @@ function DeleteProductionRecordModal({ record, siblings = [], onClose, onConfirm
               const m = computeProductionMetrics(r);
               return (
                 <div key={r.id || r.station} className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {r.station || 'Fan Assembly'} · Input {r.input.toLocaleString()} · FY {m.fy.toFixed(2)}%
+                  {r.station ? stationLabel(r.station) : stationLabel('Fan Assembly')} · {tr('production.inputValue', { input: r.input.toLocaleString() })} · FY {m.fy.toFixed(2)}%
                 </div>
               );
             })}

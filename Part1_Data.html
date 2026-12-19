@@ -3183,9 +3183,6 @@ const PRODUCTION_RECORD_ISSUES = {
   NOT_A_RECORD: 'not-a-record'
 };
 
-const PRODUCTION_DUPLICATE_MESSAGE =
-  'This station is already recorded for the same date, model, phase, config and side.';
-
 function productionFieldValue(record, key) {
   const value = record ? record[key] : '';
   return String(value === null || value === undefined ? '' : value).trim().toUpperCase();
@@ -3466,7 +3463,7 @@ function productionRecordIssues(record, peers, ignoreId) {
       field: 'record',
       code: PRODUCTION_RECORD_ISSUES.NOT_A_RECORD,
       severity: 'block',
-      message: 'Record is not an object.'
+      message: tr('production.issue.notRecord')
     }];
   }
 
@@ -3477,7 +3474,7 @@ function productionRecordIssues(record, peers, ignoreId) {
       field: 'date',
       code: PRODUCTION_RECORD_ISSUES.DATE_MISSING,
       severity: 'block',
-      message: 'Production date is missing or not a real date — every trend and range is keyed on it.'
+      message: tr('production.issue.dateMissing')
     });
   }
 
@@ -3488,7 +3485,7 @@ function productionRecordIssues(record, peers, ignoreId) {
       field: 'input',
       code: PRODUCTION_RECORD_ISSUES.INPUT_NOT_POSITIVE,
       severity: 'block',
-      message: 'Input quantity must be a whole number above zero — every yield divides by it.'
+      message: tr('production.issue.inputNotPositive')
     });
   }
 
@@ -3498,7 +3495,7 @@ function productionRecordIssues(record, peers, ignoreId) {
       field: 'plannedTimeHr',
       code: PRODUCTION_RECORD_ISSUES.PLANNED_HOURS_MISSING,
       severity: 'block',
-      message: 'Planned time must be greater than zero — UPH and efficiency divide by it.'
+      message: tr('production.issue.plannedHoursMissing')
     });
   }
 
@@ -3508,7 +3505,7 @@ function productionRecordIssues(record, peers, ignoreId) {
       field: 'good',
       code: PRODUCTION_RECORD_ISSUES.GOOD_NEGATIVE,
       severity: 'block',
-      message: `Good units cannot be negative (${claimedGood}).`
+      message: tr('production.issue.goodNegative', { good: claimedGood })
     });
   }
   if (hasInput && claimedGood !== null && claimedGood > input) {
@@ -3516,7 +3513,7 @@ function productionRecordIssues(record, peers, ignoreId) {
       field: 'good',
       code: PRODUCTION_RECORD_ISSUES.GOOD_EXCEEDS_INPUT,
       severity: 'block',
-      message: `Good units (${claimedGood}) cannot exceed the input (${input}).`
+      message: tr('production.issue.goodExceedsInput', { good: claimedGood, input })
     });
   }
   if (hasInput && claimedGood === null) {
@@ -3526,7 +3523,7 @@ function productionRecordIssues(record, peers, ignoreId) {
         field: 'defectItems',
         code: PRODUCTION_RECORD_ISSUES.GOOD_EXCEEDS_INPUT,
         severity: 'block',
-        message: `Rejects (${metrics.netReject}) exceed the input (${input}), so good units would be negative.`
+        message: tr('production.issue.rejectsExceedInput', { rejects: metrics.netReject, input })
       });
     }
   }
@@ -3545,8 +3542,8 @@ function productionRecordIssues(record, peers, ignoreId) {
       code: PRODUCTION_RECORD_ISSUES.DOWNTIME_NEGATIVE,
       severity: 'clamp',
       message: negativeEvents.length > 0
-        ? `Downtime cannot be negative (${worst} min on ${negativeEvents.length} event${negativeEvents.length === 1 ? '' : 's'}); it was treated as zero.`
-        : 'Downtime cannot be negative; it was treated as zero.'
+        ? tr(negativeEvents.length === 1 ? 'production.issue.downtimeNegativeOne' : 'production.issue.downtimeNegativeMany', { worst, count: negativeEvents.length })
+        : tr('production.issue.downtimeNegativeLegacy')
     });
   }
 
@@ -3567,7 +3564,7 @@ function productionRecordIssues(record, peers, ignoreId) {
           severity: 'block',
           // The toast already prints "row N · day · line · station" in front of
           // this, so the reason only says what went wrong with the row.
-          message: PRODUCTION_DUPLICATE_MESSAGE
+          message: tr('production.issue.duplicateLine')
         });
       }
     }
@@ -3623,7 +3620,7 @@ function sanitizeProductionRecords(records) {
           field: 'date',
           code: PRODUCTION_RECORD_ISSUES.DUPLICATE_LINE,
           severity: 'block',
-          message: PRODUCTION_DUPLICATE_MESSAGE
+          message: tr('production.issue.duplicateLine')
         });
       }
       if (blocking.length === 0) {
@@ -3660,13 +3657,13 @@ function productionDropReport(dropped) {
       lineNumber: isFinite(lineNumber) && lineNumber > 0 ? lineNumber : null,
       dateIso: String(record.date || '').slice(0, 10),
       dateText: formatMonthDay(record.date),
-      line: line || 'unidentified line',
-      station: String(record.station || '').trim() || 'no station',
+      line: line || tr('production.dropUnidentifiedLine'),
+      station: String(record.station || '').trim() || tr('production.dropNoStation'),
       reason:
         issues
           .map(function(issue) { return issue.message; })
           .filter(Boolean)
-          .join(' ') || 'the row could not be read',
+          .join(' ') || tr('production.dropNoReason'),
       codes: issues
         .map(function(issue) { return issue.code; })
         .filter(Boolean)
@@ -3679,7 +3676,7 @@ function productionDropRowLines(report, limit) {
   const list = Array.isArray(report) ? report : [];
   const cap = Number(limit) > 0 ? Number(limit) : list.length;
   return list.slice(0, cap).map(function(entry) {
-    const where = entry.lineNumber ? `row ${entry.lineNumber} · ` : '';
+    const where = entry.lineNumber ? `${tr('production.rowPrefix', { line: entry.lineNumber })} · ` : '';
     return `${where}${entry.dateText} · ${entry.line} · ${entry.station}: ${entry.reason}`;
   });
 }
@@ -3691,12 +3688,12 @@ function productionDropMessage(report, limit, context) {
   const cap = Number(limit) > 0 ? Number(limit) : 4;
   const lines = productionDropRowLines(list, cap);
   const rest = list.length - lines.length;
-  const where = String(context || 'on load');
+  const where = String(context || tr('production.dropOnLoad'));
   return (
-    `${list.length} production row${list.length === 1 ? '' : 's'} rejected ${where} — left out of every KPI:` +
+    tr(list.length === 1 ? 'production.dropRejectedOne' : 'production.dropRejectedMany', { count: list.length, where }) +
     '\n' +
     lines.join('\n') +
-    (rest > 0 ? `\n…and ${rest} more` : '')
+    (rest > 0 ? `\n${tr('production.dropMore', { count: rest })}` : '')
   );
 }
 
@@ -3708,9 +3705,10 @@ function productionDropSummary(report, limit) {
   const lines = productionDropRowLines(list, cap);
   const rest = list.length - lines.length;
   return (
-    `Dropped ${list.length} invalid production record(s): ` +
+    tr('production.dropSummaryHead', { count: list.length }) +
+    ' ' +
     lines.join(' · ') +
-    (rest > 0 ? ` · +${rest} more` : '')
+    (rest > 0 ? ' · ' + tr('production.dropSummaryMore', { count: rest }) : '')
   );
 }
 
@@ -13309,6 +13307,49 @@ const LANGUAGE_MESSAGES = {
     'production.downtimeReasonPh': 'Downtime cause / stop description',
     'production.minUnit': 'min',
     'production.downtimeEditorHeading': 'Downtime Events ({count})',
+    'production.duplicateProcessInRecord': 'Each process can appear only once in one record.',
+    'production.processIssue': 'Process {number}: {message}',
+    'production.cannotSave': 'Cannot save this record',
+    'production.repairedOnSave': 'Repaired on save',
+    'production.saveRecord': 'Save Record',
+    'production.updateRecord': 'Update Record',
+    'production.deleteConfirm': 'Permanently remove this production record and all its processes from the ledger? Weighted FPY, FY, UPH, and Efficiency totals will recalculate immediately.',
+    'production.inputValue': 'Input {input}',
+    'production.issue.notRecord': 'Record is not an object.',
+    'production.issue.dateMissing': 'Production date is missing or not a real date — every trend and range is keyed on it.',
+    'production.issue.inputNotPositive': 'Input quantity must be a whole number above zero — every yield divides by it.',
+    'production.issue.plannedHoursMissing': 'Planned time must be greater than zero — UPH and efficiency divide by it.',
+    'production.issue.goodNegative': 'Good units cannot be negative ({good}).',
+    'production.issue.goodExceedsInput': 'Good units ({good}) cannot exceed the input ({input}).',
+    'production.issue.rejectsExceedInput': 'Rejects ({rejects}) exceed the input ({input}), so good units would be negative.',
+    'production.issue.downtimeNegativeOne': 'Downtime cannot be negative ({worst} min on 1 event); it was treated as zero.',
+    'production.issue.downtimeNegativeMany': 'Downtime cannot be negative ({worst} min on {count} events); it was treated as zero.',
+    'production.issue.downtimeNegativeLegacy': 'Downtime cannot be negative; it was treated as zero.',
+    'production.issue.duplicateLine': 'This station is already recorded for the same date, model, phase, config and side.',
+    'production.dropUnidentifiedLine': 'unidentified line',
+    'production.dropNoStation': 'no station',
+    'production.dropNoReason': 'the row could not be read',
+    'production.rowPrefix': 'row {line}',
+    'production.dropOnLoad': 'on load',
+    'production.dropInFile': 'in {file}',
+    'production.dropRejectedOne': '{count} production row rejected {where} — left out of every KPI:',
+    'production.dropRejectedMany': '{count} production rows rejected {where} — left out of every KPI:',
+    'production.dropMore': '…and {count} more',
+    'production.dropSummaryHead': 'Dropped {count} invalid production record(s):',
+    'production.dropSummaryMore': '+{count} more',
+    'production.backfillRepaired': 'Zeroed negative downtime on {count} production record(s)',
+    'production.toastLogged': 'Logged production record for {label} ({processes})',
+    'production.toastImportedOne': 'Imported 1 production record from {file}.',
+    'production.toastImportedMany': 'Imported {count} production records from {file}.',
+    'production.toastNoRows': 'No production rows found in {file}.',
+    'production.toastMissingColumns': 'Could not find the column(s) {columns} in {file} — nothing was imported.',
+    'production.toastImportedPartial': '{accepted} of {total} row(s) imported from {file}.',
+    'production.toastNothingImported': 'Nothing imported from {file}.',
+    'production.toastImportFailed': 'Production import failed: {reason}',
+    'production.toastUpdated': 'Updated production record for {label} ({processes})',
+    'production.toastUpdatedMerged': 'Updated production record for {label} — merged with the existing record ({processes})',
+    'production.toastDeleted': 'Deleted production record {label}',
+    'production.toastRestored': 'Restored production record {label}',
     'spec.provisionalWarnTitle': 'Provisional limits.',
     'spec.provisionalWarnBody': 'These values are placeholders, so Cpk on this parameter is excluded from the matrix share and is not valid capability. Enter the confirmed specification and tick “Limits confirmed” below.',
     'spec.paramCode': 'Param Code *',
@@ -14580,6 +14621,49 @@ const LANGUAGE_MESSAGES = {
     'production.downtimeReasonPh': 'สาเหตุหยุด / คำอธิบายการหยุด',
     'production.minUnit': 'นาที',
     'production.downtimeEditorHeading': 'เหตุการณ์หยุดเครื่อง ({count})',
+    'production.duplicateProcessInRecord': 'กระบวนการแต่ละรายการปรากฏได้เพียงครั้งเดียวในหนึ่งบันทึก',
+    'production.processIssue': 'กระบวนการ {number}: {message}',
+    'production.cannotSave': 'ไม่สามารถบันทึกข้อมูลนี้ได้',
+    'production.repairedOnSave': 'แก้ไขอัตโนมัติเมื่อบันทึก',
+    'production.saveRecord': 'บันทึก',
+    'production.updateRecord': 'อัปเดตบันทึก',
+    'production.deleteConfirm': 'ลบบันทึกการผลิตนี้และกระบวนการทั้งหมดออกจากบัญชีอย่างถาวรหรือไม่? ยอดรวมถ่วงน้ำหนัก FPY, FY, UPH และประสิทธิภาพจะคำนวณใหม่ทันที',
+    'production.inputValue': 'อินพุต {input}',
+    'production.issue.notRecord': 'ข้อมูลบันทึกไม่ถูกต้อง',
+    'production.issue.dateMissing': 'ไม่มีวันที่ผลิตหรือวันที่ไม่ถูกต้อง — แนวโน้มและช่วงเวลาทั้งหมดอ้างอิงจากวันนี้',
+    'production.issue.inputNotPositive': 'จำนวนอินพุตต้องเป็นจำนวนเต็มที่มากกว่าศูนย์ — อัตราผลตอบแทนทุกตัวหารด้วยค่านี้',
+    'production.issue.plannedHoursMissing': 'เวลาตามแผนต้องมากกว่าศูนย์ — UPH และประสิทธิภาพหารด้วยค่านี้',
+    'production.issue.goodNegative': 'จำนวนดีต้องไม่เป็นค่าลบ ({good})',
+    'production.issue.goodExceedsInput': 'จำนวนดี ({good}) ต้องไม่เกินอินพุต ({input})',
+    'production.issue.rejectsExceedInput': 'ของเสีย ({rejects}) เกินอินพุต ({input}) ทำให้จำนวนดีติดลบ',
+    'production.issue.downtimeNegativeOne': 'เวลาหยุดเครื่องต้องไม่เป็นค่าลบ ({worst} นาที ใน 1 เหตุการณ์) ระบบจึงถือเป็นศูนย์',
+    'production.issue.downtimeNegativeMany': 'เวลาหยุดเครื่องต้องไม่เป็นค่าลบ ({worst} นาที ใน {count} เหตุการณ์) ระบบจึงถือเป็นศูนย์',
+    'production.issue.downtimeNegativeLegacy': 'เวลาหยุดเครื่องต้องไม่เป็นค่าลบ ระบบจึงถือเป็นศูนย์',
+    'production.issue.duplicateLine': 'สถานีนี้มีบันทึกแล้วสำหรับวันที่ โมเดล เฟส คอนฟิก และด้านเดียวกัน',
+    'production.dropUnidentifiedLine': 'ไม่ทราบไลน์',
+    'production.dropNoStation': 'ไม่มีสถานี',
+    'production.dropNoReason': 'ไม่สามารถอ่านแถวนี้ได้',
+    'production.rowPrefix': 'แถว {line}',
+    'production.dropOnLoad': 'เมื่อโหลด',
+    'production.dropInFile': 'ใน {file}',
+    'production.dropRejectedOne': 'ปฏิเสธ {count} แถวการผลิต {where} — ไม่นำไปคำนวณ KPI ใดๆ:',
+    'production.dropRejectedMany': 'ปฏิเสธ {count} แถวการผลิต {where} — ไม่นำไปคำนวณ KPI ใดๆ:',
+    'production.dropMore': '…และอีก {count} รายการ',
+    'production.dropSummaryHead': 'ตัดทิ้งระเบียนการผลิตที่ไม่ถูกต้อง {count} รายการ:',
+    'production.dropSummaryMore': '+อีก {count} รายการ',
+    'production.backfillRepaired': 'ตั้งเวลาหยุดเครื่องติดลบเป็นศูนย์ในบันทึกการผลิต {count} รายการ',
+    'production.toastLogged': 'บันทึกข้อมูลการผลิตสำหรับ {label} ({processes})',
+    'production.toastImportedOne': 'นำเข้าบันทึกการผลิต 1 รายการจาก {file}',
+    'production.toastImportedMany': 'นำเข้าบันทึกการผลิต {count} รายการจาก {file}',
+    'production.toastNoRows': 'ไม่พบแถวการผลิตใน {file}',
+    'production.toastMissingColumns': 'ไม่พบคอลัมน์ {columns} ใน {file} — ไม่มีการนำเข้า',
+    'production.toastImportedPartial': 'นำเข้า {accepted} จาก {total} แถวจาก {file}',
+    'production.toastNothingImported': 'ไม่ได้นำเข้าจาก {file}',
+    'production.toastImportFailed': 'การนำเข้าข้อมูลการผลิตล้มเหลว: {reason}',
+    'production.toastUpdated': 'อัปเดตบันทึกการผลิตสำหรับ {label} ({processes})',
+    'production.toastUpdatedMerged': 'อัปเดตบันทึกการผลิตสำหรับ {label} — รวมกับบันทึกที่มีอยู่แล้ว ({processes})',
+    'production.toastDeleted': 'ลบบันทึกการผลิต {label}',
+    'production.toastRestored': 'คืนค่าบันทึกการผลิต {label}',
     'spec.provisionalWarnTitle': 'ขีดจำกัดชั่วคราว',
     'spec.provisionalWarnBody': 'ค่าเหล่านี้เป็นค่าชั่วคราว Cpk ของพารามิเตอร์นี้จึงถูกตัดออกจากสัดส่วนเมทริกซ์และยังไม่ใช่ความสามารถที่ใช้ได้ กรอกข้อกำหนดที่ยืนยันแล้วและติ๊ก “ยืนยันขีดจำกัด” ด้านล่าง',
     'spec.paramCode': 'รหัสพารามิเตอร์ *',
@@ -15851,6 +15935,49 @@ const LANGUAGE_MESSAGES = {
     'production.downtimeReasonPh': '停止原因 / 停止の説明',
     'production.minUnit': '分',
     'production.downtimeEditorHeading': '停止イベント（{count}）',
+    'production.duplicateProcessInRecord': '各工程は 1 つの記録に 1 回だけ登録できます。',
+    'production.processIssue': '工程 {number}: {message}',
+    'production.cannotSave': 'この記録は保存できません',
+    'production.repairedOnSave': '保存時に修正されます',
+    'production.saveRecord': '記録を保存',
+    'production.updateRecord': '記録を更新',
+    'production.deleteConfirm': 'この生産記録とすべての工程を台帳から完全に削除しますか？加重合計の FPY、FY、UPH、効率はすぐに再計算されます。',
+    'production.inputValue': '投入 {input}',
+    'production.issue.notRecord': '記録がオブジェクトではありません。',
+    'production.issue.dateMissing': '生産日が未入力または実際の日付ではありません。すべての傾向と期間はこの日付を基準にします。',
+    'production.issue.inputNotPositive': '投入数量は 0 より大きい整数にしてください。すべての歩留まりの分母になります。',
+    'production.issue.plannedHoursMissing': '計画時間は 0 より大きくしてください。UPH と効率の分母になります。',
+    'production.issue.goodNegative': '良品数は負の値にできません（{good}）。',
+    'production.issue.goodExceedsInput': '良品数（{good}）は投入数（{input}）を超えられません。',
+    'production.issue.rejectsExceedInput': '不良数（{rejects}）が投入数（{input}）を超えるため、良品数が負になります。',
+    'production.issue.downtimeNegativeOne': '停止時間は負の値にできません（1 件のイベントで {worst} 分）。0 として扱いました。',
+    'production.issue.downtimeNegativeMany': '停止時間は負の値にできません（{count} 件のイベントで {worst} 分）。0 として扱いました。',
+    'production.issue.downtimeNegativeLegacy': '停止時間は負の値にできません。0 として扱いました。',
+    'production.issue.duplicateLine': 'この工程は同じ日付・モデル・フェーズ・構成・側面ですでに記録されています。',
+    'production.dropUnidentifiedLine': '不明なライン',
+    'production.dropNoStation': '工程なし',
+    'production.dropNoReason': 'この行を読み取れませんでした',
+    'production.rowPrefix': '行 {line}',
+    'production.dropOnLoad': '読み込み時',
+    'production.dropInFile': '{file} 内',
+    'production.dropRejectedOne': '生産行 {count} 件を {where} で拒否しました。すべての KPI から除外します:',
+    'production.dropRejectedMany': '生産行 {count} 件を {where} で拒否しました。すべての KPI から除外します:',
+    'production.dropMore': '…ほか {count} 件',
+    'production.dropSummaryHead': '無効な生産記録を {count} 件破棄しました:',
+    'production.dropSummaryMore': 'ほか +{count} 件',
+    'production.backfillRepaired': '生産記録 {count} 件の負の停止時間を 0 にしました',
+    'production.toastLogged': '{label} の生産記録を登録しました（{processes}）',
+    'production.toastImportedOne': '{file} から生産記録を 1 件インポートしました。',
+    'production.toastImportedMany': '{file} から生産記録を {count} 件インポートしました。',
+    'production.toastNoRows': '{file} に生産行が見つかりません。',
+    'production.toastMissingColumns': '{file} に列 {columns} が見つかりません。インポートしませんでした。',
+    'production.toastImportedPartial': '{file} の {total} 行中 {accepted} 行をインポートしました。',
+    'production.toastNothingImported': '{file} からは何もインポートしていません。',
+    'production.toastImportFailed': '生産データのインポートに失敗しました: {reason}',
+    'production.toastUpdated': '{label} の生産記録を更新しました（{processes}）',
+    'production.toastUpdatedMerged': '{label} の生産記録を更新しました。既存の記録と統合しました（{processes}）',
+    'production.toastDeleted': '生産記録 {label} を削除しました',
+    'production.toastRestored': '生産記録 {label} を復元しました',
     'spec.provisionalWarnTitle': '暫定限度。',
     'spec.provisionalWarnBody': 'これらの値は暫定です。このパラメータのCpkはマトリクス比率から除外され、有効な能力値ではありません。確定した仕様を入力し、下の「限度を確認済み」にチェックしてください。',
     'spec.paramCode': 'パラメータコード *',

@@ -1397,7 +1397,7 @@ function App() {
             backfillNotes.push(productionDropSummary(backfill.productionDrops, 3));
           }
           if (backfill.productionRepaired > 0) {
-            backfillNotes.push(`Zeroed negative downtime on ${backfill.productionRepaired} production record(s)`);
+            backfillNotes.push(t('production.backfillRepaired', { count: backfill.productionRepaired }));
           }
           // One summary string: the sender takes a summary and options, so passing
           // the notes as separate arguments used to keep only the first.
@@ -3646,7 +3646,7 @@ function App() {
     const seen = new Set();
     for (let i = 0; i < rows.length; i += 1) {
       const key = productionLineKey(rows[i]);
-      if (seen.has(key)) return 'Each process can appear only once in one record.';
+      if (seen.has(key)) return t('production.duplicateProcessInRecord');
       seen.add(key);
       const issues = productionRecordBlockingIssues(rows[i], filteredPeers, null);
       if (issues.length > 0) return issues[0].message;
@@ -3664,7 +3664,12 @@ function App() {
     setProductionRecords((prev) => [...newRecs, ...prev]);
     registerInternalFacaForRecords(newRecs);
     setNewProdRecordModalOpen(false);
-    showToast(`Logged production record for ${newRecs[0].model} ${phaseLabel(newRecs[0].phase)} (${productionProcessCount(newRecs.length)})`);
+    showToast(
+      t('production.toastLogged', {
+        label: `${newRecs[0].model} ${phaseLabel(newRecs[0].phase)}`,
+        processes: productionProcessCount(newRecs.length)
+      })
+    );
   };
 
   // CSV / Excel rows go through the same rules as the form. Accepted rows join the
@@ -3674,7 +3679,7 @@ function App() {
     try {
       const { headers, rows } = await parseUploadedTabularFile(file);
       if (!rows || rows.length === 0) {
-        showToast(`No production rows found in ${file.name}.`, 'warning');
+        showToast(t('production.toastNoRows', { file: file.name }), 'warning');
         return;
       }
       const plan = productionRecordImportPlan(headers, rows, {
@@ -3683,7 +3688,7 @@ function App() {
       });
       if (plan.missing.length > 0) {
         showToast(
-          `Could not find the column(s) ${plan.missing.join(', ')} in ${file.name} — nothing was imported.`,
+          t('production.toastMissingColumns', { columns: plan.missing.join(', '), file: file.name }),
           'warning',
           { durationMs: 12000 }
         );
@@ -3701,21 +3706,33 @@ function App() {
         const report = productionDropReport(plan.rejected);
         const acceptedLine =
           plan.accepted.length > 0
-            ? `${plan.accepted.length} of ${plan.rows} row(s) imported from ${file.name}. `
-            : `Nothing imported from ${file.name}. `;
-        showToast(acceptedLine + productionDropMessage(report, 4, `in ${file.name}`), 'warning', {
-          durationMs: 30000
-        });
+            ? t('production.toastImportedPartial', {
+                accepted: plan.accepted.length,
+                total: plan.rows,
+                file: file.name
+              })
+            : t('production.toastNothingImported', { file: file.name });
+        showToast(
+          `${acceptedLine} ${productionDropMessage(report, 4, t('production.dropInFile', { file: file.name }))}`,
+          'warning',
+          { durationMs: 30000 }
+        );
         return;
       }
-      showToast(`Imported ${plan.accepted.length} production record(s) from ${file.name}.`);
+      showToast(
+        t(plan.accepted.length === 1 ? 'production.toastImportedOne' : 'production.toastImportedMany', {
+          count: plan.accepted.length,
+          file: file.name
+        })
+      );
     } catch (err) {
       console.error('Production import failed:', err);
-      showToast(`Production import failed: ${err && err.message ? err.message : String(err)}`, 'error');
+      showToast(t('production.toastImportFailed', { reason: err && err.message ? err.message : String(err) }), 'error');
     }
   };
 
-  const productionProcessCount = (count) => `${count} process${count === 1 ? '' : 'es'}`;
+  const productionProcessCount = (count) =>
+    t(count === 1 ? 'production.processCountOne' : 'production.processCount', { count });
 
   const handleUpdateProductionRecord = (id, form) => {
     const original = productionRecords.find((r) => r.id === id);
@@ -3747,8 +3764,14 @@ function App() {
     const label = `${updatedRecs[0].model} ${phaseLabel(updatedRecs[0].phase)}`;
     showToast(
       identityChange.kind === 'merge'
-        ? `Updated production record for ${label} — merged with the existing record (${productionProcessCount(updatedRecs.length + identityChange.existing.length)})`
-        : `Updated production record for ${label} (${productionProcessCount(updatedRecs.length)})`
+        ? t('production.toastUpdatedMerged', {
+            label,
+            processes: productionProcessCount(updatedRecs.length + identityChange.existing.length)
+          })
+        : t('production.toastUpdated', {
+            label,
+            processes: productionProcessCount(updatedRecs.length)
+          })
     );
   };
 
@@ -3763,12 +3786,12 @@ function App() {
     setProductionRecords((prev) => prev.filter((r) => !ids.has(r.id)));
     setDeletingProdRecord(null);
     const label = `${rec.model} ${phaseLabel(rec.phase)} (${rec.config} ${rec.side})`;
-    showToast(`Deleted production record ${label}`, 'warning', {
+    showToast(t('production.toastDeleted', { label }), 'warning', {
       action: {
-        label: 'Undo',
+        label: t('ui.undo'),
         onClick: () => {
           setProductionRecords((prev) => restoreProductionRows(prev, removed));
-          showToast(`Restored production record ${label}`);
+          showToast(t('production.toastRestored', { label }));
         }
       }
     });
