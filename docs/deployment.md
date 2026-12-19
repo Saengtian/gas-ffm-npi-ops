@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@177` (as of 2026-12-18, build `49e344f`) |
+| Version | `@178` (as of 2026-12-18, build `285b460`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@178` is release @178: **Gantt baseline improvements and narrow-width fixes**. The Build Timeline adds summary-filtered late and early rows, start and finish variance counts, a bulk conflict row highlight, a clear-edits-since-baseline action, tighter meta columns, and comparison of two saved baselines with labeled Active and Compare selects. Restore baseline now restores custom row dates and uses the undo stack. Start and finish variance labels fit at narrow and normal widths, and the frozen outline cells stop sticking below 640 px so the full meta grid shows on horizontal scroll. The new labels exist in English, Thai and Japanese. Deployed from commit `5577a25` (clasp created version 178, then the deployment was updated to 178 from the same pushed code; the deployment serves 178, build `285b460`, and the pulled-back bundle matches local).
 
 `@177` is release @177: **Start variance and baseline summary**. Build Timeline outline rows now show start variance beside finish variance, and the baseline legend shows counts of late and early rows by finish date. The new text exists in English, Thai and Japanese. Deployed from commit `70713ab` (clasp created version 177, then the deployment was updated to 177 from the same pushed code; the deployment serves 177, build `49e344f`, and the pulled-back bundle matches local).
 
