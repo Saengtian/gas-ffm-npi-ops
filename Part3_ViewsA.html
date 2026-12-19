@@ -2904,14 +2904,14 @@ function BuildTimelineGanttView({
       .map(({ project, row }) => `${project.id}::${row.id}`);
     if (stageKeys.length) {
       setBulkConflictKeys(Object.fromEntries(stageKeys.map((key) => [key, 'stage'])));
-      showToast(tr('timeline.dragConflict'), 'warning');
+      showToast(toastText('timeline.dragConflict'), 'warning');
       return;
     }
     const linkKeys = bulkLinkConflictKeys(pending);
     if (linkKeys.length) {
       setBulkConflictKeys(Object.fromEntries(linkKeys.map((key) => [key, 'link'])));
       if (onDepWarn) onDepWarn();
-      else showToast(tr('ganttTask.depWarn'), 'warning');
+      else showToast(toastText('ganttTask.depWarn'), 'warning');
       return;
     }
     setBulkConflictKeys({});
@@ -4301,7 +4301,7 @@ function BuildTimelineGanttView({
                     });
                     if (!moves.length) return;
                     if (orderBad || moves.some((m) => stageMoveConflict(m.schedule, 'mbo'))) {
-                      showToast?.(tr('timeline.dragConflict'), 'warning');
+                      showToast?.(toastText('timeline.dragConflict'), 'warning');
                       return;
                     }
                     warnIfViolated();
@@ -4325,7 +4325,7 @@ function BuildTimelineGanttView({
                     schedule: shiftBuildSpanByWorkingDays(item.schedule, deltaDays)
                   }));
                   if (moves.some((m) => stageMoveConflict(m.schedule, 'mbo'))) {
-                    showToast?.(tr('timeline.dragConflict'), 'warning');
+                    showToast?.(toastText('timeline.dragConflict'), 'warning');
                     return;
                   }
                   warnIfViolated();

@@ -249,6 +249,84 @@ check('a missing or blank translation falls back to English', () => {
   });
 });
 
+check('a visible toast re-renders into the new language', () => {
+  const resolveSource = blockAfter(appSource, 'function resolveToastText(');
+  const { resolveToastText, toastText } = new Function(
+    `${resolveSource}
+const toastText = (key, params) => ({ key, params });
+return { resolveToastText, toastText };`
+  )();
+  const t = (code) => (key, params) => translateMessage(code, key, params);
+  const params = { label: 'P1' };
+  const toast = {
+    message: toastText('ganttTask.deleted', params),
+    action: { label: toastText('ui.dismissNotification') }
+  };
+  const builder = (translate) => translate('ganttTask.deleted', params);
+  const rendered = {};
+  ['en', 'th', 'ja'].forEach((code) => {
+    const tr = t(code);
+    const text = resolveToastText(toast.message, tr);
+    if (text !== translateMessage(code, 'ganttTask.deleted', params)) {
+      throw new Error(`${code} toast descriptor rendered ${JSON.stringify(text)}`);
+    }
+    const fromBuilder = resolveToastText(builder, tr);
+    if (fromBuilder !== translateMessage(code, 'ganttTask.deleted', params)) {
+      throw new Error(`${code} toast builder rendered ${JSON.stringify(fromBuilder)}`);
+    }
+    if (resolveToastText('Added dependency link', tr) !== 'Added dependency link') {
+      throw new Error('plain toast text must stay unchanged');
+    }
+    rendered[code] = { message: text, label: resolveToastText(toast.action.label, tr) };
+  });
+  if (rendered.th.message === rendered.en.message || rendered.ja.message === rendered.en.message) {
+    throw new Error('toast message did not change with the language');
+  }
+  if (rendered.th.label === rendered.en.label || rendered.ja.label === rendered.en.label) {
+    throw new Error('toast action label did not change with the language');
+  }
+  if (resolveToastText(toast.message, t('th')) === resolveToastText(toast.message, t('en'))) {
+    throw new Error('the same toast must follow a later language switch');
+  }
+});
+
+check('toast dismiss button uses translated aria-label in every language', () => {
+  if (table.en['ui.dismissNotification'] !== 'Dismiss notification') {
+    throw new Error('English dismiss label changed');
+  }
+  if (table.th['ui.dismissNotification'] === table.en['ui.dismissNotification']) {
+    throw new Error('Thai dismiss label is not translated');
+  }
+  if (table.ja['ui.dismissNotification'] === table.en['ui.dismissNotification']) {
+    throw new Error('Japanese dismiss label is not translated');
+  }
+  if (!appSource.includes("aria-label={t('ui.dismissNotification')}")) {
+    throw new Error('toast close button does not use the translated aria-label');
+  }
+  if (appSource.includes('aria-label="Dismiss notification"')) {
+    throw new Error('toast close button still hardcodes English');
+  }
+  if (
+    !appSource.includes('{resolveToastText(toast.message, t)}') ||
+    !appSource.includes('{resolveToastText(toast.action.label, t)}')
+  ) {
+    throw new Error('toast render does not translate its message and action label at render time');
+  }
+});
+
+check('toast call sites do not translate once at creation time', () => {
+  const part3 = readFileSync(join(ROOT, 'Part3_ViewsA.html'), 'utf8');
+  [
+    ['Part2_App.html', appSource],
+    ['Part3_ViewsA.html', part3]
+  ].forEach(([name, src]) => {
+    const hit = src.match(/showToast\(\s*(?:t|tr)\s*\(/);
+    if (hit) throw new Error(`${name} still builds a toast in the current language: ${hit[0]}`);
+    const labelHit = src.match(/label:\s*(?:t|tr)\s*\(\s*'ui\.(?:undo|dismissNotification)'/);
+    if (labelHit) throw new Error(`${name} still freezes a toast action label: ${labelHit[0]}`);
+  });
+});
+
 if (failures) {
   console.log(`\n${failures} language switch check(s) failed`);
   process.exit(1);

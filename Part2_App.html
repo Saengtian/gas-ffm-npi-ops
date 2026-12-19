@@ -139,7 +139,7 @@ function createToastController(options) {
       // label and callback always belong to the toast on screen.
       const action =
         options.action && typeof options.action.onClick === 'function' && options.action.label
-          ? { label: String(options.action.label), onClick: options.action.onClick }
+          ? { label: options.action.label, onClick: options.action.onClick }
           : null;
       onChange({ id, message, tone, action });
       const wait = Number(options.durationMs) > 0 ? Number(options.durationMs) : durationMs;
@@ -158,6 +158,26 @@ function createToastController(options) {
       onChange(null);
     }
   };
+}
+
+/**
+ * Toast copy is stored as a plain string, a `{ key, params }` descriptor or a
+ * function of the translator, then resolved on every render. A visible toast
+ * follows a language switch instead of staying in the language it was shown in.
+ */
+function resolveToastText(value, translate) {
+  if (typeof value === 'function') {
+    const rendered = value(translate);
+    return rendered === null || rendered === undefined ? '' : String(rendered);
+  }
+  if (value && typeof value === 'object' && value.key) {
+    return translate(value.key, value.params);
+  }
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function toastText(key, params) {
+  return { key, params };
 }
 
 /**
@@ -965,6 +985,7 @@ function App() {
   const [signOffModal, setSignOffModal] = useState(null);
   const [toast, setToast] = useState(null);
   const toastControllerRef = useRef(null);
+  const toastRef = useRef(null);
   // The Undo action runs a render or more after the save closure was built,
   // so it calls the newest restore function instead of a stale one.
   const scheduleUndoRef = useRef(null);
@@ -976,11 +997,35 @@ function App() {
     toastControllerRef.current.show(message, tone, options);
   };
 
+  // Publish the open toast's height so narrow layouts can stop a modal above it
+  // instead of letting the toast cover the modal footer or warning.
+  useEffect(() => {
+    const el = toastRef.current;
+    const root = document.documentElement;
+    if (!el) {
+      root.style.removeProperty('--toast-offset');
+      return undefined;
+    }
+    const apply = () => {
+      root.style.setProperty('--toast-offset', `${Math.ceil(el.getBoundingClientRect().height) + 24}px`);
+    };
+    apply();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => root.style.removeProperty('--toast-offset');
+    }
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--toast-offset');
+    };
+  }, [toast]);
+
   // A load that refuses rows names them and stays up until dismissed: the count
   // alone left nobody able to find the run that vanished, or repair it.
   const announceProductionDrops = (report) => {
     if (!Array.isArray(report) || report.length === 0) return;
-    showToast(productionDropMessage(report), 'warning', { durationMs: 20000 });
+    showToast((t) => productionDropMessage(report, undefined, undefined, t), 'warning', { durationMs: 20000 });
   };
 
   // ==========================================================================
@@ -3041,9 +3086,9 @@ function App() {
       });
       return normalizeGanttTaskMeta(next);
     });
-    showToast(t('ganttTask.deleted', { label }), 'success', {
+    showToast(toastText('ganttTask.deleted', { label }), 'success', {
       action: {
-        label: t('ui.undo'),
+        label: toastText('ui.undo'),
         onClick: () =>
           setGanttTaskMeta((prev) => {
             const next = { ...prev };
@@ -3098,7 +3143,7 @@ function App() {
       );
     }
     setGanttUndoCount(ganttUndoRef.current.length);
-    showToast(t('timeline.undone'), 'success');
+    showToast(toastText('timeline.undone'), 'success');
   };
 
   const handleSaveGanttBaseline = (snapshot) => {
@@ -3110,7 +3155,7 @@ function App() {
     const entry = { id, name, savedAt: next.savedAt, rows: next.rows };
     const snapshots = [...existing, entry].slice(-10);
     setGanttBaseline({ savedAt: next.savedAt, rows: next.rows, activeId: id, snapshots });
-    showToast(t('timeline.baselineSaved', { date: next.savedAt }), 'success');
+    showToast(toastText('timeline.baselineSaved', { date: next.savedAt }), 'success');
   };
 
   const handleSelectGanttBaseline = (id) => {
@@ -3151,8 +3196,8 @@ function App() {
         return next;
       });
     }
-    showToast(t('timeline.bulkMoved', { count: updates.length }), 'success', {
-      action: { label: t('ui.undo'), onClick: () => undoGanttChange() }
+    showToast(toastText('timeline.bulkMoved', { count: updates.length }), 'success', {
+      action: { label: toastText('ui.undo'), onClick: () => undoGanttChange() }
     });
   };
 
@@ -3187,9 +3232,9 @@ function App() {
       return next;
     });
     setScheduleOverrides({});
-    showToast(t('timeline.baselineRestored'), 'success', {
+    showToast(toastText('timeline.baselineRestored'), 'success', {
       action: {
-        label: t('ui.undo'),
+        label: toastText('ui.undo'),
         onClick: () => undoGanttChange()
       }
     });
@@ -3203,9 +3248,9 @@ function App() {
     const prior = ganttTaskMeta[key] || {};
     if (typeof pushGanttUndo === 'function') pushGanttUndo();
     handleSaveTaskMeta(projectId, rowId, { startIso, endIso });
-    showToast(t('ganttTask.datesAdjusted', { label: options.label || rowId }), 'success', {
+    showToast(toastText('ganttTask.datesAdjusted', { label: options.label || rowId }), 'success', {
       action: {
-        label: t('ui.undo'),
+        label: toastText('ui.undo'),
         onClick: () =>
           handleSaveTaskMeta(projectId, rowId, {
             startIso: prior.startIso || null,
@@ -3237,7 +3282,7 @@ function App() {
     });
     const dates = linkDates || {};
     const violated = ganttLinkViolation(dates.succStartIso, dates.predEndIso);
-    showToast(violated ? t('ganttTask.depWarn') : 'Added dependency link', violated ? 'warning' : 'success', {
+    showToast(violated ? toastText('ganttTask.depWarn') : 'Added dependency link', violated ? 'warning' : 'success', {
       durationMs: violated ? 20000 : undefined,
       action: {
         label: 'Undo',
@@ -3488,21 +3533,21 @@ function App() {
             }
           }
         : hasUndo
-        ? { label: t('ui.undo'), onClick: restoreDetails }
+        ? { label: toastText('ui.undo'), onClick: restoreDetails }
         : null;
-      showToast(t('ganttTask.depWarn'), 'warning', {
+      showToast(toastText('ganttTask.depWarn'), 'warning', {
         durationMs: 20000,
         ...(shiftAction ? { action: shiftAction } : {})
       });
     } else if (hasUndo || options.shifted) {
       showToast(
         options.shifted
-          ? t('ganttTask.shifted')
-          : t('ganttTask.detailsSaved', { label: target.label || target.rowId || '' }),
+          ? toastText('ganttTask.shifted')
+          : toastText('ganttTask.detailsSaved', { label: target.label || target.rowId || '' }),
         'success',
         {
           action: {
-            label: t('ui.undo'),
+            label: toastText('ui.undo'),
             onClick: options.shifted
               ? () => handleSaveTask(target, originalScheduleForm, metaPatch)
               : restoreDetails
@@ -3646,10 +3691,13 @@ function App() {
     const seen = new Set();
     for (let i = 0; i < rows.length; i += 1) {
       const key = productionLineKey(rows[i]);
-      if (seen.has(key)) return t('production.duplicateProcessInRecord');
+      if (seen.has(key)) return toastText('production.duplicateProcessInRecord');
       seen.add(key);
       const issues = productionRecordBlockingIssues(rows[i], filteredPeers, null);
-      if (issues.length > 0) return issues[0].message;
+      if (issues.length > 0) {
+        const problem = issues[0];
+        return problem.key ? toastText(problem.key, problem.params) : problem.message;
+      }
     }
     return '';
   };
@@ -3664,10 +3712,10 @@ function App() {
     setProductionRecords((prev) => [...newRecs, ...prev]);
     registerInternalFacaForRecords(newRecs);
     setNewProdRecordModalOpen(false);
-    showToast(
+    showToast((t) =>
       t('production.toastLogged', {
         label: `${newRecs[0].model} ${phaseLabel(newRecs[0].phase)}`,
-        processes: productionProcessCount(newRecs.length)
+        processes: productionProcessCount(newRecs.length, t)
       })
     );
   };
@@ -3679,7 +3727,7 @@ function App() {
     try {
       const { headers, rows } = await parseUploadedTabularFile(file);
       if (!rows || rows.length === 0) {
-        showToast(t('production.toastNoRows', { file: file.name }), 'warning');
+        showToast(toastText('production.toastNoRows', { file: file.name }), 'warning');
         return;
       }
       const plan = productionRecordImportPlan(headers, rows, {
@@ -3688,7 +3736,7 @@ function App() {
       });
       if (plan.missing.length > 0) {
         showToast(
-          t('production.toastMissingColumns', { columns: plan.missing.join(', '), file: file.name }),
+          toastText('production.toastMissingColumns', { columns: plan.missing.join(', '), file: file.name }),
           'warning',
           { durationMs: 12000 }
         );
@@ -3703,23 +3751,25 @@ function App() {
         registerInternalFacaForRecords(plan.accepted);
       }
       if (plan.rejected.length > 0) {
-        const report = productionDropReport(plan.rejected);
-        const acceptedLine =
-          plan.accepted.length > 0
-            ? t('production.toastImportedPartial', {
-                accepted: plan.accepted.length,
-                total: plan.rows,
-                file: file.name
-              })
-            : t('production.toastNothingImported', { file: file.name });
         showToast(
-          `${acceptedLine} ${productionDropMessage(report, 4, t('production.dropInFile', { file: file.name }))}`,
+          (t) => {
+            const report = productionDropReport(plan.rejected, t);
+            const acceptedLine =
+              plan.accepted.length > 0
+                ? t('production.toastImportedPartial', {
+                    accepted: plan.accepted.length,
+                    total: plan.rows,
+                    file: file.name
+                  })
+                : t('production.toastNothingImported', { file: file.name });
+            return `${acceptedLine} ${productionDropMessage(report, 4, t('production.dropInFile', { file: file.name }), t)}`;
+          },
           'warning',
           { durationMs: 30000 }
         );
         return;
       }
-      showToast(
+      showToast((t) =>
         t(plan.accepted.length === 1 ? 'production.toastImportedOne' : 'production.toastImportedMany', {
           count: plan.accepted.length,
           file: file.name
@@ -3727,12 +3777,12 @@ function App() {
       );
     } catch (err) {
       console.error('Production import failed:', err);
-      showToast(t('production.toastImportFailed', { reason: err && err.message ? err.message : String(err) }), 'error');
+      showToast(toastText('production.toastImportFailed', { reason: err && err.message ? err.message : String(err) }), 'error');
     }
   };
 
-  const productionProcessCount = (count) =>
-    t(count === 1 ? 'production.processCountOne' : 'production.processCount', { count });
+  const productionProcessCount = (count, translate = t) =>
+    (translate || t)(count === 1 ? 'production.processCountOne' : 'production.processCount', { count });
 
   const handleUpdateProductionRecord = (id, form) => {
     const original = productionRecords.find((r) => r.id === id);
@@ -3762,15 +3812,15 @@ function App() {
     registerInternalFacaForRecords(updatedRecs);
     setEditingProdRecord(null);
     const label = `${updatedRecs[0].model} ${phaseLabel(updatedRecs[0].phase)}`;
-    showToast(
+    showToast((t) =>
       identityChange.kind === 'merge'
         ? t('production.toastUpdatedMerged', {
             label,
-            processes: productionProcessCount(updatedRecs.length + identityChange.existing.length)
+            processes: productionProcessCount(updatedRecs.length + identityChange.existing.length, t)
           })
         : t('production.toastUpdated', {
             label,
-            processes: productionProcessCount(updatedRecs.length)
+            processes: productionProcessCount(updatedRecs.length, t)
           })
     );
   };
@@ -3786,12 +3836,12 @@ function App() {
     setProductionRecords((prev) => prev.filter((r) => !ids.has(r.id)));
     setDeletingProdRecord(null);
     const label = `${rec.model} ${phaseLabel(rec.phase)} (${rec.config} ${rec.side})`;
-    showToast(t('production.toastDeleted', { label }), 'warning', {
+    showToast(toastText('production.toastDeleted', { label }), 'warning', {
       action: {
-        label: t('ui.undo'),
+        label: toastText('ui.undo'),
         onClick: () => {
           setProductionRecords((prev) => restoreProductionRows(prev, removed));
-          showToast(t('production.toastRestored', { label }));
+          showToast(toastText('production.toastRestored', { label }));
         }
       }
     });
@@ -4571,7 +4621,7 @@ function App() {
     if (existing) {
       setEditingInternalFaca(existing);
       setInternalFacaPrefill(null);
-      showToast(t('internalFaca.alreadyOpen', { id: existing.facaId || existing.id }));
+      showToast(toastText('internalFaca.alreadyOpen', { id: existing.facaId || existing.id }));
     } else {
       setEditingInternalFaca(null);
       setInternalFacaPrefill(seed);
@@ -5311,7 +5361,7 @@ function App() {
 
     if (eligibleKeys.length === 0) {
       showToast(
-        t('gate.completeFirst'),
+        toastText('gate.completeFirst'),
         'warning'
       );
       return;
@@ -6280,7 +6330,7 @@ function App() {
                     onOpenTask={handleOpenTask}
                     onAddDependency={handleAddDependency}
                     onRemoveDependency={handleRemoveDependency}
-                    onDepWarn={() => showToast(t('ganttTask.depWarn'), 'warning', { durationMs: 20000 })}
+                    onDepWarn={() => showToast(toastText('ganttTask.depWarn'), 'warning', { durationMs: 20000 })}
                     ganttTaskMeta={ganttTaskMeta}
                     ganttBaseline={ganttBaseline}
                     onSaveGanttBaseline={handleSaveGanttBaseline}
@@ -7093,6 +7143,8 @@ function App() {
       {/* Toast Notification */}
       {toast && (
         <div
+          ref={toastRef}
+          data-app-toast="true"
           className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-start gap-2 max-w-md ${
             toast.tone === 'warning'
               ? 'bg-amber-950 text-amber-100 dark:text-amber-100 border-amber-800'
@@ -7104,7 +7156,7 @@ function App() {
           ) : (
             <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-400 shrink-0" />
           )}
-          <span className="whitespace-pre-line">{toast.message}</span>
+          <span className="whitespace-pre-line">{resolveToastText(toast.message, t)}</span>
           {toast.action && (
             <button
               type="button"
@@ -7115,13 +7167,13 @@ function App() {
               }}
               className="ml-1 p-1.5 rounded font-bold underline hover:text-current shrink-0"
             >
-              {toast.action.label}
+              {resolveToastText(toast.action.label, t)}
             </button>
           )}
           <button
             type="button"
             onClick={() => toastControllerRef.current.hide()}
-            aria-label="Dismiss notification"
+            aria-label={t('ui.dismissNotification')}
             className="ml-1 p-1.5 rounded text-current/70 hover:text-current shrink-0"
           >
             <X className="w-3.5 h-3.5" />

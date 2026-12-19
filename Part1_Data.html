@@ -3367,7 +3367,8 @@ function buildProductionLedgerCsv(groups) {
     'RowType', 'Date', 'Model', 'Phase', 'Config', 'Side', 'Process', 'ProcessCount',
     'Input', 'Fallout', 'Salvage', 'PlannedHours', 'DowntimeHours',
     'FPY', 'FY', 'UPH', 'EfficiencyPct',
-    'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'
+    'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt',
+    'DefectMode', 'DowntimeCategory', 'DowntimeReason', 'DefectItems', 'DowntimeEvents'
   ].join(',');
   const keyCells = (r) => [r.date, r.model, r.phase, r.config, r.side].map(csvText);
   const valueCells = (m) => [
@@ -3377,6 +3378,40 @@ function buildProductionLedgerCsv(groups) {
   ];
   const auditCells = (a) =>
     [a.loggedBy, a.loggedAt, a.updatedBy, a.updatedAt].map((value) => csvText(value || ''));
+  const detailCells = (r) => {
+    const defects = Array.isArray(r && r.defectItems) ? r.defectItems : [];
+    const events = Array.isArray(r && r.downtimeEvents) ? r.downtimeEvents : [];
+    const modes = [];
+    defects.forEach((d) => {
+      const mode = String((d && d.mode) || '').trim();
+      if (mode && !modes.includes(mode)) modes.push(mode);
+    });
+    const categories = [];
+    const reasons = [];
+    events.forEach((e) => {
+      const category = String((e && e.category) || '').trim();
+      const reason = String((e && e.reason) || '').trim();
+      if (category && !categories.includes(category)) categories.push(category);
+      if (reason && !reasons.includes(reason)) reasons.push(reason);
+    });
+    const defectItems = defects.map((d) => ({
+      mode: String((d && d.mode) || '').trim(),
+      falloutQty: Math.max(0, Number(d && d.falloutQty) || 0),
+      salvageQty: Math.max(0, Number(d && d.salvageQty) || 0)
+    }));
+    const downtimeEvents = events.map((e) => ({
+      category: String((e && e.category) || '').trim(),
+      reason: String((e && e.reason) || '').trim(),
+      durationMin: Number(e && e.durationMin) || 0
+    }));
+    return [
+      csvText(modes.join('; ')),
+      csvText(categories.join('; ')),
+      csvText(reasons.join('; ')),
+      csvText(defectItems.length > 0 ? JSON.stringify(defectItems) : ''),
+      csvText(downtimeEvents.length > 0 ? JSON.stringify(downtimeEvents) : '')
+    ];
+  };
   const lines = [header];
   (Array.isArray(groups) ? groups : []).forEach((group) => {
     const rows = group && Array.isArray(group.rows) ? group.rows : [];
@@ -3389,7 +3424,8 @@ function buildProductionLedgerCsv(groups) {
         csvText(''),
         rows.length,
         ...valueCells(sumProductionMetrics(rows)),
-        ...auditCells(productionRecordAudit(rows))
+        ...auditCells(productionRecordAudit(rows)),
+        ...detailCells(null)
       ].join(',')
     );
     rows.forEach((r) => {
@@ -3405,7 +3441,8 @@ function buildProductionLedgerCsv(groups) {
             loggedAt: r.createdAt,
             updatedBy: r.updatedBy,
             updatedAt: r.updatedAt
-          })
+          }),
+          ...detailCells(r)
         ].join(',')
       );
     });
@@ -3457,74 +3494,42 @@ function productionRecordGoodUnits(record) {
  */
 function productionRecordIssues(record, peers, ignoreId) {
   const issues = [];
+  const issue = function(field, code, severity, key, params) {
+    return { field, code, severity, key, params: params || null, message: tr(key, params) };
+  };
   const rec = record && typeof record === 'object' ? record : null;
   if (!rec) {
-    return [{
-      field: 'record',
-      code: PRODUCTION_RECORD_ISSUES.NOT_A_RECORD,
-      severity: 'block',
-      message: tr('production.issue.notRecord')
-    }];
+    return [issue('record', PRODUCTION_RECORD_ISSUES.NOT_A_RECORD, 'block', 'production.issue.notRecord')];
   }
 
   // A row with no readable date cannot be placed in any period, so a trend or a
   // range would silently ignore it. The form always carries one; an import may not.
   if (!isoDateParts(rec.date)) {
-    issues.push({
-      field: 'date',
-      code: PRODUCTION_RECORD_ISSUES.DATE_MISSING,
-      severity: 'block',
-      message: tr('production.issue.dateMissing')
-    });
+    issues.push(issue('date', PRODUCTION_RECORD_ISSUES.DATE_MISSING, 'block', 'production.issue.dateMissing'));
   }
 
   const input = Number(rec.input);
   const hasInput = isFinite(input) && input > 0;
   if (!hasInput) {
-    issues.push({
-      field: 'input',
-      code: PRODUCTION_RECORD_ISSUES.INPUT_NOT_POSITIVE,
-      severity: 'block',
-      message: tr('production.issue.inputNotPositive')
-    });
+    issues.push(issue('input', PRODUCTION_RECORD_ISSUES.INPUT_NOT_POSITIVE, 'block', 'production.issue.inputNotPositive'));
   }
 
   const plannedHr = Number(rec.plannedTimeHr);
   if (!isFinite(plannedHr) || plannedHr <= 0) {
-    issues.push({
-      field: 'plannedTimeHr',
-      code: PRODUCTION_RECORD_ISSUES.PLANNED_HOURS_MISSING,
-      severity: 'block',
-      message: tr('production.issue.plannedHoursMissing')
-    });
+    issues.push(issue('plannedTimeHr', PRODUCTION_RECORD_ISSUES.PLANNED_HOURS_MISSING, 'block', 'production.issue.plannedHoursMissing'));
   }
 
   const claimedGood = productionRecordGoodUnits(rec);
   if (claimedGood !== null && claimedGood < 0) {
-    issues.push({
-      field: 'good',
-      code: PRODUCTION_RECORD_ISSUES.GOOD_NEGATIVE,
-      severity: 'block',
-      message: tr('production.issue.goodNegative', { good: claimedGood })
-    });
+    issues.push(issue('good', PRODUCTION_RECORD_ISSUES.GOOD_NEGATIVE, 'block', 'production.issue.goodNegative', { good: claimedGood }));
   }
   if (hasInput && claimedGood !== null && claimedGood > input) {
-    issues.push({
-      field: 'good',
-      code: PRODUCTION_RECORD_ISSUES.GOOD_EXCEEDS_INPUT,
-      severity: 'block',
-      message: tr('production.issue.goodExceedsInput', { good: claimedGood, input })
-    });
+    issues.push(issue('good', PRODUCTION_RECORD_ISSUES.GOOD_EXCEEDS_INPUT, 'block', 'production.issue.goodExceedsInput', { good: claimedGood, input }));
   }
   if (hasInput && claimedGood === null) {
     const metrics = computeProductionMetrics(rec);
     if (metrics.netReject > input) {
-      issues.push({
-        field: 'defectItems',
-        code: PRODUCTION_RECORD_ISSUES.GOOD_EXCEEDS_INPUT,
-        severity: 'block',
-        message: tr('production.issue.rejectsExceedInput', { rejects: metrics.netReject, input })
-      });
+      issues.push(issue('defectItems', PRODUCTION_RECORD_ISSUES.GOOD_EXCEEDS_INPUT, 'block', 'production.issue.rejectsExceedInput', { rejects: metrics.netReject, input }));
     }
   }
 
@@ -3537,14 +3542,15 @@ function productionRecordIssues(record, peers, ignoreId) {
     const worst = negativeEvents.reduce(function(min, event) {
       return Math.min(min, Number(event.durationMin));
     }, 0);
-    issues.push({
-      field: 'downtimeEvents',
-      code: PRODUCTION_RECORD_ISSUES.DOWNTIME_NEGATIVE,
-      severity: 'clamp',
-      message: negativeEvents.length > 0
-        ? tr(negativeEvents.length === 1 ? 'production.issue.downtimeNegativeOne' : 'production.issue.downtimeNegativeMany', { worst, count: negativeEvents.length })
-        : tr('production.issue.downtimeNegativeLegacy')
-    });
+    issues.push(issue(
+      'downtimeEvents',
+      PRODUCTION_RECORD_ISSUES.DOWNTIME_NEGATIVE,
+      'clamp',
+      negativeEvents.length > 0
+        ? (negativeEvents.length === 1 ? 'production.issue.downtimeNegativeOne' : 'production.issue.downtimeNegativeMany')
+        : 'production.issue.downtimeNegativeLegacy',
+      negativeEvents.length > 0 ? { worst, count: negativeEvents.length } : null
+    ));
   }
 
   if (Array.isArray(peers)) {
@@ -3558,14 +3564,9 @@ function productionRecordIssues(record, peers, ignoreId) {
         return productionLineKey(peer) === key;
       });
       if (clash) {
-        issues.push({
-          field: 'date',
-          code: PRODUCTION_RECORD_ISSUES.DUPLICATE_LINE,
-          severity: 'block',
-          // The toast already prints "row N · day · line · station" in front of
-          // this, so the reason only says what went wrong with the row.
-          message: tr('production.issue.duplicateLine')
-        });
+        // The toast already prints "row N · day · line · station" in front of
+        // this, so the reason only says what went wrong with the row.
+        issues.push(issue('date', PRODUCTION_RECORD_ISSUES.DUPLICATE_LINE, 'block', 'production.issue.duplicateLine'));
       }
     }
   }
@@ -3620,6 +3621,8 @@ function sanitizeProductionRecords(records) {
           field: 'date',
           code: PRODUCTION_RECORD_ISSUES.DUPLICATE_LINE,
           severity: 'block',
+          key: 'production.issue.duplicateLine',
+          params: null,
           message: tr('production.issue.duplicateLine')
         });
       }
@@ -3643,7 +3646,8 @@ function sanitizeProductionRecords(records) {
  * row naming its day, line and station, plus the rule that refused it. The loader
  * used to reduce this to a count, which told nobody which run had vanished.
  */
-function productionDropReport(dropped) {
+function productionDropReport(dropped, translate) {
+  const tFn = typeof translate === 'function' ? translate : tr;
   return (Array.isArray(dropped) ? dropped : []).map(function(entry, index) {
     const record = (entry && entry.record) || {};
     const issues = entry && Array.isArray(entry.issues) ? entry.issues : [];
@@ -3657,13 +3661,18 @@ function productionDropReport(dropped) {
       lineNumber: isFinite(lineNumber) && lineNumber > 0 ? lineNumber : null,
       dateIso: String(record.date || '').slice(0, 10),
       dateText: formatMonthDay(record.date),
-      line: line || tr('production.dropUnidentifiedLine'),
-      station: String(record.station || '').trim() || tr('production.dropNoStation'),
+      line: line,
+      // Stored raw: row lines translate the station in the language on screen.
+      station: String(record.station || '').trim(),
+      // Translation keys let a visible toast follow a language switch.
+      reasonKeys: issues
+        .filter(function(issue) { return issue && issue.key; })
+        .map(function(issue) { return { key: issue.key, params: issue.params || null }; }),
       reason:
         issues
           .map(function(issue) { return issue.message; })
           .filter(Boolean)
-          .join(' ') || tr('production.dropNoReason'),
+          .join(' ') || tFn('production.dropNoReason'),
       codes: issues
         .map(function(issue) { return issue.code; })
         .filter(Boolean)
@@ -3672,43 +3681,52 @@ function productionDropReport(dropped) {
 }
 
 /** One line per refused row: `11/20 · X4152 EVT · ME11-RHS · Station A: reason`. */
-function productionDropRowLines(report, limit) {
+function productionDropRowLines(report, limit, translate) {
+  const tFn = typeof translate === 'function' ? translate : tr;
   const list = Array.isArray(report) ? report : [];
   const cap = Number(limit) > 0 ? Number(limit) : list.length;
   return list.slice(0, cap).map(function(entry) {
-    const where = entry.lineNumber ? `${tr('production.rowPrefix', { line: entry.lineNumber })} · ` : '';
-    return `${where}${entry.dateText} · ${entry.line} · ${entry.station}: ${entry.reason}`;
+    const where = entry.lineNumber ? `${tFn('production.rowPrefix', { line: entry.lineNumber })} · ` : '';
+    const rawStation = String(entry.station || '').trim();
+    const station = rawStation ? stationLabel(rawStation, tFn) : tFn('production.dropNoStation');
+    const line = entry.line || tFn('production.dropUnidentifiedLine');
+    const reason = Array.isArray(entry.reasonKeys) && entry.reasonKeys.length > 0
+      ? entry.reasonKeys.map(function(part) { return tFn(part.key, part.params); }).filter(Boolean).join(' ')
+      : (entry.reason || tFn('production.dropNoReason'));
+    return `${where}${entry.dateText} · ${line} · ${station}: ${reason}`;
   });
 }
 
 /** The toast body: the headline, then a line per row, then what was held back. */
-function productionDropMessage(report, limit, context) {
+function productionDropMessage(report, limit, context, translate) {
+  const tFn = typeof translate === 'function' ? translate : tr;
   const list = Array.isArray(report) ? report : [];
   if (list.length === 0) return '';
   const cap = Number(limit) > 0 ? Number(limit) : 4;
-  const lines = productionDropRowLines(list, cap);
+  const lines = productionDropRowLines(list, cap, tFn);
   const rest = list.length - lines.length;
-  const where = String(context || tr('production.dropOnLoad'));
+  const where = String(context || tFn('production.dropOnLoad'));
   return (
-    tr(list.length === 1 ? 'production.dropRejectedOne' : 'production.dropRejectedMany', { count: list.length, where }) +
+    tFn(list.length === 1 ? 'production.dropRejectedOne' : 'production.dropRejectedMany', { count: list.length, where }) +
     '\n' +
     lines.join('\n') +
-    (rest > 0 ? `\n${tr('production.dropMore', { count: rest })}` : '')
+    (rest > 0 ? `\n${tFn('production.dropMore', { count: rest })}` : '')
   );
 }
 
 /** The same details on one line, for the save summary the Sheet keeps on file. */
-function productionDropSummary(report, limit) {
+function productionDropSummary(report, limit, translate) {
+  const tFn = typeof translate === 'function' ? translate : tr;
   const list = Array.isArray(report) ? report : [];
   if (list.length === 0) return '';
   const cap = Number(limit) > 0 ? Number(limit) : 3;
-  const lines = productionDropRowLines(list, cap);
+  const lines = productionDropRowLines(list, cap, tFn);
   const rest = list.length - lines.length;
   return (
-    tr('production.dropSummaryHead', { count: list.length }) +
+    tFn('production.dropSummaryHead', { count: list.length }) +
     ' ' +
     lines.join(' · ') +
-    (rest > 0 ? ' · ' + tr('production.dropSummaryMore', { count: rest }) : '')
+    (rest > 0 ? ' · ' + tFn('production.dropSummaryMore', { count: rest }) : '')
   );
 }
 
@@ -4267,8 +4285,24 @@ function productionRecordImportPlan(headers, rows, options) {
     planned: findCol(['plannedhr', 'plannedtimehr', 'plannedhours', 'plannedtime', 'planned']),
     fallout: findCol(['fallout', 'falloutqty', 'ng', 'ngqty', 'rejectqty']),
     salvage: findCol(['salvage', 'salvageqty', 'rework']),
-    defect: findCol(['defectmode', 'defect', 'failuremode', 'mode'])
+    defect: null
   };
+  // Defect mode is optional. Keep it away from the Model column and from every
+  // column another field already owns, even when it needs a fuzzy match.
+  const claimedCols = new Set(Object.keys(col).map(function(key) { return col[key]; }).filter(Boolean));
+  const defectHeaders = (Array.isArray(headers) ? headers : []).filter(function(header) {
+    const normalized = String(header || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return normalized.indexOf('model') !== 0;
+  });
+  const defectCol = createColumnFinder(defectHeaders)(['defectmode', 'defect', 'failuremode', 'mode']);
+  col.defect = defectCol && !claimedCols.has(defectCol) ? defectCol : null;
+  const defectItemsCol = findCol(['defectitems', 'defectitem', 'defectdetails']);
+  const downtimeEventsCol = findCol(['downtimeevents', 'downtimeevent']);
+  const downtimeCategoryCol = findCol(['downtimecategory']);
+  const downtimeReasonCol = findCol(['downtimereason']);
+  const downtimeHoursCol = findCol(['downtimehours', 'downtimehr']);
+  const downtimeMinutesCol = findCol(['downtimeminutes', 'downtimemin']);
+  const rowTypeCol = findCol(['rowtype']);
 
   // Model and date identify the row; the quantities are what the rules judge. A
   // file missing any of these cannot describe a run, so nothing is imported.
@@ -4293,14 +4327,34 @@ function productionRecordImportPlan(headers, rows, options) {
   const text = function(value) {
     return String(value === null || value === undefined ? '' : value).trim();
   };
+  const parseJsonList = function(value) {
+    const raw = text(value);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch (error) {
+      return null;
+    }
+  };
   const stamp = Date.now().toString().slice(-6);
+  const firstLine = Number(opts.firstLine) > 0 ? Number(opts.firstLine) : 2;
+  const importRows = [];
+  dataRows.forEach(function(row, index) {
+    const values = row || {};
+    // The ledger CSV starts each record with a Record summary row. That row is
+    // not a process and must never become one, or it blocks the real row.
+    const type = rowTypeCol ? text(values[rowTypeCol]).toLowerCase() : '';
+    if (type === 'record') return;
+    importRows.push({ values: values, index: index, lineNumber: firstLine + index });
+  });
 
   const accepted = [];
   const rejected = [];
-  const firstLine = Number(opts.firstLine) > 0 ? Number(opts.firstLine) : 2;
 
-  dataRows.forEach(function(row, index) {
-    const values = row || {};
+  importRows.forEach(function(entry) {
+    const values = entry.values;
+    const index = entry.index;
     const model = text(col.model ? values[col.model] : '').toUpperCase();
     const record = {
       id: `REC-IMP-${stamp}-${index + 1}`,
@@ -4316,22 +4370,66 @@ function productionRecordImportPlan(headers, rows, options) {
       defectItems: [],
       downtimeEvents: []
     };
-    const fallout = number(col.fallout ? values[col.fallout] : 0);
-    const salvage = number(col.salvage ? values[col.salvage] : 0);
-    if (fallout > 0 || salvage > 0) {
-      record.defectItems = [{
-        id: `d-${stamp}-${index + 1}`,
-        mode: text(col.defect ? values[col.defect] : '') || 'Imported fallout',
-        falloutQty: Math.max(0, fallout),
-        salvageQty: Math.max(0, salvage)
-      }];
+
+    const defectList = defectItemsCol ? parseJsonList(values[defectItemsCol]) : null;
+    if (defectList && defectList.length > 0) {
+      record.defectItems = defectList.map(function(item, i) {
+        const d = item || {};
+        return {
+          id: `d-${stamp}-${index + 1}-${i + 1}`,
+          mode: text(d.mode) || 'Imported fallout',
+          falloutQty: Math.max(0, number(d.falloutQty)),
+          salvageQty: Math.max(0, number(d.salvageQty))
+        };
+      });
+    } else {
+      const fallout = number(col.fallout ? values[col.fallout] : 0);
+      const salvage = number(col.salvage ? values[col.salvage] : 0);
+      if (fallout > 0 || salvage > 0) {
+        record.defectItems = [{
+          id: `d-${stamp}-${index + 1}`,
+          mode: text(col.defect ? values[col.defect] : '') || 'Imported fallout',
+          falloutQty: Math.max(0, fallout),
+          salvageQty: Math.max(0, salvage)
+        }];
+      }
+    }
+
+    const downtimeList = downtimeEventsCol ? parseJsonList(values[downtimeEventsCol]) : null;
+    if (downtimeList && downtimeList.length > 0) {
+      record.downtimeEvents = downtimeList.map(function(item, i) {
+        const e = item || {};
+        return {
+          id: `dt-${stamp}-${index + 1}-${i + 1}`,
+          category: text(e.category) || DOWNTIME_CATEGORIES[0],
+          reason: text(e.reason) || 'Imported downtime',
+          durationMin: number(e.durationMin)
+        };
+      });
+    } else {
+      const hoursRaw = downtimeHoursCol ? text(values[downtimeHoursCol]) : '';
+      const minutesRaw = downtimeMinutesCol ? text(values[downtimeMinutesCol]) : '';
+      const category = text(downtimeCategoryCol ? values[downtimeCategoryCol] : '');
+      const reason = text(downtimeReasonCol ? values[downtimeReasonCol] : '');
+      const hours = hoursRaw ? number(hoursRaw) : 0;
+      const minutes = minutesRaw ? number(minutesRaw) : hours * 60;
+      if (category || reason || (minutesRaw && minutes !== 0)) {
+        record.downtimeEvents = [{
+          id: `dt-${stamp}-${index + 1}-1`,
+          category: category || DOWNTIME_CATEGORIES[0],
+          reason: reason || 'Imported downtime',
+          durationMin: minutes
+        }];
+      } else if (hoursRaw && hours !== 0) {
+        record.downtimeHr = hours;
+      }
     }
 
     const issues = productionRecordIssues(record, existing.concat(accepted), null);
     const blocking = issues.filter(function(issue) { return issue.severity !== 'clamp'; });
     if (blocking.length > 0) {
       rejected.push({
-        lineNumber: firstLine + index,
+        lineNumber: entry.lineNumber,
         record: record,
         issues: blocking,
         reason: blocking.map(function(issue) { return issue.message; }).join(' ')
@@ -4342,7 +4440,7 @@ function productionRecordImportPlan(headers, rows, options) {
     accepted.push(clampable ? clampProductionDowntime(record) : record);
   });
 
-  return { accepted: accepted, rejected: rejected, columns: col, missing: [], rows: dataRows.length };
+  return { accepted: accepted, rejected: rejected, columns: col, missing: [], rows: importRows.length };
 }
 
 // ============================================================================
@@ -13533,6 +13631,131 @@ const LANGUAGE_MESSAGES = {
     'kpi.footerPct': '; percentages are share of total and the last column is cumulative',
     'kpi.footerHc': '; the head-count saving a category takes off the line is printed beside it, and Others keeps its share',
     'kpi.footerOthers': '; the remaining {count} are grouped as Others.',
+    'deepDive.title.uph': 'Output UPH',
+    'deepDive.heading.variant': 'By variant (worst first)',
+    'deepDive.heading.model': 'By model',
+    'deepDive.heading.family': 'By product family',
+    'deepDive.heading.program': 'By program',
+    'deepDive.pareto.fpy': 'Pareto of loss — %NG by failure mode',
+    'deepDive.pareto.fy': 'Pareto of loss — %NG (net reject) by failure mode',
+    'deepDive.pareto.downtimeRate': 'Pareto of loss — %Downtime by category',
+    'deepDive.pareto.downtime': 'Pareto of loss — downtime by category',
+    'deepDive.pareto.claims': 'Pareto of loss — DPPM by issue',
+    'deepDive.pareto.saving': '% contribution by category',
+    'deepDive.pareto.mih': 'Gates still open on lines not yet shipped to MIH',
+    'deepDive.trendHeading.mih': 'Trend — cumulative G8 sign-offs (gate context)',
+    'deepDive.trendHeading.default': 'Trend',
+    'deepDive.thin.quality': 'Hollow dashed points are thin samples — under 500 pcs or a single run. Read them as directional, not as a yield trend.',
+    'deepDive.thin.uph': 'Hollow dashed points are thin samples — under 500 pcs or a single run. Read them as directional, not as a pace trend.',
+    'deepDive.thin.claims': 'Hollow dashed points are single-claim buckets — one issue is not a trend.',
+    'deepDive.thin.mih': 'Hollow dashed points add a single line — treat them as directional.',
+    'deepDive.notice.saving': 'Cost-saving records carry no dated history — the KPI is an annual run-rate projection. Use the family and category breakdowns below.',
+    'deepDive.empty.claims': 'No claims in this range.',
+    'deepDive.empty.mih': 'No G8 FATP MIH sign-off recorded yet — the trend starts at the first signed MIH dossier.',
+    'deepDive.empty.range': 'No dated points in this period — widen the range or wait for the next run.',
+    'deepDive.empty.rangeVariant': 'No dated points for this variant in this period — widen the range or wait for the next run.',
+    'deepDive.noRecords': 'No records in this range.',
+    'deepDive.rate.ng': 'NG',
+    'deepDive.rate.ngNet': 'NG (net)',
+    'deepDive.rate.downtime': 'Downtime',
+    'deepDive.rate.dppm': 'DPPM',
+    'deepDive.rate.contribution': 'contribution',
+    'deepDive.unit.pcs': 'pcs',
+    'deepDive.unit.min': 'min',
+    'deepDive.unit.ngPcs': 'ng pcs',
+    'deepDive.unit.thb': 'THB',
+    'deepDive.unit.percent': '%',
+    'deepDive.unit.uph': ' pcs/h',
+    'deepDive.unit.lines': ' lines',
+    'deepDive.unit.line': ' line',
+    'deepDive.unit.linesPareto': 'lines',
+    'deepDive.meta.runPoint': '{date} · {input} pcs',
+    'deepDive.meta.runs': '{input} pcs · {runs} runs',
+    'deepDive.meta.runsOne': '{input} pcs · 1 run',
+    'deepDive.meta.claimsGroup': '{count} claims',
+    'deepDive.meta.claimsGroupOne': '{count} claim',
+    'deepDive.meta.claimRun': '{date} · {model} · running total',
+    'deepDive.meta.claimFallback': 'claim',
+    'deepDive.meta.approvalRun': '{date} · approval {n}',
+    'deepDive.meta.linesGroup': '+{count} lines',
+    'deepDive.meta.linesGroupOne': '+1 line',
+    'deepDive.meta.claimsOfTotal': '{pct}% of claims',
+    'deepDive.meta.savingOfTarget': '{pct}% of target',
+    'deepDive.meta.mihAchieved': '{approved}/{total} · achieved',
+    'deepDive.meta.mihOpen': '{approved}/{total} · open',
+    'deepDive.scope.runs': 'Active scope · {runs} runs · {range}',
+    'deepDive.scope.runsOne': 'Active scope · 1 run · {range}',
+    'deepDive.scope.customerClaims': 'customer claims',
+    'deepDive.scope.savings': '{count} initiatives tagged FY{fy} · annual run-rate',
+    'deepDive.scope.mihDue': 'FY{fy} · {onTime}/{due} due lines shipped on time · {forecast}',
+    'deepDive.scope.mihNoDue': 'FY{fy} · no lines due yet{next} · {forecast}',
+    'deepDive.scope.mihNext': ' · next {next}',
+    'deepDive.scope.mihForecast': '{shipped}/{tracked} lines shipped in full',
+    'deepDive.grain.day': 'Daily',
+    'deepDive.grain.week': 'Weekly',
+    'deepDive.grain.month': 'Monthly',
+    'deepDive.grain.run': 'Run order',
+    'deepDive.weekOf': 'w/c {date}',
+    'deepDive.col.date': 'Date',
+    'deepDive.col.model': 'Model',
+    'deepDive.col.phase': 'Phase',
+    'deepDive.col.config': 'Config',
+    'deepDive.col.station': 'Station',
+    'deepDive.col.side': 'Side',
+    'deepDive.col.input': 'Input',
+    'deepDive.col.ng': 'NG',
+    'deepDive.col.kpi': 'KPI',
+    'deepDive.col.issue': 'Issue',
+    'deepDive.col.category': 'Category',
+    'deepDive.col.ngQty': 'NG qty',
+    'deepDive.col.approved': 'Approved',
+    'deepDive.col.line': 'Line',
+    'deepDive.col.gate': 'Gate',
+    'deepDive.others': 'Others ({count} {noun})',
+    'deepDive.noun.modes': 'failure modes',
+    'deepDive.noun.categories': 'categories',
+    'deepDive.noun.issues': 'issues',
+    'deepDive.noun.gates': 'gates',
+    'deepDive.noun.items': 'items',
+    'deepDive.clearVariant': 'Clear variant scope',
+    'deepDive.scopeToVariant': 'Scope the deep dive to {label}',
+    'deepDive.showRecordsFor': 'Show the production records behind {label}',
+    'deepDive.othersTip': 'Others is a group of smaller contributors; its bar uses the same scale as the other rows',
+    'deepDive.targetLabel': 'target',
+    'deepDive.chartAria': 'KPI trend chart, {count} points from {first} to {last}. Use Tab to step through each point.',
+    'deepDive.chartAriaOne': 'KPI trend chart, 1 point from {first}. Use Tab to step through each point.',
+    'deepDive.chartAriaHint': ' Enter opens the rows behind a point.',
+    'deepDive.pointLabelThin': ' (thin sample)',
+    'deepDive.rowsBehind': '{label} · {count} rows',
+    'deepDive.rowsBehindOne': '{label} · 1 row',
+    'deepDive.unclassified': 'Unclassified',
+    'deepDive.notStarted': 'Not started',
+    'deepDive.eff.actualUph': 'Actual UPH',
+    'deepDive.eff.actualUphSub': 'net good ÷ planned hr',
+    'deepDive.eff.runUph': 'Run-rate UPH',
+    'deepDive.eff.runUphSub': 'input ÷ run hr',
+    'deepDive.eff.cycleTime': 'Cycle time',
+    'deepDive.eff.runRate': 'run rate {sec} s',
+    'deepDive.eff.ctLoss': 'Downtime CT cost',
+    'deepDive.eff.ctLossSub': 'lost per good unit',
+    'deepDive.eff.lineBalance': 'Line balance',
+    'deepDive.eff.singleLine': 'single line in scope',
+    'deepDive.eff.bottleneck': 'bottleneck {label}',
+    'deepDive.eff.sec': '{sec} s',
+    'deepDive.eff.best': 'best',
+    'deepDive.eff.cycleNote': 'Cycle time = planned hours × 3,600 ÷ net good units for {label}.',
+    'deepDive.eff.cycleNoteMany': 'Cycle time = planned hours × 3,600 ÷ net good units, across {lines} lines. The bottleneck ({label}) sets the pace at {maxCt} s/unit against {minCt} s/unit on the fastest line; perfect levelling of the same work would lift output by about +{gain}% at the same planned hours.',
+    'deepDive.range.start': 'Start',
+    'deepDive.range.today': 'Today',
+    'deepDive.range.allDates': 'All dates',
+    'deepDive.printTitle': '{title} · Deep Dive',
+    'deepDive.printFooter': '{title} deep dive · {scope} · printed {at} · {build}',
+    'deepDive.subtitle': '{title} · trend, the worst variants, and the drivers behind the loss in the active scope',
+    'deepDive.targetValue': 'Target {value}',
+    'deepDive.noFixedTarget': 'No fixed target',
+    'deepDive.noFixedTargetLower': 'no fixed target',
+    'deepDive.variantTarget': '{variant} · Target {value}',
+    'deepDive.variantNoTarget': '{variant} · no fixed target',
     'overview.configSideLines': '{count} config/side lines',
     'overview.notIdentified': '{count} not identified',
     'overview.provisionalExcluded': '{count} provisional excluded',
@@ -13683,6 +13906,7 @@ const LANGUAGE_MESSAGES = {
     'ui.undo': 'Undo',
     'ui.close': 'Close',
     'ui.closeDialog': 'Close dialog',
+    'ui.dismissNotification': 'Dismiss notification',
     'ui.add': 'Add',
     'ui.edit': 'Edit',
     'ui.delete': 'Delete',
@@ -14630,8 +14854,8 @@ const LANGUAGE_MESSAGES = {
     'production.deleteConfirm': 'ลบบันทึกการผลิตนี้และกระบวนการทั้งหมดออกจากบัญชีอย่างถาวรหรือไม่? ยอดรวมถ่วงน้ำหนัก FPY, FY, UPH และประสิทธิภาพจะคำนวณใหม่ทันที',
     'production.inputValue': 'อินพุต {input}',
     'production.issue.notRecord': 'ข้อมูลบันทึกไม่ถูกต้อง',
-    'production.issue.dateMissing': 'ไม่มีวันที่ผลิตหรือวันที่ไม่ถูกต้อง — แนวโน้มและช่วงเวลาทั้งหมดอ้างอิงจากวันนี้',
-    'production.issue.inputNotPositive': 'จำนวนอินพุตต้องเป็นจำนวนเต็มที่มากกว่าศูนย์ — อัตราผลตอบแทนทุกตัวหารด้วยค่านี้',
+    'production.issue.dateMissing': 'ไม่มีวันที่ผลิตหรือวันที่ไม่ถูกต้อง — แนวโน้มและช่วงเวลาทั้งหมดอ้างอิงจากวันที่นี้',
+    'production.issue.inputNotPositive': 'จำนวนอินพุตต้องเป็นจำนวนเต็มที่มากกว่าศูนย์ — อัตราผลได้ทุกตัวหารด้วยค่านี้',
     'production.issue.plannedHoursMissing': 'เวลาตามแผนต้องมากกว่าศูนย์ — UPH และประสิทธิภาพหารด้วยค่านี้',
     'production.issue.goodNegative': 'จำนวนดีต้องไม่เป็นค่าลบ ({good})',
     'production.issue.goodExceedsInput': 'จำนวนดี ({good}) ต้องไม่เกินอินพุต ({input})',
@@ -14646,8 +14870,8 @@ const LANGUAGE_MESSAGES = {
     'production.rowPrefix': 'แถว {line}',
     'production.dropOnLoad': 'เมื่อโหลด',
     'production.dropInFile': 'ใน {file}',
-    'production.dropRejectedOne': 'ปฏิเสธ {count} แถวการผลิต {where} — ไม่นำไปคำนวณ KPI ใดๆ:',
-    'production.dropRejectedMany': 'ปฏิเสธ {count} แถวการผลิต {where} — ไม่นำไปคำนวณ KPI ใดๆ:',
+    'production.dropRejectedOne': 'ปฏิเสธ {count} แถว{where} — ไม่นำไปคำนวณ KPI ใดๆ:',
+    'production.dropRejectedMany': 'ปฏิเสธ {count} แถว{where} — ไม่นำไปคำนวณ KPI ใดๆ:',
     'production.dropMore': '…และอีก {count} รายการ',
     'production.dropSummaryHead': 'ตัดทิ้งระเบียนการผลิตที่ไม่ถูกต้อง {count} รายการ:',
     'production.dropSummaryMore': '+อีก {count} รายการ',
@@ -14657,7 +14881,7 @@ const LANGUAGE_MESSAGES = {
     'production.toastImportedMany': 'นำเข้าบันทึกการผลิต {count} รายการจาก {file}',
     'production.toastNoRows': 'ไม่พบแถวการผลิตใน {file}',
     'production.toastMissingColumns': 'ไม่พบคอลัมน์ {columns} ใน {file} — ไม่มีการนำเข้า',
-    'production.toastImportedPartial': 'นำเข้า {accepted} จาก {total} แถวจาก {file}',
+    'production.toastImportedPartial': 'นำเข้า {accepted} จาก {total} แถวใน {file}',
     'production.toastNothingImported': 'ไม่ได้นำเข้าจาก {file}',
     'production.toastImportFailed': 'การนำเข้าข้อมูลการผลิตล้มเหลว: {reason}',
     'production.toastUpdated': 'อัปเดตบันทึกการผลิตสำหรับ {label} ({processes})',
@@ -14847,6 +15071,131 @@ const LANGUAGE_MESSAGES = {
     'kpi.footerPct': '; เปอร์เซ็นต์คือสัดส่วนของทั้งหมด และคอลัมน์สุดท้ายคือสะสม',
     'kpi.footerHc': '; จำนวน HC ที่หมวดนั้นลดได้จากไลน์จะพิมพ์ข้าง ๆ และ Others ยังคงสัดส่วนไว้',
     'kpi.footerOthers': '; อีก {count} รายการที่เหลือถูกรวมเป็น Others',
+    'deepDive.title.uph': 'UPH ผลผลิต',
+    'deepDive.heading.variant': 'ตามรุ่น (แย่ที่สุดก่อน)',
+    'deepDive.heading.model': 'ตามโมเดล',
+    'deepDive.heading.family': 'ตามกลุ่มผลิตภัณฑ์',
+    'deepDive.heading.program': 'ตามโปรแกรม',
+    'deepDive.pareto.fpy': 'พาเรโตการสูญเสีย — %NG ตามโหมดข้อบกพร่อง',
+    'deepDive.pareto.fy': 'พาเรโตการสูญเสีย — %NG (ของเสียสุทธิ) ตามโหมดข้อบกพร่อง',
+    'deepDive.pareto.downtimeRate': 'พาเรโตการสูญเสีย — %เวลาหยุดตามหมวด',
+    'deepDive.pareto.downtime': 'พาเรโตการสูญเสีย — เวลาหยุดตามหมวด',
+    'deepDive.pareto.claims': 'พาเรโตการสูญเสีย — DPPM ตามปัญหา',
+    'deepDive.pareto.saving': '% การมีส่วนร่วมตามหมวด',
+    'deepDive.pareto.mih': 'เกตที่ยังเปิดอยู่บนไลน์ที่ยังไม่ส่งถึง MIH',
+    'deepDive.trendHeading.mih': 'แนวโน้ม — การลงนาม G8 สะสม (บริบทเกต)',
+    'deepDive.trendHeading.default': 'แนวโน้ม',
+    'deepDive.thin.quality': 'จุดเส้นประกลวงคือตัวอย่างบางส่วน — ต่ำกว่า 500 ชิ้นหรือมีเพียงรอบเดียว ใช้ดูทิศทางเท่านั้น ไม่ใช่แนวโน้มผลได้',
+    'deepDive.thin.uph': 'จุดเส้นประกลวงคือตัวอย่างบางส่วน — ต่ำกว่า 500 ชิ้นหรือมีเพียงรอบเดียว ใช้ดูทิศทางเท่านั้น ไม่ใช่แนวโน้มความเร็ว',
+    'deepDive.thin.claims': 'จุดเส้นประกลวงคือกลุ่มที่มีข้อเรียกร้องเพียงรายการเดียว — ปัญหาเดียวไม่ใช่แนวโน้ม',
+    'deepDive.thin.mih': 'จุดเส้นประกลวงเพิ่มเพียงไลน์เดียว — ใช้ดูทิศทางเท่านั้น',
+    'deepDive.notice.saving': 'บันทึกการประหยัดต้นทุนไม่มีประวัติตามวันที่ — KPI นี้เป็นการคาดการณ์อัตราต่อปี ใช้การแบ่งตามกลุ่มผลิตภัณฑ์และหมวดด้านล่าง',
+    'deepDive.empty.claims': 'ไม่มีข้อเรียกร้องในช่วงนี้',
+    'deepDive.empty.mih': 'ยังไม่มีการลงนาม G8 FATP MIH — แนวโน้มจะเริ่มที่เอกสาร MIH ที่ลงนามฉบับแรก',
+    'deepDive.empty.range': 'ไม่มีจุดที่มีวันที่ในช่วงนี้ — ขยายช่วงเวลาหรือรอรอบถัดไป',
+    'deepDive.empty.rangeVariant': 'ไม่มีจุดที่มีวันที่สำหรับรุ่นนี้ในช่วงนี้ — ขยายช่วงเวลาหรือรอรอบถัดไป',
+    'deepDive.noRecords': 'ไม่มีบันทึกในช่วงนี้',
+    'deepDive.rate.ng': 'NG',
+    'deepDive.rate.ngNet': 'NG (สุทธิ)',
+    'deepDive.rate.downtime': 'เวลาหยุด',
+    'deepDive.rate.dppm': 'DPPM',
+    'deepDive.rate.contribution': 'การมีส่วนร่วม',
+    'deepDive.unit.pcs': 'ชิ้น',
+    'deepDive.unit.min': 'นาที',
+    'deepDive.unit.ngPcs': 'ชิ้น NG',
+    'deepDive.unit.thb': 'THB',
+    'deepDive.unit.percent': '%',
+    'deepDive.unit.uph': ' ชิ้น/ชม.',
+    'deepDive.unit.lines': ' ไลน์',
+    'deepDive.unit.line': ' ไลน์',
+    'deepDive.unit.linesPareto': 'ไลน์',
+    'deepDive.meta.runPoint': '{date} · {input} ชิ้น',
+    'deepDive.meta.runs': '{input} ชิ้น · {runs} รอบ',
+    'deepDive.meta.runsOne': '{input} ชิ้น · 1 รอบ',
+    'deepDive.meta.claimsGroup': '{count} ข้อเรียกร้อง',
+    'deepDive.meta.claimsGroupOne': '{count} ข้อเรียกร้อง',
+    'deepDive.meta.claimRun': '{date} · {model} · ยอดสะสม',
+    'deepDive.meta.claimFallback': 'ข้อเรียกร้อง',
+    'deepDive.meta.approvalRun': '{date} · อนุมัติ {n}',
+    'deepDive.meta.linesGroup': '+{count} ไลน์',
+    'deepDive.meta.linesGroupOne': '+1 ไลน์',
+    'deepDive.meta.claimsOfTotal': '{pct}% ของข้อเรียกร้อง',
+    'deepDive.meta.savingOfTarget': '{pct}% ของเป้าหมาย',
+    'deepDive.meta.mihAchieved': '{approved}/{total} · สำเร็จ',
+    'deepDive.meta.mihOpen': '{approved}/{total} · ยังเปิด',
+    'deepDive.scope.runs': 'ขอบเขตที่ใช้งาน · {runs} รอบ · {range}',
+    'deepDive.scope.runsOne': 'ขอบเขตที่ใช้งาน · 1 รอบ · {range}',
+    'deepDive.scope.customerClaims': 'ข้อเรียกร้องลูกค้า',
+    'deepDive.scope.savings': '{count} โครงการที่ติดแท็ก FY{fy} · อัตราต่อปี',
+    'deepDive.scope.mihDue': 'FY{fy} · ไลน์ครบกำหนด {onTime}/{due} ส่งตรงเวลา · {forecast}',
+    'deepDive.scope.mihNoDue': 'FY{fy} · ยังไม่มีไลน์ครบกำหนด{next} · {forecast}',
+    'deepDive.scope.mihNext': ' · ถัดไป {next}',
+    'deepDive.scope.mihForecast': '{shipped}/{tracked} ไลน์ส่งครบ',
+    'deepDive.grain.day': 'รายวัน',
+    'deepDive.grain.week': 'รายสัปดาห์',
+    'deepDive.grain.month': 'รายเดือน',
+    'deepDive.grain.run': 'ตามลำดับรอบ',
+    'deepDive.weekOf': 'สัปดาห์เริ่ม {date}',
+    'deepDive.col.date': 'วันที่',
+    'deepDive.col.model': 'โมเดล',
+    'deepDive.col.phase': 'เฟส',
+    'deepDive.col.config': 'คอนฟิก',
+    'deepDive.col.station': 'สถานี',
+    'deepDive.col.side': 'ด้าน',
+    'deepDive.col.input': 'อินพุต',
+    'deepDive.col.ng': 'NG',
+    'deepDive.col.kpi': 'KPI',
+    'deepDive.col.issue': 'ปัญหา',
+    'deepDive.col.category': 'หมวด',
+    'deepDive.col.ngQty': 'จำนวน NG',
+    'deepDive.col.approved': 'อนุมัติ',
+    'deepDive.col.line': 'ไลน์',
+    'deepDive.col.gate': 'เกต',
+    'deepDive.others': 'อื่น ๆ ({count} {noun})',
+    'deepDive.noun.modes': 'โหมดข้อบกพร่อง',
+    'deepDive.noun.categories': 'หมวด',
+    'deepDive.noun.issues': 'ปัญหา',
+    'deepDive.noun.gates': 'เกต',
+    'deepDive.noun.items': 'รายการ',
+    'deepDive.clearVariant': 'ล้างขอบเขตตามรุ่น',
+    'deepDive.scopeToVariant': 'จำกัดขอบเขตการเจาะลึกไปที่ {label}',
+    'deepDive.showRecordsFor': 'แสดงบันทึกการผลิตเบื้องหลัง {label}',
+    'deepDive.othersTip': 'Others คือกลุ่มของผู้มีส่วนร่วมรายย่อย แถบใช้สเกลเดียวกับแถวอื่น',
+    'deepDive.targetLabel': 'เป้าหมาย',
+    'deepDive.chartAria': 'กราฟแนวโน้ม KPI จำนวน {count} จุดจาก {first} ถึง {last} ใช้ Tab เพื่อเลื่อนดูแต่ละจุด',
+    'deepDive.chartAriaOne': 'กราฟแนวโน้ม KPI จำนวน 1 จุดที่ {first} ใช้ Tab เพื่อเลื่อนดูแต่ละจุด',
+    'deepDive.chartAriaHint': ' กด Enter เพื่อเปิดแถวเบื้องหลังจุด',
+    'deepDive.pointLabelThin': ' (ตัวอย่างบางส่วน)',
+    'deepDive.rowsBehind': '{label} · {count} แถว',
+    'deepDive.rowsBehindOne': '{label} · 1 แถว',
+    'deepDive.unclassified': 'ไม่จำแนก',
+    'deepDive.notStarted': 'ยังไม่เริ่ม',
+    'deepDive.eff.actualUph': 'UPH จริง',
+    'deepDive.eff.actualUphSub': 'ของดีสุทธิ ÷ ชม. วางแผน',
+    'deepDive.eff.runUph': 'UPH อัตรารอบ',
+    'deepDive.eff.runUphSub': 'อินพุต ÷ ชม. ที่รัน',
+    'deepDive.eff.cycleTime': 'รอบเวลา',
+    'deepDive.eff.runRate': 'อัตรารอบ {sec} วินาที',
+    'deepDive.eff.ctLoss': 'ต้นทุนเวลาหยุดต่อรอบ',
+    'deepDive.eff.ctLossSub': 'ที่เสียต่อหน่วยดี',
+    'deepDive.eff.lineBalance': 'สมดุลไลน์',
+    'deepDive.eff.singleLine': 'ขอบเขตมีไลน์เดียว',
+    'deepDive.eff.bottleneck': 'คอขวด {label}',
+    'deepDive.eff.sec': '{sec} วินาที',
+    'deepDive.eff.best': 'ดีที่สุด',
+    'deepDive.eff.cycleNote': 'รอบเวลา = ชม. วางแผน × 3,600 ÷ หน่วยดีสุทธิสำหรับ {label}',
+    'deepDive.eff.cycleNoteMany': 'รอบเวลา = ชม. วางแผน × 3,600 ÷ หน่วยดีสุทธิ รวม {lines} ไลน์ คอขวด ({label}) กำหนดจังหวะที่ {maxCt} วินาที/หน่วย เทียบกับ {minCt} วินาที/หน่วยบนไลน์ที่เร็วที่สุด การปรับสมดุลงานเดียวกันอย่างสมบูรณ์จะเพิ่มผลผลิตประมาณ +{gain}% ภายในชม. วางแผนเท่าเดิม',
+    'deepDive.range.start': 'เริ่ม',
+    'deepDive.range.today': 'วันนี้',
+    'deepDive.range.allDates': 'ทุกวันที่',
+    'deepDive.printTitle': '{title} · การเจาะลึก',
+    'deepDive.printFooter': '{title} การเจาะลึก · {scope} · พิมพ์เมื่อ {at} · {build}',
+    'deepDive.subtitle': '{title} · แนวโน้ม รุ่นที่แย่ที่สุด และปัจจัยเบื้องหลังการสูญเสียในขอบเขตที่ใช้งาน',
+    'deepDive.targetValue': 'เป้าหมาย {value}',
+    'deepDive.noFixedTarget': 'ไม่มีเป้าหมายคงที่',
+    'deepDive.noFixedTargetLower': 'ไม่มีเป้าหมายคงที่',
+    'deepDive.variantTarget': '{variant} · เป้าหมาย {value}',
+    'deepDive.variantNoTarget': '{variant} · ไม่มีเป้าหมายคงที่',
     'overview.configSideLines': '{count} ไลน์คอนฟิก/ด้าน',
     'overview.notIdentified': 'ระบุไม่ได้ {count} รายการ',
     'overview.provisionalExcluded': 'ไม่นับรวมชั่วคราว {count} รายการ',
@@ -14997,6 +15346,7 @@ const LANGUAGE_MESSAGES = {
     'ui.undo': 'เลิกทำ',
     'ui.close': 'ปิด',
     'ui.closeDialog': 'ปิดกล่องโต้ตอบ',
+    'ui.dismissNotification': 'ปิดการแจ้งเตือน',
     'ui.add': 'เพิ่ม',
     'ui.edit': 'แก้ไข',
     'ui.delete': 'ลบ',
@@ -15953,15 +16303,15 @@ const LANGUAGE_MESSAGES = {
     'production.issue.downtimeNegativeOne': '停止時間は負の値にできません（1 件のイベントで {worst} 分）。0 として扱いました。',
     'production.issue.downtimeNegativeMany': '停止時間は負の値にできません（{count} 件のイベントで {worst} 分）。0 として扱いました。',
     'production.issue.downtimeNegativeLegacy': '停止時間は負の値にできません。0 として扱いました。',
-    'production.issue.duplicateLine': 'この工程は同じ日付・モデル・フェーズ・構成・側面ですでに記録されています。',
+    'production.issue.duplicateLine': 'この工程は同じ日付・モデル・フェーズ・構成・側の組み合わせですでに記録されています。',
     'production.dropUnidentifiedLine': '不明なライン',
     'production.dropNoStation': '工程なし',
     'production.dropNoReason': 'この行を読み取れませんでした',
     'production.rowPrefix': '行 {line}',
     'production.dropOnLoad': '読み込み時',
     'production.dropInFile': '{file} 内',
-    'production.dropRejectedOne': '生産行 {count} 件を {where} で拒否しました。すべての KPI から除外します:',
-    'production.dropRejectedMany': '生産行 {count} 件を {where} で拒否しました。すべての KPI から除外します:',
+    'production.dropRejectedOne': '{where}、生産行 {count} 件を拒否しました。すべての KPI から除外します:',
+    'production.dropRejectedMany': '{where}、生産行 {count} 件を拒否しました。すべての KPI から除外します:',
     'production.dropMore': '…ほか {count} 件',
     'production.dropSummaryHead': '無効な生産記録を {count} 件破棄しました:',
     'production.dropSummaryMore': 'ほか +{count} 件',
@@ -16161,6 +16511,131 @@ const LANGUAGE_MESSAGES = {
     'kpi.footerPct': '；割合は全体に対するシェア、最終列は累積です',
     'kpi.footerHc': '；カテゴリがラインから削減するHCは横に表示され、Others はシェアを保持します',
     'kpi.footerOthers': '；残り {count} 件は Others にまとめています。',
+    'deepDive.title.uph': '出力UPH',
+    'deepDive.heading.variant': 'バリエーション別（ワースト順）',
+    'deepDive.heading.model': 'モデル別',
+    'deepDive.heading.family': '製品ファミリー別',
+    'deepDive.heading.program': 'プログラム別',
+    'deepDive.pareto.fpy': 'ロス要因のパレート — 不具合モード別 %NG',
+    'deepDive.pareto.fy': 'ロス要因のパレート — 不具合モード別 %NG（純不良）',
+    'deepDive.pareto.downtimeRate': 'ロス要因のパレート — カテゴリ別 %停止時間',
+    'deepDive.pareto.downtime': 'ロス要因のパレート — カテゴリ別の停止時間',
+    'deepDive.pareto.claims': 'ロス要因のパレート — 問題別 DPPM',
+    'deepDive.pareto.saving': 'カテゴリ別の寄与率（%）',
+    'deepDive.pareto.mih': 'MIH未出荷ラインで未完了のゲート',
+    'deepDive.trendHeading.mih': 'トレンド — G8承認の累積（ゲート状況）',
+    'deepDive.trendHeading.default': 'トレンド',
+    'deepDive.thin.quality': '中抜きの破線ポイントはサンプルが少ない点です — 500 個未満または 1 回の実行のみ。歩留まりのトレンドではなく方向性の目安として扱ってください。',
+    'deepDive.thin.uph': '中抜きの破線ポイントはサンプルが少ない点です — 500 個未満または 1 回の実行のみ。ペースのトレンドではなく方向性の目安として扱ってください。',
+    'deepDive.thin.claims': '中抜きの破線ポイントはクレーム 1 件だけの集計です — 1 件の問題はトレンドではありません。',
+    'deepDive.thin.mih': '中抜きの破線ポイントはライン 1 本分の追加です — 方向性の目安として扱ってください。',
+    'deepDive.notice.saving': 'コスト削減の記録には日付履歴がありません — この KPI は年間ランレートの見込み値です。下の製品ファミリー別・カテゴリ別の内訳をご覧ください。',
+    'deepDive.empty.claims': 'この範囲にクレームはありません。',
+    'deepDive.empty.mih': 'G8 FATP MIH の承認はまだ記録されていません — 最初の MIH 承認書類からトレンドが始まります。',
+    'deepDive.empty.range': 'この期間に日付のあるポイントはありません — 期間を広げるか、次の実行をお待ちください。',
+    'deepDive.empty.rangeVariant': 'この期間にこのバリエーションの日付のあるポイントはありません — 期間を広げるか、次の実行をお待ちください。',
+    'deepDive.noRecords': 'この範囲に記録はありません。',
+    'deepDive.rate.ng': 'NG',
+    'deepDive.rate.ngNet': 'NG（純不良）',
+    'deepDive.rate.downtime': '停止時間',
+    'deepDive.rate.dppm': 'DPPM',
+    'deepDive.rate.contribution': '寄与率',
+    'deepDive.unit.pcs': '個',
+    'deepDive.unit.min': '分',
+    'deepDive.unit.ngPcs': 'NG 個',
+    'deepDive.unit.thb': 'THB',
+    'deepDive.unit.percent': '%',
+    'deepDive.unit.uph': ' 個/h',
+    'deepDive.unit.lines': ' ライン',
+    'deepDive.unit.line': ' ライン',
+    'deepDive.unit.linesPareto': 'ライン',
+    'deepDive.meta.runPoint': '{date} · {input} 個',
+    'deepDive.meta.runs': '{input} 個 · {runs} 回',
+    'deepDive.meta.runsOne': '{input} 個 · 1 回',
+    'deepDive.meta.claimsGroup': 'クレーム {count} 件',
+    'deepDive.meta.claimsGroupOne': 'クレーム {count} 件',
+    'deepDive.meta.claimRun': '{date} · {model} · 累計',
+    'deepDive.meta.claimFallback': 'クレーム',
+    'deepDive.meta.approvalRun': '{date} · 承認 {n}',
+    'deepDive.meta.linesGroup': '+{count} ライン',
+    'deepDive.meta.linesGroupOne': '+1 ライン',
+    'deepDive.meta.claimsOfTotal': 'クレームの {pct}%',
+    'deepDive.meta.savingOfTarget': '目標の {pct}%',
+    'deepDive.meta.mihAchieved': '{approved}/{total} · 達成',
+    'deepDive.meta.mihOpen': '{approved}/{total} · 未完了',
+    'deepDive.scope.runs': '有効スコープ · {runs} 回 · {range}',
+    'deepDive.scope.runsOne': '有効スコープ · 1 回 · {range}',
+    'deepDive.scope.customerClaims': '顧客クレーム',
+    'deepDive.scope.savings': 'FY{fy} タグ付きの取り組み {count} 件 · 年間ランレート',
+    'deepDive.scope.mihDue': 'FY{fy} · 期限到来ライン {onTime}/{due} が出荷完了 · {forecast}',
+    'deepDive.scope.mihNoDue': 'FY{fy} · 期限到来ラインはまだありません{next} · {forecast}',
+    'deepDive.scope.mihNext': ' · 次回 {next}',
+    'deepDive.scope.mihForecast': '{shipped}/{tracked} ラインが出荷完了',
+    'deepDive.grain.day': '日別',
+    'deepDive.grain.week': '週別',
+    'deepDive.grain.month': '月別',
+    'deepDive.grain.run': '実行順',
+    'deepDive.weekOf': '週開始 {date}',
+    'deepDive.col.date': '日付',
+    'deepDive.col.model': 'モデル',
+    'deepDive.col.phase': 'フェーズ',
+    'deepDive.col.config': 'コンフィグ',
+    'deepDive.col.station': '工程',
+    'deepDive.col.side': 'サイド',
+    'deepDive.col.input': '投入',
+    'deepDive.col.ng': 'NG',
+    'deepDive.col.kpi': 'KPI',
+    'deepDive.col.issue': '問題',
+    'deepDive.col.category': 'カテゴリ',
+    'deepDive.col.ngQty': 'NG数量',
+    'deepDive.col.approved': '承認日',
+    'deepDive.col.line': 'ライン',
+    'deepDive.col.gate': 'ゲート',
+    'deepDive.others': 'その他（{count} {noun}）',
+    'deepDive.noun.modes': '不具合モード',
+    'deepDive.noun.categories': 'カテゴリ',
+    'deepDive.noun.issues': '問題',
+    'deepDive.noun.gates': 'ゲート',
+    'deepDive.noun.items': '項目',
+    'deepDive.clearVariant': 'バリエーションの絞り込みを解除',
+    'deepDive.scopeToVariant': 'ディープダイブの範囲を {label} に絞り込む',
+    'deepDive.showRecordsFor': '{label} の内訳となる生産記録を表示',
+    'deepDive.othersTip': 'Others は寄与の小さい項目をまとめたグループです。バーは他の行と同じスケールです',
+    'deepDive.targetLabel': '目標',
+    'deepDive.chartAria': 'KPI トレンドチャート、{first} から {last} までの {count} ポイント。Tab で各ポイントに移動できます。',
+    'deepDive.chartAriaOne': 'KPI トレンドチャート、{first} の 1 ポイント。Tab で各ポイントに移動できます。',
+    'deepDive.chartAriaHint': ' Enter でポイントの内訳行を開けます。',
+    'deepDive.pointLabelThin': '（サンプル少）',
+    'deepDive.rowsBehind': '{label} · {count} 行',
+    'deepDive.rowsBehindOne': '{label} · 1 行',
+    'deepDive.unclassified': '未分類',
+    'deepDive.notStarted': '未着手',
+    'deepDive.eff.actualUph': '実績UPH',
+    'deepDive.eff.actualUphSub': '純良品 ÷ 計画時間',
+    'deepDive.eff.runUph': '実行レートUPH',
+    'deepDive.eff.runUphSub': '投入 ÷ 実行時間',
+    'deepDive.eff.cycleTime': 'サイクルタイム',
+    'deepDive.eff.runRate': '実行レート {sec} 秒',
+    'deepDive.eff.ctLoss': '停止によるCTコスト',
+    'deepDive.eff.ctLossSub': '良品1個あたりの損失',
+    'deepDive.eff.lineBalance': 'ラインバランス',
+    'deepDive.eff.singleLine': '対象は1ライン',
+    'deepDive.eff.bottleneck': 'ボトルネック {label}',
+    'deepDive.eff.sec': '{sec} 秒',
+    'deepDive.eff.best': '最速',
+    'deepDive.eff.cycleNote': 'サイクルタイム = 計画時間 × 3,600 ÷ 純良品数（{label}）。',
+    'deepDive.eff.cycleNoteMany': 'サイクルタイム = 計画時間 × 3,600 ÷ 純良品数（全 {lines} ライン）。ボトルネック（{label}）が {maxCt} 秒/個でペースを決め、最速ラインは {minCt} 秒/個です。同じ作業を完全に平準化すると、同じ計画時間で生産量が約 +{gain}% 増えます。',
+    'deepDive.range.start': '開始',
+    'deepDive.range.today': '今日',
+    'deepDive.range.allDates': 'すべての日付',
+    'deepDive.printTitle': '{title} · ディープダイブ',
+    'deepDive.printFooter': '{title} ディープダイブ · {scope} · 印刷 {at} · {build}',
+    'deepDive.subtitle': '{title} · トレンド、ワーストのバリエーション、有効スコープのロス要因',
+    'deepDive.targetValue': '目標 {value}',
+    'deepDive.noFixedTarget': '固定目標なし',
+    'deepDive.noFixedTargetLower': '固定目標なし',
+    'deepDive.variantTarget': '{variant} · 目標 {value}',
+    'deepDive.variantNoTarget': '{variant} · 固定目標なし',
     'overview.configSideLines': '{count} コンフィグ×サイド ライン',
     'overview.notIdentified': '特定不能 {count} 件',
     'overview.provisionalExcluded': '暫定のため除外 {count} 件',
@@ -16311,6 +16786,7 @@ const LANGUAGE_MESSAGES = {
     'ui.undo': '元に戻す',
     'ui.close': '閉じる',
     'ui.closeDialog': 'ダイアログを閉じる',
+    'ui.dismissNotification': '通知を閉じる',
     'ui.add': '追加',
     'ui.edit': '編集',
     'ui.delete': '削除',
@@ -16651,9 +17127,10 @@ const STATION_MESSAGE_KEYS = {
   'Final Inspection (OQC)': 'station.oqc'
 };
 
-function stationLabel(station) {
+function stationLabel(station, translate) {
   const key = STATION_MESSAGE_KEYS[station];
-  return key ? tr(key) : station;
+  if (!key) return station;
+  return typeof translate === 'function' ? translate(key) : tr(key);
 }
 
 const DOWNTIME_CATEGORY_MESSAGE_KEYS = {
