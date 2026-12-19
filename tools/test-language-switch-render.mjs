@@ -249,12 +249,109 @@ check('a missing or blank translation falls back to English', () => {
   });
 });
 
+/** Source of each showToast(...) / showToast?.(...) call, without the outer parens. */
+function showToastArgsList(source) {
+  const calls = [];
+  const pattern = /showToast\s*(?:\?\.)?\s*\(/g;
+  let match;
+  while ((match = pattern.exec(source))) {
+    const open = source.indexOf('(', match.index);
+    let depth = 0;
+    let quote = '';
+    let escaped = false;
+    for (let i = open; i < source.length; i += 1) {
+      const ch = source[i];
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch;
+        continue;
+      }
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          calls.push(source.slice(open + 1, i));
+          pattern.lastIndex = i + 1;
+          break;
+        }
+      }
+    }
+  }
+  return calls;
+}
+
+/** Split a call's argument text at top-level commas. */
+function topLevelArgs(text) {
+  const args = [];
+  let start = 0;
+  let depth = 0;
+  let quote = '';
+  let escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+    else if (ch === ',' && depth === 0) {
+      args.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  args.push(text.slice(start));
+  return args;
+}
+
+function isToastTextBuilder(arg) {
+  const trimmed = arg.trim();
+  return (
+    /^\(\s*t\s*\)\s*=>/.test(trimmed) ||
+    /^t\s*=>/.test(trimmed) ||
+    /^function\s*\(\s*t\s*\)/.test(trimmed)
+  );
+}
+
+/** A t()/tr() call made while showToast is invoked, not inside its (t) => builder. */
+function creationTimeTranslation(call) {
+  const args = topLevelArgs(call);
+  const start = isToastTextBuilder(args[0] || '') ? 1 : 0;
+  for (let i = start; i < args.length; i += 1) {
+    const hit = args[i].match(/(^|[^A-Za-z0-9_$.])(?:t|tr)\s*\(/);
+    if (hit) return hit[0];
+  }
+  return null;
+}
+
+check('toast call-site scan catches translations inside larger expressions', () => {
+  const sample = [
+    "showToast(violated ? t('ganttTask.depWarn') : 'Added dependency link', 'success');",
+    "showToast(toastText('ok'), 'success', { action: { label: tr('ui.undo') } });",
+    "showToast((t) => t('ok'), 'success', { action: { label: toastText('ui.undo') } });"
+  ].join('\n');
+  const hits = showToastArgsList(sample).filter((call) => creationTimeTranslation(call));
+  if (hits.length !== 2) {
+    throw new Error(`expected 2 creation-time translation calls, got ${hits.length}`);
+  }
+});
+
 check('a visible toast re-renders into the new language', () => {
   const resolveSource = blockAfter(appSource, 'function resolveToastText(');
+  const toastTextSource = blockAfter(appSource, 'function toastText(');
   const { resolveToastText, toastText } = new Function(
-    `${resolveSource}
-const toastText = (key, params) => ({ key, params });
-return { resolveToastText, toastText };`
+    `${resolveSource}\n${toastTextSource}\nreturn { resolveToastText, toastText };`
   )();
   const t = (code) => (key, params) => translateMessage(code, key, params);
   const params = { label: 'P1' };
@@ -320,9 +417,11 @@ check('toast call sites do not translate once at creation time', () => {
     ['Part2_App.html', appSource],
     ['Part3_ViewsA.html', part3]
   ].forEach(([name, src]) => {
-    const hit = src.match(/showToast\(\s*(?:t|tr)\s*\(/);
-    if (hit) throw new Error(`${name} still builds a toast in the current language: ${hit[0]}`);
-    const labelHit = src.match(/label:\s*(?:t|tr)\s*\(\s*'ui\.(?:undo|dismissNotification)'/);
+    for (const call of showToastArgsList(src)) {
+      const hit = creationTimeTranslation(call);
+      if (hit) throw new Error(`${name} still builds a toast in the current language: ${hit.trim()}`);
+    }
+    const labelHit = src.match(/label:\s*(?:t|tr)\(\s*'ui\.(?:undo|dismissNotification)'/);
     if (labelHit) throw new Error(`${name} still freezes a toast action label: ${labelHit[0]}`);
   });
 });
