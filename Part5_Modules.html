@@ -3878,117 +3878,162 @@ function StateHistoryPanel({
 const QUALITY_KPI_VIEW = {
   family: 'quality',
   unit: '%',
+  unitKey: 'deepDive.unit.percent',
   digits: 1,
-  variantHeading: 'By variant (worst first)',
+  variantHeadingKey: 'deepDive.heading.variant',
   variantUnit: '%',
   paretoUnit: 'pcs',
+  paretoUnitKey: 'deepDive.unit.pcs',
   // The loss rate beside each bar: NG over the input of the same scope.
-  paretoRate: { label: 'NG', unit: '%', scale: 100, digits: 2, formula: 'NG ÷ input × 100' },
-  groupNoun: 'modes',
+  paretoRate: { labelEn: 'NG', labelKey: 'deepDive.rate.ng', unit: '%', scale: 100, digits: 2, formula: 'NG ÷ input × 100' },
+  groupNounKey: 'deepDive.noun.modes',
   lineClass: 'stroke-blue-600 dark:stroke-blue-400',
   fillClass: 'fill-blue-500/10',
   targetLine: true,
-  thinNote: 'Hollow dashed points are thin samples — under 500 pcs or a single run. Read them as directional, not as a yield trend.'
+  thinNoteKey: 'deepDive.thin.quality'
 };
 
 const KPI_DEEP_DIVE_META = {
   fpy: {
     ...QUALITY_KPI_VIEW,
-    title: 'First Pass Yield (FPY)',
+    titleKey: 'overview.kpi.fpy',
+    titleEn: 'First Pass Yield (FPY)',
     target: KPI_TARGETS.fpy,
     targetText: `${KPI_TARGETS.fpy}%`,
-    paretoHeading: 'Pareto of loss — %NG by failure mode'
+    paretoHeadingKey: 'deepDive.pareto.fpy'
   },
   fy: {
     ...QUALITY_KPI_VIEW,
-    title: 'Final Yield (FY)',
+    titleKey: 'overview.kpi.fy',
+    titleEn: 'Final Yield (FY)',
     target: KPI_TARGETS.fy,
     targetText: `${KPI_TARGETS.fy}%`,
-    paretoHeading: 'Pareto of loss — %NG (net reject) by failure mode',
-    paretoRate: { label: 'NG (net)', unit: '%', scale: 100, digits: 2, formula: 'net reject ÷ input × 100' }
+    paretoHeadingKey: 'deepDive.pareto.fy',
+    paretoRate: { labelEn: 'NG (net)', labelKey: 'deepDive.rate.ngNet', unit: '%', scale: 100, digits: 2, formula: 'net reject ÷ input × 100' }
   },
   eff: {
     ...QUALITY_KPI_VIEW,
-    title: 'Line Efficiency',
+    titleKey: 'overview.kpi.eff',
+    titleEn: 'Line Efficiency',
     target: KPI_TARGETS.efficiency,
     targetText: `${KPI_TARGETS.efficiency}%`,
-    paretoHeading: 'Pareto of loss — %Downtime by category',
+    paretoHeadingKey: 'deepDive.pareto.downtimeRate',
     paretoUnit: 'min',
-    paretoRate: { label: 'Downtime', unit: '%', scale: 100, digits: 2, formula: 'downtime min ÷ planned min × 100' }
+    paretoUnitKey: 'deepDive.unit.min',
+    paretoRate: { labelEn: 'Downtime', labelKey: 'deepDive.rate.downtime', unit: '%', scale: 100, digits: 2, formula: 'downtime min ÷ planned min × 100' }
   },
   // Output UPH has no agreed target, so this entry carries none: the variant bars
   // stay neutral and the panel says so instead of inventing a line to compare to.
   uph: {
     ...QUALITY_KPI_VIEW,
-    title: 'Output UPH',
+    titleKey: 'deepDive.title.uph',
+    titleEn: 'Output UPH',
     unit: ' pcs/h',
+    unitKey: 'deepDive.unit.uph',
     digits: 1,
     variantUnit: 'pcs/h',
     target: null,
     targetText: '',
     targetLine: false,
-    paretoHeading: 'Pareto of loss — downtime by category',
+    paretoHeadingKey: 'deepDive.pareto.downtime',
     paretoUnit: 'min',
-    paretoRate: { label: 'Downtime', unit: '%', scale: 100, digits: 2, formula: 'downtime min ÷ planned min × 100' },
-    groupNoun: 'categories',
-    thinNote: 'Hollow dashed points are thin samples — under 500 pcs or a single run. Read them as directional, not as a pace trend.'
+    paretoUnitKey: 'deepDive.unit.min',
+    paretoRate: { labelEn: 'Downtime', labelKey: 'deepDive.rate.downtime', unit: '%', scale: 100, digits: 2, formula: 'downtime min ÷ planned min × 100' },
+    groupNounKey: 'deepDive.noun.categories',
+    thinNoteKey: 'deepDive.thin.uph'
   },
   claims: {
-    title: `Customer Claims FY${currentFiscalYear()}`,
+    titleKey: 'overview.kpi.claims',
+    titleEn: 'Customer Claims',
+    titleFy: true,
     family: 'claims',
     target: KPI_TARGETS.customerClaims,
     targetText: `${KPI_TARGETS.customerClaims}`,
     unit: '',
     digits: 0,
-    variantHeading: 'By model',
+    variantHeadingKey: 'deepDive.heading.model',
     variantUnit: 'claims',
-    paretoHeading: 'Pareto of loss — DPPM by issue',
+    paretoHeadingKey: 'deepDive.pareto.claims',
     paretoUnit: 'ng pcs',
-    paretoRate: { label: 'DPPM', unit: '', scale: 1000000, digits: 0, formula: 'claimed qty ÷ units produced × 1,000,000' },
-    groupNoun: 'issues',
+    paretoUnitKey: 'deepDive.unit.ngPcs',
+    paretoRate: { labelEn: 'DPPM', labelKey: 'deepDive.rate.dppm', unit: '', scale: 1000000, digits: 0, formula: 'claimed qty ÷ units produced × 1,000,000' },
+    groupNounKey: 'deepDive.noun.issues',
     lineClass: 'stroke-amber-600 dark:stroke-amber-400',
     fillClass: 'fill-amber-500/10',
-    thinNote: 'Hollow dashed points are single-claim buckets — one issue is not a trend.',
-    emptyTrend: 'No claims in this range.'
+    thinNoteKey: 'deepDive.thin.claims',
+    emptyTrendKey: 'deepDive.empty.claims'
   },
   saving: {
-    title: `Annual Cost Saving FY${currentFiscalYear()}`,
+    titleKey: 'overview.kpi.saving',
+    titleEn: 'Annual Cost Saving',
+    titleFy: true,
     family: 'savings',
     target: KPI_TARGETS.annualSavingThb,
     targetText: formatThbCompact(KPI_TARGETS.annualSavingThb),
     unit: '',
     digits: 0,
-    variantHeading: 'By product family',
+    variantHeadingKey: 'deepDive.heading.family',
     variantUnit: 'THB',
-    paretoHeading: '% contribution by category',
+    paretoHeadingKey: 'deepDive.pareto.saving',
     paretoUnit: 'THB',
-    paretoRate: { label: 'contribution', unit: '%', scale: 100, digits: 1, formula: 'category saving ÷ total saving × 100' },
-    groupNoun: 'categories',
+    paretoUnitKey: 'deepDive.unit.thb',
+    paretoRate: { labelEn: 'contribution', labelKey: 'deepDive.rate.contribution', unit: '%', scale: 100, digits: 1, formula: 'category saving ÷ total saving × 100' },
+    groupNounKey: 'deepDive.noun.categories',
     hasTrend: false,
-    trendNotice:
-      'Cost-saving records carry no dated history — the KPI is an annual run-rate projection. Use the family and category breakdowns below.'
+    trendNoticeKey: 'deepDive.notice.saving'
   },
   mih: {
-    title: 'Shipment to MIH Achieved',
+    titleKey: 'overview.kpi.mih',
+    titleEn: 'Shipment to MIH Achieved',
     family: 'mih',
     target: KPI_TARGETS.mihAchievement,
     targetText: `${KPI_TARGETS.mihAchievement}%`,
     unit: '%',
+    unitKey: 'deepDive.unit.percent',
     digits: 0,
     trendUnit: ' lines',
+    trendUnitKey: 'deepDive.unit.lines',
     trendUnitOne: ' line',
-    trendHeading: 'Trend — cumulative G8 sign-offs (gate context)',
-    variantHeading: 'By program',
+    trendUnitOneKey: 'deepDive.unit.line',
+    trendHeadingKey: 'deepDive.trendHeading.mih',
+    variantHeadingKey: 'deepDive.heading.program',
     variantUnit: '%',
-    paretoHeading: 'Gates still open on lines not yet shipped to MIH',
+    paretoHeadingKey: 'deepDive.pareto.mih',
     paretoUnit: 'lines',
-    groupNoun: 'gates',
+    paretoUnitKey: 'deepDive.unit.linesPareto',
+    groupNounKey: 'deepDive.noun.gates',
     lineClass: 'stroke-emerald-600 dark:stroke-emerald-400',
     fillClass: 'fill-emerald-500/10',
-    thinNote: 'Hollow dashed points add a single line — treat them as directional.',
-    emptyTrend: 'No G8 FATP MIH sign-off recorded yet — the trend starts at the first signed MIH dossier.'
+    thinNoteKey: 'deepDive.thin.mih',
+    emptyTrendKey: 'deepDive.empty.mih'
   }
 };
+
+// Display helpers resolve the message keys at render time. Plain English fields on
+// the meta stay in place for the CSV export only.
+function kpiDisplayTitle(meta) {
+  return tr(meta.titleKey || 'deepDive.col.kpi', meta.titleFy ? { fy: currentFiscalYear() } : {});
+}
+function kpiDisplayUnit(meta) {
+  return meta.unitKey ? tr(meta.unitKey) : meta.unit || '';
+}
+function kpiDisplayTrendUnit(meta) {
+  return meta.trendUnitKey ? tr(meta.trendUnitKey) : meta.trendUnit || kpiDisplayUnit(meta);
+}
+function kpiDisplayTrendUnitOne(meta) {
+  return meta.trendUnitOneKey ? tr(meta.trendUnitOneKey) : meta.trendUnitOne;
+}
+function kpiDisplayParetoUnit(meta) {
+  return meta.paretoUnitKey ? tr(meta.paretoUnitKey) : meta.paretoUnit || '';
+}
+function kpiDisplayParetoRate(meta) {
+  return meta.paretoRate ? { ...meta.paretoRate, label: tr(meta.paretoRate.labelKey) } : meta.paretoRate;
+}
+function kpiParetoDisplayLabel(raw) {
+  if (raw === 'Unclassified') return tr('deepDive.unclassified');
+  if (raw === 'Not started') return tr('deepDive.notStarted');
+  return raw;
+}
 
 const KPI_METRIC_FIELD = { fpy: 'fpy', fy: 'fy', uph: 'uph', eff: 'efficiency' };
 
@@ -4036,10 +4081,10 @@ function kpiMetricValue(acc, kpiKey) {
 // Trend grain: the same runs read per day, per week, per month, or one point per
 // run. Weekly buckets start on Monday so a week never straddles two labels.
 const KPI_TREND_GRAINS = [
-  { id: 'day', label: 'Daily' },
-  { id: 'week', label: 'Weekly' },
-  { id: 'month', label: 'Monthly' },
-  { id: 'run', label: 'Run order' }
+  { id: 'day', label: 'deepDive.grain.day' },
+  { id: 'week', label: 'deepDive.grain.week' },
+  { id: 'month', label: 'deepDive.grain.month' },
+  { id: 'run', label: 'deepDive.grain.run' }
 ];
 
 /** Bucket key (sortable) and short label for one dated value at the chosen grain. */
@@ -4057,7 +4102,7 @@ function kpiTrendBucket(iso, grain) {
     const weekday = date.getUTCDay() || 7; // Monday = 1 … Sunday = 7
     date.setUTCDate(date.getUTCDate() - (weekday - 1));
     const start = date.toISOString().slice(0, 10);
-    return { key: start, label: `w/c ${formatShortDate(start)}` };
+    return { key: start, label: tr('deepDive.weekOf', { date: formatShortDate(start) }) };
   }
   return { key: iso, label: formatShortDate(iso) };
 }
@@ -4084,7 +4129,7 @@ function kpiTrendGroups(items, isoOf, grain) {
 // with each run's own value for the KPI being charted.
 function kpiRunDetail(records, kpiKey, meta) {
   return {
-    columns: ['Date', 'Model', 'Phase', 'Config', 'Station', 'Side', 'Input', 'NG', meta.title || 'KPI'],
+    columns: ['deepDive.col.date', 'deepDive.col.model', 'deepDive.col.phase', 'deepDive.col.config', 'deepDive.col.station', 'deepDive.col.side', 'deepDive.col.input', 'deepDive.col.ng', meta.titleKey || 'deepDive.col.kpi'],
     rows: records.map((rec) => {
       const metrics = computeProductionMetrics(rec);
       const value = kpiMetricValue(kpiAccumulate({ ...kpiEmptyAcc(), kpiKey }, rec), kpiKey);
@@ -4097,7 +4142,7 @@ function kpiRunDetail(records, kpiKey, meta) {
         rec.side || '—',
         metrics.input.toLocaleString(),
         metrics.fallout.toLocaleString(),
-        `${value.toFixed(meta.digits)}${meta.unit}`
+        `${value.toFixed(meta.digits)}${kpiDisplayUnit(meta)}`
       ];
     })
   };
@@ -4119,7 +4164,8 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
         return {
           label: `#${index + 1}`,
           value: kpiMetricValue(acc, kpiKey),
-          meta: `${formatShortDate(rec.date)} · ${acc.input.toLocaleString()} pcs`,
+          meta: tr('deepDive.meta.runPoint', { date: formatShortDate(rec.date), input: acc.input.toLocaleString() }),
+          metaEn: `${formatShortDate(rec.date)} · ${acc.input.toLocaleString()} pcs`,
           thin: acc.input < 500,
           detail: kpiRunDetail([rec], kpiKey, meta)
         };
@@ -4130,7 +4176,8 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
     return {
       label,
       value: kpiMetricValue(acc, kpiKey),
-      meta: `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`,
+      meta: tr(acc.runs === 1 ? 'deepDive.meta.runsOne' : 'deepDive.meta.runs', { input: acc.input.toLocaleString(), runs: acc.runs }),
+      metaEn: `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`,
       thin: acc.input < 500 || acc.runs <= 1,
       detail: kpiRunDetail(runs, kpiKey, meta)
     };
@@ -4139,7 +4186,7 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
 
 function kpiClaimDetail(claims) {
   return {
-    columns: ['Date', 'Model', 'Issue', 'Category', 'NG qty'],
+    columns: ['deepDive.col.date', 'deepDive.col.model', 'deepDive.col.issue', 'deepDive.col.category', 'deepDive.col.ngQty'],
     rows: claims.map((claim) => [
       claim.feedbackDate || '—',
       claim.model || '—',
@@ -4159,14 +4206,16 @@ function kpiClaimTrend(claims, grain) {
       .map((claim, index) => ({
         label: `#${index + 1}`,
         value: index + 1,
-        meta: `${formatShortDate(claim.feedbackDate)} · ${claim.model || 'claim'} · running total`,
+        meta: tr('deepDive.meta.claimRun', { date: formatShortDate(claim.feedbackDate), model: claim.model || tr('deepDive.meta.claimFallback') }),
+        metaEn: `${formatShortDate(claim.feedbackDate)} · ${claim.model || 'claim'} · running total`,
         detail: kpiClaimDetail([claim])
       }));
   }
   return kpiTrendGroups(claims, (claim) => claim.feedbackDate, grain).map(({ label, items: rows }) => ({
     label,
     value: rows.length,
-    meta: `${rows.length} claim${rows.length === 1 ? '' : 's'}`,
+    meta: tr(rows.length === 1 ? 'deepDive.meta.claimsGroupOne' : 'deepDive.meta.claimsGroup', { count: rows.length }),
+    metaEn: `${rows.length} claim${rows.length === 1 ? '' : 's'}`,
     thin: rows.length <= 1,
     detail: kpiClaimDetail(rows)
   }));
@@ -4174,7 +4223,7 @@ function kpiClaimTrend(claims, grain) {
 
 function kpiApprovalDetail(approvals) {
   return {
-    columns: ['Approved', 'Model', 'Phase', 'Line', 'Gate'],
+    columns: ['deepDive.col.approved', 'deepDive.col.model', 'deepDive.col.phase', 'deepDive.col.line', 'deepDive.col.gate'],
     rows: approvals.map(({ iso, project, line }) => [
       iso,
       project.model || '—',
@@ -4192,7 +4241,8 @@ function kpiApprovalTrend(approvals, grain) {
     return approvals.map((entry, index) => ({
       label: `#${index + 1}`,
       value: index + 1,
-      meta: `${formatShortDate(entry.iso)} · approval ${index + 1}`,
+      meta: tr('deepDive.meta.approvalRun', { date: formatShortDate(entry.iso), n: index + 1 }),
+      metaEn: `${formatShortDate(entry.iso)} · approval ${index + 1}`,
       detail: kpiApprovalDetail([entry])
     }));
   }
@@ -4202,7 +4252,8 @@ function kpiApprovalTrend(approvals, grain) {
     return {
       label,
       value: running,
-      meta: `+${entries.length} line${entries.length === 1 ? '' : 's'}`,
+      meta: tr(entries.length === 1 ? 'deepDive.meta.linesGroupOne' : 'deepDive.meta.linesGroup', { count: entries.length }),
+      metaEn: `+${entries.length} line${entries.length === 1 ? '' : 's'}`,
       thin: entries.length <= 1,
       detail: kpiApprovalDetail(entries)
     };
@@ -4232,12 +4283,12 @@ function kpiDeepDiveCsv(meta, view) {
   view.trend.forEach((point) => {
     rows.push([
       'Trend',
-      point.label,
+      point.labelEn || point.label,
       round(point.value, trendDigits),
       trendUnit,
       '',
       '',
-      point.meta || '',
+      point.metaEn ?? point.meta ?? '',
       point.thin ? 'yes' : 'no',
       '',
       ''
@@ -4246,7 +4297,7 @@ function kpiDeepDiveCsv(meta, view) {
   // Variant rows carry no share column: the value is already a rate (quality, MIH),
   // a count (claims) or an amount (saving), so a percentage of the column would mislead.
   view.variant.forEach((row) => {
-    rows.push(['Variant', row.label, round(row.value, meta.digits), meta.variantUnit || '', '', '', row.meta || '', '', '', '']);
+    rows.push(['Variant', row.labelEn || row.label, round(row.value, meta.digits), meta.variantUnit || '', '', '', row.metaEn ?? row.meta ?? '', '', '', '']);
   });
 
   // Efficiency adds a capacity + per-line balance block ahead of the Pareto rows.
@@ -4281,7 +4332,7 @@ function kpiDeepDiveCsv(meta, view) {
     const rowRate = paretoRateOf(row.value);
     rows.push([
       'Pareto',
-      row.label,
+      row.labelEn || row.label,
       round(row.value, 2),
       meta.paretoUnit,
       share.toFixed(1),
@@ -4289,7 +4340,7 @@ function kpiDeepDiveCsv(meta, view) {
       '',
       '',
       rowRate === null ? '' : round(rowRate, paretoRate.digits),
-      paretoRate ? paretoRate.label : ''
+      paretoRate ? paretoRate.labelEn || paretoRate.label || '' : ''
     ]);
   });
 
@@ -4299,7 +4350,8 @@ function kpiDeepDiveCsv(meta, view) {
 // The Overview and the full deep dive share one download: same filename, same
 // UTF-8 CSV, so exporting from either place cannot produce a different sheet.
 function kpiDeepDiveExportName(meta, range) {
-  return `${meta.title
+  const title = `${meta.titleEn || meta.title || ''}${meta.titleFy ? ` FY${currentFiscalYear()}` : ''}`;
+  return `${title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')}-deep-dive-${range.id}-${todayIso()}`;
@@ -4390,7 +4442,10 @@ const KPI_FAMILY_BUILDERS = {
       });
       return map;
     };
-    const sample = (acc) => `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`;
+    const sample = (acc) => ({
+      meta: tr(acc.runs === 1 ? 'deepDive.meta.runsOne' : 'deepDive.meta.runs', { input: acc.input.toLocaleString(), runs: acc.runs }),
+      metaEn: `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`
+    });
 
     const trend = kpiRunTrend(scope, kpiKey, trendGrain, meta);
 
@@ -4400,8 +4455,8 @@ const KPI_FAMILY_BUILDERS = {
         key,
         label: key,
         value,
-        valueText: `${value.toFixed(meta.digits)}${meta.unit}`,
-        meta: sample(acc),
+        valueText: `${value.toFixed(meta.digits)}${kpiDisplayUnit(meta)}`,
+        ...sample(acc),
         barClass: !(meta.target > 0) ? 'bg-sky-500' : value < meta.target ? 'bg-rose-500' : 'bg-emerald-500'
       };
     });
@@ -4430,7 +4485,7 @@ const KPI_FAMILY_BUILDERS = {
     });
     const pareto = [...byMode.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([label, value]) => ({ key: label, label, value }));
+      .map(([label, value]) => ({ key: label, label: kpiParetoDisplayLabel(label), labelEn: label, value }));
 
     // UPH / cycle time / line balance only make sense for efficiency.
     let effAnalysis = null;
@@ -4502,8 +4557,8 @@ const KPI_FAMILY_BUILDERS = {
     const allRuns = headlineSource.reduce((acc, rec) => kpiAccumulate(acc, rec), kpiEmptyAcc());
     const value = kpiMetricValue(allRuns, kpiKey);
     return {
-      headline: { value, text: `${value.toFixed(meta.digits)}${meta.unit}` },
-      scopeLabel: `Active scope · ${scope.length} run${scope.length === 1 ? '' : 's'} · ${rangeLabel}`,
+      headline: { value, text: `${value.toFixed(meta.digits)}${kpiDisplayUnit(meta)}` },
+      scopeLabel: tr(scope.length === 1 ? 'deepDive.scope.runsOne' : 'deepDive.scope.runs', { runs: scope.length, range: rangeLabel }),
       trend,
       variant,
       pareto,
@@ -4530,8 +4585,9 @@ const KPI_FAMILY_BUILDERS = {
         label: model,
         value: count,
         pct: (count / maxModel) * 100,
-        valueText: `${count} claim${count === 1 ? '' : 's'}`,
-        meta: `${((count / Math.max(1, fyClaims.length)) * 100).toFixed(0)}% of claims`,
+        valueText: tr(count === 1 ? 'deepDive.meta.claimsGroupOne' : 'deepDive.meta.claimsGroup', { count }),
+        meta: tr('deepDive.meta.claimsOfTotal', { pct: ((count / Math.max(1, fyClaims.length)) * 100).toFixed(0) }),
+        metaEn: `${((count / Math.max(1, fyClaims.length)) * 100).toFixed(0)}% of claims`,
         barClass: 'bg-amber-500'
       }));
 
@@ -4549,12 +4605,12 @@ const KPI_FAMILY_BUILDERS = {
     });
     const pareto = [...byIssue.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([label, value]) => ({ key: label, label, value }));
+      .map(([label, value]) => ({ key: label, label: kpiParetoDisplayLabel(label), labelEn: label, value }));
 
     const count = scopeClaims.length;
     return {
       headline: { value: count, text: String(count) },
-      scopeLabel: kpiFiscalScopeLabel('customer claims'),
+      scopeLabel: kpiFiscalScopeLabel(tr('deepDive.scope.customerClaims')),
       trend,
       variant,
       pareto,
@@ -4594,18 +4650,19 @@ const KPI_FAMILY_BUILDERS = {
         value: amount,
         pct: (amount / maxFamily) * 100,
         valueText: formatThbCompact(amount),
-        meta: `${((amount / KPI_TARGETS.annualSavingThb) * 100).toFixed(0)}% of target`,
+        meta: tr('deepDive.meta.savingOfTarget', { pct: ((amount / KPI_TARGETS.annualSavingThb) * 100).toFixed(0) }),
+        metaEn: `${((amount / KPI_TARGETS.annualSavingThb) * 100).toFixed(0)}% of target`,
         barClass: 'bg-emerald-500'
       }));
 
     const pareto = [...byCategory.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([label, value]) => ({ key: label, label, value, hc: hcByCategory.get(label) || 0 }));
+      .map(([label, value]) => ({ key: label, label: kpiParetoDisplayLabel(label), labelEn: label, value, hc: hcByCategory.get(label) || 0 }));
 
     return {
       headline: { value: total, text: formatThbCompact(total) },
       scopeLabel: kpiFiscalScopeLabel(
-        `${fyItems.length} initiatives tagged FY${currentFiscalYear()} · annual run-rate`
+        tr('deepDive.scope.savings', { count: fyItems.length, fy: currentFiscalYear() })
       ),
       trend: [],
       variant,
@@ -4647,7 +4704,8 @@ const KPI_FAMILY_BUILDERS = {
         value: pct,
         pct,
         valueText: `${entry.approved}/${entry.total}`,
-        meta: `${entry.approved}/${entry.total} · ${pct >= 100 ? 'achieved' : 'open'}`,
+        meta: tr(pct >= 100 ? 'deepDive.meta.mihAchieved' : 'deepDive.meta.mihOpen', { approved: entry.approved, total: entry.total }),
+        metaEn: `${entry.approved}/${entry.total} · ${pct >= 100 ? 'achieved' : 'open'}`,
         barClass: pct >= 100 ? 'bg-emerald-500' : 'bg-amber-500'
       };
     });
@@ -4659,12 +4717,17 @@ const KPI_FAMILY_BUILDERS = {
       if (mihStatus === MIH_SHIPMENT_STATUS.achieved) return;
       const gates = gateRecords[project.id]?.[line.key] || {};
       const firstOpen = NPI_GATES.find((g) => (gates[g.id]?.status || 'Pending') !== 'Approved');
-      const key = firstOpen ? `${firstOpen.code} ${firstOpen.short}` : 'Not started';
+      const key = firstOpen ? firstOpen.id : 'Not started';
       blocking.set(key, (blocking.get(key) || 0) + 1);
     });
     const pareto = [...blocking.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([label, value]) => ({ key: label, label, value }));
+      .map(([key, value]) => {
+        const gate = NPI_GATES.find((item) => item.id === key);
+        const rawLabel = gate ? `${gate.code} ${gate.short}` : key;
+        const label = gate ? `${gate.code} ${gateLanguageLabel(gate, 'short')}` : kpiParetoDisplayLabel(key);
+        return { key, label, labelEn: rawLabel, value };
+      });
 
     // The same measure the dashboard tile uses — the MIH Status verdict per line,
     // scored once the line's MIH date has arrived.
@@ -4673,7 +4736,7 @@ const KPI_FAMILY_BUILDERS = {
       scopeLines.map(({ fatpMih, mihStatus, hasActualShip }) => ({ fatpMih, mihStatus, hasActualShip })),
       { today: mihToday }
     );
-    const forecastText = `${summary.shipped}/${summary.tracked} lines shipped in full`;
+    const forecastText = tr('deepDive.scope.mihForecast', { shipped: summary.shipped, tracked: summary.tracked });
     return {
       headline: {
         value: summary.pct,
@@ -4681,10 +4744,12 @@ const KPI_FAMILY_BUILDERS = {
       },
       scopeLabel:
         summary.due > 0
-          ? `FY${summary.fiscalYear} · ${summary.onTime}/${summary.due} due lines shipped on time · ${forecastText}`
-          : `FY${summary.fiscalYear} · no lines due yet${
-              summary.nextDue ? ` · next ${summary.nextDue}` : ''
-            } · ${forecastText}`,
+          ? tr('deepDive.scope.mihDue', { fy: summary.fiscalYear, onTime: summary.onTime, due: summary.due, forecast: forecastText })
+          : tr('deepDive.scope.mihNoDue', {
+              fy: summary.fiscalYear,
+              next: summary.nextDue ? tr('deepDive.scope.mihNext', { next: summary.nextDue }) : '',
+              forecast: forecastText
+            }),
       trend,
       variant,
       pareto
@@ -4782,9 +4847,11 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
       className="w-full"
       style={{ display: 'block', height: 'auto' }}
       role="group"
-      aria-label={`KPI trend chart, ${points.length} point${points.length === 1 ? '' : 's'} from ${points[0].label} to ${points[points.length - 1].label}. Use Tab to step through each point.${
-        onSelect ? ' Enter opens the rows behind a point.' : ''
-      }`}
+      aria-label={`${
+        points.length === 1
+          ? tr('deepDive.chartAriaOne', { first: points[0].label })
+          : tr('deepDive.chartAria', { count: points.length, first: points[0].label, last: points[points.length - 1].label })
+      }${onSelect ? tr('deepDive.chartAriaHint') : ''}`}
     >
       {yTicks.map((v) => (
         <g key={`y${v}`}>
@@ -4810,7 +4877,7 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
             strokeDasharray="5 4"
           />
           <text x={W - TARGET_LABEL_INSET} y={targetLabelTop} textAnchor="end" aria-hidden="true" className="fill-rose-500 dark:fill-rose-400" style={{ fontSize: '11px' }}>
-            target
+            {tr('deepDive.targetLabel')}
           </text>
           <text x={W - TARGET_LABEL_INSET} y={targetLabelTop + TARGET_LABEL_GAP} textAnchor="end" aria-hidden="true" className="fill-rose-500 dark:fill-rose-400" style={{ fontSize: '11px', fontWeight: 700 }}>
             {targetValueText}
@@ -4820,7 +4887,7 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
 
       {points.map((p, i) => {
         const isActive = activeIdx === i || selectedIndex === i;
-        const label = `${p.label}: ${p.value.toFixed(digits)}${unitFor(p.value)}${p.meta ? ` · ${p.meta}` : ''}${p.thin ? ' (thin sample)' : ''}`;
+        const label = `${p.label}: ${p.value.toFixed(digits)}${unitFor(p.value)}${p.meta ? ` · ${p.meta}` : ''}${p.thin ? tr('deepDive.pointLabelThin') : ''}`;
         return (
           <g
             key={`p${i}`}
@@ -4903,7 +4970,7 @@ function KpiTrendPointDetail({ point, onClose }) {
       <div className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-            {point.label} · {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+            {tr(rows.length === 1 ? 'deepDive.rowsBehindOne' : 'deepDive.rowsBehind', { label: point.label, count: rows.length })}
           </div>
           {point.meta && (
             <div className="text-[11px] text-slate-500 dark:text-slate-400">{point.meta}</div>
@@ -4927,7 +4994,7 @@ function KpiTrendPointDetail({ point, onClose }) {
                   key={column}
                   className="px-2 py-1.5 text-left font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap"
                 >
-                  {column}
+                  {tr(column)}
                 </th>
               ))}
             </tr>
@@ -5001,7 +5068,7 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
             type={interactive ? 'button' : undefined}
             onClick={interactive ? () => onSelect(row.key) : undefined}
             aria-pressed={interactive ? active : undefined}
-            title={interactive ? (active ? 'Clear variant scope' : `Scope the deep dive to ${row.label}`) : undefined}
+            title={interactive ? (active ? tr('deepDive.clearVariant') : tr('deepDive.scopeToVariant', { label: row.label })) : undefined}
             className={`w-full flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2 text-[11px] text-left rounded-md break-inside-avoid ${
               active
                 ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-0.5 -mx-1.5'
@@ -5079,7 +5146,7 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
       ? shown.concat([
           {
             key: '__others__',
-            label: `Others (${tail.length} ${groupNoun || 'items'})`,
+            label: tr('deepDive.others', { count: tail.length, noun: groupNoun || tr('deepDive.noun.items') }),
             value: tail.reduce((sum, r) => sum + r.value, 0),
             // The folded categories keep their head-count too, or Others would read
             // as money with no people behind it.
@@ -5115,7 +5182,7 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
             type={interactive ? 'button' : undefined}
             onClick={interactive ? () => onSelect(row) : undefined}
             aria-pressed={interactive ? active : undefined}
-            title={interactive ? `Show the production records behind ${row.label}` : undefined}
+            title={interactive ? tr('deepDive.showRecordsFor', { label: row.label }) : undefined}
             className={`w-full text-left flex flex-col gap-1 text-[11px] break-inside-avoid rounded-md ${
               active
                 ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-0.5 -mx-1.5'
@@ -5176,7 +5243,7 @@ function KpiParetoRows({ rows, unit, emptyText, groupNoun, activeKey, onSelect, 
             </span>
             <span
               className="block w-full min-w-0 h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
-              title={row.isOthers ? 'Others is a group of smaller contributors; its bar uses the same scale as the other rows' : undefined}
+              title={row.isOthers ? tr('deepDive.othersTip') : undefined}
             >
               <span
                 className={`block h-full ${row.isOthers ? 'bg-slate-400 dark:bg-slate-600' : vital ? 'bg-rose-500' : 'bg-rose-300 dark:bg-rose-800'}`}
@@ -5219,11 +5286,11 @@ function KpiEfficiencyDiagnostics({
       <Heading className={`${headingClass} mb-1.5`}>{tr('kpi.efficiencyHeading')}</Heading>
       <div className={`grid ${tilesClass} gap-2`}>
         {[
-          ['Actual UPH', analysis.uph.toFixed(0), 'net good ÷ planned hr'],
-          ['Run-rate UPH', analysis.runUph.toFixed(0), 'input ÷ run hr'],
-          ['Cycle time', `${analysis.ctSec.toFixed(1)} s`, `run rate ${analysis.ctRunSec.toFixed(1)} s`],
-          ['Downtime CT cost', `${analysis.ctLossSec.toFixed(1)} s`, 'lost per good unit'],
-          ['Line balance', `${analysis.balanceRate.toFixed(0)}%`, singleLine ? 'single line in scope' : `bottleneck ${analysis.bottleneckLabel}`]
+          [tr('deepDive.eff.actualUph'), analysis.uph.toFixed(0), tr('deepDive.eff.actualUphSub')],
+          [tr('deepDive.eff.runUph'), analysis.runUph.toFixed(0), tr('deepDive.eff.runUphSub')],
+          [tr('deepDive.eff.cycleTime'), tr('deepDive.eff.sec', { sec: analysis.ctSec.toFixed(1) }), tr('deepDive.eff.runRate', { sec: analysis.ctRunSec.toFixed(1) })],
+          [tr('deepDive.eff.ctLoss'), tr('deepDive.eff.sec', { sec: analysis.ctLossSec.toFixed(1) }), tr('deepDive.eff.ctLossSub')],
+          [tr('deepDive.eff.lineBalance'), `${analysis.balanceRate.toFixed(0)}%`, singleLine ? tr('deepDive.eff.singleLine') : tr('deepDive.eff.bottleneck', { label: analysis.bottleneckLabel })]
         ].map(([label, value, sub]) => (
           <div
             key={label}
@@ -5263,12 +5330,12 @@ function KpiEfficiencyDiagnostics({
                     style={{ width: `${Math.max(1, (line.ctSec / analysis.maxCt) * 100)}%` }}
                   />
                 </div>
-                <span className="w-14 sm:w-16 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{line.ctSec.toFixed(1)} s</span>
+                <span className="w-14 sm:w-16 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{tr('deepDive.eff.sec', { sec: line.ctSec.toFixed(1) })}</span>
                 <span className="hidden sm:inline-block w-16 shrink-0 text-right tabular-nums text-slate-500 dark:text-slate-400">{line.uph.toFixed(0)} UPH</span>
                 <span
                   className={`hidden sm:inline-block w-14 shrink-0 text-right tabular-nums ${bottleneck ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}
                 >
-                  {line.vsFastestPct <= 0.05 ? 'best' : `+${line.vsFastestPct.toFixed(0)}%`}
+                  {line.vsFastestPct <= 0.05 ? tr('deepDive.eff.best') : `+${line.vsFastestPct.toFixed(0)}%`}
                 </span>
               </div>
             </div>
@@ -5278,12 +5345,14 @@ function KpiEfficiencyDiagnostics({
 
       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
         {singleLine
-          ? `Cycle time = planned hours × 3,600 ÷ net good units for ${analysis.bottleneckLabel}.`
-          : `Cycle time = planned hours × 3,600 ÷ net good units, across ${analysis.lines.length} lines. The bottleneck (${analysis.bottleneckLabel}) sets the pace at ${analysis.maxCt.toFixed(
-              1
-            )} s/unit against ${analysis.minCt.toFixed(1)} s/unit on the fastest line; perfect levelling of the same work would lift output by about +${analysis.balanceGainPct.toFixed(
-              0
-            )}% at the same planned hours.`}
+          ? tr('deepDive.eff.cycleNote', { label: analysis.bottleneckLabel })
+          : tr('deepDive.eff.cycleNoteMany', {
+              lines: analysis.lines.length,
+              label: analysis.bottleneckLabel,
+              maxCt: analysis.maxCt.toFixed(1),
+              minCt: analysis.minCt.toFixed(1),
+              gain: analysis.balanceGainPct.toFixed(0)
+            })}
       </p>
     </section>
   );
@@ -5446,14 +5515,15 @@ function KpiDeepDiveSection({
     setVariantFilter('ALL');
   }, [focusKpiKey, focusToken]);
   const meta = KPI_DEEP_DIVE_META[kpiKey] || KPI_DEEP_DIVE_META.fpy;
+  const metaTitle = kpiDisplayTitle(meta);
   const cutoffIso = periodFrom || null;
   const endIso = periodTo || null;
   const rangeLabel =
     periodFrom || periodTo
-      ? `${periodFrom ? formatShortDate(periodFrom) : 'Start'} – ${
-          periodTo ? formatShortDate(periodTo) : 'Today'
+      ? `${periodFrom ? formatShortDate(periodFrom) : tr('deepDive.range.start')} – ${
+          periodTo ? formatShortDate(periodTo) : tr('deepDive.range.today')
         }`
-      : 'All dates';
+      : tr('deepDive.range.allDates');
 
   // FACA modal is enabled for defect Pareto tabs: FPY, FY, Claims.
   const facaEnabled = kpiKey === 'fpy' || kpiKey === 'fy' || kpiKey === 'claims';
@@ -5515,8 +5585,7 @@ function KpiDeepDiveSection({
     };
   }, [printing]);
 
-  const scopePhrase = activeVariant === 'ALL' ? '' : ' for this variant';
-  const emptyRange = `No dated points${scopePhrase} in this period — widen the range or wait for the next run.`;
+  const emptyRange = tr(activeVariant === 'ALL' ? 'deepDive.empty.range' : 'deepDive.empty.rangeVariant');
 
   const chartHeading = 'text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300';
 
@@ -5524,12 +5593,12 @@ function KpiDeepDiveSection({
 
       <div className="p-4 space-y-3">
         <div className="hidden print:block">
-          <div className="text-sm font-bold text-slate-900">{meta.title} · Deep Dive</div>
+          <div className="text-sm font-bold text-slate-900">{tr('deepDive.printTitle', { title: metaTitle })}</div>
           <div className="text-[11px] text-slate-500">{scopeLabel}</div>
         </div>
         <section>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-            <h3 className={chartHeading}>{meta.trendHeading || 'Trend'}</h3>
+            <h3 className={chartHeading}>{tr(meta.trendHeadingKey || 'deepDive.trendHeading.default')}</h3>
             {meta.hasTrend !== false && (
               <div
                 className="no-print inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800"
@@ -5550,7 +5619,7 @@ function KpiDeepDiveSection({
                         : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     }`}
                   >
-                    {option.label}
+                    {tr(option.label)}
                   </button>
                 ))}
               </div>
@@ -5558,20 +5627,20 @@ function KpiDeepDiveSection({
           </div>
           {meta.hasTrend === false ? (
             <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              {meta.trendNotice}
+              {meta.trendNoticeKey ? tr(meta.trendNoticeKey) : ''}
             </div>
           ) : view.trend.length >= 1 ? (
             <>
               <KpiTrendChart
                 points={view.trend}
                 target={meta.targetLine ? meta.target : null}
-                unit={meta.trendUnit || meta.unit}
-                unitOne={meta.trendUnitOne}
+                unit={kpiDisplayTrendUnit(meta)}
+                unitOne={kpiDisplayTrendUnitOne(meta)}
                 digits={meta.trendDigits !== undefined ? meta.trendDigits : meta.digits}
                 colorClass={meta.lineClass}
                 fillClass={meta.fillClass}
                 height={160}
-                thinNote={meta.thinNote}
+                thinNote={meta.thinNoteKey ? tr(meta.thinNoteKey) : ''}
                 onSelect={(index) => setTrendPointIdx((prev) => (prev === index ? null : index))}
                 selectedIndex={trendPointIdx}
               />
@@ -5585,7 +5654,7 @@ function KpiDeepDiveSection({
             </>
           ) : (
             <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              {meta.emptyTrend || emptyRange}
+              {meta.emptyTrendKey ? tr(meta.emptyTrendKey) : emptyRange}
             </div>
           )}
         </section>
@@ -5601,27 +5670,27 @@ function KpiDeepDiveSection({
           }`}
         >
           <section>
-            <h3 className={chartHeading}>{meta.variantHeading}</h3>
+            <h3 className={chartHeading}>{tr(meta.variantHeadingKey)}</h3>
             <p className="mb-1.5 mt-0.5 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">{tr('deepDive.scopeHint')}</p>
             <KpiBarRows
               rows={view.variant}
-              emptyText="No records in this range."
+              emptyText={tr('deepDive.noRecords')}
               activeKey={activeVariant === 'ALL' ? undefined : activeVariant}
               onSelect={handleVariantSelect}
             />
           </section>
           <section>
             <h3 className={`${chartHeading} mb-1.5`}>
-              {meta.paretoHeading}
+              {tr(meta.paretoHeadingKey)}
             </h3>
             <KpiParetoRows
               rows={view.pareto}
-              unit={meta.paretoUnit}
-              groupNoun={meta.groupNoun}
-              rate={meta.paretoRate}
+              unit={kpiDisplayParetoUnit(meta)}
+              groupNoun={tr(meta.groupNounKey || 'deepDive.noun.items')}
+              rate={kpiDisplayParetoRate(meta)}
               base={view.paretoBase}
               activeKey={facaDefect || undefined}
-              onSelect={facaEnabled ? (row) => { if (!row.isOthers) setFacaDefect(row.label); } : undefined}
+              onSelect={facaEnabled ? (row) => { if (!row.isOthers) setFacaDefect(row.key); } : undefined}
             />
           </section>
           {view.effAnalysis && (
@@ -5635,7 +5704,7 @@ function KpiDeepDiveSection({
           )}
         </div>
         <p className="hidden print:block mt-4 pt-2 border-t border-slate-200 text-[11px] text-slate-500">
-          {meta.title} deep dive · {scopeLabel} · printed {printedAt} · {describeAppBuild()}
+          {tr('deepDive.printFooter', { title: metaTitle, scope: scopeLabel, at: printedAt, build: describeAppBuild() })}
         </p>
       </div>
   );
@@ -5651,7 +5720,7 @@ function KpiDeepDiveSection({
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.kpiDeepDive')}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-            {meta.title} · trend, the worst variants, and the drivers behind the loss in the active scope
+            {tr('deepDive.subtitle', { title: metaTitle })}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{scopeLabel}</p>
         </div>
@@ -5661,9 +5730,12 @@ function KpiDeepDiveSection({
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               {activeVariant === 'ALL'
                 ? meta.targetText
-                  ? `Target ${meta.targetText}`
-                  : 'No fixed target'
-                : `${variantLabel} · ${meta.targetText ? `Target ${meta.targetText}` : 'no fixed target'}`}
+                  ? tr('deepDive.targetValue', { value: meta.targetText })
+                  : tr('deepDive.noFixedTarget')
+                : tr(meta.targetText ? 'deepDive.variantTarget' : 'deepDive.variantNoTarget', {
+                    variant: variantLabel,
+                    value: meta.targetText
+                  })}
             </div>
           </div>
           <button
@@ -5717,7 +5789,7 @@ function KpiDeepDiveSection({
         print pane and cannot be printed. */}
     {facaDefect && (
       <FacaDefectModal
-        defectLabel={facaDefect}
+        defectLabel={view.pareto.find((row) => row.key === facaDefect)?.label || facaDefect}
         breakdown={facaDefectBreakdown({
           records,
           claims,
