@@ -3646,9 +3646,8 @@ function sanitizeProductionRecords(records) {
  * row naming its day, line and station, plus the rule that refused it. The loader
  * used to reduce this to a count, which told nobody which run had vanished.
  */
-function productionDropReport(dropped, translate) {
-  const tFn = typeof translate === 'function' ? translate : tr;
-  return (Array.isArray(dropped) ? dropped : []).map(function(entry, index) {
+function productionDropReport(dropped) {
+  return (Array.isArray(dropped) ? dropped : []).map(function(entry) {
     const record = (entry && entry.record) || {};
     const issues = entry && Array.isArray(entry.issues) ? entry.issues : [];
     const line = [record.model, [record.config, record.side].filter(Boolean).join(' ')]
@@ -3656,10 +3655,8 @@ function productionDropReport(dropped, translate) {
       .join(' · ');
     const lineNumber = Number(entry && entry.lineNumber);
     return {
-      key: String(record.id || '') || `row-${index + 1}`,
       // Only an import knows its file line; a load has none to name.
       lineNumber: isFinite(lineNumber) && lineNumber > 0 ? lineNumber : null,
-      dateIso: String(record.date || '').slice(0, 10),
       dateText: formatMonthDay(record.date),
       line: line,
       // Stored raw: row lines translate the station in the language on screen.
@@ -3672,10 +3669,7 @@ function productionDropReport(dropped, translate) {
         issues
           .map(function(issue) { return issue.message; })
           .filter(Boolean)
-          .join(' ') || tFn('production.dropNoReason'),
-      codes: issues
-        .map(function(issue) { return issue.code; })
-        .filter(Boolean)
+          .join(' ')
     };
   });
 }

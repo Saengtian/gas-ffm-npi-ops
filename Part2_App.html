@@ -3753,7 +3753,7 @@ function App() {
       if (plan.rejected.length > 0) {
         showToast(
           (t) => {
-            const report = productionDropReport(plan.rejected, t);
+            const report = productionDropReport(plan.rejected);
             const acceptedLine =
               plan.accepted.length > 0
                 ? t('production.toastImportedPartial', {
