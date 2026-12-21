@@ -159,6 +159,79 @@ function reportBarValueText(def, value) {
   return def.id === 'saving' ? formatThbCompact(value) : reportFormatValue(def, value);
 }
 
+/** Stable bar colours for comparison charts, one colour per product. */
+const REPORT_PRODUCT_COLORS = [
+  '#2563eb', '#059669', '#d97706', '#7c3aed', '#dc2626',
+  '#0891b2', '#db2777', '#65a30d', '#ea580c', '#475569'
+];
+
+/** Compact side code for the X-axis: RHS → R, LHS → L, both → RL, Single → S. */
+function reportSideCode(side) {
+  const raw = String(side || '').trim().toUpperCase();
+  if (!raw) return '';
+  const hasR = raw.includes('RHS') || raw === 'R' || raw.includes('RIGHT');
+  const hasL = raw.includes('LHS') || raw === 'L' || raw.includes('LEFT');
+  if (hasR && hasL) return 'RL';
+  if (hasR) return 'R';
+  if (hasL) return 'L';
+  if (raw === 'SINGLE' || raw === 'S') return 'S';
+  return raw.slice(0, 1);
+}
+
+/** X-axis key for a comparison bar: Config × Side only (product is the legend colour). */
+function reportComparisonLabel(config, side) {
+  const configText = String(config || '').trim().replace(/\s+/g, '') || '—';
+  return `${configText}${reportSideCode(side)}`;
+}
+
+/** Gives each product one colour and returns the matching legend entries. */
+function reportColorizeComparisonBars(bars) {
+  const list = (Array.isArray(bars) ? bars : []).map((bar) => ({
+    ...bar,
+    product: String(bar.product || bar.label || '—')
+  }));
+  const products = Array.from(new Set(list.map((bar) => bar.product)));
+  const colorOf = (product) =>
+    REPORT_PRODUCT_COLORS[Math.max(0, products.indexOf(product)) % REPORT_PRODUCT_COLORS.length];
+  return {
+    bars: list.map((bar) => ({ ...bar, color: colorOf(bar.product) })),
+    legend: products.map((product) => ({ label: product, color: colorOf(product) }))
+  };
+}
+
+/** ViewBox width for a comparison chart; the card wrapper uses the same width. */
+function reportComparisonChartWidth(barCount) {
+  return Math.max(400, barCount * 40 + 42);
+}
+
+/** One sentence describing the comparison bars for the card bullets. */
+function reportComparisonLine(def, bars) {
+  if (!Array.isArray(bars) || bars.length === 0) return null;
+  const format = (value) =>
+    def.id === 'claims'
+      ? `${Math.round(value)} claim${Math.round(value) === 1 ? '' : 's'}`
+      : reportBarValueText(def, value);
+  const nameOf = (bar) =>
+    bar.product && bar.product !== bar.label ? `${bar.product} · ${bar.label}` : bar.label;
+  const scopeName =
+    def.id === 'saving' || def.id === 'mih' ? 'product group' : 'Product × Config × Side group';
+  const scopeText = `${bars.length} ${scopeName}${bars.length === 1 ? '' : 's'}`;
+  const allSame = bars.every((bar) => Math.abs(bar.value - bars[0].value) < 0.005);
+  if (allSame) return `Comparison across ${scopeText}: all at ${format(bars[0].value)}.`;
+  const highest = bars.reduce((a, b) => (b.value > a.value ? b : a), bars[0]);
+  const lowest = bars.reduce((a, b) => (b.value < a.value ? b : a), bars[0]);
+  return `Comparison across ${scopeText}: highest ${nameOf(highest)} at ${format(highest.value)}, lowest ${nameOf(lowest)} at ${format(lowest.value)}.`;
+}
+
+/** Analysis bullets for a card: comparison mode swaps the monthly trend line. */
+function reportKpiAnalysis(kpi, mode) {
+  if (!kpi.hasData) return kpi.analysis;
+  const lines = [kpi.analysis[0]];
+  const line = mode === 'comparison' && kpi.comparison ? kpi.comparison.line : kpi.trendLine;
+  if (line) lines.push(line);
+  return lines.concat(kpi.notes || []);
+}
+
 /** Same weighted roll-up as the Program Overview KPI strip, for any period. */
 function reportAggregateProduction(rows) {
   let input = 0;
@@ -211,11 +284,13 @@ function reportBuildMihAchievement(projects, scheduleOverrides, from, to) {
   // past FATP MIH, and Actual Ship covering the shipment requirement.
   (projects || []).forEach((project) => {
     const label = project.model || project.name || project.id;
+    const family = project.familyGroup || inferFamilyFromModel(project.model) || 'Other';
     mihShipmentKpiLines([project], scheduleOverrides).forEach((entry) => {
       const due = String(entry.fatpMih || '');
       if (!reportInRange(due, from, to)) return;
       lines.push({
         project: label,
+        family,
         due,
         achieved: entry.mihStatus === MIH_SHIPMENT_STATUS.achieved
       });
@@ -227,15 +302,16 @@ function reportBuildMihAchievement(projects, scheduleOverrides, from, to) {
   const onTime = onTimeFlags.filter(Boolean).length;
   const late = dueLines.length - onTime;
 
-  const byProject = new Map();
+  // Shipment to MIH is scored per product family, not per config or side.
+  const byFamily = new Map();
   dueLines.forEach((line, index) => {
-    const row = byProject.get(line.project) || { label: line.project, due: 0, onTime: 0 };
+    const row = byFamily.get(line.family) || { label: line.family, due: 0, onTime: 0 };
     row.due += 1;
     if (onTimeFlags[index]) row.onTime += 1;
-    byProject.set(line.project, row);
+    byFamily.set(line.family, row);
   });
 
-  const bars = Array.from(byProject.values())
+  const bars = Array.from(byFamily.values())
     .map((row) => ({
       label: row.label,
       value: row.due > 0 ? (row.onTime / row.due) * 100 : 0,
@@ -243,6 +319,14 @@ function reportBuildMihAchievement(projects, scheduleOverrides, from, to) {
       onTime: row.onTime
     }))
     .sort((a, b) => a.value - b.value);
+
+  // Comparison bars reuse the family roll-up: product colour and legend by family.
+  const comparisonBars = bars.map((row) => ({
+    label: row.label,
+    product: row.label,
+    value: row.value,
+    detail: `${row.onTime}/${row.due} due line${row.due === 1 ? '' : 's'} on time`
+  }));
 
   const upcoming = lines.map((line) => line.due).filter((due) => due > today).sort();
 
@@ -253,13 +337,14 @@ function reportBuildMihAchievement(projects, scheduleOverrides, from, to) {
     onTime,
     late,
     pct: dueLines.length > 0 ? (onTime / dueLines.length) * 100 : 0,
-    bars
+    bars,
+    comparisonBars
   };
 }
 
 function reportTrendLine(def, bars) {
-  // Saving bars are product families ranked by value, not a dated series.
-  if (def.id === 'saving') return null;
+  // Saving and MIH bars are product families, not a dated series.
+  if (def.id === 'saving' || def.id === 'mih') return null;
   if (!Array.isArray(bars) || bars.length < 2) return null;
   const first = bars[0];
   const last = bars[bars.length - 1];
@@ -275,20 +360,25 @@ function reportTrendLine(def, bars) {
 }
 
 /** Shared SVG bar chart: same markup is used in-app and in the exported deck. */
-function reportBarChartSvg(bars, reference, formatter) {
+function reportBarChartSvg(bars, reference, formatter, options = {}) {
   const format = formatter || ((value) => String(value));
+  const comparison = Boolean(options.comparison);
   if (!Array.isArray(bars) || bars.length === 0) {
     return '<div class="report-chart-empty" style="padding:28px 8px;text-align:center;font-size:11px;color:#64748b;">No data inside this period.</div>';
   }
 
   // A small viewBox keeps the axis and value labels readable in the card-sized
   // tile the chart actually renders in, instead of shrinking them to ~5px.
-  const width = 400;
-  const height = 190;
+  // Comparison bars carry long Product × Config × Side labels, so the chart
+  // widens with the bar count and rotates the labels under the axis.
+  const width = comparison ? reportComparisonChartWidth(bars.length) : 400;
+  const height = comparison ? 218 : 190;
   const values = bars.map((bar) => Math.max(0, Number(bar.value) || 0));
   const referenceValue = reference === null || reference === undefined ? null : Number(reference);
   const hasReference = referenceValue !== null;
-  const padL = 8;
+  // Comparison labels slant down-left from their tick, so the plot starts far
+  // enough in to keep the first short label inside the canvas.
+  const padL = comparison ? 34 : 8;
   // The target label is the same two-line block KpiTrendChart draws — see the
   // TARGET_LABEL_* block in Part5: 9px lines TARGET_LABEL_GAP apart, anchored
   // TARGET_LABEL_INSET inside the right edge, gutter sized from the widest line
@@ -296,7 +386,7 @@ function reportBarChartSvg(bars, reference, formatter) {
   const referenceText = hasReference ? format(referenceValue) : '';
   const padR = hasReference ? targetLabelGutter(TARGET_LABEL_WIDEST.deck) : 8;
   const padT = 22;
-  const padB = 30;
+  const padB = comparison ? 54 : 30;
   const labelFont = 10.5;
   const valueFont = 10.5;
   const plotW = width - padL - padR;
@@ -308,8 +398,8 @@ function reportBarChartSvg(bars, reference, formatter) {
   const ceiling = Math.max(high + span * 0.2, floor + span * 0.5);
   const yOf = (value) => padT + (1 - (value - floor) / (ceiling - floor)) * plotH;
   const slot = plotW / bars.length;
-  const barWidth = Math.max(5, Math.min(46, slot * 0.62));
-  const labelEvery = bars.length > 9 ? 2 : 1;
+  const barWidth = comparison ? Math.max(8, Math.min(30, slot * 0.6)) : Math.max(5, Math.min(46, slot * 0.62));
+  const labelEvery = comparison ? 1 : bars.length > 9 ? 2 : 1;
   const parts = [];
 
   for (let i = 0; i <= 3; i += 1) {
@@ -326,13 +416,25 @@ function reportBarChartSvg(bars, reference, formatter) {
     const y = yOf(value);
     const barHeight = Math.max(1, padT + plotH - y);
     const center = padL + slot * index + slot / 2;
+    const fill = bar.color || 'currentColor';
+    const opacity = bar.color ? '0.92' : '0.85';
+    const detail = bar.detail ? ` (${bar.detail})` : '';
+    const titleLabel =
+      bar.product && bar.product !== bar.label ? `${bar.product} · ${bar.label}` : bar.label;
     parts.push(
-      `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" rx="3" fill="currentColor" fill-opacity="0.85"/>`
+      `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" rx="3" fill="${reportEsc(fill)}" fill-opacity="${opacity}"><title>${reportEsc(`${titleLabel} — ${format(value)}${detail}`)}</title></rect>`
     );
     if (index % labelEvery === 0) {
-      parts.push(
-        `<text x="${center.toFixed(1)}" y="${height - 15}" text-anchor="middle" font-size="${labelFont}" fill="currentColor" fill-opacity="0.65">${reportEsc(bar.label)}</text>`
-      );
+      if (comparison) {
+        const labelY = height - padB + 12;
+        parts.push(
+          `<text x="${center.toFixed(1)}" y="${labelY}" text-anchor="end" font-size="${labelFont}" fill="currentColor" fill-opacity="0.65" transform="rotate(-32 ${center.toFixed(1)} ${labelY})">${reportEsc(bar.label)}</text>`
+        );
+      } else {
+        parts.push(
+          `<text x="${center.toFixed(1)}" y="${height - 15}" text-anchor="middle" font-size="${labelFont}" fill="currentColor" fill-opacity="0.65">${reportEsc(bar.label)}</text>`
+        );
+      }
       parts.push(
         `<text x="${center.toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-size="${valueFont}" font-weight="700" fill="currentColor">${reportEsc(format(value))}</text>`
       );
@@ -445,11 +547,67 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
       value: reportAggregateProduction(productionRecords.filter((record) => reportMonthKey(record.date) === month))[field]
     }));
 
+  // Comparison bars: one bar per Product × Config × Side group, same weighted
+  // roll-up as the KPI itself so a group cannot disagree with the scope total.
+  // The product is the bar colour and legend entry, not part of the axis label.
+  const productionComparisonBars = (field) => {
+    const groups = new Map();
+    productionRecords.forEach((record) => {
+      const product = String(record.model || '—').toUpperCase();
+      const config = String(record.config || '—');
+      const side = String(record.side || '—');
+      const label = reportComparisonLabel(config, side);
+      const key = `${product}|${label}`;
+      const row = groups.get(key) || { label, product, records: [] };
+      row.records.push(record);
+      groups.set(key, row);
+    });
+    return Array.from(groups.values())
+      .map((row) => {
+        const agg = reportAggregateProduction(row.records);
+        return {
+          label: row.label,
+          product: row.product,
+          value: agg[field],
+          detail: `${agg.runs} run${agg.runs === 1 ? '' : 's'} · ${agg.input.toLocaleString()} units input`
+        };
+      })
+      .sort(
+        (a, b) =>
+          String(a.product || '').localeCompare(String(b.product || '')) || a.label.localeCompare(b.label)
+      );
+  };
+
   const claimMonths = Array.from(new Set(claims.map((entry) => reportMonthKey(entry.feedbackDate)).filter(Boolean))).sort();
   const claimBars = claimMonths.map((month) => ({
     label: reportMonthLabel(month),
     value: claims.filter((entry) => reportMonthKey(entry.feedbackDate) === month).length
   }));
+
+  const claimComparisonBars = (() => {
+    const groups = new Map();
+    claims.forEach((entry) => {
+      const product = String(entry.model || '—').toUpperCase();
+      const config = String(entry.buildConfig || '—');
+      const side = String(entry.side || '—');
+      const label = reportComparisonLabel(config, side);
+      const key = `${product}|${label}`;
+      const row = groups.get(key) || { label, product, count: 0 };
+      row.count += 1;
+      groups.set(key, row);
+    });
+    return Array.from(groups.values())
+      .map((row) => ({
+        label: row.label,
+        product: row.product,
+        value: row.count,
+        detail: `${row.count} claim${row.count === 1 ? '' : 's'}`
+      }))
+      .sort(
+        (a, b) =>
+          String(a.product || '').localeCompare(String(b.product || '')) || a.label.localeCompare(b.label)
+      );
+  })();
 
   const savingActualThb = savingItems.reduce(
     (sum, item) => sum + computeCostSavingMetrics(item).annualSavingThb,
@@ -467,6 +625,27 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
   const savingBars = Array.from(savingFamilies.values()).sort((a, b) => b.value - a.value).slice(0, 8);
   const topSavingFamily = savingBars[0];
 
+  // Saving comparison: an initiative belongs to a product family, not to a
+  // config or side, so the bars group by product family only.
+  const savingComparisonMap = new Map();
+  savingItems.forEach((item) => {
+    const product = getFamilyGroup(item) || 'Other';
+    const metrics = computeCostSavingMetrics(item);
+    const row = savingComparisonMap.get(product) || { label: product, product, value: 0, count: 0, hc: 0 };
+    row.value += metrics.annualSavingThb;
+    row.hc += metrics.hc;
+    row.count += 1;
+    savingComparisonMap.set(product, row);
+  });
+  const savingComparisonBars = Array.from(savingComparisonMap.values())
+    .map((row) => ({
+      label: row.label,
+      product: row.product,
+      value: row.value,
+      detail: `${row.hc} HC · ${row.count} initiative${row.count === 1 ? '' : 's'}`
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
   const entries = [];
 
   const makeKpi = (def, config) => {
@@ -477,6 +656,10 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     const onTarget = hasData ? (def.better === 'high' ? value >= def.target : value <= def.target) : false;
     const diff = value - def.target;
     const analysis = [];
+    const notes = config.notes || [];
+    const trendLine = hasData ? reportTrendLine(def, bars) : null;
+    const comparisonRaw = Array.isArray(config.comparisonBars) ? config.comparisonBars : [];
+    const colorized = reportColorizeComparisonBars(comparisonRaw);
 
     if (!hasData) {
       analysis.push(
@@ -488,9 +671,8 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
           ? `${def.label} is ${reportFormatValue(def, value)} against ${def.targetLabel} — ahead of target by ${reportFormatDelta(def, Math.abs(diff))}.`
           : `${def.label} is ${reportFormatValue(def, value)} against ${def.targetLabel} — behind target by ${reportFormatDelta(def, Math.abs(diff))}.`
       );
-      const trend = reportTrendLine(def, bars);
-      if (trend) analysis.push(trend);
-      (config.notes || []).forEach((note) => analysis.push(note));
+      if (trendLine) analysis.push(trendLine);
+      notes.forEach((note) => analysis.push(note));
     }
 
     entries.push({
@@ -510,7 +692,20 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
       coverage: config.coverage || '',
       bars,
       reference,
+      notes,
+      trendLine,
       analysis,
+      comparison: {
+        bars: colorized.bars,
+        legend: colorized.legend,
+        line: reportComparisonLine(def, colorized.bars),
+        chartSvg: reportBarChartSvg(
+          colorized.bars,
+          reference,
+          (barValue) => reportBarValueText(def, barValue),
+          { comparison: true }
+        )
+      },
       chartSvg: reportBarChartSvg(bars, reference, (barValue) => reportBarValueText(def, barValue))
     });
   };
@@ -519,6 +714,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     makeKpi(defsById.fpy, {
       value: production.fpy,
       bars: productionBars('fpy'),
+      comparisonBars: productionComparisonBars('fpy'),
       reference: defsById.fpy.target,
       hasData: production.runs > 0,
       coverage: `${production.runs} run${production.runs === 1 ? '' : 's'} · ${production.input.toLocaleString()} units input`
@@ -529,6 +725,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     makeKpi(defsById.fy, {
       value: production.fy,
       bars: productionBars('fy'),
+      comparisonBars: productionComparisonBars('fy'),
       reference: defsById.fy.target,
       hasData: production.runs > 0,
       coverage: `${production.runs} run${production.runs === 1 ? '' : 's'} · ${production.input.toLocaleString()} units input`
@@ -539,6 +736,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     makeKpi(defsById.efficiency, {
       value: production.efficiency,
       bars: productionBars('efficiency'),
+      comparisonBars: productionComparisonBars('efficiency'),
       reference: defsById.efficiency.target,
       hasData: production.runs > 0,
       coverage: `${production.runs} run${production.runs === 1 ? '' : 's'} · ${production.uph.toFixed(1)} net-good UPH`
@@ -550,6 +748,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     makeKpi(defsById.claims, {
       value: claims.length,
       bars: claimBars,
+      comparisonBars: claimComparisonBars,
       reference: null,
       hasData: (customerFeedback || []).length > 0,
       coverage: `${claims.length} claim${claims.length === 1 ? '' : 's'} in period · ${claimsInScope} in scope`,
@@ -565,6 +764,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     makeKpi(defsById.saving, {
       value: savingValue,
       bars: savingBars,
+      comparisonBars: savingComparisonBars,
       reference: null,
       hasData: savingItems.length > 0,
       coverage: `Actual ${formatThbCompact(savingActualThb)} / Plan ${formatThbCompact(KPI_TARGETS.annualSavingThb)} this year · ${savingItems.length} initiative${savingItems.length === 1 ? '' : 's'} tagged FY${fiscalYear}`,
@@ -579,6 +779,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     makeKpi(defsById.mih, {
       value: mih.pct,
       bars: mih.bars,
+      comparisonBars: mih.comparisonBars,
       reference: defsById.mih.target,
       hasData: mih.due > 0,
       coverage: `${mih.due} due line${mih.due === 1 ? '' : 's'} · ${mih.tracked} tracked${
@@ -588,7 +789,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
         ? `${mih.tracked} line${mih.tracked === 1 ? '' : 's'} in this period ${mih.tracked === 1 ? 'is' : 'are'} not due yet (next ${mih.nextDue}); achievement is scored once a due date passes.`
         : undefined,
       notes: weakest && weakest.value < 100
-        ? [`Weakest model: ${weakest.label} at ${weakest.value.toFixed(0)}% (${weakest.onTime}/${weakest.due} on time).`]
+        ? [`Weakest family: ${weakest.label} at ${weakest.value.toFixed(0)}% (${weakest.onTime}/${weakest.due} on time).`]
         : []
     });
   }
@@ -852,7 +1053,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
 }
 
 /** Compact 3-page A4-landscape report: no external CSS, fonts or scripts. */
-function reportDeckHtml(model) {
+function reportDeckHtml(model, chartMode = 'trend') {
   const esc = reportEsc;
   const generated = esc(model.generatedAt);
   const deep = model.deep;
@@ -878,16 +1079,28 @@ function reportDeckHtml(model) {
 
   const kpiTiles = model.kpis.length
     ? model.kpis
-        .map(
-          (kpi) => `<div class="kpi-tile">
+        .map((kpi) => {
+          const comparison = chartMode === 'comparison' ? kpi.comparison : null;
+          const chartSvg = comparison ? comparison.chartSvg : kpi.chartSvg;
+          const legendHtml =
+            comparison && comparison.legend.length > 0
+              ? `<div class="chart-legend">${comparison.legend
+                  .map(
+                    (entry) =>
+                      `<span><i style="background:${esc(entry.color)}"></i>${esc(entry.label)}</span>`
+                  )
+                  .join('')}</div>`
+              : '';
+          const detailLine = comparison && comparison.line ? ` ${esc(comparison.line)}` : '';
+          return `<div class="kpi-tile">
         <div class="tile-head"><strong>${esc(kpi.label)}</strong>${statusPill(kpi)}</div>
         <div class="tile-value"><span class="v">${esc(kpi.display)}</span><span class="meta">vs ${esc(
             kpi.targetLabel
           )} · ${esc(kpi.deltaLabel)}</span></div>
-        <div class="chart">${kpi.chartSvg}</div>
-        <div class="note">${esc(kpi.coverage)}${kpi.analysis[0] ? ` — ${esc(kpi.analysis[0])}` : ''}</div>
-      </div>`
-        )
+        ${legendHtml}<div class="chart">${chartSvg}</div>
+        <div class="note">${esc(kpi.coverage)}${kpi.analysis[0] ? ` — ${esc(kpi.analysis[0])}` : ''}${detailLine}</div>
+      </div>`;
+        })
         .join('')
     : '<div class="muted" style="grid-column:1/-1;font-size:11px;">Select at least one KPI to build the snapshot.</div>';
 
@@ -1007,6 +1220,9 @@ function reportDeckHtml(model) {
   .tile-value .meta { font-size: 11px; font-weight: 700; color: #64748b; }
   .kpi-tile .chart { flex: 1; min-height: 0; display: flex; align-items: center; color: #2563eb; margin-top: 1px; }
   .kpi-tile .chart svg { max-height: 100%; }
+  .chart-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; font-size: 10px; color: #475569; }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 3px; }
+  .chart-legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
   .kpi-tile .note { margin-top: 2px; font-size: 11px; line-height: 1.35; color: #475569; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .kpi-tile .report-chart-empty { padding: 6px 4px !important; font-size: 11px !important; }
   .deep-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; min-width: 0; }
@@ -1094,7 +1310,11 @@ function reportDeckHtml(model) {
       </header>
       <div class="kpi-grid">${kpiTiles}</div>
       <footer class="page-foot">
-        <span>Charts: monthly profile for production/claims, by family for cost saving, by model for shipment-to-MIH; red line = target</span>
+        <span>Charts: ${
+    chartMode === 'comparison'
+      ? 'Product × Config × Side comparison bars, colour by product'
+      : 'monthly profile for production/claims, by family for cost saving and shipment-to-MIH'
+  }; red line = target</span>
         <span class="page-no">${esc(describeAppBuild())} · Page 2 / 3</span>
       </footer>
     </section>
@@ -1176,6 +1396,7 @@ function ReportsView({
   const [from, setFrom] = useState(fiscalWindow.start);
   const [to, setTo] = useState(fiscalWindow.end);
   const [selectedIds, setSelectedIds] = useState(() => REPORT_KPI_DEFS.map((def) => def.id));
+  const [chartMode, setChartMode] = useState('trend');
 
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -1219,7 +1440,7 @@ function ReportsView({
 
   const handleExportSlides = () => {
     if (model.kpis.length === 0) return;
-    const html = reportDeckHtml(model);
+    const html = reportDeckHtml(model, chartMode);
     const fileName = `FFM-KPI-Report_${model.from}_to_${model.to}.html`;
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1371,12 +1592,38 @@ function ReportsView({
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.snapshotViz')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
-              Each card freezes this period's actual, target line, monthly (or family/model) profile and what the numbers say.
+              Each card freezes this period's actual, target line and analysis. Trend shows the monthly (or family/model) profile; Comparison shows bars by Product × Config × Side, coloured by product.
             </p>
           </div>
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            Snapshot · {model.periodLabel}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Snapshot chart mode"
+              className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-0.5 text-[11px]"
+            >
+              {[
+                { id: 'trend', label: 'Trend' },
+                { id: 'comparison', label: 'Comparison' }
+              ].map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={chartMode === mode.id}
+                  onClick={() => setChartMode(mode.id)}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                    chartMode === mode.id
+                      ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              Snapshot · {model.periodLabel}
+            </span>
+          </div>
         </div>
 
         {model.kpis.length === 0 ? (
@@ -1384,61 +1631,97 @@ function ReportsView({
             Select at least one KPI in Report setup to build the snapshot.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {model.kpis.map((kpi) => (
-              <article
-                key={kpi.id}
-                className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 min-w-0"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">{kpi.label}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{kpi.coverage}</div>
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${
+              chartMode === 'comparison' ? 'xl:grid-cols-2' : 'xl:grid-cols-3'
+            }`}
+          >
+            {model.kpis.map((kpi) => {
+              const comparisonActive = chartMode === 'comparison' && Boolean(kpi.comparison);
+              const legend = comparisonActive ? kpi.comparison.legend : [];
+              const chartSvg = comparisonActive ? kpi.comparison.chartSvg : kpi.chartSvg;
+              const analysisLines = reportKpiAnalysis(kpi, chartMode);
+              return (
+                <article
+                  key={kpi.id}
+                  className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 min-w-0"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100">{kpi.label}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{kpi.coverage}</div>
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded border text-[11px] font-bold ${
+                        !kpi.hasData
+                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          : kpi.onTarget
+                          ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+                          : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                      }`}
+                    >
+                      {!kpi.hasData ? 'No data' : kpi.onTarget ? 'On target' : 'Off target'}
+                    </span>
                   </div>
-                  <span
-                    className={`shrink-0 px-2 py-0.5 rounded border text-[11px] font-bold ${
-                      !kpi.hasData
-                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        : kpi.onTarget
-                        ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
-                        : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700'
-                    }`}
+
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{kpi.display}</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">vs {kpi.targetLabel}</span>
+                    <span
+                      className={`text-[11px] font-bold px-1.5 py-0.5 rounded border tabular-nums ${
+                        !kpi.hasData
+                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                          : kpi.onTarget
+                          ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                          : 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                      }`}
+                    >
+                      {kpi.deltaLabel}
+                    </span>
+                  </div>
+
+                  {legend.length > 0 && (
+                    <div
+                      className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300"
+                      aria-label="Legend by product"
+                    >
+                      {legend.map((entry) => (
+                        <span key={entry.label} className="inline-flex items-center gap-1.5">
+                          <span
+                            className="inline-block h-2.5 w-2.5 rounded-sm"
+                            style={{ backgroundColor: entry.color }}
+                            aria-hidden="true"
+                          />
+                          {entry.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div
+                    className={`text-emerald-600 dark:text-emerald-400 ${comparisonActive ? 'overflow-x-auto' : ''}`}
                   >
-                    {!kpi.hasData ? 'No data' : kpi.onTarget ? 'On target' : 'Off target'}
-                  </span>
-                </div>
+                    <div
+                      style={
+                        comparisonActive
+                          ? { minWidth: `${reportComparisonChartWidth(kpi.comparison.bars.length)}px` }
+                          : undefined
+                      }
+                      dangerouslySetInnerHTML={{ __html: sanitizeSvg(chartSvg) }}
+                    />
+                  </div>
 
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{kpi.display}</span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">vs {kpi.targetLabel}</span>
-                  <span
-                    className={`text-[11px] font-bold px-1.5 py-0.5 rounded border tabular-nums ${
-                      !kpi.hasData
-                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                        : kpi.onTarget
-                        ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                    }`}
-                  >
-                    {kpi.deltaLabel}
-                  </span>
-                </div>
-
-                <div
-                  className="text-emerald-600 dark:text-emerald-400"
-                  dangerouslySetInnerHTML={{ __html: sanitizeSvg(kpi.chartSvg) }}
-                />
-
-                <ul className="space-y-0.5">
-                  {kpi.analysis.map((line, index) => (
-                    <li key={index} className="flex gap-1.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
-                      <span className="text-emerald-600 dark:text-emerald-400" aria-hidden="true">•</span>
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))}
+                  <ul className="space-y-0.5">
+                    {analysisLines.map((line, index) => (
+                      <li key={index} className="flex gap-1.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+                        <span className="text-emerald-600 dark:text-emerald-400" aria-hidden="true">•</span>
+                        <span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
