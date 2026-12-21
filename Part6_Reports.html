@@ -214,7 +214,9 @@ function reportComparisonLine(def, bars) {
   const nameOf = (bar) =>
     bar.product && bar.product !== bar.label ? `${bar.product} · ${bar.label}` : bar.label;
   const scopeName =
-    def.id === 'saving' || def.id === 'mih' ? 'product group' : 'Product × Config × Side group';
+    def.id === 'saving' || def.id === 'mih' || def.id === 'claims'
+      ? 'product group'
+      : 'Product × Config × Side group';
   const scopeText = `${bars.length} ${scopeName}${bars.length === 1 ? '' : 's'}`;
   const allSame = bars.every((bar) => Math.abs(bar.value - bars[0].value) < 0.005);
   if (allSame) return `Comparison across ${scopeText}: all at ${format(bars[0].value)}.`;
@@ -584,17 +586,14 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     value: claims.filter((entry) => reportMonthKey(entry.feedbackDate) === month).length
   }));
 
+  // Claims are reported per product model, not per config or side.
   const claimComparisonBars = (() => {
     const groups = new Map();
     claims.forEach((entry) => {
       const product = String(entry.model || '—').toUpperCase();
-      const config = String(entry.buildConfig || '—');
-      const side = String(entry.side || '—');
-      const label = reportComparisonLabel(config, side);
-      const key = `${product}|${label}`;
-      const row = groups.get(key) || { label, product, count: 0 };
+      const row = groups.get(product) || { label: product, product, count: 0 };
       row.count += 1;
-      groups.set(key, row);
+      groups.set(product, row);
     });
     return Array.from(groups.values())
       .map((row) => ({
@@ -603,10 +602,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
         value: row.count,
         detail: `${row.count} claim${row.count === 1 ? '' : 's'}`
       }))
-      .sort(
-        (a, b) =>
-          String(a.product || '').localeCompare(String(b.product || '')) || a.label.localeCompare(b.label)
-      );
+      .sort((a, b) => a.label.localeCompare(b.label));
   })();
 
   const savingActualThb = savingItems.reduce(
@@ -1091,14 +1087,18 @@ function reportDeckHtml(model, chartMode = 'trend') {
                   )
                   .join('')}</div>`
               : '';
-          const detailLine = comparison && comparison.line ? ` ${esc(comparison.line)}` : '';
+          // In comparison mode the value row already states the target verdict,
+          // so the note carries the coverage and the comparison sentence instead.
+          const noteBody = comparison
+            ? [kpi.coverage, comparison.line].filter(Boolean).map(esc).join(' — ')
+            : [kpi.coverage, kpi.analysis[0]].filter(Boolean).map(esc).join(' — ');
           return `<div class="kpi-tile">
         <div class="tile-head"><strong>${esc(kpi.label)}</strong>${statusPill(kpi)}</div>
         <div class="tile-value"><span class="v">${esc(kpi.display)}</span><span class="meta">vs ${esc(
             kpi.targetLabel
           )} · ${esc(kpi.deltaLabel)}</span></div>
         ${legendHtml}<div class="chart">${chartSvg}</div>
-        <div class="note">${esc(kpi.coverage)}${kpi.analysis[0] ? ` — ${esc(kpi.analysis[0])}` : ''}${detailLine}</div>
+        <div class="note${comparison ? ' note-compare' : ''}">${noteBody}</div>
       </div>`;
         })
         .join('')
@@ -1224,6 +1224,7 @@ function reportDeckHtml(model, chartMode = 'trend') {
   .chart-legend span { display: inline-flex; align-items: center; gap: 3px; }
   .chart-legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
   .kpi-tile .note { margin-top: 2px; font-size: 11px; line-height: 1.35; color: #475569; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .kpi-tile .note-compare { -webkit-line-clamp: 3; }
   .kpi-tile .report-chart-empty { padding: 6px 4px !important; font-size: 11px !important; }
   .deep-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; min-width: 0; }
   .deep-3 > div { min-width: 0; }
