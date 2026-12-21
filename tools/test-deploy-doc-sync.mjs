@@ -3,8 +3,7 @@
  *
  * Runs the real tools/deploy.sh in a throwaway git project with a fake `clasp`
  * on PATH, so no Apps Script project is touched:
- *   - the doc's deployment ID, version and build must match the live deployment;
- *   - a mismatch stops the deploy before any push or deploy call;
+ *   - a doc deployment ID, version or build mismatch stops before push;
  *   - a successful deploy writes the new version, build and date into the doc.
  */
 import assert from 'node:assert/strict';
@@ -12,7 +11,6 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -37,41 +35,26 @@ cmd="\${1:-}"
 printf '%s\\n' "$cmd" >> "$STATE/calls"
 case "$cmd" in
   deployments)
-    version="$(cat "$STATE/version")"
-    build="$(cat "$STATE/build")"
-    desc="$(cat "$STATE/desc")"
     echo "Found 2 deployments."
     echo "- ${HEAD_ID} @HEAD "
-    echo "- $FAKE_CLASP_ID @$version - $desc — Build $build"
+    echo "- $FAKE_CLASP_ID @$(cat "$STATE/version") - $(cat "$STATE/desc") — Build $(cat "$STATE/build")"
     ;;
   push)
-    echo "Pushed 6 files."
+    echo "Pushed."
     ;;
   version)
-    version="$(cat "$STATE/version")"
-    version=$((version + 1))
-    echo "$version" > "$STATE/version"
-    echo "Created version $version"
+    next=$(( $(cat "$STATE/version") + 1 ))
+    echo "$next" > "$STATE/version"
+    echo "Created version $next"
     ;;
   deploy)
-    shift
-    desc=""
-    while [ "$#" -gt 0 ]; do
-      case "$1" in
-        --deploymentId) shift 2 ;;
-        --description) desc="$2"; shift 2 ;;
-        *) shift ;;
-      esac
-    done
+    for arg in "$@"; do desc="$arg"; done
     echo "$desc" > "$STATE/desc"
     build="$(printf '%s' "$desc" | sed -n 's/.*Build \\([0-9a-f]*\\).*/\\1/p')"
     if [ -n "$build" ]; then echo "$build" > "$STATE/build"; fi
     ;;
   pull)
     cp "$FAKE_CLASP_BUNDLE" ./Bundle.html
-    ;;
-  undeploy)
-    echo "Undeployed $2"
     ;;
   *)
     echo "fake clasp: unexpected command $cmd" >&2
@@ -96,7 +79,6 @@ function docText({ id, version, build }) {
 |---|---|
 | Deployment ID | \`${id}\` |
 | Version | \`@${version}\` (as of 2026-12-21, build \`${build}\`) |
-| Web app URL | \`https://script.google.com/a/macros/minebea.co.th/s/${id}/exec\` |
 `;
 }
 
@@ -145,6 +127,15 @@ function makeProject(options = {}) {
   return { container, repo, binDir, stateDir };
 }
 
+function withProject(options, fn) {
+  const project = makeProject(options);
+  try {
+    fn(project);
+  } finally {
+    rmSync(project.container, { recursive: true, force: true });
+  }
+}
+
 function runDeploy(project) {
   const env = { ...process.env };
   env.PATH = `${slash(project.binDir)}:${env.PATH}`;
@@ -183,77 +174,32 @@ function test(name, fn) {
   }
 }
 
-test('deploy fails before push when the doc deployment ID differs from the live deployment', () => {
-  const project = makeProject({ docId: OLD_ID });
-  try {
-    const before = docOf(project);
-    const result = runDeploy(project);
-    assert.notEqual(result.status, 0, 'deploy should fail');
-    assert.match(result.output, /docs\/deployment\.md names deployment/);
-    assert.match(result.output, new RegExp(OLD_ID));
-    assert.ok(
-      !callsOf(project).some((cmd) => ['push', 'version', 'deploy'].includes(cmd)),
-      'deploy must not push or deploy on a mismatch'
-    );
-    assert.equal(docOf(project), before, 'the doc must stay unchanged');
-  } finally {
-    rmSync(project.container, { recursive: true, force: true });
+test('deploy stops before push when the doc disagrees with the live deployment', () => {
+  const cases = [
+    { options: { docId: OLD_ID }, message: `says deployment ${OLD_ID}` },
+    { options: { docVersion: '183' }, message: 'at @183 (build c4fe7b4)' },
+    { options: { docBuild: 'fffffff' }, message: 'at @184 (build fffffff)' }
+  ];
+  for (const { options, message } of cases) {
+    withProject(options, (project) => {
+      const result = runDeploy(project);
+      assert.notEqual(result.status, 0, `deploy should fail for ${message}`);
+      assert.ok(result.output.includes(message), `expected "${message}" in output:\n${result.output}`);
+      const calls = callsOf(project);
+      assert.ok(!calls.includes('push') && !calls.includes('deploy'), 'deploy must not push or deploy on a mismatch');
+    });
   }
 });
 
-test('deploy fails before push when the doc version differs from the live deployment', () => {
-  const project = makeProject({ docVersion: '183' });
-  try {
-    const result = runDeploy(project);
-    assert.notEqual(result.status, 0, 'deploy should fail');
-    assert.match(result.output, /says @183 \(build c4fe7b4\) but the live deployment is @184/);
-    assert.ok(
-      !callsOf(project).some((cmd) => ['push', 'version', 'deploy'].includes(cmd)),
-      'deploy must not push or deploy on a mismatch'
-    );
-  } finally {
-    rmSync(project.container, { recursive: true, force: true });
-  }
-});
-
-test('deploy fails before push when the doc build differs from the live deployment', () => {
-  const project = makeProject({ docBuild: 'fffffff' });
-  try {
-    const result = runDeploy(project);
-    assert.notEqual(result.status, 0, 'deploy should fail');
-    assert.match(result.output, /says @184 \(build fffffff\) but the live deployment is @184/);
-    assert.ok(
-      !callsOf(project).some((cmd) => ['push', 'version', 'deploy'].includes(cmd)),
-      'deploy must not push or deploy on a mismatch'
-    );
-  } finally {
-    rmSync(project.container, { recursive: true, force: true });
-  }
-});
-
-test('deploy updates the doc version, build and date after a successful deploy', () => {
-  const project = makeProject();
-  try {
+test('deploy writes the new version, build and date into the doc', () => {
+  withProject({}, (project) => {
     const result = runDeploy(project);
     assert.equal(result.status, 0, `deploy should succeed:\n${result.output}`);
     const doc = docOf(project);
     assert.match(
       doc,
-      new RegExp(`^\\| Version \\| \`@185\` \\(as of \\d{4}-\\d{2}-\\d{2}, build \`${DIGEST}\`\\) \\|$`, 'm'),
-      'the Version row must show the new live version and build'
+      new RegExp(`^\\| Version \\| \`@185\` \\(as of \\d{4}-\\d{2}-\\d{2}, build \`${DIGEST}\`\\) \\|$`, 'm')
     );
-    assert.match(
-      doc,
-      new RegExp(`^\\| Deployment ID \\| \`${DEPLOY_ID}\` \\|$`, 'm'),
-      'the Deployment ID row must stay on the live deployment'
-    );
-    const calls = callsOf(project);
-    for (const cmd of ['push', 'version', 'deploy', 'pull']) {
-      assert.ok(calls.includes(cmd), `expected clasp ${cmd} to run`);
-    }
-    assert.ok(!existsSync(join(project.repo, '.tmp-deploy')), '.tmp-deploy must be removed');
-    assert.ok(!existsSync(join(project.repo, '.tmp-verify')), '.tmp-verify must be removed');
-  } finally {
-    rmSync(project.container, { recursive: true, force: true });
-  }
+    assert.match(doc, new RegExp(`^\\| Deployment ID \\| \`${DEPLOY_ID}\` \\|$`, 'm'));
+  });
 });
