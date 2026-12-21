@@ -1262,7 +1262,7 @@ function reportDeckHtml(model, chartMode = 'trend') {
     <span>Compact report · ${esc(model.periodLabel)} · ${model.kpis.length} KPI${
     model.kpis.length === 1 ? '' : 's'
   } · 3 A4-landscape pages</span>
-    <button type="button" onclick="window.print()">{tr('view.printPdf')}</button>
+    <button type="button" onclick="window.print()">${tr('view.printPdf')}</button>
   </div>
   <div class="report">
     <section class="page page-cover">
@@ -1270,7 +1270,7 @@ function reportDeckHtml(model, chartMode = 'trend') {
       <div class="cover-top">
         <div>
           <div class="eyebrow">FFM NPI Operations · Compact KPI report</div>
-          <h1>{tr('view.kpiSnapshot')}</h1>
+          <h1>${tr('view.kpiSnapshot')}</h1>
           <p class="lede">${esc(model.periodLabel)} · ${esc(model.scopeLabel)}</p>
         </div>
         <div class="cover-meta">
@@ -1283,16 +1283,16 @@ function reportDeckHtml(model, chartMode = 'trend') {
       </div>
       <div class="summary-cols">
         <div>
-          <h3>{tr('view.keyTakeaways')}</h3>
+          <h3>${tr('view.keyTakeaways')}</h3>
           <ul class="tight">${takeawayRows}</ul>
         </div>
         <div>
-          <h3>{tr('view.watchList')}</h3>
+          <h3>${tr('view.watchList')}</h3>
           <ul class="tight">${riskRows}</ul>
         </div>
       </div>
       <table class="scorecard">
-        <thead><tr><th>KPI</th><th style="text-align:right">{tr('ui.actual')}</th><th style="text-align:right">Target</th><th>{tr('ui.status')}</th><th>Evidence</th></tr></thead>
+        <thead><tr><th>KPI</th><th style="text-align:right">${tr('ui.actual')}</th><th style="text-align:right">Target</th><th>${tr('ui.status')}</th><th>Evidence</th></tr></thead>
         <tbody>${scoreRows}</tbody>
       </table>
       <footer class="page-foot">
@@ -1305,7 +1305,7 @@ function reportDeckHtml(model, chartMode = 'trend') {
       <header class="page-head">
         <div>
           <div class="eyebrow">Snapshot</div>
-          <h2>{tr('view.kpiDetail')}</h2>
+          <h2>${tr('view.kpiDetail')}</h2>
         </div>
         <span class="muted small">${esc(model.periodLabel)} · ${esc(model.scopeLabel)}</span>
       </header>
@@ -1323,24 +1323,24 @@ function reportDeckHtml(model, chartMode = 'trend') {
     <section class="page">
       <header class="page-head">
         <div>
-          <div class="eyebrow">{tr('view.scopeDeepDive')}</div>
-          <h2>{tr('view.composition')}</h2>
+          <div class="eyebrow">${tr('view.scopeDeepDive')}</div>
+          <h2>${tr('view.composition')}</h2>
         </div>
         <span class="muted small">${esc(model.scopeLabel)} · ${esc(model.periodLabel)}</span>
       </header>
 
       <div class="deep-3">
         <div>
-          <h3>{tr('view.volumeQuality')}</h3>
+          <h3>${tr('view.volumeQuality')}</h3>
           <table>
-            <thead><tr><th>{tr('ui.family')}</th><th style="text-align:right">Share</th><th style="text-align:right">FPY</th><th style="text-align:right">FY</th><th style="text-align:right">Claims</th></tr></thead>
+            <thead><tr><th>${tr('ui.family')}</th><th style="text-align:right">Share</th><th style="text-align:right">FPY</th><th style="text-align:right">FY</th><th style="text-align:right">Claims</th></tr></thead>
             <tbody>${familyRows}</tbody>
           </table>
         </div>
         <div>
           <h3>Versus preceding ${deep.spanDays}-day window</h3>
           <table>
-            <thead><tr><th>KPI</th><th style="text-align:right">{tr('ui.now')}</th><th style="text-align:right">Prior</th><th style="text-align:right">Δ</th></tr></thead>
+            <thead><tr><th>KPI</th><th style="text-align:right">${tr('ui.now')}</th><th style="text-align:right">Prior</th><th style="text-align:right">Δ</th></tr></thead>
             <tbody>${movementRows}</tbody>
           </table>
           <p class="tiny muted" style="margin-top:5px">${esc(deep.priorStart)} → ${esc(deep.priorEnd)} · ${
@@ -1351,19 +1351,19 @@ function reportDeckHtml(model, chartMode = 'trend') {
 
       <div class="deep-3">
         <div>
-          <h3>{tr('view.falloutPareto')}</h3>
+          <h3>${tr('view.falloutPareto')}</h3>
           <div class="chart-wrap">${reportParetoSvg(deep.defects)}</div>
-          <h3 style="margin-top:8px">{tr('view.topDowntime')}</h3>
+          <h3 style="margin-top:8px">${tr('view.topDowntime')}</h3>
           <ul class="mini">${downtimeRows}</ul>
         </div>
         <div>
-          <h3>{tr('view.deepAnalysis')}</h3>
+          <h3>${tr('view.deepAnalysis')}</h3>
           <ul class="tight">${insightRows}</ul>
         </div>
       </div>
 
       <div class="method">
-        <h3>{tr('view.method')}</h3>
+        <h3>${tr('view.method')}</h3>
         <p>${deep.totals.input.toLocaleString()} units · ${deep.totals.fallout.toLocaleString()} fallout · salvage ${deep.totals.salvageRate.toFixed(
     0
   )}% · ${(deep.totals.downtimeMin / 60).toFixed(1)} h downtime · ${deep.claims.total} claims. Targets: ${

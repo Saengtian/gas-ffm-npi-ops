@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@178` (as of 2026-12-18, build `285b460`) |
+| Version | `@180` (as of 2026-12-21, build `d1df39d`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@180` is release @180: **Cost saving Final gate and Reports comparison charts**. Projects & Cost Saving gains a Final gate on each cost-saving project with two values, Pending and Implement. The Cost Saving view adds a Final gate KPI card, an **Actual Cost Saving — Final Gate: Implement** panel, and a Final gate select in the project table. CSV export and import carry a `FinalGate` column. Reports & Snapshots adds a Trend/Comparison toggle to **Snapshot visualization & analysis**. Comparison mode draws bars by product with a colour legend at the top right and short X-axis labels such as `ME11L`. Annual Cost Saving and Shipment to MIH Achieved compare by product family, and Customer Claims compares by product only. The exported 3-page report follows the selected mode. Deployed from commit `b6a7a2a` (clasp created version 179, then the deployment was updated to 180 from the same pushed code; the deployment serves 180, build `d1df39d`, and the pulled-back bundle matches local).
 
 `@178` is release @178: **Gantt baseline improvements and narrow-width fixes**. The Build Timeline adds summary-filtered late and early rows, start and finish variance counts, a bulk conflict row highlight, a clear-edits-since-baseline action, tighter meta columns, and comparison of two saved baselines with labeled Active and Compare selects. Restore baseline now restores custom row dates and uses the undo stack. Start and finish variance labels fit at narrow and normal widths, and the frozen outline cells stop sticking below 640 px so the full meta grid shows on horizontal scroll. The new labels exist in English, Thai and Japanese. Deployed from commit `5577a25` (clasp created version 178, then the deployment was updated to 178 from the same pushed code; the deployment serves 178, build `285b460`, and the pulled-back bundle matches local).
 
