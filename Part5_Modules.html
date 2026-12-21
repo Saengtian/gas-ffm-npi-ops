@@ -13,6 +13,7 @@ function CostSavingView({
   onDelete,
   onUpdateStage,
   onUpdateFeasibility,
+  onUpdateFinalGate = () => {},
   onUpdateDueDate,
   onImportFile,
   disabledFeatures = []
@@ -109,6 +110,9 @@ function CostSavingView({
     let committedQuotedThb = 0;
     let allocatedBudgetThb = 0;
     let annualSavingThb = 0;
+    let actualSavingThb = 0;
+    let implementCount = 0;
+    const implementedItems = [];
     let goCount = 0;
     let pendingCount = 0;
     let noGoCount = 0;
@@ -120,6 +124,12 @@ function CostSavingView({
       committedQuotedThb += m.quotedCostThb;
       allocatedBudgetThb += m.budgetThb;
       annualSavingThb += m.annualSavingThb;
+
+      if (costFinalGateOf(item.finalGate) === 'Implement') {
+        implementCount += 1;
+        actualSavingThb += m.annualSavingThb;
+        implementedItems.push({ item, metrics: m });
+      }
 
       if (item.feasibility === 'Go') goCount += 1;
       else if (item.feasibility === 'No-go') noGoCount += 1;
@@ -133,6 +143,10 @@ function CostSavingView({
         ? NMB_AUTHORIZED_BUDGET_THB
         : Math.max(allocatedBudgetThb, committedQuotedThb);
     const surplusThb = authorizedBudgetThb - committedQuotedThb;
+    implementedItems.sort(
+      (a, b) =>
+        b.metrics.annualSavingThb - a.metrics.annualSavingThb || a.item.id.localeCompare(b.item.id)
+    );
 
     return {
       count: filteredItems.length,
@@ -142,6 +156,12 @@ function CostSavingView({
       authorizedBudgetThb,
       surplusThb,
       annualSavingThb,
+      actualSavingThb,
+      actualAchievementPct: costSavingAchievementPct(actualSavingThb),
+      portfolioSharePct: annualSavingThb > 0 ? (actualSavingThb / annualSavingThb) * 100 : 0,
+      implementCount,
+      pendingFinalCount: filteredItems.length - implementCount,
+      implementedItems,
       goCount,
       pendingCount,
       noGoCount
@@ -151,7 +171,7 @@ function CostSavingView({
   return (
     <div className="space-y-6">
       {/* Executive Dashboard KPI Strip (Synced with Cost_initiative_and_automation_Dashboard) */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Initiatives</div>
           <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">{summary.count}</div>
@@ -219,6 +239,16 @@ function CostSavingView({
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">ROI Cap ≤ {NMB_MAX_ROI_MONTHS} mo</div>
         </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-800 p-3.5 space-y-1">
+          <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Final Gate</div>
+          <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            {summary.implementCount} <span className="text-xs font-semibold">Implement</span>
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            {summary.pendingFinalCount} Pending · {formatThbCompact(summary.actualSavingThb)}/yr
+          </div>
+        </div>
       </div>
 
       {/* Main Module Card with 2 Sheet Tabs: Dashboard / Projects */}
@@ -282,6 +312,81 @@ function CostSavingView({
         {/* SUB-TAB 1: EXECUTIVE DASHBOARD */}
         {subTab === 'dashboard' && (
           <div className="p-5 space-y-5">
+            {/* Actual cost saving: only initiatives whose Final Gate is Implement */}
+            <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Actual Cost Saving — Final Gate: Implement
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Annual saving of the initiatives marked Implement at the final gate.
+                  </p>
+                </div>
+                <span className="text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  {summary.implementCount} of {summary.count} initiative{summary.count === 1 ? '' : 's'} implemented
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Actual Saving / Yr</div>
+                  <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    {formatThbCompact(summary.actualSavingThb)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {formatThbExact(summary.actualSavingThb)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Actual Saving / Mo</div>
+                  <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    {formatThbCompact(summary.actualSavingThb / 12)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {formatThbExact(summary.actualSavingThb / 12)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Achieve vs Plan</div>
+                  <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    {summary.actualAchievementPct.toFixed(1)}%
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Actual {formatThbCompact(summary.actualSavingThb)} / Plan {formatThbCompact(KPI_TARGETS.annualSavingThb)} this year
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Share of Portfolio</div>
+                  <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    {summary.portfolioSharePct.toFixed(0)}%
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    of {formatThbCompact(summary.annualSavingThb)}/yr estimated
+                  </div>
+                </div>
+              </div>
+              {summary.implementedItems.length > 0 ? (
+                <ul className="space-y-1 text-[11px]">
+                  {summary.implementedItems.map(({ item, metrics: m }) => (
+                    <li key={item.id} className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-mono font-bold text-slate-500 dark:text-slate-400">{item.id}</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">{item.title}</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {item.familyGroup} · {item.model}
+                      </span>
+                      <span className="ml-auto font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                        {formatThbCompact(m.annualSavingThb)}/yr
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  No initiative is at the Implement final gate yet. Set Final gate to Implement on an initiative to add its saving to this summary.
+                </p>
+              )}
+            </div>
+
             {/* Budget Utilization & Top Committed Investments */}
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
@@ -655,6 +760,7 @@ function CostSavingView({
                     <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Est. Save / Yr</th>
                     <th className="py-2.5 px-2 text-right whitespace-nowrap">ROI (Mo)</th>
                     <th className="py-2.5 px-2.5 whitespace-nowrap">Feasibility</th>
+                    <th className="py-2.5 px-2.5 whitespace-nowrap">Final gate</th>
                     <th className="py-2.5 px-2.5 whitespace-nowrap">Status / Stage</th>
                     <th className="py-2.5 px-4 text-right whitespace-nowrap">{tr('ui.actions')}</th>
                   </tr>
@@ -728,6 +834,22 @@ function CostSavingView({
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
                           <select
+                            aria-label={`Final gate for ${item.id}`}
+                            value={costFinalGateOf(item.finalGate)}
+                            onChange={(e) => onUpdateFinalGate(item.id, e.target.value)}
+                            className={`px-2 py-1 rounded-md border text-[11px] font-bold cursor-pointer ${finalGateStyle(
+                              item.finalGate
+                            )}`}
+                          >
+                            {FINAL_GATE_STATUSES.map((fg) => (
+                              <option key={fg} value={fg}>
+                                {statusLabel(fg)}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <select
                             aria-label={`Stage for ${item.id}`}
                             value={costStageOf(item.stage)}
                             onChange={(e) => onUpdateStage(item.id, e.target.value)}
@@ -784,7 +906,7 @@ function CostSavingView({
                     <td className="py-2.5 px-2.5 text-right text-emerald-700 dark:text-emerald-300">
                       {formatThbCompact(summary.annualSavingThb)}/yr
                     </td>
-                    <td colSpan={4} className="py-2.5 px-4 text-right text-[11px] text-slate-500 dark:text-slate-400">
+                    <td colSpan={5} className="py-2.5 px-4 text-right text-[11px] text-slate-500 dark:text-slate-400">
                       Surplus: {formatThbExact(summary.surplusThb)}
                     </td>
                   </tr>
@@ -998,7 +1120,7 @@ function CostSavingModal({
   const isEditing = Boolean(initialItem);
   const [form, setForm] = useState(() =>
     initialItem
-      ? { ...initialItem, stageDueDates: sanitizeCostStageDueDates(initialItem.stageDueDates) }
+      ? { ...initialItem, finalGate: costFinalGateOf(initialItem.finalGate), stageDueDates: sanitizeCostStageDueDates(initialItem.stageDueDates) }
       : {
           title: '',
           model: defaultModel || 'X4151',
@@ -1012,6 +1134,7 @@ function CostSavingModal({
           quotedCostThb: 850000,
           annualMaterialSavingThb: 0,
           feasibility: 'Pending',
+          finalGate: 'Pending',
           stage: 'DFM',
           fyTarget: `FY${currentFiscalYear()}`,
           dueDate: '',
@@ -1137,7 +1260,7 @@ function CostSavingModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('ui.category')}</label>
               <select
@@ -1162,6 +1285,21 @@ function CostSavingModal({
                 {FEASIBILITY_STATUSES.map((fs) => (
                   <option key={fs} value={fs}>
                     {statusLabel(fs)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Final gate</label>
+              <select
+                aria-label="Final gate"
+                value={costFinalGateOf(form.finalGate)}
+                onChange={(e) => setForm({ ...form, finalGate: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 font-semibold"
+              >
+                {FINAL_GATE_STATUSES.map((fg) => (
+                  <option key={fg} value={fg}>
+                    {statusLabel(fg)}
                   </option>
                 ))}
               </select>

@@ -226,6 +226,23 @@ function withCanonicalCostStage(item) {
   return stage === item.stage ? item : { ...item, stage };
 }
 
+// The gate an initiative must pass to count as implemented. Feasibility decides
+// whether the work starts; the final gate records that it runs.
+const FINAL_GATE_STATUSES = ['Pending', 'Implement'];
+
+/** Final gate an initiative is at, whatever wording was saved; unknown reads Pending. */
+function costFinalGateOf(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  return /^(implement|implemented|yes|done)$/.test(raw) ? 'Implement' : 'Pending';
+}
+
+/** Carries an initiative saved before the final gate existed onto the vocabulary. */
+function withCanonicalCostFinalGate(item) {
+  if (!item) return item;
+  const finalGate = costFinalGateOf(item.finalGate);
+  return finalGate === item.finalGate ? item : { ...item, finalGate };
+}
+
 // A cost initiative sitting in one stage this long has stopped moving. The
 // timeline showed where every initiative is; this is the measurement of how long
 // it has been there, which is where a cost-down programme actually loses money.
@@ -782,6 +799,7 @@ const INITIAL_COST_PROJECTS = [
     budgetThb: 570000,
     quotedCostThb: 595000,
     feasibility: 'Go',
+    finalGate: 'Implement',
     stage: 'Qualification (MI / System)',
     fyTarget: 'FY2026',
     dueDate: '2026-06-30',
@@ -820,6 +838,7 @@ const INITIAL_COST_PROJECTS = [
     budgetThb: 1140000,
     quotedCostThb: 2150000,
     feasibility: 'Pending',
+    finalGate: 'Implement',
     stage: 'Qualification (MI / System)',
     fyTarget: 'FY2026',
     dueDate: '2026-06-30',
@@ -986,7 +1005,7 @@ function formatThbExact(val) {
 
 function exportCostProjectsCsv(items) {
   const header =
-    'ID,ProjectTitle,Model,Family,Phase,Category,Vendor,HCReduction,BudgetTHB,QuotedActualTHB,MonthlySavingTHB,AnnualSavingTHB,ROIMonths,Feasibility,Stage,FYTarget,Owner';
+    'ID,ProjectTitle,Model,Family,Phase,Category,Vendor,HCReduction,BudgetTHB,QuotedActualTHB,MonthlySavingTHB,AnnualSavingTHB,ROIMonths,Feasibility,FinalGate,Stage,FYTarget,Owner';
   const rows = items.map((p) => {
     const m = computeCostSavingMetrics(p);
     return [
@@ -1004,6 +1023,7 @@ function exportCostProjectsCsv(items) {
       Math.round(m.annualSavingThb),
       m.roiMonths.toFixed(1),
       csvText(p.feasibility),
+      csvText(costFinalGateOf(p.finalGate)),
       csvText(p.stage),
       csvText(p.fyTarget || `FY${currentFiscalYear()}`),
       csvText(p.owner)
@@ -17540,6 +17560,14 @@ const FEASIBILITY_TONE_BY_STATUS = { Go: 'emerald', Pending: 'amber', 'No-go': '
 function feasibilityStyle(status) {
   const toneKey = FEASIBILITY_TONE_BY_STATUS[status];
   return statusToneClasses(toneKey || 'amber', 'soft');
+}
+
+// Final gate is a done/not-done marker: Implement takes the done colour and a
+// pending final gate stays quiet.
+const FINAL_GATE_TONE_BY_STATUS = { Implement: 'emerald', Pending: 'quiet' };
+
+function finalGateStyle(status) {
+  return statusToneClasses(FINAL_GATE_TONE_BY_STATUS[costFinalGateOf(status)], 'soft');
 }
 
 function StatusBadge({ status }) {

@@ -833,7 +833,9 @@ function App() {
     )
   );
   const [costProjects, setCostProjects] = useState(() =>
-    (demoWorkspace ? demoWorkspace.costProjects : INITIAL_COST_PROJECTS).map(withCanonicalModelPhase)
+    (demoWorkspace ? demoWorkspace.costProjects : INITIAL_COST_PROJECTS)
+      .map(withCanonicalModelPhase)
+      .map(withCanonicalCostFinalGate)
   );
   const [customerFeedback, setCustomerFeedback] = useState(() =>
     INITIAL_CUSTOMER_FEEDBACK.map(withCanonicalModelPhase)
@@ -1213,7 +1215,9 @@ function App() {
         setCpkRecords(cleanedCpk.map(withCanonicalModelPhase));
       }
       if (Array.isArray(data.costProjects)) {
-        setCostProjects(data.costProjects.map(withCanonicalModelPhase).map(withCanonicalCostStage));
+        setCostProjects(
+          data.costProjects.map(withCanonicalModelPhase).map(withCanonicalCostStage).map(withCanonicalCostFinalGate)
+        );
       }
       if (Array.isArray(data.customerFeedback)) {
         setCustomerFeedback(data.customerFeedback.map(withCanonicalModelPhase));
@@ -4272,6 +4276,7 @@ function App() {
       quotedCostThb: Math.max(0, Number(form.quotedCostThb) || 0),
       annualMaterialSavingThb: Math.max(0, Number(form.annualMaterialSavingThb) || 0),
       feasibility: form.feasibility || 'Pending',
+      finalGate: costFinalGateOf(form.finalGate),
       stage: costStageOf(form.stage),
       fyTarget: form.fyTarget || `FY${currentFiscalYear()}`,
       // Stored as YYYY-MM-DD and shown as MM/DD. Empty stays empty: a cleared or
@@ -4314,6 +4319,12 @@ function App() {
     showToast(`Updated ${id} feasibility to ${nextFeasibility}`);
   };
 
+  const handleUpdateCostFinalGate = (id, nextFinalGate) => {
+    const finalGate = costFinalGateOf(nextFinalGate);
+    setCostProjects((prev) => prev.map((c) => (c.id === id ? { ...c, finalGate } : c)));
+    showToast(`Updated ${id} final gate to ${finalGate}`);
+  };
+
   const handleUpdateCostStage = (id, nextStage) => {
     const stamp = new Date().toISOString();
     setCostProjects((prev) =>
@@ -4348,6 +4359,7 @@ function App() {
       const budgetCol = findCol(['budget', 'targetbudget']);
       const costCol = findCol(['quoted', 'actual', 'costsupport', 'investment', 'capex']);
       const feasCol = findCol(['feasibility', 'decision', 'go']);
+      const finalGateCol = findCol(['finalgate', 'final gate', 'implement']);
       const statusCol = findCol(['status', 'stage']);
 
       if (!titleCol) {
@@ -4366,6 +4378,7 @@ function App() {
         budgetThb: 'budget',
         quotedCostThb: 'quoted cost',
         feasibility: 'feasibility',
+        finalGate: 'final gate',
         stage: 'stage'
       };
 
@@ -4400,6 +4413,9 @@ function App() {
               ? 'Go'
               : 'Pending';
           }
+          if (finalGateCol && String(r[finalGateCol] || '').trim()) {
+            provided.finalGate = costFinalGateOf(r[finalGateCol]);
+          }
           if (statusCol) {
             const stage = String(r[statusCol] || '').trim();
             if (stage) provided.stage = stage;
@@ -4420,6 +4436,7 @@ function App() {
               budgetThb: provided.budgetThb || 0,
               quotedCostThb: provided.quotedCostThb || 0,
               feasibility: provided.feasibility || 'Pending',
+              finalGate: provided.finalGate || 'Pending',
               stage: provided.stage || 'RFP / Studying',
               fyTarget: provided.fyTarget || `FY${currentFiscalYear()}`,
               owner: 'NMB Eng',
@@ -6556,6 +6573,7 @@ function App() {
                     onDelete={(item) => setDeletingCostProject(item)}
                     onUpdateStage={handleUpdateCostStage}
                     onUpdateFeasibility={handleUpdateCostFeasibility}
+                    onUpdateFinalGate={handleUpdateCostFinalGate}
                     onUpdateDueDate={handleUpdateCostDueDate}
                     onImportFile={handleImportCostCsv}
                   />
