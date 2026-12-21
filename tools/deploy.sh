@@ -54,6 +54,9 @@ doc_version_of() {
 doc_build_of() {
   sed -n 's/^| Version | .*build `\([0-9a-f][0-9a-f]*\)`.*/\1/p' "$ROOT/docs/deployment.md" 2>/dev/null | head -n 1 || true
 }
+doc_deploy_id_of() {
+  sed -n 's/^| Deployment ID | `\([^`]*\)`.*/\1/p' "$ROOT/docs/deployment.md" 2>/dev/null | head -n 1 || true
+}
 
 # Rewrite the Version row in docs/deployment.md with the live version, build and date.
 write_deployment_doc() {
@@ -115,10 +118,20 @@ echo "✓ deployment list contains only @HEAD and the live deployment"
 LIVE_LINE="$(live_line_of "$DEPLOYMENTS_PREFLIGHT")"
 LIVE_VERSION="$(live_version_of "$LIVE_LINE")"
 LIVE_BUILD="$(live_build_of "$LIVE_LINE")"
+DOC_DEPLOY_ID="$(doc_deploy_id_of)"
 DOC_VERSION="$(doc_version_of)"
 DOC_BUILD="$(doc_build_of)"
 if [ -z "$LIVE_VERSION" ] || [ -z "$LIVE_BUILD" ]; then
   echo "ERROR: could not read the live deployment version and build from clasp deployments." >&2
+  exit 1
+fi
+if [ -z "$DOC_DEPLOY_ID" ]; then
+  echo "ERROR: docs/deployment.md has no Deployment ID row." >&2
+  exit 1
+fi
+if [ "$DOC_DEPLOY_ID" != "$DEPLOY_ID" ]; then
+  echo "ERROR: docs/deployment.md names deployment $DOC_DEPLOY_ID but the live deployment is $DEPLOY_ID." >&2
+  echo "Update docs/deployment.md and commit it before deploying." >&2
   exit 1
 fi
 if [ -z "$DOC_VERSION" ] || [ -z "$DOC_BUILD" ]; then
@@ -130,7 +143,7 @@ if [ "$DOC_VERSION" != "$LIVE_VERSION" ] || [ "$DOC_BUILD" != "$LIVE_BUILD" ]; t
   echo "Update docs/deployment.md and commit it before deploying." >&2
   exit 1
 fi
-echo "✓ docs/deployment.md matches live deployment (@$LIVE_VERSION, build $LIVE_BUILD)"
+echo "✓ docs/deployment.md matches live deployment ($DEPLOY_ID, @$LIVE_VERSION, build $LIVE_BUILD)"
 
 # 2. Build from a clean git archive of HEAD.
 mkdir -p .tmp-deploy
@@ -242,10 +255,11 @@ if [ -z "$NEW_VERSION" ] || [ "$FINAL_BUILD" != "$DIGEST" ]; then
   exit 1
 fi
 write_deployment_doc "$NEW_VERSION" "$DIGEST" "$DEPLOY_DATE"
+DOC_DEPLOY_ID="$(doc_deploy_id_of)"
 DOC_VERSION="$(doc_version_of)"
 DOC_BUILD="$(doc_build_of)"
-if [ "$DOC_VERSION" != "$NEW_VERSION" ] || [ "$DOC_BUILD" != "$DIGEST" ]; then
-  echo "ERROR: docs/deployment.md did not update to @$NEW_VERSION (build $DIGEST)." >&2
+if [ "$DOC_DEPLOY_ID" != "$DEPLOY_ID" ] || [ "$DOC_VERSION" != "$NEW_VERSION" ] || [ "$DOC_BUILD" != "$DIGEST" ]; then
+  echo "ERROR: docs/deployment.md did not record deployment $DEPLOY_ID at @$NEW_VERSION (build $DIGEST)." >&2
   exit 1
 fi
 echo "✓ docs/deployment.md updated to @$NEW_VERSION (build $DIGEST, $DEPLOY_DATE)"
