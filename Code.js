@@ -1395,8 +1395,35 @@ function ownedModelNames_(member) {
 /** Settings named the way the refusal names them. */
 const SETTINGS_LABELS = {
   defaultPortfolio: 'the default portfolio',
-  gateApprovers: 'the gate approval matrix'
+  defaultScope: 'the default scope',
+  gateApprovers: 'the gate approval matrix',
+  disabledModules: 'the module visibility',
+  disabledFeatures: 'the feature visibility',
+  showKpiCards: 'the KPI card visibility',
+  disabledKpiCards: 'the individual KPI card visibility'
 };
+
+/**
+ * Defaults for keys an older store does not carry. A client that adds one at its
+ * default value is filling the slice out, not changing shared setup, so a
+ * non-owner save stays allowed after the new keys ship.
+ */
+const SETTINGS_DEFAULTS = {
+  defaultPortfolio: 'ALL',
+  defaultScope: { family: 'ALL', model: 'ALL', phase: 'ALL', side: 'ALL', process: 'ALL' },
+  disabledModules: [],
+  disabledFeatures: {},
+  showKpiCards: true,
+  disabledKpiCards: []
+};
+
+/** The setting's value, or its default when the store predates the key. */
+function settingsValue_(settings, key) {
+  if (settings && settings[key] !== undefined) return settings[key];
+  return Object.prototype.hasOwnProperty.call(SETTINGS_DEFAULTS, key)
+    ? SETTINGS_DEFAULTS[key]
+    : null;
+}
 
 /**
  * The settings this save changes, spelled for the refusal. `settings` is shared
@@ -1415,8 +1442,8 @@ function changedSettings_(previousSettings, nextSettings) {
   const keys = Array.from(new Set(Object.keys(before).concat(Object.keys(safeNext))));
   return keys
     .filter(function(key) {
-      return canonicalValue_(before[key] === undefined ? null : before[key]) !==
-        canonicalValue_(safeNext[key] === undefined ? null : safeNext[key]);
+      return canonicalValue_(settingsValue_(before, key)) !==
+        canonicalValue_(settingsValue_(safeNext, key));
     })
     .map(function(key) { return SETTINGS_LABELS[key] || key; });
 }

@@ -940,14 +940,32 @@ function App() {
   const [tasksTab, setTasksTab] = useState('ail');
   const tasksTabForView = (view) =>
     view === 'actions' ? 'myActions' : view === 'tasks' ? 'ail' : null;
+  // Workspace switches from Settings: hidden modules and tabs cannot be opened.
+  // Function declarations are hoisted so switchView can call them above the
+  // state they read; nothing calls them until an event or an effect runs.
+  function isModuleEnabled(id) {
+    if (id === 'settings') return canEditWorkspace;
+    if (!APP_MODULES.some((module) => module.id === id)) return false;
+    return !(appSettings.disabledModules || []).includes(id);
+  }
+  function isFeatureEnabled(moduleId, featureId) {
+    return (
+      isModuleEnabled(moduleId) &&
+      enabledFeatureIds(moduleId, appSettings.disabledFeatures).includes(featureId)
+    );
+  }
   const switchView = (view) => {
     if (view === 'timeline' || view === 'gates' || view === 'ledger') {
-      setProjectsTab(view === 'gates' ? 'gate' : view === 'ledger' ? 'ledger' : 'timeline');
+      const targetTab = view === 'gates' ? 'gate' : view === 'ledger' ? 'ledger' : 'timeline';
+      if (!isModuleEnabled('projects')) return;
+      if (isFeatureEnabled('projects', targetTab)) setProjectsTab(targetTab);
       setActiveView('projects');
     } else if (tasksTabForView(view)) {
-      setTasksTab(tasksTabForView(view));
+      const targetTab = tasksTabForView(view);
+      if (!isModuleEnabled('tasks')) return;
+      if (isFeatureEnabled('tasks', targetTab)) setTasksTab(targetTab);
       setActiveView('tasks');
-    } else {
+    } else if (isModuleEnabled(view)) {
       setActiveView(view);
     }
   };
@@ -1055,6 +1073,13 @@ function App() {
   // App settings belong to the spreadsheet owner; a local preview has no shared
   // sheet to protect, so it keeps them editable.
   const canEditWorkspace = !isGasEnv || cloudSync.isOwner === true;
+  // Settings is the admin menu, and a module switched off in Settings must not
+  // stay open on screen after the next save or reload.
+  useEffect(() => {
+    if (isModuleEnabled(activeView)) return;
+    const fallback = APP_MODULES.map((module) => module.id).find((id) => isModuleEnabled(id));
+    if (fallback && fallback !== activeView) setActiveView(fallback);
+  }, [activeView, appSettings, canEditWorkspace]);
   const hasLoadedCloudRef = useRef(false);
   const isHydratingRef = useRef(false);
   const revisionRef = useRef(0);
@@ -1144,6 +1169,11 @@ function App() {
         if (!defaultScopeAppliedRef.current) {
           defaultScopeAppliedRef.current = true;
           setGlobalPortfolio(loadedSettings.defaultPortfolio);
+          setGlobalFamily(loadedSettings.defaultScope.family);
+          setGlobalModel(loadedSettings.defaultScope.model);
+          setGlobalPhase(loadedSettings.defaultScope.phase);
+          setGlobalSide(loadedSettings.defaultScope.side);
+          setGlobalProcess(loadedSettings.defaultScope.process);
         }
       }
       if (Array.isArray(data.projects)) setProjects(data.projects.map(withCanonicalProgramPhase));
@@ -1850,6 +1880,58 @@ function App() {
     );
   }, [scopeCatalog, globalFamily, globalModel, globalPhase]);
 
+  // Options for the Settings global scope defaults: every value the data holds,
+  // independent of the header filters currently applied.
+  const defaultScopeOptions = useMemo(() => {
+    const families = new Set();
+    const models = new Set();
+    const phases = new Set();
+    const sides = new Set();
+    const processes = new Set();
+    projects.forEach((project) => {
+      families.add(getFamilyGroup(project));
+      if (project.model) models.add(project.model);
+      if (project.phase) phases.add(project.phase);
+      getSideList(project.side).forEach((side) => sides.add(side));
+    });
+    productionRecords.forEach((record) => {
+      families.add(getFamilyGroup(record));
+      if (record.model) models.add(record.model);
+      if (record.phase) phases.add(record.phase);
+      getSideList(record.side).forEach((side) => sides.add(side));
+      const step = getProcessStep(record);
+      if (step) processes.add(step);
+    });
+    products.forEach((product) => {
+      if (product.familyGroup) families.add(product.familyGroup);
+      if (product.model) models.add(product.model);
+    });
+    const orderedPhases = Array.from(phases)
+      .filter((phase) => PHASE_ORDER.includes(phase))
+      .sort((a, b) => PHASE_ORDER.indexOf(a) - PHASE_ORDER.indexOf(b));
+    const phaseOptions = orderedPhases.map((phase) => ({ value: phase, label: phaseLabel(phase) }));
+    if (orderedPhases.some((phase) => NPI_PHASES.includes(phase))) {
+      phaseOptions.unshift({ value: NPI_PHASE_FILTER, label: 'NPI (P1-RAMP)' });
+    }
+    // Offer only values the settings normalizer accepts, so a picked default sticks.
+    return {
+      family: MODEL_FAMILY_ORDER.filter((family) => families.has(family)).map((family) => ({
+        value: family,
+        label: family
+      })),
+      model: Array.from(models)
+        .filter((model) => /^X\d{4}$/.test(model))
+        .sort((a, b) => a.localeCompare(b))
+        .map((model) => ({ value: model, label: model })),
+      phase: phaseOptions,
+      side: SIDE_ORDER.filter((side) => sides.has(side)).map((side) => ({ value: side, label: side })),
+      process: PROCESS_STEPS.filter((step) => processes.has(step)).map((step) => ({
+        value: step,
+        label: processStepLabel(step)
+      }))
+    };
+  }, [projects, productionRecords, products]);
+
   // Models offered when a Master Spec is scoped to a single model (blank = all models).
   const masterSpecModelOptions = useMemo(
     () =>
@@ -2458,8 +2540,10 @@ function App() {
     setSelectedLineKey(firstLine);
     setSelectedLineKeys([firstLine]);
     setProgramFormKey((key) => key + 1);
-    setProjectsTab('matrix');
-    setActiveView('projects');
+    if (isModuleEnabled('projects')) {
+      if (isFeatureEnabled('projects', 'matrix')) setProjectsTab('matrix');
+      setActiveView('projects');
+    }
     showToast(`Initialized NPI program ${newProj.model} ${phaseLabel(newProj.phase)}`);
   };
 
@@ -5425,15 +5509,19 @@ function App() {
   const openMyAction = (item) => {
     if (!item) return;
     if (item.kind === 'task' && item.recordId) {
-      setTasksTab('ail');
-      setActiveView('tasks');
+      if (isFeatureEnabled('tasks', 'ail')) {
+        setTasksTab('ail');
+        setActiveView('tasks');
+      }
       setActiveTaskDrawerId(item.recordId);
       return;
     }
     if (item.kind === 'case' && item.recordId) {
-      const record = scopedCustomerFeedback.find((row) => String(row.id) === item.recordId);
-      setActiveView('feedback');
-      if (record) setEditingFeedback(record);
+      if (isModuleEnabled('feedback')) {
+        const record = scopedCustomerFeedback.find((row) => String(row.id) === item.recordId);
+        setActiveView('feedback');
+        if (record) setEditingFeedback(record);
+      }
       return;
     }
     if ((item.kind === 'gate' || item.kind === 'signature') && item.gateId) {
@@ -5443,21 +5531,25 @@ function App() {
     const targetView = item.view || 'quality';
     const targetTasksTab = tasksTabForView(targetView);
     if (targetTasksTab) {
-      setTasksTab(targetTasksTab);
-      setActiveView('tasks');
+      if (!isModuleEnabled('tasks')) return;
+      if (isFeatureEnabled('tasks', targetTasksTab)) {
+        setTasksTab(targetTasksTab);
+        setActiveView('tasks');
+      }
       return;
     }
-    setActiveView(targetView);
+    if (isModuleEnabled(targetView)) setActiveView(targetView);
   };
 
   const navigateToGate = (projectId, gateId, lineKey = null) => {
+    if (!isModuleEnabled('projects')) return;
     const proj = projectMap[projectId] || projects[0];
     const defaultLine = lineKey || getLineVariantsForProject(proj)[0]?.key || 'ME11-RHS';
     setSelectedProjectId(projectId);
     setSelectedLineKey(defaultLine);
     setSelectedLineKeys([defaultLine]);
     setSelectedGateId(gateId);
-    setProjectsTab('gate');
+    if (isFeatureEnabled('projects', 'gate')) setProjectsTab('gate');
     setActiveView('projects');
     setMobileMenuOpen(false);
   };
@@ -5615,6 +5707,10 @@ function App() {
 
   // Gate Sign-Off is a Build Plan & Status tab now, so the dossier workspace is
   // built here once and handed to the tab. The empty-scope guard stays with it.
+  // A tab switched off in Settings falls back to the first enabled tab.
+  const taskTabs = enabledFeatureIds('tasks', appSettings.disabledFeatures);
+  const visibleTasksTab = taskTabs.includes(tasksTab) ? tasksTab : taskTabs[0];
+
   const gateDossierView =
     scopedProjects.length === 0 ? (
       <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
@@ -5732,7 +5828,10 @@ function App() {
         {/* Primary Navigation */}
         <nav className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto">
           {navGroups.map((group, groupIndex) => {
-            const items = navItems.filter((item) => group.ids.includes(item.id));
+            const items = navItems.filter(
+              (item) => group.ids.includes(item.id) && isModuleEnabled(item.id)
+            );
+            if (items.length === 0) return null;
             return (
               <div key={group.id} data-nav-group={group.id} className="space-y-1">
                 {groupIndex > 0 && (
@@ -5993,7 +6092,7 @@ function App() {
                 today={todayIso()}
                 onSelectTask={(id) => setActiveTaskDrawerId(id)}
                 onNewTask={() => setNewTaskModalOpen(true)}
-                onOpenTasks={() => setActiveView('tasks')}
+                onOpenTasks={() => switchView('tasks')}
                 onOpenMyActions={() => switchView('actions')}
               />
               <button
@@ -6305,6 +6404,8 @@ function App() {
                     dataQualityCount={dataQuality.summary.total}
                     onLogFaca={handleOpenFeedbackPrefill}
                     onLogInternalFaca={handleLogInternalFacaFromDefect}
+                    showKpiCards={appSettings.showKpiCards !== false}
+                    disabledKpiCards={appSettings.disabledKpiCards || []}
                   />
                 );
 
@@ -6327,6 +6428,7 @@ function App() {
                     canDeletePrograms={projects.length > 1}
                     activeTab={projectsTab}
                     onTabChange={setProjectsTab}
+                    disabledFeatures={(appSettings.disabledFeatures || {}).projects || []}
                     onOpenTask={handleOpenTask}
                     onAddDependency={handleAddDependency}
                     onRemoveDependency={handleRemoveDependency}
@@ -6361,27 +6463,31 @@ function App() {
                 return (
                   <div className="space-y-4">
                     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2 inline-flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setTasksTab('ail')}
-                        className={tasksTabButtonClass(tasksTab === 'ail')}
-                      >
-                        {t('tasks.ailTab')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTasksTab('myActions')}
-                        className={tasksTabButtonClass(tasksTab === 'myActions', 'inline-flex items-center gap-2')}
-                      >
-                        <span>{t('view.myActions')}</span>
-                        {myActions.summary.urgent > 0 && (
-                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[11px] leading-[18px] text-center tabular-nums">
-                            {myActions.summary.urgent}
-                          </span>
-                        )}
-                      </button>
+                      {isFeatureEnabled('tasks', 'ail') && (
+                        <button
+                          type="button"
+                          onClick={() => setTasksTab('ail')}
+                          className={tasksTabButtonClass(visibleTasksTab === 'ail')}
+                        >
+                          {t('tasks.ailTab')}
+                        </button>
+                      )}
+                      {isFeatureEnabled('tasks', 'myActions') && (
+                        <button
+                          type="button"
+                          onClick={() => setTasksTab('myActions')}
+                          className={tasksTabButtonClass(visibleTasksTab === 'myActions', 'inline-flex items-center gap-2')}
+                        >
+                          <span>{t('view.myActions')}</span>
+                          {myActions.summary.urgent > 0 && (
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[11px] leading-[18px] text-center tabular-nums">
+                              {myActions.summary.urgent}
+                            </span>
+                          )}
+                        </button>
+                      )}
                     </div>
-                    {tasksTab === 'myActions' ? (
+                    {visibleTasksTab === 'myActions' ? (
                       <MyActionsView
                         queue={myActions}
                         owner={myActionOwner}
@@ -6416,6 +6522,7 @@ function App() {
                   <CpkMasterSpecsView
                     masterSpecs={scopedMasterSpecs}
                     cpkRecords={scopedCpkRecords}
+                    disabledFeatures={(appSettings.disabledFeatures || {}).cpk || []}
                     uploadHistory={cpkUploadHistory}
                     lastUploadBatch={lastUploadBatch}
                     onOpenCpkChart={(rec) => setActiveCpkChartRecord(rec)}
@@ -6442,6 +6549,7 @@ function App() {
                 return (
                   <CostSavingView
                     items={scopedCostProjects}
+                    disabledFeatures={(appSettings.disabledFeatures || {}).costs || []}
                     allItemsCount={costProjects.length}
                     onOpenNew={() => setNewCostModalOpen(true)}
                     onEdit={(item) => setEditingCostProject(item)}
@@ -6457,6 +6565,7 @@ function App() {
                   <QualityFacaView
                     customerItems={scopedCustomerFeedback}
                     internalItems={scopedInternalFaca}
+                    disabledFeatures={(appSettings.disabledFeatures || {}).feedback || []}
                     onOpenNew={() => setNewFeedbackModalOpen(true)}
                     onEdit={(item) => setEditingFeedback(item)}
                     onDelete={(item) => setDeletingFeedback(item)}
@@ -6474,6 +6583,7 @@ function App() {
                 return (
                   <ProductionRecordsView
                     records={scopedProductionRecords}
+                    disabledFeatures={(appSettings.disabledFeatures || {}).production || []}
                     periodFrom={globalPeriodFrom}
                     periodTo={globalPeriodTo}
                     onOpenNewRecord={() => setNewProdRecordModalOpen(true)}
@@ -6584,6 +6694,7 @@ function App() {
                     }
                     onReload={() => loadFromGoogleSheet(true)}
                     onOpenStateHistory={openStateHistory}
+                    scopeOptions={defaultScopeOptions}
                   />
                 );
               case 'setup':

@@ -8699,10 +8699,74 @@ const SEEDED_GATE_APPROVERS = {
   pbr: ['TM-02', 'TM-22']
 };
 
+/**
+ * Modules that can be turned off in Settings, with the tabs each one owns.
+ * Settings is not listed: it is the admin (spreadsheet owner) menu.
+ */
+const APP_MODULES = [
+  { id: 'overview', labelKey: 'nav.overview', features: [] },
+  { id: 'projects', labelKey: 'nav.projects', features: [
+    { id: 'matrix', labelKey: 'feature.buildMatrix' },
+    { id: 'timeline', labelKey: 'nav.timeline' },
+    { id: 'dependency', labelKey: 'feature.dependency' },
+    { id: 'gate', labelKey: 'nav.gates' },
+    { id: 'ledger', labelKey: 'nav.ledger' }
+  ] },
+  { id: 'setup', labelKey: 'nav.setup', features: [] },
+  { id: 'tasks', labelKey: 'nav.tasks', features: [
+    { id: 'ail', labelKey: 'tasks.ailTab' },
+    { id: 'myActions', labelKey: 'view.myActions' }
+  ] },
+  { id: 'cpk', labelKey: 'nav.cpk', features: [
+    { id: 'transposed', labelKey: 'cpkTab.transposed' },
+    { id: 'specs', labelKey: 'cpkTab.specs' }
+  ] },
+  { id: 'costs', labelKey: 'nav.costs', features: [
+    { id: 'dashboard', labelKey: 'costTab.dashboard' },
+    { id: 'projects', labelKey: 'costTab.projects' },
+    { id: 'timeline', labelKey: 'costTab.timeline' }
+  ] },
+  { id: 'feedback', labelKey: 'nav.feedback', features: [
+    { id: 'customer', labelKey: 'qualityFaca.tabCustomer' },
+    { id: 'internal', labelKey: 'qualityFaca.tabInternal' }
+  ] },
+  { id: 'production', labelKey: 'nav.production', features: [
+    { id: 'records', labelKey: 'throughput.recordsTab' },
+    { id: 'throughput', labelKey: 'throughput.tab' }
+  ] },
+  { id: 'quality', labelKey: 'nav.quality', features: [] },
+  { id: 'forecast', labelKey: 'nav.forecast', features: [] },
+  { id: 'team', labelKey: 'nav.team', features: [] },
+  { id: 'reports', labelKey: 'nav.reports', features: [] }
+];
+
+/** KPI cards on the Overview board that can be turned off one by one in Settings. */
+const APP_KPI_CARDS = [
+  { id: 'fpy', labelKey: 'overview.kpi.fpy' },
+  { id: 'fy', labelKey: 'overview.kpi.fy' },
+  { id: 'eff', labelKey: 'overview.kpi.eff' },
+  { id: 'claims', labelKey: 'overview.kpi.claims' },
+  { id: 'saving', labelKey: 'overview.kpi.saving' },
+  { id: 'mih', labelKey: 'overview.kpi.mih' }
+];
+
+const APP_SCOPE_DEFAULTS = {
+  family: 'ALL',
+  model: 'ALL',
+  phase: 'ALL',
+  side: 'ALL',
+  process: 'ALL'
+};
+
 /** Application setup that travels with the workspace instead of the browser. */
 const APP_SETTINGS_DEFAULTS = {
   defaultPortfolio: 'ALL',
-  gateApprovers: SEEDED_GATE_APPROVERS
+  defaultScope: APP_SCOPE_DEFAULTS,
+  gateApprovers: SEEDED_GATE_APPROVERS,
+  disabledModules: [],
+  disabledFeatures: {},
+  showKpiCards: true,
+  disabledKpiCards: []
 };
 
 /** Every gate has at most two signatures: a primary and a second reviewer. */
@@ -8726,6 +8790,70 @@ function normalizeGateApprovers(raw) {
   return next;
 }
 
+/** Global scope defaults: only a known value reaches the app. */
+function normalizeScopeDefaults(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const pick = (key, allowed, pattern) => {
+    const value = String(source[key] == null ? '' : source[key]).trim();
+    if (!value) return 'ALL';
+    if (pattern) return pattern.test(value) ? value.toUpperCase() : 'ALL';
+    return allowed.includes(value) ? value : 'ALL';
+  };
+  return {
+    family: pick('family', MODEL_FAMILY_ORDER),
+    model: pick('model', [], /^X\d{4}$/i),
+    phase: pick('phase', PHASE_ORDER.concat(NPI_PHASE_FILTER)),
+    side: pick('side', SIDE_ORDER),
+    process: pick('process', PROCESS_STEPS)
+  };
+}
+
+/** Ids from a catalog that appear in a stored off-list; unknown ids are dropped. */
+function listedDisabledIds(known, raw) {
+  const listed = Array.isArray(raw) ? raw.map((id) => String(id == null ? '' : id)) : [];
+  return known.filter((id) => listed.includes(id));
+}
+
+/** Modules switched off in Settings; a list that would hide every module hides none. */
+function normalizeDisabledModules(raw) {
+  const known = APP_MODULES.map((module) => module.id);
+  const disabled = listedDisabledIds(known, raw);
+  return disabled.length >= known.length ? [] : disabled;
+}
+
+/** Tabs switched off per module; every module keeps at least one tab on. */
+function normalizeDisabledFeatures(raw) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const next = {};
+  APP_MODULES.forEach((module) => {
+    if (module.features.length === 0) return;
+    const known = module.features.map((feature) => feature.id);
+    const disabled = listedDisabledIds(known, source[module.id]);
+    // Turning every tab off would leave the module blank; keep the first one on.
+    if (disabled.length >= known.length) disabled.shift();
+    if (disabled.length > 0) next[module.id] = disabled;
+  });
+  return next;
+}
+
+/** KPI cards switched off in Settings; the first card stays on so the board never empties. */
+function normalizeDisabledKpiCards(raw) {
+  const known = APP_KPI_CARDS.map((card) => card.id);
+  const disabled = listedDisabledIds(known, raw);
+  if (disabled.length >= known.length) disabled.shift();
+  return disabled;
+}
+
+/** Feature ids a module keeps after Settings switches; matches the normalizer fallback. */
+function enabledFeatureIds(moduleId, disabledFeatures) {
+  const moduleDef = APP_MODULES.find((module) => module.id === moduleId);
+  if (!moduleDef) return [];
+  const ids = moduleDef.features.map((feature) => feature.id);
+  const off = disabledFeatures && Array.isArray(disabledFeatures[moduleId]) ? disabledFeatures[moduleId] : [];
+  const enabled = ids.filter((id) => !off.includes(id));
+  return enabled.length > 0 ? enabled : ids.slice(0, 1);
+}
+
 /**
  * Only a known value reaches the app: a stored `settings` slice can predate the
  * field, be hand-edited in the Sheet, or be missing entirely.
@@ -8737,10 +8865,23 @@ function normalizeAppSettings(raw) {
     defaultPortfolio: ['ALL', 'NPI', 'MP'].includes(portfolio)
       ? portfolio
       : APP_SETTINGS_DEFAULTS.defaultPortfolio,
+    defaultScope: normalizeScopeDefaults(
+      source.defaultScope === undefined ? APP_SETTINGS_DEFAULTS.defaultScope : source.defaultScope
+    ),
     // A store that predates the matrix opens on the seeded pairs; a store that
     // already carries one — even an emptied one — keeps what it holds.
     gateApprovers: normalizeGateApprovers(
       source.gateApprovers === undefined ? APP_SETTINGS_DEFAULTS.gateApprovers : source.gateApprovers
+    ),
+    disabledModules: normalizeDisabledModules(
+      source.disabledModules === undefined ? APP_SETTINGS_DEFAULTS.disabledModules : source.disabledModules
+    ),
+    disabledFeatures: normalizeDisabledFeatures(
+      source.disabledFeatures === undefined ? APP_SETTINGS_DEFAULTS.disabledFeatures : source.disabledFeatures
+    ),
+    showKpiCards: source.showKpiCards !== false,
+    disabledKpiCards: normalizeDisabledKpiCards(
+      source.disabledKpiCards === undefined ? APP_SETTINGS_DEFAULTS.disabledKpiCards : source.disabledKpiCards
     )
   };
 }
@@ -12768,6 +12909,8 @@ const LANGUAGE_MESSAGES = {
     'nav.timeline': 'Build Timeline (Gantt)',
     'timeline.dragConflict': "Can't move there — it would overlap the neighbouring stage.",
     'nav.buildMatrix': 'Build Matrix',
+    'feature.buildMatrix': 'Build Matrix',
+    'feature.dependency': 'Portfolio Dependency Matrix',
     'nav.tasks': 'Tasks & AIL',
     'nav.gates': 'Gate Sign-Off',
     'nav.ledger': 'Sign-off Ledger',
@@ -12829,7 +12972,7 @@ const LANGUAGE_MESSAGES = {
     'settings.files': '{n} files',
     'settings.buildNote': 'A digest of the code and markup this page was built from. tools/build.mjs prints it, Settings shows it, and every printed page carries it, so two pages with the same build hash are the same code.',
     'settings.buildFooter': 'The build hash names the bundle, not the date: a screenshot of this page can be traced back to the exact code that produced it, on staging or in production, without opening the repository.',
-    'settings.scopeNote': 'The portfolio the app opens on. NPI covers the active NPI products, MP the rest. The current session keeps whatever filter it already has.',
+    'settings.scopeNote': 'The global scope the app opens on: portfolio, family, model, phase, side and process. The current session keeps whatever filters it already has.',
     'settings.scopeAll': 'All portfolios',
     'settings.scopeNpi': 'NPI only',
     'settings.scopeMp': 'MP only',
@@ -12845,6 +12988,14 @@ const LANGUAGE_MESSAGES = {
     'settings.reloadBtn': 'Reload',
     'settings.historyNote': 'Browse saved revisions and restore one.',
     'settings.historyBtn': 'Open history',
+    'settings.modulesTitle': 'Modules & features',
+    'settings.modulesNote': 'Turn modules and the features inside them on or off. A disabled module is hidden from the navigation for everyone in this workspace. Each module keeps at least one feature on.',
+    'settings.featuresLabel': 'features',
+    'settings.enabled': 'Enabled',
+    'settings.disabled': 'Disabled',
+    'settings.kpiCardsTitle': 'KPI cards',
+    'settings.kpiCardsNote': 'Show or hide the KPI Results Summary cards on the Overview page, and turn each card on or off. At least one KPI card stays on.',
+    'settings.kpiCardsShow': 'Show KPI cards',
     'settings.versionNote': 'The Apps Script version this bundle belongs to. The build hash identifies the code, so two pages with the same hash are the same code whatever the version numbers say.',
     'settings.versionUnbuilt': 'This page was not built by tools/build.mjs, so it carries no release stamp.',
     'common.target': 'Target',
@@ -14023,7 +14174,7 @@ const LANGUAGE_MESSAGES = {
     'tasks.ailTab': 'AIL',
     'view.dataQuality': 'Data Quality Queue',
     'view.application': 'Application',
-    'view.scopeDefault': 'Scope default',
+    'view.scopeDefault': 'Global scope default',
     'view.gateMatrix': 'Gate approval matrix',
     'view.dataMaintenance': 'Data & maintenance',
     'view.kpiSnapshot': 'KPI Performance Snapshot',
@@ -14208,6 +14359,8 @@ const LANGUAGE_MESSAGES = {
     'nav.timeline': 'ไทม์ไลน์การผลิต (แกนต์)',
     'timeline.dragConflict': 'ย้ายไปตรงนั้นไม่ได้ — จะทับกับช่วงข้างเคียง',
     'nav.buildMatrix': 'เมทริกซ์การผลิต',
+    'feature.buildMatrix': 'เมทริกซ์การผลิต',
+    'feature.dependency': 'เมทริกซ์การพึ่งพาพอร์ต',
     'nav.tasks': 'งานและ AIL',
     'nav.gates': 'การอนุมัติเกต',
     'nav.ledger': 'บันทึกการอนุมัติ',
@@ -14269,7 +14422,7 @@ const LANGUAGE_MESSAGES = {
     'settings.files': '{n} ไฟล์',
     'settings.buildNote': 'ไดเจสต์ของโค้ดและมาร์กอัปที่ใช้สร้างหน้านี้ tools/build.mjs พิมพ์ค่านี้ หน้าตั้งค่าแสดงค่านี้ และทุกหน้าที่พิมพ์มีค่านี้ หน้าสองหน้าที่มีแฮชบิลด์เดียวกันคือโค้ดเดียวกัน',
     'settings.buildFooter': 'แฮชบิลด์ระบุตัวบันเดิล ไม่ใช่วันที่: ภาพหน้าจอของหน้านี้สามารถสืบกลับไปยังโค้ดที่สร้างมันได้ ทั้งบน staging หรือ production โดยไม่ต้องเปิดรีโป',
-    'settings.scopeNote': 'พอร์ตที่แอปเปิดเมื่อเริ่ม NPI ครอบคลุมสินค้า NPI ที่ใช้งาน ส่วน MP ครอบคลุมที่เหลือ เซสชันปัจจุบันคงตัวกรองเดิมไว้',
+    'settings.scopeNote': 'ขอบเขตส่วนกลางที่แอปเปิดเมื่อเริ่ม: พอร์ต ครอบครัวสินค้า รุ่น เฟส ด้าน และกระบวนการ เซสชันปัจจุบันคงตัวกรองเดิมไว้',
     'settings.scopeAll': 'ทุกพอร์ต',
     'settings.scopeNpi': 'NPI เท่านั้น',
     'settings.scopeMp': 'MP เท่านั้น',
@@ -14285,6 +14438,14 @@ const LANGUAGE_MESSAGES = {
     'settings.reloadBtn': 'โหลดใหม่',
     'settings.historyNote': 'เรียกดู revision ที่บันทึกไว้และกู้คืน',
     'settings.historyBtn': 'เปิดประวัติ',
+    'settings.modulesTitle': 'โมดูลและฟีเจอร์',
+    'settings.modulesNote': 'เปิดหรือปิดโมดูลและฟีเจอร์ภายในโมดูล โมดูลที่ปิดจะซ่อนจากเมนูนำทางสำหรับทุกคนในเวิร์กสเปซนี้ และแต่ละโมดูลต้องเปิดฟีเจอร์ไว้อย่างน้อยหนึ่งรายการ',
+    'settings.featuresLabel': 'ฟีเจอร์',
+    'settings.enabled': 'เปิดใช้งาน',
+    'settings.disabled': 'ปิดใช้งาน',
+    'settings.kpiCardsTitle': 'การ์ด KPI',
+    'settings.kpiCardsNote': 'แสดงหรือซ่อนการ์ดสรุปผล KPI ในหน้า Overview และเปิดหรือปิดการ์ดแต่ละใบได้ อย่างน้อยต้องเปิดการ์ด KPI ไว้หนึ่งใบ',
+    'settings.kpiCardsShow': 'แสดงการ์ด KPI',
     'settings.versionNote': 'เวอร์ชัน Apps Script ที่บันเดิลนี้สังกัด แฮชบิลด์ระบุตัวโค้ด หน้าสองหน้าที่มีแฮชเดียวกันคือโค้ดเดียวกัน ไม่ว่าเลขเวอร์ชันจะว่าอย่างไร',
     'settings.versionUnbuilt': 'หน้านี้ไม่ได้สร้างด้วย tools/build.mjs จึงไม่มีตราปล่อยเวอร์ชัน',
     'common.target': 'เป้าหมาย',
@@ -15463,7 +15624,7 @@ const LANGUAGE_MESSAGES = {
     'tasks.ailTab': 'AIL',
     'view.dataQuality': 'คิวคุณภาพข้อมูล',
     'view.application': 'แอปพลิเคชัน',
-    'view.scopeDefault': 'ขอบเขตเริ่มต้น',
+    'view.scopeDefault': 'ค่าเริ่มต้นขอบเขตส่วนกลาง',
     'view.gateMatrix': 'เมทริกซ์การอนุมัติเกต',
     'view.dataMaintenance': 'ข้อมูลและการบำรุงรักษา',
     'view.kpiSnapshot': 'สแนปช็อตผล KPI',
@@ -15648,6 +15809,8 @@ const LANGUAGE_MESSAGES = {
     'nav.timeline': 'ビルドタイムライン（ガント）',
     'timeline.dragConflict': 'そこには移動できません — 前後のステージと重なります',
     'nav.buildMatrix': 'ビルドマトリクス',
+    'feature.buildMatrix': 'ビルドマトリクス',
+    'feature.dependency': 'ポートフォリオ依存マトリクス',
     'nav.tasks': 'タスクとAIL',
     'nav.gates': 'ゲート承認',
     'nav.ledger': '承認台帳',
@@ -15709,7 +15872,7 @@ const LANGUAGE_MESSAGES = {
     'settings.files': '{n}ファイル',
     'settings.buildNote': 'このページの生成元コードとマークアップのダイジェスト。tools/build.mjs が出力し、設定画面と印刷ページに表示されます。同じビルドハッシュの2ページは同じコードです。',
     'settings.buildFooter': 'ビルドハッシュはバンドルを指し、日付ではありません。このページのスクリーンショットから、リポジトリを開かずに生成元コードを特定できます。',
-    'settings.scopeNote': 'アプリ起動時のポートフォリオ。NPIは稼働中のNPI製品、MPはそれ以外を対象とします。現在のセッションは既存のフィルタを保持します。',
+    'settings.scopeNote': 'アプリ起動時のグローバルスコープ：ポートフォリオ、ファミリー、モデル、フェーズ、側、プロセス。現在のセッションは既存のフィルタを保持します。',
     'settings.scopeAll': 'すべてのポートフォリオ',
     'settings.scopeNpi': 'NPIのみ',
     'settings.scopeMp': 'MPのみ',
@@ -15725,6 +15888,14 @@ const LANGUAGE_MESSAGES = {
     'settings.reloadBtn': '再読込',
     'settings.historyNote': '保存済みリビジョンを閲覧して復元します。',
     'settings.historyBtn': '履歴を開く',
+    'settings.modulesTitle': 'モジュールと機能',
+    'settings.modulesNote': 'モジュールとその中の機能をオンまたはオフにします。オフにしたモジュールはこのワークスペースの全員のナビゲーションから隠れます。各モジュールは少なくとも1つの機能をオンのままにします。',
+    'settings.featuresLabel': '機能',
+    'settings.enabled': '有効',
+    'settings.disabled': '無効',
+    'settings.kpiCardsTitle': 'KPIカード',
+    'settings.kpiCardsNote': '概要ページのKPI結果サマリーカードの表示を切り替え、カードごとにオンまたはオフにします。KPIカードは少なくとも1枚オンになります。',
+    'settings.kpiCardsShow': 'KPIカードを表示',
     'settings.versionNote': 'このバンドルが属するApps Scriptのバージョン。ビルドハッシュがコードを識別するため、同じハッシュの2ページはバージョン番号に関係なく同じコードです。',
     'settings.versionUnbuilt': 'このページは tools/build.mjs でビルドされていないため、リリーススタンプがありません。',
     'common.target': '目標',
@@ -16903,7 +17074,7 @@ const LANGUAGE_MESSAGES = {
     'tasks.ailTab': 'AIL',
     'view.dataQuality': 'データ品質キュー',
     'view.application': 'アプリケーション',
-    'view.scopeDefault': '既定のスコープ',
+    'view.scopeDefault': 'グローバルスコープの既定値',
     'view.gateMatrix': 'ゲート承認マトリクス',
     'view.dataMaintenance': 'データとメンテナンス',
     'view.kpiSnapshot': 'KPIパフォーマンススナップショット',

@@ -110,7 +110,9 @@ function OverviewView({
   onSelectTask,
   onSwitchView,
   onLogFaca,
-  onLogInternalFaca
+  onLogInternalFaca,
+  showKpiCards = true,
+  disabledKpiCards = []
 }) {
   const t = useTranslate();
   const runsText = (n) => (n === 1 ? t('overview.runsOne') : t('overview.runsMany', { n }));
@@ -413,17 +415,23 @@ function OverviewView({
     ];
   }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust, t]);
 
+  // Cards switched off in Settings stay out of the board; the deep dive keeps every KPI.
+  const activeKpiTiles = useMemo(() => {
+    const offIds = Array.isArray(disabledKpiCards) ? disabledKpiCards : [];
+    return kpiTiles.filter((tile) => !offIds.includes(tile.key));
+  }, [kpiTiles, disabledKpiCards]);
+
   // The board leads with the three worst signals; the rest stay one click away.
   // Off-target first, then the smallest attainment percentage.
   const orderedKpiTiles = useMemo(
     () =>
-      [...kpiTiles].sort((a, b) => {
+      [...activeKpiTiles].sort((a, b) => {
         const aOff = a.onTarget ? 0 : 1;
         const bOff = b.onTarget ? 0 : 1;
         if (aOff !== bOff) return bOff - aOff;
         return (a.barPct ?? 0) - (b.barPct ?? 0);
       }),
-    [kpiTiles]
+    [activeKpiTiles]
   );
   const visibleKpiTiles = showAllKpis ? orderedKpiTiles : orderedKpiTiles.slice(0, 3);
 
@@ -470,6 +478,7 @@ function OverviewView({
   return (
     <div className="space-y-6">
       {/* KPI Results Summary — quality and throughput outcomes */}
+      {showKpiCards && (
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -525,7 +534,7 @@ function OverviewView({
               style={{ minHeight: 44 }}
               className="text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1"
             >
-              {showAllKpis ? t('overview.showWorst') : t('overview.viewAll', { n: kpiTiles.length })}
+              {showAllKpis ? t('overview.showWorst') : t('overview.viewAll', { n: activeKpiTiles.length })}
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAllKpis ? 'rotate-180' : ''}`} />
             </button>
             <button
@@ -672,6 +681,7 @@ function OverviewView({
           })}
         </div>
       </section>
+      )}
 
       {/* KPI deep dive — disclosed by a one-line state summary. */}
       <div>
@@ -686,7 +696,7 @@ function OverviewView({
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('overview.deepDive')}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
               {t('overview.deepDiveNote', {
-                off: orderedKpiTiles.filter((tile) => !tile.onTarget).length,
+                off: kpiTiles.filter((tile) => !tile.onTarget).length,
                 total: kpiTiles.length,
                 runs: runsText(kpiResults.runs)
               })}
@@ -1723,7 +1733,8 @@ function ProjectsMatrixView({
   onRestoreGanttBaseline,
   onUndoGantt,
   canUndoGantt = false,
-  onBulkUpdateTaskDates
+  onBulkUpdateTaskDates,
+  disabledFeatures = []
 }) {
   // Search and sort are view state: they change what is drawn, never the data.
   // Both live above the early return so the hook order stays fixed.
@@ -1736,7 +1747,10 @@ function ProjectsMatrixView({
   // deep links such as a gate cell can land on the dossier); otherwise the view
   // keeps its own tab state.
   const [ownProjectsTab, setOwnProjectsTab] = useState('matrix');
-  const projectsTab = activeTab
+  // Tabs switched off in Settings are hidden and cannot be selected; the view
+  // always keeps at least one tab.
+  const allowedProjectsTabs = enabledFeatureIds('projects', disabledFeatures);
+  const requestedProjectsTab = activeTab
     ? activeTab === 'timeline' ||
       activeTab === 'dependency' ||
       activeTab === 'gate' ||
@@ -1744,7 +1758,11 @@ function ProjectsMatrixView({
       ? activeTab
       : 'matrix'
     : ownProjectsTab;
+  const projectsTab = allowedProjectsTabs.includes(requestedProjectsTab)
+    ? requestedProjectsTab
+    : allowedProjectsTabs[0];
   const selectProjectsTab = (next) => {
+    if (!allowedProjectsTabs.includes(next)) return;
     if (onTabChange) onTabChange(next);
     else setOwnProjectsTab(next);
   };
@@ -1789,6 +1807,7 @@ function ProjectsMatrixView({
       role="tablist"
       aria-label={tr('nav.projects')}
     >
+      {allowedProjectsTabs.includes('matrix') && (
       <button
         type="button"
         role="tab"
@@ -1798,6 +1817,8 @@ function ProjectsMatrixView({
       >
         {tr('nav.buildMatrix')}
       </button>
+      )}
+      {allowedProjectsTabs.includes('timeline') && (
       <button
         type="button"
         role="tab"
@@ -1807,6 +1828,8 @@ function ProjectsMatrixView({
       >
         {tr('nav.timeline')}
       </button>
+      )}
+      {allowedProjectsTabs.includes('dependency') && (
       <button
         type="button"
         role="tab"
@@ -1816,6 +1839,8 @@ function ProjectsMatrixView({
       >
         {tr('gate.matrixTitle')}
       </button>
+      )}
+      {allowedProjectsTabs.includes('gate') && (
       <button
         type="button"
         role="tab"
@@ -1830,6 +1855,8 @@ function ProjectsMatrixView({
           </span>
         )}
       </button>
+      )}
+      {allowedProjectsTabs.includes('ledger') && (
       <button
         type="button"
         role="tab"
@@ -1839,6 +1866,7 @@ function ProjectsMatrixView({
       >
         {tr('nav.ledger')}
       </button>
+      )}
       {onAddProject && (
         <button
           type="button"
@@ -7400,12 +7428,16 @@ function ProductionRecordsView({
   onDeleteRecord,
   onImportFile,
   onLogFaca,
-  onLogInternalFaca
+  onLogInternalFaca,
+  disabledFeatures = []
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [stationFilter, setStationFilter] = useState('ALL');
   const [expandedIds, setExpandedIds] = useState({});
   const [tab, setTab] = useState('records');
+  // Tabs switched off in Settings are hidden; an active off tab falls back.
+  const allowedProductionTabs = enabledFeatureIds('production', disabledFeatures);
+  const visibleTab = allowedProductionTabs.includes(tab) ? tab : allowedProductionTabs[0];
 
   const toggleExpand = (id) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -7436,7 +7468,7 @@ function ProductionRecordsView({
       type="button"
       onClick={() => setTab(value)}
       className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-        tab === value
+        visibleTab === value
           ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-2xs'
           : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 dark:dark:hover:bg-slate-700'
       }`}
@@ -7447,12 +7479,12 @@ function ProductionRecordsView({
 
   const tabStrip = (
     <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs">
-      {tabButton('records', tr('throughput.recordsTab'))}
-      {tabButton('throughput', tr('throughput.tab'))}
+      {allowedProductionTabs.includes('records') && tabButton('records', tr('throughput.recordsTab'))}
+      {allowedProductionTabs.includes('throughput') && tabButton('throughput', tr('throughput.tab'))}
     </div>
   );
 
-  if (tab === 'throughput') {
+  if (visibleTab === 'throughput') {
     return (
       <div className="space-y-6">
         {tabStrip}
@@ -8187,9 +8219,13 @@ function CpkMasterSpecsView({
   onEditSpec,
   onDeleteSpec,
   onDeleteCpkColumn,
-  onDeleteCpkRow
+  onDeleteCpkRow,
+  disabledFeatures = []
 }) {
-  const [subTab, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
+  const [subTabChoice, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
+  // Tabs switched off in Settings are hidden; an active off tab falls back.
+  const allowedCpkTabs = enabledFeatureIds('cpk', disabledFeatures);
+  const subTab = allowedCpkTabs.includes(subTabChoice) ? subTabChoice : allowedCpkTabs[0];
   // A summary card focuses the matrix on its capability band: matching cells stay
   // fully drawn, the rest recede. Clicking the same card again clears the focus.
   const [capabilityFocus, setCapabilityFocus] = useState(null); // 'green' | 'yellow' | 'orange' | null
@@ -8615,6 +8651,7 @@ function CpkMasterSpecsView({
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs">
+            {allowedCpkTabs.includes('transposed') && (
             <button
               type="button"
               onClick={() => setSubTab('transposed')}
@@ -8626,6 +8663,8 @@ function CpkMasterSpecsView({
             >
               {tr('cpkTab.transposed')}
             </button>
+            )}
+            {allowedCpkTabs.includes('specs') && (
             <button
               type="button"
               onClick={() => setSubTab('specs')}
@@ -8637,6 +8676,7 @@ function CpkMasterSpecsView({
             >
               {tr('cpkTab.specs')} ({masterSpecs.length})
             </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

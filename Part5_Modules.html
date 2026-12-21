@@ -14,9 +14,13 @@ function CostSavingView({
   onUpdateStage,
   onUpdateFeasibility,
   onUpdateDueDate,
-  onImportFile
+  onImportFile,
+  disabledFeatures = []
 }) {
-  const [subTab, setSubTab] = useState('dashboard'); // 'dashboard' | 'projects'
+  const [subTabChoice, setSubTab] = useState('dashboard'); // 'dashboard' | 'projects'
+  // Tabs switched off in Settings are hidden; an active off tab falls back.
+  const allowedCostTabs = enabledFeatureIds('costs', disabledFeatures);
+  const subTab = allowedCostTabs.includes(subTabChoice) ? subTabChoice : allowedCostTabs[0];
   const [feasFilter, setFeasFilter] = useState('ALL');
   const [familyFilter, setFamilyFilter] = useState('ALL');
   const [search, setSearch] = useState('');
@@ -225,7 +229,7 @@ function CostSavingView({
               { id: 'dashboard', label: tr('costTab.dashboard') },
               { id: 'projects', label: `${tr('costTab.projects')} (${filteredItems.length})` },
               { id: 'timeline', label: tr('costTab.timeline') },
-            ].map((t) => (
+            ].filter((t) => allowedCostTabs.includes(t.id)).map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -1391,19 +1395,24 @@ function QualityFacaView({
   onEditInternal,
   onDeleteInternal,
   onUpdateInternalStatus,
-  onExportInternal
+  onExportInternal,
+  disabledFeatures = []
 }) {
-  const [tab, setTab] = useState('customer');
+  const [tabChoice, setTab] = useState('customer');
   const tabs = [
     { id: 'customer', testId: 'quality-faca-tab-customer', label: tr('qualityFaca.tabCustomer'), count: customerItems.length },
     { id: 'internal', testId: 'quality-faca-tab-internal', label: tr('qualityFaca.tabInternal'), count: internalItems.length }
   ];
+  // Tabs switched off in Settings are hidden; an active off tab falls back.
+  const allowedFeedbackIds = enabledFeatureIds('feedback', disabledFeatures);
+  const allowedFeedbackTabs = tabs.filter((item) => allowedFeedbackIds.includes(item.id));
+  const tab = allowedFeedbackTabs.some((item) => item.id === tabChoice) ? tabChoice : allowedFeedbackTabs[0].id;
 
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5">
         <div role="tablist" aria-label={tr('nav.feedback')} className="flex flex-wrap gap-1.5">
-          {tabs.map((item) => {
+          {allowedFeedbackTabs.map((item) => {
             const active = tab === item.id;
             return (
               <button
@@ -8363,13 +8372,47 @@ function SettingsView({
   sheetUrl = '',
   onSaveNow,
   onReload,
-  onOpenStateHistory
+  onOpenStateHistory,
+  scopeOptions = {}
 }) {
   // Gate approval matrix: gate id -> the roster ids who must sign it. An empty
   // slot means nobody sits there; a gate with no entry at all keeps the seeded
   // Engineering Manager + QA Manager pair.
   const t = useTranslate();
   const matrix = (settings && settings.gateApprovers) || {};
+  const scopeDefaults = (settings && settings.defaultScope) || APP_SCOPE_DEFAULTS;
+  const disabledModules = (settings && settings.disabledModules) || [];
+  const disabledFeatures = (settings && settings.disabledFeatures) || {};
+  const showKpiCards = !settings || settings.showKpiCards !== false;
+  const disabledKpiCards = (settings && Array.isArray(settings.disabledKpiCards)) ? settings.disabledKpiCards : [];
+  const enabledKpiCardCount = APP_KPI_CARDS.filter((card) => !disabledKpiCards.includes(card.id)).length;
+  const enabledModuleCount = APP_MODULES.filter((module) => !disabledModules.includes(module.id)).length;
+  const scopeFields = [
+    { key: 'family', labelKey: 'filter.family' },
+    { key: 'model', labelKey: 'filter.model' },
+    { key: 'phase', labelKey: 'filter.phase' },
+    { key: 'side', labelKey: 'filter.side' },
+    { key: 'process', labelKey: 'filter.process' }
+  ];
+  const toggleModule = (moduleId) => {
+    const next = disabledModules.includes(moduleId)
+      ? disabledModules.filter((id) => id !== moduleId)
+      : [...disabledModules, moduleId];
+    onChange({ disabledModules: next });
+  };
+  const toggleFeature = (moduleId, featureId) => {
+    const current = Array.isArray(disabledFeatures[moduleId]) ? disabledFeatures[moduleId] : [];
+    const next = current.includes(featureId)
+      ? current.filter((id) => id !== featureId)
+      : [...current, featureId];
+    onChange({ disabledFeatures: { ...disabledFeatures, [moduleId]: next } });
+  };
+  const toggleKpiCard = (cardId) => {
+    const next = disabledKpiCards.includes(cardId)
+      ? disabledKpiCards.filter((id) => id !== cardId)
+      : [...disabledKpiCards, cardId];
+    onChange({ disabledKpiCards: next });
+  };
   const memberOptions = (Array.isArray(members) ? members : []).map((member) => ({
     id: String(member.id || ''),
     label: [String(member.name || '').trim(), String(member.role || '').trim()]
@@ -8476,6 +8519,9 @@ function SettingsView({
           </p>
         </div>
         <div className="px-4 py-3">
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {t('ui.portfolio')}
+          </div>
           <div className="flex flex-wrap gap-2">
             {[
               { value: 'ALL', label: t('settings.scopeAll') },
@@ -8501,7 +8547,173 @@ function SettingsView({
               );
             })}
           </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {scopeFields.map((field) => {
+              const current = scopeDefaults[field.key] || 'ALL';
+              const options = Array.isArray(scopeOptions[field.key]) ? scopeOptions[field.key] : [];
+              const shown = options.some((option) => option.value === current)
+                ? options
+                : [{ value: current, label: current === 'ALL' ? t('common.all') : current }, ...options];
+              return (
+                <label key={field.key} className="block">
+                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {t(field.labelKey)}
+                  </span>
+                  <select
+                    value={current}
+                    disabled={!canEdit}
+                    onChange={(event) =>
+                      onChange({ defaultScope: { ...scopeDefaults, [field.key]: event.target.value } })
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  >
+                    <option value="ALL">{t('common.all')}</option>
+                    {shown
+                      .filter((option) => option.value !== 'ALL')
+                      .map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              );
+            })}
+          </div>
           <p className={`mt-2 ${noteClass}`}>{t('settings.scopeApplied')}</p>
+        </div>
+      </section>
+
+      <section className={cardClass}>
+        <div className={headClass}>
+          <h3 className={titleClass}>{t('settings.modulesTitle')}</h3>
+          <p className={`mt-0.5 ${noteClass}`}>{t('settings.modulesNote')}</p>
+        </div>
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          {APP_MODULES.map((module) => {
+            const moduleOn = !disabledModules.includes(module.id);
+            const moduleLocked = moduleOn && enabledModuleCount <= 1;
+            const offFeatures = Array.isArray(disabledFeatures[module.id]) ? disabledFeatures[module.id] : [];
+            const onFeatureCount = module.features.filter((feature) => !offFeatures.includes(feature.id)).length;
+            return (
+              <div key={module.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    {t(module.labelKey)}
+                    {module.features.length > 0 && (
+                      <span className={`ml-2 font-normal ${noteClass}`}>
+                        {onFeatureCount}/{module.features.length} {t('settings.featuresLabel')}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={moduleOn}
+                    aria-label={`${t(module.labelKey)} — ${moduleOn ? t('settings.enabled') : t('settings.disabled')}`}
+                    disabled={!canEdit || moduleLocked}
+                    onClick={() => toggleModule(module.id)}
+                    className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      moduleOn
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {moduleOn ? t('settings.enabled') : t('settings.disabled')}
+                  </button>
+                </div>
+                {module.features.length > 0 && (
+                  <div
+                    className="mt-2 flex flex-wrap gap-2 pl-1"
+                    role="group"
+                    aria-label={`${t(module.labelKey)} — ${t('settings.featuresLabel')}`}
+                  >
+                    {module.features.map((feature) => {
+                      const featureOn = moduleOn && !offFeatures.includes(feature.id);
+                      const featureLocked = moduleOn && featureOn && onFeatureCount <= 1;
+                      return (
+                        <button
+                          key={feature.id}
+                          type="button"
+                          role="switch"
+                          aria-checked={featureOn}
+                          disabled={!canEdit || !moduleOn || featureLocked}
+                          onClick={() => toggleFeature(module.id, feature.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                            featureOn
+                              ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200'
+                              : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                          }`}
+                        >
+                          <span>{t(feature.labelKey)}</span>
+                          <span className="font-normal">
+                            {featureOn ? t('settings.enabled') : t('settings.disabled')}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={cardClass}>
+        <div className={headClass}>
+          <h3 className={titleClass}>{t('settings.kpiCardsTitle')}</h3>
+          <p className={`mt-0.5 ${noteClass}`}>{t('settings.kpiCardsNote')}</p>
+        </div>
+        <div className={rowClass}>
+          <div className="font-semibold text-slate-800 dark:text-slate-200">{t('settings.kpiCardsShow')}</div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showKpiCards}
+            aria-label={`${t('settings.kpiCardsShow')} — ${showKpiCards ? t('settings.enabled') : t('settings.disabled')}`}
+            disabled={!canEdit}
+            onClick={() => onChange({ showKpiCards: !showKpiCards })}
+            className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              showKpiCards
+                ? 'border-blue-600 bg-blue-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            {showKpiCards ? t('settings.enabled') : t('settings.disabled')}
+          </button>
+        </div>
+        <div
+          className="flex flex-wrap gap-2 px-4 pb-3"
+          role="group"
+          aria-label={t('settings.kpiCardsTitle')}
+        >
+          {APP_KPI_CARDS.map((card) => {
+            const label = t(card.labelKey, { fy: currentFiscalYear() });
+            const cardOn = showKpiCards && !disabledKpiCards.includes(card.id);
+            const cardLocked = showKpiCards && cardOn && enabledKpiCardCount <= 1;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                role="switch"
+                aria-checked={cardOn}
+                aria-label={`${label} — ${cardOn ? t('settings.enabled') : t('settings.disabled')}`}
+                disabled={!canEdit || !showKpiCards || cardLocked}
+                onClick={() => toggleKpiCard(card.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  cardOn
+                    ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200'
+                    : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                }`}
+              >
+                <span>{label}</span>
+                <span className="font-normal">
+                  {cardOn ? t('settings.enabled') : t('settings.disabled')}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
