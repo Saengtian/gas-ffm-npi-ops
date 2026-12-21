@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Deploy the committed build to Apps Script.
 #
-# Refuses a dirty tree, rebuilds from a clean `git archive HEAD`, asserts the
-# rebuilt Bundle.html matches the committed one byte-for-byte, pushes, creates a
+# Refuses a dirty tree, checks docs/deployment.md agrees with the live
+# deployment, rebuilds from a clean `git archive HEAD`, asserts the rebuilt
+# Bundle.html matches the committed one byte-for-byte, pushes, creates a
 # version, deploys to the existing deployment with the build digest in the
-# description, then pulls the project back and verifies what Apps Script holds.
+# description, pulls the project back and verifies what Apps Script holds, then
+# writes the live version, build and date into docs/deployment.md.
 #
 # Usage:  bash tools/deploy.sh [--dry-run] [description]
 set -euo pipefail
@@ -30,9 +32,46 @@ if [ "${1:-}" = "--dry-run" ]; then
   shift
 fi
 
-DEPLOY_ID="AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA"
+DEPLOY_ID="AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA"
 HEAD_DEPLOY_ID="AKfycbwfobaGEpywTzpxuhTtgoY2mojz2K_WwwPu2dFlvoXH"
 DESCRIPTION="${1:-Deployed from committed build}"
+
+# The live deployment line names one deployment; these read its @version and build.
+live_line_of() {
+  printf '%s\n' "$1" | tr -d '\r' | grep -F -- "- $DEPLOY_ID " | head -n 1 || true
+}
+live_version_of() {
+  printf '%s\n' "$1" | tr -d '\r' | sed -n 's/^- [^ ]* @\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+live_build_of() {
+  printf '%s\n' "$1" | tr -d '\r' | grep -oP 'Build \K[0-9a-f]+' | tail -n 1 || true
+}
+
+# The version and build recorded in docs/deployment.md.
+doc_version_of() {
+  sed -n 's/^| Version | `@\([0-9][0-9]*\)`.*/\1/p' "$ROOT/docs/deployment.md" 2>/dev/null | head -n 1 || true
+}
+doc_build_of() {
+  sed -n 's/^| Version | .*build `\([0-9a-f][0-9a-f]*\)`.*/\1/p' "$ROOT/docs/deployment.md" 2>/dev/null | head -n 1 || true
+}
+
+# Rewrite the Version row in docs/deployment.md with the live version, build and date.
+write_deployment_doc() {
+  node -e '
+const fs = require("fs");
+const [file, version, build, day] = process.argv.slice(1);
+const original = fs.readFileSync(file, "utf8");
+const eol = original.includes("\r\n") ? "\r\n" : "\n";
+const lines = original.split(/\r?\n/);
+const index = lines.findIndex((line) => /^\| Version \|/.test(line));
+if (index === -1) {
+  console.error("ERROR: docs/deployment.md has no Version row");
+  process.exit(1);
+}
+lines[index] = "| Version | `@" + version + "` (as of " + day + ", build `" + build + "`) |";
+fs.writeFileSync(file, lines.join(eol));
+' "$ROOT/docs/deployment.md" "$1" "$2" "$3"
+}
 
 # 1. Refuse tracked changes (untracked scratch files are ignored).
 if ! git diff --quiet HEAD; then
@@ -71,6 +110,27 @@ if [ "$UNEXPECTED" -ne 0 ]; then
   exit 1
 fi
 echo "✓ deployment list contains only @HEAD and the live deployment"
+
+# 1.6. Fail when docs/deployment.md disagrees with the live deployment.
+LIVE_LINE="$(live_line_of "$DEPLOYMENTS_PREFLIGHT")"
+LIVE_VERSION="$(live_version_of "$LIVE_LINE")"
+LIVE_BUILD="$(live_build_of "$LIVE_LINE")"
+DOC_VERSION="$(doc_version_of)"
+DOC_BUILD="$(doc_build_of)"
+if [ -z "$LIVE_VERSION" ] || [ -z "$LIVE_BUILD" ]; then
+  echo "ERROR: could not read the live deployment version and build from clasp deployments." >&2
+  exit 1
+fi
+if [ -z "$DOC_VERSION" ] || [ -z "$DOC_BUILD" ]; then
+  echo "ERROR: docs/deployment.md has no Version row with a version and build." >&2
+  exit 1
+fi
+if [ "$DOC_VERSION" != "$LIVE_VERSION" ] || [ "$DOC_BUILD" != "$LIVE_BUILD" ]; then
+  echo "ERROR: docs/deployment.md says @$DOC_VERSION (build $DOC_BUILD) but the live deployment is @$LIVE_VERSION (build $LIVE_BUILD)." >&2
+  echo "Update docs/deployment.md and commit it before deploying." >&2
+  exit 1
+fi
+echo "✓ docs/deployment.md matches live deployment (@$LIVE_VERSION, build $LIVE_BUILD)"
 
 # 2. Build from a clean git archive of HEAD.
 mkdir -p .tmp-deploy
@@ -149,7 +209,7 @@ echo "✓ pruning done"
 cd "$ROOT"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "DRY RUN: skipping pull and verify"
+  echo "DRY RUN: skipping pull, verify and docs update"
   echo "✓ dry run complete — Build $DIGEST"
   exit 0
 fi
@@ -168,5 +228,27 @@ fi
 echo "✓ pulled project matches deployed Bundle.html"
 cd "$ROOT"
 
-# 6. Temp trees are removed by the EXIT trap; nothing to do here.
+# 6. Record the deployed version, build and date in docs/deployment.md.
+DEPLOY_DATE="$(date +%F)"
+FINAL_DEPLOYMENTS="$(clasp deployments 2>&1)" || {
+  echo "ERROR: 'clasp deployments' failed after deploy." >&2
+  exit 1
+}
+FINAL_LIVE_LINE="$(live_line_of "$FINAL_DEPLOYMENTS")"
+NEW_VERSION="$(live_version_of "$FINAL_LIVE_LINE")"
+FINAL_BUILD="$(live_build_of "$FINAL_LIVE_LINE")"
+if [ -z "$NEW_VERSION" ] || [ "$FINAL_BUILD" != "$DIGEST" ]; then
+  echo "ERROR: could not confirm the live deployment version and build after deploy." >&2
+  exit 1
+fi
+write_deployment_doc "$NEW_VERSION" "$DIGEST" "$DEPLOY_DATE"
+DOC_VERSION="$(doc_version_of)"
+DOC_BUILD="$(doc_build_of)"
+if [ "$DOC_VERSION" != "$NEW_VERSION" ] || [ "$DOC_BUILD" != "$DIGEST" ]; then
+  echo "ERROR: docs/deployment.md did not update to @$NEW_VERSION (build $DIGEST)." >&2
+  exit 1
+fi
+echo "✓ docs/deployment.md updated to @$NEW_VERSION (build $DIGEST, $DEPLOY_DATE)"
+
+# 7. Temp trees are removed by the EXIT trap; nothing to do here.
 echo "✓ deploy complete — Build $DIGEST"
