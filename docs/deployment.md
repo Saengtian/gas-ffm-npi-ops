@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA` |
-| Version | `@180` (as of 2026-12-21, build `d1df39d`) |
+| Version | `@182` (as of 2026-12-21, build `c4fe7b4`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@182` is release @182: **Exported report text fix**. The exported 3-page report now shows translated text for its print button, section headings and table headers instead of raw keys such as `{tr('view.printPdf')}` and `{tr('view.kpiDetail')}`. Deployed from commit `1a1f83e` (clasp created version 181, then the deployment was updated to 182 from the same pushed code; the deployment serves 182, build `c4fe7b4`, and the pulled-back bundle matches local).
 
 `@180` is release @180: **Cost saving Final gate and Reports comparison charts**. Projects & Cost Saving gains a Final gate on each cost-saving project with two values, Pending and Implement. The Cost Saving view adds a Final gate KPI card, an **Actual Cost Saving — Final Gate: Implement** panel, and a Final gate select in the project table. CSV export and import carry a `FinalGate` column. Reports & Snapshots adds a Trend/Comparison toggle to **Snapshot visualization & analysis**. Comparison mode draws bars by product with a colour legend at the top right and short X-axis labels such as `ME11L`. Annual Cost Saving and Shipment to MIH Achieved compare by product family, and Customer Claims compares by product only. The exported 3-page report follows the selected mode. Deployed from commit `b6a7a2a` (clasp created version 179, then the deployment was updated to 180 from the same pushed code; the deployment serves 180, build `d1df39d`, and the pulled-back bundle matches local).
 
