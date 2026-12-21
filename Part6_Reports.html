@@ -54,10 +54,10 @@ const REPORT_KPI_DEFS = [
     id: 'saving',
     label: 'Annual Cost Saving',
     short: 'Cost Saving',
-    unit: '',
-    digits: 0,
-    target: KPI_TARGETS.annualSavingThb,
-    targetLabel: `≥ ${formatThbCompact(KPI_TARGETS.annualSavingThb)}`,
+    unit: '%',
+    digits: 1,
+    target: 100,
+    targetLabel: '100%',
     better: 'high',
     source: 'Cost Saving'
   },
@@ -143,7 +143,6 @@ function reportIsoDaysAgo(days, today = todayIso()) {
 }
 
 function reportFormatValue(def, value) {
-  if (def.id === 'saving') return formatThbCompact(value);
   if (def.id === 'claims') return String(Math.round(Number(value) || 0));
   return `${(Number(value) || 0).toFixed(def.digits)}%`;
 }
@@ -151,9 +150,13 @@ function reportFormatValue(def, value) {
 function reportFormatDelta(def, diff) {
   const value = Number(diff) || 0;
   const sign = value >= 0 ? '+' : '';
-  if (def.id === 'saving') return `${sign}${formatThbCompact(value)}`;
   if (def.id === 'claims') return `${sign}${Math.round(value)} claims`;
   return `${sign}${value.toFixed(1)} pts`;
+}
+
+/** Chart and trend labels: saving bars stay in baht while its KPI value is % of plan. */
+function reportBarValueText(def, value) {
+  return def.id === 'saving' ? formatThbCompact(value) : reportFormatValue(def, value);
 }
 
 /** Same weighted roll-up as the Program Overview KPI strip, for any period. */
@@ -255,13 +258,15 @@ function reportBuildMihAchievement(projects, scheduleOverrides, from, to) {
 }
 
 function reportTrendLine(def, bars) {
+  // Saving bars are product families ranked by value, not a dated series.
+  if (def.id === 'saving') return null;
   if (!Array.isArray(bars) || bars.length < 2) return null;
   const first = bars[0];
   const last = bars[bars.length - 1];
   const diff = last.value - first.value;
   const best = bars.reduce((a, b) => (b.value > a.value ? b : a), bars[0]);
   const worst = bars.reduce((a, b) => (b.value < a.value ? b : a), bars[0]);
-  const format = (value) => reportFormatValue(def, value);
+  const format = (value) => reportBarValueText(def, value);
 
   if (Math.abs(diff) < 0.05) {
     return `The monthly series is flat between ${first.label} and ${last.label}; best ${best.label} at ${format(best.value)}, weakest ${worst.label} at ${format(worst.value)}.`;
@@ -446,7 +451,11 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     value: claims.filter((entry) => reportMonthKey(entry.feedbackDate) === month).length
   }));
 
-  const savingValue = savingItems.reduce((sum, item) => sum + computeCostSavingMetrics(item).annualSavingThb, 0);
+  const savingActualThb = savingItems.reduce(
+    (sum, item) => sum + computeCostSavingMetrics(item).annualSavingThb,
+    0
+  );
+  const savingValue = costSavingAchievementPct(savingActualThb);
   const savingFamilies = new Map();
   savingItems.forEach((item) => {
     const family = getFamilyGroup(item) || 'Other';
@@ -502,7 +511,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
       bars,
       reference,
       analysis,
-      chartSvg: reportBarChartSvg(bars, reference, (barValue) => reportFormatValue(def, barValue))
+      chartSvg: reportBarChartSvg(bars, reference, (barValue) => reportBarValueText(def, barValue))
     });
   };
 
@@ -558,7 +567,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
       bars: savingBars,
       reference: null,
       hasData: savingItems.length > 0,
-      coverage: `${savingItems.length} initiative${savingItems.length === 1 ? '' : 's'} tagged FY${fiscalYear}`,
+      coverage: `Actual ${formatThbCompact(savingActualThb)} / Plan ${formatThbCompact(KPI_TARGETS.annualSavingThb)} this year · ${savingItems.length} initiative${savingItems.length === 1 ? '' : 's'} tagged FY${fiscalYear}`,
       notes: topSavingFamily
         ? [`Largest contributor: ${topSavingFamily.label} at ${formatThbCompact(topSavingFamily.value)} across ${topSavingFamily.count} initiative${topSavingFamily.count === 1 ? '' : 's'}.`]
         : []

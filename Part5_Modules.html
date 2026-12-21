@@ -3977,9 +3977,10 @@ const KPI_DEEP_DIVE_META = {
     titleEn: 'Annual Cost Saving',
     titleFy: true,
     family: 'savings',
-    target: KPI_TARGETS.annualSavingThb,
-    targetText: formatThbCompact(KPI_TARGETS.annualSavingThb),
-    unit: '',
+    // The view leads with % of plan, like the Overview card.
+    target: 100,
+    targetText: '100%',
+    unit: '%',
     digits: 0,
     variantHeadingKey: 'deepDive.heading.family',
     variantUnit: 'THB',
@@ -4634,6 +4635,7 @@ const KPI_FAMILY_BUILDERS = {
     const fyItems = savingItems.filter(({ item }) => isKpiFiscalYearTag(item.fyTarget));
     const scopeItems = variantKey ? fyItems.filter((s) => familyOf(s.item) === variantKey) : fyItems;
     const total = scopeItems.reduce((sum, s) => sum + s.metrics.annualSavingThb, 0);
+    const achievedPct = costSavingAchievementPct(total);
     const byFamily = new Map();
     const byCategory = new Map();
     // The category's money and the heads it removes are two different savings, so
@@ -4669,7 +4671,11 @@ const KPI_FAMILY_BUILDERS = {
       .map(([label, value]) => ({ key: label, label: kpiParetoDisplayLabel(label), labelEn: label, value, hc: hcByCategory.get(label) || 0 }));
 
     return {
-      headline: { value: total, text: formatThbCompact(total) },
+      headline: { value: achievedPct, text: `${achievedPct.toFixed(1)}%` },
+      headlineNote: tr('overview.kpi.savingActualPlan', {
+        actual: formatThbCompact(total),
+        plan: formatThbCompact(KPI_TARGETS.annualSavingThb)
+      }),
       scopeLabel: kpiFiscalScopeLabel(
         tr('deepDive.scope.savings', { count: fyItems.length, fy: currentFiscalYear() })
       ),
@@ -5746,6 +5752,9 @@ function KpiDeepDiveSection({
                     value: meta.targetText
                   })}
             </div>
+            {view.headlineNote && (
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{view.headlineNote}</div>
+            )}
           </div>
           <button
             type="button"

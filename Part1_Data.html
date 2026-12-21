@@ -1029,6 +1029,12 @@ const KPI_TARGETS = {
   annualSavingThb: 10000000, // Annual cost saving FY2026 > 10M THB
   mihAchievement: 100 // Shipment to MIH achieved 100%
 };
+
+/** Annual cost saving achievement: actual saving as a percentage of the annual plan. */
+function costSavingAchievementPct(actualSavingThb) {
+  const plan = KPI_TARGETS.annualSavingThb;
+  return plan > 0 ? (Math.max(0, Number(actualSavingThb) || 0) / plan) * 100 : 0;
+}
 const FEEDBACK_SEVERITIES = ['Critical', 'Major', 'Minor'];
 const EIGHT_D_STEPS = [
   { key: 'd1d3', label: 'D1-3' },
@@ -13063,6 +13069,7 @@ const LANGUAGE_MESSAGES = {
     'overview.kpi.runsScope': '{n} runs in scope',
     'overview.kpi.unitsInput': '{n} units input',
     'overview.kpi.effNote': 'Input UPH vs net-good UPH',
+    'overview.kpi.savingActualPlan': 'Actual {actual} / Plan {plan} this year',
     'overview.kpi.savingTagged': '{n} saving initiatives tagged FY{fy}',
     'overview.kpi.ytd100': 'YTD 100%',
     'gate.title': 'Gate Pass Sign-Off & Dependency Matrix (Model \u00d7 Phase \u00d7 Side \u00d7 Config)',
@@ -14513,6 +14520,7 @@ const LANGUAGE_MESSAGES = {
     'overview.kpi.runsScope': '{n} รอบในขอบเขต',
     'overview.kpi.unitsInput': 'นำเข้า {n} ยูนิต',
     'overview.kpi.effNote': 'UPH นำเข้าเทียบ UPH ดีสุทธิ',
+    'overview.kpi.savingActualPlan': 'จริง {actual} / แผน {plan} ปีนี้',
     'overview.kpi.savingTagged': 'โครงการประหยัด {n} รายการติดปีงบ {fy}',
     'overview.kpi.ytd100': 'สะสมปี 100%',
     'gate.title': 'การลงนามอนุมัติเกตและเมทริกซ์การพึ่งพา (รุ่น \u00d7 เฟส \u00d7 ด้าน \u00d7 คอนฟิก)',
@@ -15963,6 +15971,7 @@ const LANGUAGE_MESSAGES = {
     'overview.kpi.runsScope': 'スコープ内 {n}回',
     'overview.kpi.unitsInput': '投入 {n}台',
     'overview.kpi.effNote': '投入UPHと良品UPHの比較',
+    'overview.kpi.savingActualPlan': '実績 {actual} / 計画 {plan}（今年）',
     'overview.kpi.savingTagged': 'FY{fy}タグ付き削減施策 {n}件',
     'overview.kpi.ytd100': '年初来 100%',
     'gate.title': 'ゲート承認・依存マトリクス（モデル \u00d7 フェーズ \u00d7 側 \u00d7 構成）',

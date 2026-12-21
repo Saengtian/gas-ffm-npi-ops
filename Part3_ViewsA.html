@@ -406,9 +406,13 @@ function OverviewView({
         footnote: kpiFiscalScopeLabel(),
         trust: dataTrust.claims
       }),
-      build('saving', t('overview.kpi.saving', { fy: currentFiscalYear() }), annualSavingThb, KPI_TARGETS.annualSavingThb, {
-        format: formatThbCompact,
-        footnote: t('overview.kpi.savingTagged', { n: fySavingProjects.length, fy: currentFiscalYear() }),
+      build('saving', t('overview.kpi.saving', { fy: currentFiscalYear() }), costSavingAchievementPct(annualSavingThb), 100, {
+        unit: '%',
+        targetFormat: (v) => `${v}%`,
+        footnote: `${t('overview.kpi.savingActualPlan', {
+          actual: formatThbCompact(annualSavingThb),
+          plan: formatThbCompact(KPI_TARGETS.annualSavingThb)
+        })} · ${t('overview.kpi.savingTagged', { n: fySavingProjects.length, fy: currentFiscalYear() })}`,
         trust: dataTrust.saving
       }),
       mihTile
