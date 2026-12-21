@@ -191,3 +191,14 @@ textarea:focus-visible,
     break-after: avoid;
   }
 }
+
+/* On narrow screens an open toast must not cover a modal's footer or warning.
+   The toast writes its height + gap to --toast-offset; dialogs stop above it. */
+@media (max-width: 639px) {
+  .app-shell:has(> [data-app-toast="true"]) .fixed.inset-0.z-50:has(> [role="dialog"]) {
+    padding-bottom: calc(1rem + var(--toast-offset, 0px));
+  }
+  .app-shell:has(> [data-app-toast="true"]) .fixed.inset-0.z-50:has(> [role="dialog"]) > [role="dialog"] {
+    max-height: calc(100dvh - 2rem - var(--toast-offset, 0px));
+  }
+}
