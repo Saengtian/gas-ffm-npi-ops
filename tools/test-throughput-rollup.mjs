@@ -697,12 +697,12 @@ check('every throughput string exists in English, Thai and Japanese', () => {
 
 check('the Throughput tab reads the roll-up and names itself in every language', () => {
   const viewSrc = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
-  assert.match(viewSrc, /function ThroughputView\(\{ records, onLogInternalFaca \}\)/, 'ThroughputView is defined');
+  assert.match(viewSrc, /function ThroughputView\(\{ records, onLogInternalFaca, masterProcesses = INITIAL_MASTER_PROCESSES \}\)/, 'ThroughputView is defined');
   assert.match(viewSrc, /const \[tab, setTab\] = useState\('records'\)/, 'records stay the default tab');
   assert.match(viewSrc, /tr\('throughput\.tab'\)/, 'the tab label is translated');
   assert.match(viewSrc, /tr\('throughput\.recordsTab'\)/, 'the records tab label is translated');
   assert.match(viewSrc, /filterThroughputByDate\(records, dateFrom, dateTo\)/, 'the date filter narrows the records first');
-  assert.match(viewSrc, /rollUpThroughput\(rangedRecords, from, to, \{ completeOnly: hidePartial \}\)/, 'the table is driven by the roll-up');
+  assert.match(viewSrc, /rollUpThroughput\(rangedRecords, fromValue, toValue, \{ completeOnly: hidePartial, stations \}\)/, 'the table is driven by the roll-up');
   assert.match(viewSrc, /useState\(false\)/, 'the hide-partial toggle starts off');
   assert.match(viewSrc, /type="checkbox"/, 'the hide-partial filter is a checkbox');
   assert.match(viewSrc, /tr\('throughput\.hidePartial'\)/, 'the hide-partial label is translated');
@@ -748,14 +748,14 @@ check('the Throughput tab reads the roll-up and names itself in every language',
   assert.match(viewSrc, /g\.stations\.map/, 'each combined row opens its per-process breakdown');
   assert.match(viewSrc, /aria-expanded=\{isOpen\}/, 'the process breakdown toggle exposes its state');
   assert.match(viewSrc, /s\.downtimeHr\.toFixed\(2\)/, 'each process row shows its downtime');
-  assert.match(viewSrc, /function ThroughputView\(\{ records, onLogInternalFaca \}\)/, 'the view takes the FACA handler');
-  assert.match(viewSrc, /throughputDefectModes\(rangedRecords, from, to, \{ limit: 5 \}\)/, 'the Pareto followed the date and process range');
+  assert.match(viewSrc, /function ThroughputView\(\{ records, onLogInternalFaca, masterProcesses = INITIAL_MASTER_PROCESSES \}\)/, 'the view takes the FACA handler');
+  assert.match(viewSrc, /throughputDefectModes\(rangedRecords, fromValue, toValue, \{ limit: 5, stations \}\)/, 'the Pareto followed the date and process range');
   assert.match(viewSrc, /tr\('throughput\.defectModes'\)/, 'the Pareto heading is translated');
   assert.match(viewSrc, /onLogInternalFaca\(\{ model: m\.model, failure: m\.mode \}\)/, 'each mode can open a FACA for its top model');
   assert.match(viewSrc, /tr\('throughput\.logFaca'\)/, 'the FACA action is translated');
   assert.match(
     viewSrc,
-    /<ThroughputView records=\{records\} onLogInternalFaca=\{onLogInternalFaca\} \/>/,
+    /<ThroughputView records=\{records\} masterProcesses=\{masterProcesses\} onLogInternalFaca=\{onLogInternalFaca\} \/>/,
     'the records view passes the FACA handler to the Throughput tab'
   );
 });
@@ -778,7 +778,7 @@ check('the production delete toast offers Undo that puts the whole record back i
   const start = part2.indexOf('const handleDeleteProductionRecord');
   const end = part2.indexOf('\n  };', start);
   const handler = part2.slice(start, end);
-  assert.match(handler, /label: t\('ui\.undo'\)/, 'the delete toast carries a translated Undo action');
+  assert.match(handler, /label: toastText\('ui\.undo'\)/, 'the delete toast carries a translated Undo action');
   assert.match(handler, /restoreProductionRows\(prev, removed\)/, 'Undo restores the removed rows through the helper');
   assert.match(handler, /\.map\(\(record, index\) => \(\{ record, index \}\)\)/, 'the original positions are captured before the delete');
 });
@@ -825,6 +825,7 @@ check('production records carry who logged and last updated them, with timestamp
   const code = readFileSync(ROOT + '/Code.js', 'utf8');
   assert.match(code, /'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'/, 'the ProductionRecords mirror carries the audit columns');
   assert.match(code, /r\.createdBy \|\| '', r\.createdAt \|\| ''/, 'the mirror writes the audit values');
+  assert.match(code, /'DefectMode', 'DowntimeCategory', 'DowntimeReason', 'DefectItems', 'DowntimeEvents'/, 'the ProductionRecords mirror carries defect mode and downtime detail');
 });
 
 check('the Production Records ledger CSV writes one record row then one row per process', () => {
@@ -836,7 +837,7 @@ check('the Production Records ledger CSV writes one record row then one row per 
   const lines = buildProductionLedgerCsv(groupProductionRecords(records)).split('\n');
   assert.equal(
     lines[0],
-    'RowType,Date,Model,Phase,Config,Side,Process,ProcessCount,Input,Fallout,Salvage,PlannedHours,DowntimeHours,FPY,FY,UPH,EfficiencyPct,LoggedBy,LoggedAt,UpdatedBy,UpdatedAt'
+    'RowType,Date,Model,Phase,Config,Side,Process,ProcessCount,Input,Fallout,Salvage,PlannedHours,DowntimeHours,FPY,FY,UPH,EfficiencyPct,LoggedBy,LoggedAt,UpdatedBy,UpdatedAt,DefectMode,DowntimeCategory,DowntimeReason,DefectItems,DowntimeEvents'
   );
   assert.equal(lines.length, 6, 'header + record and 2 process rows + record and 1 process row');
   const sum = sumProductionMetrics(records.slice(0, 2));
@@ -855,12 +856,14 @@ check('the Production Records ledger CSV writes one record row then one row per 
   assert.equal(recordRow[14], sum.fy.toFixed(2));
   assert.equal(recordRow[15], sum.uph.toFixed(1));
   assert.equal(recordRow[16], sum.efficiency.toFixed(1));
+  assert.equal(recordRow[21], '""', 'summary rows leave defect mode blank');
   const firstProcess = lines[2].split(',');
   assert.equal(firstProcess[0], '"Process"');
   assert.equal(firstProcess[6], '"Bearing Assy (FDB)"');
   assert.equal(firstProcess[7], '""');
   assert.equal(firstProcess[8], '1000');
   assert.equal(firstProcess[12], '1.00');
+  assert.equal(firstProcess[21], '"Test"', 'process rows carry the defect mode');
   assert.equal(lines[3].split(',')[6], '"Fan Assembly"', 'process rows follow the line order');
   assert.equal(lines[4].split(',')[4], '"ME12"', 'the next record follows its own rows');
   assert.equal(lines[5].split(',')[6], '"Rotor Assembly"');
@@ -891,6 +894,16 @@ check('the form chain check compares each input with the previous good output in
     [],
     'a process with no input yet is not a mismatch'
   );
+  const customOrder = productionChainMismatches(
+    [
+      { station: 'Laser Marking', input: 50, defectItems: [] },
+      { station: 'Bearing Assy (FDB)', input: 100, defectItems: [] }
+    ],
+    ['Bearing Assy (FDB)', 'Laser Marking']
+  );
+  assert.equal(customOrder.length, 1, 'master process order drives the chain check');
+  assert.equal(customOrder[0].from, 'Bearing Assy (FDB)');
+  assert.equal(customOrder[0].to, 'Laser Marking');
   const formSrc = readFileSync(ROOT + '/Part4_ViewsB.html', 'utf8').replace(/\r\n/g, '\n');
   assert.match(formSrc, /productionChainMismatches\(evaluated\.map/, 'the form runs the chain check');
   assert.match(formSrc, /setProcess\(m\.nextIndex, \{ input: String\(m\.expected\) \}\)/, 'the warning can prefill the next input');
@@ -899,7 +912,7 @@ check('the form chain check compares each input with the previous good output in
 
 check('a filtered ledger record says how many of its processes are shown', () => {
   const view = readFileSync(ROOT + '/Part3_ViewsA.html', 'utf8').replace(/\r\n/g, '\n');
-  assert.match(view, /groupProductionRecords\(records\)/, 'the badge counts every process of each record');
+  assert.match(view, /groupProductionRecords\(records, processOrder\)/, 'the badge counts every process of each record');
   assert.match(view, /rows\.length < totalCount/, 'a filtered group is marked partial');
   assert.match(
     view,

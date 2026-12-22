@@ -7243,12 +7243,13 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
   );
 }
 
-function ProductMasterView({ products = [], usageByModel = {}, members = [], canEdit = true, onSave, onDelete, embedded = false }) {
+function ProductMasterView({ products = [], usageByModel = {}, members = [], canEdit = true, onSave, onDelete, onCreateProgram, embedded = false }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrl: '' });
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(null);
+  const [viewMode, setViewMode] = useState('board');
 
   const filtered = products
     .filter((product) => {
@@ -7311,6 +7312,22 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
     if (onDelete(deleting)) setDeleting(null);
   };
 
+  const showInitProgram = Boolean(editing && editing.id && typeof onCreateProgram === 'function');
+  const viewButton = (mode, label) => (
+    <button
+      type="button"
+      onClick={() => setViewMode(mode)}
+      aria-pressed={viewMode === mode}
+      className={`rounded-md px-2.5 py-1 font-semibold ${
+        viewMode === mode
+          ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-slate-100'
+          : 'text-slate-500 dark:text-slate-400'
+      }`}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div className="space-y-6">
       <div className={`flex flex-wrap items-start gap-3 ${embedded ? 'justify-end' : 'justify-between'}`}>
@@ -7369,20 +7386,90 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Models <span className="font-normal text-slate-500 dark:text-slate-400">({filtered.length})</span>
           </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
-            <input aria-label="Search model or family..."
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search model or family..."
-              className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-700 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+              <input aria-label="Search model or family..."
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search model or family..."
+                className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-700 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              />
+            </div>
+            <div role="group" aria-label={tr('productMaster.viewAria')} className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-800 dark:bg-slate-800">
+              {viewButton('table', tr('productMaster.viewTable'))}
+              {viewButton('board', tr('productMaster.viewBoard'))}
+            </div>
           </div>
         </div>
 
         {filtered.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
             No products match this search.
+          </div>
+        ) : viewMode === 'table' ? (
+          <div className="overflow-x-auto">
+            <table className="table-freeze-first w-full border-collapse text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
+                <tr>
+                  <th className="px-4 py-2.5">{tr('ui.model')}</th>
+                  <th className="px-3 py-2.5">{tr('ui.family')}</th>
+                  <th className="px-3 py-2.5">{tr('ui.status')}</th>
+                  <th className="px-3 py-2.5">PL</th>
+                  <th className="px-3 py-2.5">PE</th>
+                  <th className="px-3 py-2.5 text-right">{tr('productMaster.references')}</th>
+                  <th className="px-3 py-2.5">{tr('productMaster.weight')}</th>
+                  <th className="px-4 py-2.5 text-right">{tr('ui.actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filtered.map((product) => (
+                  <tr key={product.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                    <td className="px-4 py-2.5 font-bold text-slate-900 dark:text-slate-100">{product.model}</td>
+                    <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">{product.familyGroup}</td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${
+                          isActiveNpiModel(product.model)
+                            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                            : 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                        }`}
+                      >
+                        {isActiveNpiModel(product.model) ? 'NPI' : 'MP'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">{productOwnerName(members, product.pl) || '—'}</td>
+                    <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">{productOwnerName(members, product.pe) || '—'}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                      {usageByModel[product.model] || 0}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">{product.weight || '—'}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(product)}
+                          disabled={!canEdit}
+                          title={`Edit ${product.model}`}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(product)}
+                          disabled={!canEdit}
+                          title={`Delete ${product.model}`}
+                          className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 2xl:grid-cols-3">
@@ -7496,7 +7583,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
             aria-modal="true"
             aria-labelledby="dialog-product-master-view-title"
             onSubmit={submit}
-            className="w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+            className={`w-full ${showInitProgram ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900`}
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
               <div>
@@ -7636,6 +7723,36 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                   {error}
                 </div>
               )}
+
+              {showInitProgram && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3 dark:border-slate-700 dark:bg-slate-800/40">
+                  <div>
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      {tr('view.initProgramBtn')}
+                    </h4>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      {tr('program.initFromProductHint')}
+                    </p>
+                  </div>
+                  <NewProjectForm
+                    key={editing.id}
+                    embedded
+                    initial={{
+                      model: form.model,
+                      familyGroup: form.familyGroup,
+                      family: `${form.familyGroup} FDB Fan Module`,
+                      leader: productOwnerName(members, form.pl) || undefined,
+                      owner: productOwnerName(members, form.pe) || undefined
+                    }}
+                    onSubmit={(programForm) => {
+                      onCreateProgram(programForm);
+                      setEditing(null);
+                    }}
+                    onClose={() => {}}
+                    cancelLabel={tr('ui.cancel')}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-800">
@@ -7696,9 +7813,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
  * cards inside ProductMasterView.
  */
 function ProgramSetupPage({
-  onClose,
   onCreateProgram,
-  formKey = 0,
   products = [],
   usageByModel = {},
   teamMembers = [],
@@ -7709,33 +7824,22 @@ function ProgramSetupPage({
   return (
     <div className="space-y-6">
       <p className="max-w-3xl text-xs text-slate-500 dark:text-slate-400">
-        Initialize a PEN-81-0002 program and keep the model-to-family registry it reads — who
-        owns each model included — in the same place.
+        {tr('view.setupHint')}
       </p>
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <section className="min-w-0">
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.initProgramBtn')}</h3>
-          <NewProjectForm
-            key={formKey}
-            onSubmit={onCreateProgram}
-            onClose={onClose}
-          />
-        </section>
-
-        <section className="min-w-0">
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.products')}</h3>
-          <ProductMasterView
-            products={products}
-            usageByModel={usageByModel}
-            members={teamMembers}
-            canEdit={canEdit}
-            onSave={onSaveProduct}
-            onDelete={onDeleteProduct}
-            embedded
-          />
-        </section>
-      </div>
+      <section className="min-w-0">
+        <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('view.products')}</h3>
+        <ProductMasterView
+          products={products}
+          usageByModel={usageByModel}
+          members={teamMembers}
+          canEdit={canEdit}
+          onSave={onSaveProduct}
+          onDelete={onDeleteProduct}
+          onCreateProgram={onCreateProgram}
+          embedded
+        />
+      </section>
     </div>
   );
 }

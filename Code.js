@@ -98,6 +98,7 @@ const PERSISTED_SLICES = [
   'tasks',
   'gateRecords',
   'productionRecords',
+  'masterProcesses',
   'masterSpecs',
   'holidays',
   'cpkRecords',

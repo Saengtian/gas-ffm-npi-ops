@@ -826,6 +826,7 @@ function App() {
     (demoWorkspace ? demoWorkspace.productionRecords : INITIAL_PRODUCTION_RECORDS).map(withCanonicalModelPhase)
   );
   const [masterSpecs, setMasterSpecs] = useState(INITIAL_MASTER_SPECS);
+  const [masterProcesses, setMasterProcesses] = useState(() => normalizeMasterProcesses(null));
   const [holidays, setHolidays] = useState(INITIAL_HOLIDAYS);
   const [cpkRecords, setCpkRecords] = useState(() =>
     migrateCpkRecords(demoWorkspace ? demoWorkspace.cpkRecords : INITIAL_CPK_RECORDS, INITIAL_MASTER_SPECS).map(
@@ -900,13 +901,13 @@ function App() {
   const [globalPeriodTo, setGlobalPeriodTo] = useState('');
 
   const [activeTaskDrawerId, setActiveTaskDrawerId] = useState(null);
-  const [programFormKey, setProgramFormKey] = useState(0);
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
   const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
   const [newProdRecordModalOpen, setNewProdRecordModalOpen] = useState(false);
   const [editingProdRecord, setEditingProdRecord] = useState(null);
   const [deletingProdRecord, setDeletingProdRecord] = useState(null);
+  const [masterProcessesModalOpen, setMasterProcessesModalOpen] = useState(false);
   const [matrixModalState, setMatrixModalState] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [ganttTaskMeta, setGanttTaskMeta] = useState({});
@@ -1130,6 +1131,7 @@ function App() {
     tasks,
     gateRecords,
     productionRecords,
+    masterProcesses,
     masterSpecs,
     cpkRecords,
     costProjects,
@@ -1196,6 +1198,9 @@ function App() {
         productionRepaired = cleaned.repaired;
         productionDrops = productionDropReport(cleaned.dropped);
         setProductionRecords(cleaned.records.map(withCanonicalModelPhase));
+      }
+      if (data.masterProcesses !== undefined) {
+        setMasterProcesses(normalizeMasterProcesses(data.masterProcesses));
       }
       const loadedSpecs = Array.isArray(data.masterSpecs)
         ? applyProvisionalLimitDefaults(data.masterSpecs)
@@ -1558,7 +1563,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttBaseline, ganttTaskMeta]);
+  }, [projects, tasks, gateRecords, productionRecords, masterProcesses, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttBaseline, ganttTaskMeta]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -2543,7 +2548,6 @@ function App() {
     const firstLine = getLineVariantsForProject(newProj)[0]?.key || 'ME11-RHS';
     setSelectedLineKey(firstLine);
     setSelectedLineKeys([firstLine]);
-    setProgramFormKey((key) => key + 1);
     if (isModuleEnabled('projects')) {
       if (isFeatureEnabled('projects', 'matrix')) setProjectsTab('matrix');
       setActiveView('projects');
@@ -3933,6 +3937,58 @@ function App() {
         }
       }
     });
+  };
+
+  const handleSaveMasterProcess = (name, existingId = null) => {
+    const clean = String(name || '').trim();
+    if (!clean) {
+      showToast(toastText('production.masterProcessesNameRequired'), 'error');
+      return;
+    }
+    const current = normalizeMasterProcesses(masterProcesses);
+    if (current.some((p) => p.id !== existingId && p.name.toLowerCase() === clean.toLowerCase())) {
+      showToast(toastText('production.masterProcessesDuplicate', { name: clean }), 'error');
+      return;
+    }
+    if (existingId) {
+      const old = current.find((p) => p.id === existingId);
+      if (!old) return;
+      setMasterProcesses(current.map((p) => (p.id === existingId ? { ...p, name: clean } : p)));
+      // A rename carries the records with it, so no run becomes an off-line station.
+      if (old.name !== clean) {
+        setProductionRecords((prev) =>
+          prev.map((r) => (r.station === old.name ? { ...r, station: clean } : r))
+        );
+      }
+      showToast(toastText('production.masterProcessesUpdated', { name: clean }));
+      return;
+    }
+    const baseId = masterProcessId(clean);
+    let id = baseId;
+    let n = 1;
+    while (current.some((p) => p.id === id)) {
+      n += 1;
+      id = `${baseId}-${n}`;
+    }
+    setMasterProcesses([...current, { id, name: clean }]);
+    showToast(toastText('production.masterProcessesAdded', { name: clean }));
+  };
+
+  const handleDeleteMasterProcess = (id) => {
+    const current = normalizeMasterProcesses(masterProcesses);
+    const target = current.find((p) => p.id === id);
+    if (!target) return;
+    if (current.length <= 1) {
+      showToast(toastText('production.masterProcessesLast'), 'error');
+      return;
+    }
+    const usedCount = productionRecords.filter((r) => r.station === target.name).length;
+    if (usedCount > 0) {
+      showToast(toastText('production.masterProcessesInUse', { name: target.name, count: usedCount }), 'error');
+      return;
+    }
+    setMasterProcesses(current.filter((p) => p.id !== id));
+    showToast(toastText('production.masterProcessesDeleted', { name: target.name }), 'warning');
   };
 
   const handleSaveMasterSpec = (form, existingId = null) => {
@@ -6604,11 +6660,13 @@ function App() {
                 return (
                   <ProductionRecordsView
                     records={scopedProductionRecords}
+                    masterProcesses={masterProcesses}
                     kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                     disabledFeatures={(appSettings.disabledFeatures || {}).production || []}
                     periodFrom={globalPeriodFrom}
                     periodTo={globalPeriodTo}
                     onOpenNewRecord={() => setNewProdRecordModalOpen(true)}
+                    onManageProcesses={() => setMasterProcessesModalOpen(true)}
                     onEditRecord={(rec) => setEditingProdRecord(rec)}
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
                     onImportFile={handleImportProductionRecords}
@@ -6723,9 +6781,7 @@ function App() {
               case 'setup':
                 return (
                   <ProgramSetupPage
-                    onClose={() => switchView('projects')}
                     onCreateProgram={handleCreateProject}
-                    formKey={programFormKey}
                     products={products}
                     usageByModel={productUsageByModel}
                     teamMembers={teamMembers}
@@ -6832,6 +6888,7 @@ function App() {
         <NewProductionRecordModal
           initialRecord={editingProdRecord}
           existingRecords={productionRecords}
+          masterProcesses={masterProcesses}
           onClose={() => {
             setNewProdRecordModalOpen(false);
             setEditingProdRecord(null);
@@ -6843,6 +6900,17 @@ function App() {
               handleAddProductionRecord(form);
             }
           }}
+        />
+      )}
+
+      {/* Master Processes Modal */}
+      {masterProcessesModalOpen && (
+        <MasterProcessesModal
+          processes={masterProcesses}
+          records={productionRecords}
+          onClose={() => setMasterProcessesModalOpen(false)}
+          onSave={handleSaveMasterProcess}
+          onDelete={handleDeleteMasterProcess}
         />
       )}
 

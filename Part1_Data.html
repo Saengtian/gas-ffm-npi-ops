@@ -1922,6 +1922,45 @@ const PRODUCTION_STATIONS = [
   'Final Inspection (OQC)'
 ];
 
+// Editable master list behind the production process tabs and station picks.
+// The order of the list is the line order used by the record form.
+function masterProcessId(name) {
+  const slug = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return `proc-${slug || 'process'}`;
+}
+
+const INITIAL_MASTER_PROCESSES = PRODUCTION_STATIONS.map((name) => ({
+  id: masterProcessId(name),
+  name
+}));
+
+function normalizeMasterProcesses(list) {
+  const seenNames = new Set();
+  const seenIds = new Set();
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((item) => {
+    const name = String((typeof item === 'string' ? item : item && item.name) || '').trim();
+    const nameKey = name.toLowerCase();
+    if (!name || seenNames.has(nameKey)) return;
+    seenNames.add(nameKey);
+    const rawId = item && typeof item === 'object' ? String(item.id || '').trim() : '';
+    const baseId = rawId || masterProcessId(name);
+    let id = baseId;
+    let n = 1;
+    while (seenIds.has(id)) {
+      n += 1;
+      id = `${baseId}-${n}`;
+    }
+    seenIds.add(id);
+    out.push({ id, name });
+  });
+  return out.length ? out : INITIAL_MASTER_PROCESSES.map((p) => ({ ...p }));
+}
+
+function masterProcessNames(list) {
+  return normalizeMasterProcesses(list).map((p) => p.name);
+}
+
 const DOWNTIME_CATEGORIES = [
   'Equipment / Machine',
   'Material / IQC Hold',
@@ -2771,14 +2810,15 @@ function computeProductionMetrics(rec) {
 // station yields multiply. Percentages are never averaged across records, and
 // the count ratio between the first and last station is reported as drift only,
 // never as a yield — station counts drift and the ratio can pass 100%.
-function throughputRangeStations(fromStation, toStation) {
-  const known = (name) => typeof name === 'string' && PRODUCTION_STATIONS.includes(name);
-  if (!known(fromStation) || !known(toStation)) return PRODUCTION_STATIONS.slice();
-  const fromIndex = PRODUCTION_STATIONS.indexOf(fromStation);
-  const toIndex = PRODUCTION_STATIONS.indexOf(toStation);
+function throughputRangeStations(fromStation, toStation, stations) {
+  const line = Array.isArray(stations) && stations.length ? stations : PRODUCTION_STATIONS;
+  const known = (name) => typeof name === 'string' && line.includes(name);
+  if (!known(fromStation) || !known(toStation)) return line.slice();
+  const fromIndex = line.indexOf(fromStation);
+  const toIndex = line.indexOf(toStation);
   const lo = Math.min(fromIndex, toIndex);
   const hi = Math.max(fromIndex, toIndex);
-  return PRODUCTION_STATIONS.slice(lo, hi + 1);
+  return line.slice(lo, hi + 1);
 }
 
 // A group is partial when a process in range has no record, or when an off-line
@@ -2894,7 +2934,8 @@ function buildThroughputCsv(groups) {
 
 function rollUpThroughput(records, fromStation, toStation, options) {
   const completeOnly = Boolean(options && options.completeOnly);
-  const range = throughputRangeStations(fromStation, toStation);
+  const line = options && Array.isArray(options.stations) && options.stations.length ? options.stations : PRODUCTION_STATIONS;
+  const range = throughputRangeStations(fromStation, toStation, line);
   const buckets = new Map();
 
   (Array.isArray(records) ? records : []).forEach((rec) => {
@@ -2914,7 +2955,7 @@ function rollUpThroughput(records, fromStation, toStation, options) {
     const bucket = buckets.get(key);
     // A station outside the line never enters a slice, a product or a count, but
     // it is still named: an off-line station is why a coverage cell reads short.
-    if (!PRODUCTION_STATIONS.includes(rec.station)) {
+    if (!line.includes(rec.station)) {
       bucket.outOfRange.add(String(rec.station || '—'));
       return;
     }
@@ -3102,7 +3143,8 @@ function filterThroughputByDate(records, fromDate, toDate) {
 // names the model with the most fallout for that mode.
 function throughputDefectModes(records, fromStation, toStation, options) {
   const limit = options && Number(options.limit) > 0 ? Number(options.limit) : 5;
-  const range = throughputRangeStations(fromStation, toStation);
+  const line = options && Array.isArray(options.stations) && options.stations.length ? options.stations : PRODUCTION_STATIONS;
+  const range = throughputRangeStations(fromStation, toStation, line);
   const modes = new Map();
   (Array.isArray(records) ? records : []).forEach((rec) => {
     if (!rec || !range.includes(rec.station)) return;
@@ -3359,11 +3401,16 @@ function sumProductionMetrics(rows) {
  * in line order. Returns one entry per mismatched pair:
  * { prevIndex, nextIndex, from, to, expected }.
  */
-function productionChainMismatches(rows) {
+function productionChainMismatches(rows, stations) {
+  const order = Array.isArray(stations) && stations.length ? stations : PRODUCTION_STATIONS;
+  const rank = (name) => {
+    const index = order.indexOf(name);
+    return index === -1 ? order.length + 1 : index;
+  };
   const ordered = (Array.isArray(rows) ? rows : [])
     .map((row, index) => ({ row, index }))
     .filter((entry) => entry.row && typeof entry.row === 'object')
-    .sort((a, b) => PRODUCTION_STATIONS.indexOf(a.row.station) - PRODUCTION_STATIONS.indexOf(b.row.station));
+    .sort((a, b) => rank(a.row.station) - rank(b.row.station));
   const mismatches = [];
   for (let i = 1; i < ordered.length; i += 1) {
     const prev = ordered[i - 1];
@@ -3477,7 +3524,12 @@ function buildProductionLedgerCsv(groups) {
 }
 
 /** Groups the ledger rows of one product record, in process order. */
-function groupProductionRecords(records) {
+function groupProductionRecords(records, stations) {
+  const order = Array.isArray(stations) && stations.length ? stations : PRODUCTION_STATIONS;
+  const rank = (name) => {
+    const index = order.indexOf(name);
+    return index === -1 ? order.length + 1 : index;
+  };
   const buckets = new Map();
   const emptyKey = productionProductKey({});
   (Array.isArray(records) ? records : []).forEach((rec) => {
@@ -3490,7 +3542,7 @@ function groupProductionRecords(records) {
   return Array.from(buckets.entries()).map(([key, rows]) => {
     const ordered = rows
       .slice()
-      .sort((a, b) => PRODUCTION_STATIONS.indexOf(a.station) - PRODUCTION_STATIONS.indexOf(b.station));
+      .sort((a, b) => rank(a.station) - rank(b.station));
     const primary = ordered[0];
     return { key, rows: ordered, primary };
   });
@@ -9973,6 +10025,7 @@ const PAYLOAD_SLICE_LABELS = {
   tasks: 'Tasks',
   gateRecords: 'Gate records',
   productionRecords: 'Production records',
+  masterProcesses: 'Master processes',
   masterSpecs: 'Master specs',
   cpkRecords: 'Cpk measurements',
   costProjects: 'Cost initiatives',
@@ -13589,6 +13642,27 @@ const LANGUAGE_MESSAGES = {
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': 'Planned Time (hr)',
     'production.addProcess': 'Add process',
+    'production.masterProcesses': 'Master processes',
+    'production.masterProcessesTitle': 'Master Processes',
+    'production.masterProcessesHint': 'Manage the process list used by production records. The record form opens one tab for each process.',
+    'production.processName': 'Process name',
+    'production.processNamePh': 'Enter process name',
+    'production.masterProcessesAdd': 'Add',
+    'production.masterProcessesSave': 'Save',
+    'production.masterProcessesCancel': 'Cancel',
+    'production.masterProcessesEditAria': 'Edit {name}',
+    'production.masterProcessesDeleteAria': 'Delete {name}',
+    'production.masterProcessesUsed': 'Used in {count} record(s)',
+    'production.masterProcessesUnused': 'Not used',
+    'production.masterProcessesInUse': 'Cannot delete {name}: it is used in {count} production record(s).',
+    'production.masterProcessesDuplicate': 'A process named {name} already exists.',
+    'production.masterProcessesNameRequired': 'Enter a process name.',
+    'production.masterProcessesLast': 'At least one process is required.',
+    'production.masterProcessesEmpty': 'No processes yet.',
+    'production.masterProcessesAdded': 'Added process {name}.',
+    'production.masterProcessesUpdated': 'Updated process {name}.',
+    'production.masterProcessesDeleted': 'Deleted process {name}.',
+    'production.processTabsLabel': 'Process tabs',
     'production.processCountOne': '1 process',
     'production.processCount': '{count} processes',
     'production.processCountOf': '{shown} of {total} processes',
@@ -14230,6 +14304,11 @@ const LANGUAGE_MESSAGES = {
     'view.unassignedWork': 'Unassigned work',
     'view.removeMember': 'Remove Team Member',
     'view.productMaster': 'Product Master',
+    'productMaster.viewBoard': 'Board',
+    'productMaster.viewTable': 'Table',
+    'productMaster.viewAria': 'Product view mode',
+    'productMaster.references': 'References',
+    'productMaster.weight': 'Weight',
     'view.programSetup': 'Program Setup & Products',
     'view.products': 'Products',
     'view.mihForecast': 'MIH Risk & Capacity Forecast',
@@ -14261,6 +14340,8 @@ const LANGUAGE_MESSAGES = {
     'view.executiveSummary': 'Executive summary',
     'view.printPdf': 'Print / Save as PDF',
     'view.initProgramBtn': 'Initialize Program',
+    'view.setupHint': 'Maintain the model-to-family registry. Edit a product to initialize its PEN-81-0002 program.',
+    'program.initFromProductHint': 'The program starts with this product model and family. Check the fields, then initialize.',
     'view.saveProgram': 'Save Program',
     'view.deleteProgramBtn': 'Delete Program',
     'view.deleteLineBtn': 'Delete Line',
@@ -15046,6 +15127,27 @@ const LANGUAGE_MESSAGES = {
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': 'เวลาตามแผน (ชม.)',
     'production.addProcess': 'เพิ่มกระบวนการ',
+    'production.masterProcesses': 'กระบวนการหลัก',
+    'production.masterProcessesTitle': 'กระบวนการหลัก',
+    'production.masterProcessesHint': 'จัดการรายการกระบวนการที่ใช้ในบันทึกการผลิต แบบฟอร์มบันทึกจะแสดงหนึ่งแท็บต่อกระบวนการ',
+    'production.processName': 'ชื่อกระบวนการ',
+    'production.processNamePh': 'ระบุชื่อกระบวนการ',
+    'production.masterProcessesAdd': 'เพิ่ม',
+    'production.masterProcessesSave': 'บันทึก',
+    'production.masterProcessesCancel': 'ยกเลิก',
+    'production.masterProcessesEditAria': 'แก้ไข {name}',
+    'production.masterProcessesDeleteAria': 'ลบ {name}',
+    'production.masterProcessesUsed': 'ใช้ใน {count} บันทึก',
+    'production.masterProcessesUnused': 'ยังไม่ถูกใช้',
+    'production.masterProcessesInUse': 'ลบ {name} ไม่ได้: ถูกใช้ในบันทึกการผลิต {count} รายการ',
+    'production.masterProcessesDuplicate': 'มีกระบวนการชื่อ {name} อยู่แล้ว',
+    'production.masterProcessesNameRequired': 'ระบุชื่อกระบวนการ',
+    'production.masterProcessesLast': 'ต้องมีอย่างน้อยหนึ่งกระบวนการ',
+    'production.masterProcessesEmpty': 'ยังไม่มีกระบวนการ',
+    'production.masterProcessesAdded': 'เพิ่มกระบวนการ {name} แล้ว',
+    'production.masterProcessesUpdated': 'อัปเดตกระบวนการ {name} แล้ว',
+    'production.masterProcessesDeleted': 'ลบกระบวนการ {name} แล้ว',
+    'production.processTabsLabel': 'แท็บกระบวนการ',
     'production.processCountOne': '1 กระบวนการ',
     'production.processCount': '{count} กระบวนการ',
     'production.processCountOf': '{shown} จาก {total} กระบวนการ',
@@ -15687,6 +15789,11 @@ const LANGUAGE_MESSAGES = {
     'view.unassignedWork': 'งานที่ยังไม่มอบหมาย',
     'view.removeMember': 'นำสมาชิกทีมออก',
     'view.productMaster': 'ทะเบียนสินค้า',
+    'productMaster.viewBoard': 'บอร์ด',
+    'productMaster.viewTable': 'ตาราง',
+    'productMaster.viewAria': 'รูปแบบมุมมองสินค้า',
+    'productMaster.references': 'การอ้างอิง',
+    'productMaster.weight': 'น้ำหนัก',
     'view.programSetup': 'ตั้งค่าโปรแกรมและสินค้า',
     'view.products': 'สินค้า',
     'view.mihForecast': 'พยากรณ์ความเสี่ยง MIH และกำลังการผลิต',
@@ -15718,6 +15825,8 @@ const LANGUAGE_MESSAGES = {
     'view.executiveSummary': 'สรุปผู้บริหาร',
     'view.printPdf': 'พิมพ์ / บันทึกเป็น PDF',
     'view.initProgramBtn': 'เริ่มต้นโปรแกรม',
+    'view.setupHint': 'ดูแลทะเบียนรุ่นและกลุ่มผลิตภัณฑ์ แก้ไขสินค้าเพื่อเริ่มต้นโปรแกรม PEN-81-0002 ของสินค้านั้น',
+    'program.initFromProductHint': 'โปรแกรมจะเริ่มด้วยรุ่นและกลุ่มผลิตภัณฑ์นี้ ตรวจสอบข้อมูลแล้วกดเริ่มต้น',
     'view.saveProgram': 'บันทึกโปรแกรม',
     'view.deleteProgramBtn': 'ลบโปรแกรม',
     'view.deleteLineBtn': 'ลบไลน์',
@@ -16503,6 +16612,27 @@ const LANGUAGE_MESSAGES = {
     'production.formulaCaption': 'FPY = {fpy} · FY = {fy}',
     'production.plannedTime': '計画時間（時間）',
     'production.addProcess': '工程を追加',
+    'production.masterProcesses': 'マスタープロセス',
+    'production.masterProcessesTitle': 'マスタープロセス',
+    'production.masterProcessesHint': '生産記録で使う工程一覧を管理します。記録フォームは工程ごとにタブを表示します。',
+    'production.processName': '工程名',
+    'production.processNamePh': '工程名を入力',
+    'production.masterProcessesAdd': '追加',
+    'production.masterProcessesSave': '保存',
+    'production.masterProcessesCancel': 'キャンセル',
+    'production.masterProcessesEditAria': '{name} を編集',
+    'production.masterProcessesDeleteAria': '{name} を削除',
+    'production.masterProcessesUsed': '{count} 件の記録で使用',
+    'production.masterProcessesUnused': '未使用',
+    'production.masterProcessesInUse': '{name} は生産記録 {count} 件で使用中のため削除できません。',
+    'production.masterProcessesDuplicate': '工程名 {name} はすでに存在します。',
+    'production.masterProcessesNameRequired': '工程名を入力してください。',
+    'production.masterProcessesLast': '工程は少なくとも 1 件必要です。',
+    'production.masterProcessesEmpty': '工程がまだありません。',
+    'production.masterProcessesAdded': '工程 {name} を追加しました。',
+    'production.masterProcessesUpdated': '工程 {name} を更新しました。',
+    'production.masterProcessesDeleted': '工程 {name} を削除しました。',
+    'production.processTabsLabel': '工程タブ',
     'production.processCountOne': '1 工程',
     'production.processCount': '{count} 工程',
     'production.processCountOf': '{shown}/{total} 工程',
@@ -17144,6 +17274,11 @@ const LANGUAGE_MESSAGES = {
     'view.unassignedWork': '未割当の作業',
     'view.removeMember': 'チームメンバーを削除',
     'view.productMaster': '製品マスター',
+    'productMaster.viewBoard': 'ボード',
+    'productMaster.viewTable': 'テーブル',
+    'productMaster.viewAria': '製品の表示形式',
+    'productMaster.references': '参照数',
+    'productMaster.weight': '重量',
     'view.programSetup': 'プログラム設定と製品',
     'view.products': '製品',
     'view.mihForecast': 'MIHリスクとキャパシティ予測',
@@ -17175,6 +17310,8 @@ const LANGUAGE_MESSAGES = {
     'view.executiveSummary': 'エグゼクティブサマリー',
     'view.printPdf': '印刷 / PDF保存',
     'view.initProgramBtn': 'プログラムを初期化',
+    'view.setupHint': '機種とファミリーの登録を管理します。製品を編集して PEN-81-0002 プログラムを初期化します。',
+    'program.initFromProductHint': 'この製品の機種とファミリーでプログラムを開始します。内容を確認して初期化してください。',
     'view.saveProgram': 'プログラムを保存',
     'view.deleteProgramBtn': 'プログラムを削除',
     'view.deleteLineBtn': '行を削除',
