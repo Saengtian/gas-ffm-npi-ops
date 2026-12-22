@@ -28,7 +28,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 ## 3. หน้าตาและตัวควบคุมทั่วไป
 
 ### แถบด้านซ้าย (Sidebar)
-มี 17 รายการ คลิกเพื่อเปลี่ยนหน้าได้เลย รวมถึง `Program Setup & Products` (แสดงผลิตภัณฑ์เป็นการ์ด) บางเมนูมีตัวเลขแสดงจำนวนงาน เช่น `My Actions`, `Tasks & AIL`, `Gate Sign-Off`, `Projects & Cost Saving`, `Customer Feedback`, `Data Quality`, `MIH Risk & Capacity`
+มี 17 รายการ คลิกเพื่อเปลี่ยนหน้าได้เลย รวมถึง `Program Setup & Products` (แสดงผลิตภัณฑ์เป็นการ์ดหรือตาราง) บางเมนูมีตัวเลขแสดงจำนวนงาน เช่น `My Actions`, `Tasks & AIL`, `Gate Sign-Off`, `Projects & Cost Saving`, `Customer Feedback`, `Data Quality`, `MIH Risk & Capacity`
 
 ### แถบด้านบน (Header)
 - `New Task`, `New Program` — สร้างรายการใหม่
@@ -74,12 +74,16 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 **ทำได้:** แก้/ลบโปรแกรม, `Add Config / Side`, แก้/ลบแถว matrix, `Open Gate Sign-Off`
 
 ### 5.4 Program Setup & Products
-ชื่อหน้า: *Initialize NPI Program (PEN-81-0002) & Product Master*  
-เปิดเป็น modal สองส่วน:
-- `Initialize Program` — ฟอร์มกรอก `Model Code *`, `Build Phase`, `Product Family`, `Fan Side`, `MO (SPP Range)`, `Customer / FATP`, `Program Leader`, `Lead Engineer` แล้วกด `Initialize Program`
-- `Products` — `Add Product`, ค้นหา model/family และตาราง Model/Family/PL/PE/Portfolio/References พร้อมแก้/ลบ
+ชื่อหน้า: *Product Master*  
+หน้านี้แสดงรายการผลิตภัณฑ์เท่านั้น มี `Add Product`, ช่องค้นหา `Search model or family...` และปุ่มสลับมุมมอง `Board` / `Table` (ค่าเริ่มต้นคือ `Board`)
+- `Board` — แสดงสินค้าเป็นการ์ด พร้อมปุ่มแก้/ลบ
+- `Table` — แสดงตารางคอลัมน์ Model / Family / Status / PL / PE / References / Weight / Actions พร้อมปุ่มแก้/ลบ
+- `Add Product` — เพิ่มสินค้าใหม่ ฟอร์มนี้ไม่มีส่วน Initialize Program
+- `Edit Product` — แก้ข้อมูลสินค้า สินค้าที่มีอยู่แล้วจะมีส่วน `Initialize Program` อยู่ด้านล่างของฟอร์ม ให้ตรวจ `Model Code *`, `Build Phase`, `Product Family`, `Fan Side`, `MO (SPP Range)`, `Customer / FATP`, `Program Leader`, `Lead Engineer` แล้วกด `Initialize Program`
 
-**ลำดับแนะนำ:** เพิ่ม Product และ PL/PE ให้พร้อมก่อน → กรอกฟอร์มโปรแกรม → Initialize Program → `Close`
+การค้นหามีผลกับทั้งมุมมอง `Board` และ `Table`
+
+**ลำดับแนะนำ:** กด `Add Product` เพื่อเพิ่มสินค้าและ PL/PE → เปิด `Edit Product` ของสินค้านั้น → กรอกฟอร์มและกด `Initialize Program` → ไปที่ `Build Plan & Status` เพื่อเพิ่ม Config / Side
 
 ### 5.5 Build Timeline (Gantt)
 ชื่อหน้า: *Build Timeline & Milestone Gantt*  
@@ -162,9 +166,16 @@ filter ตาม category/location, `All Types (FA / FB / Claim)`, `All / Open /
 
 ### 5.12 Production Records
 ชื่อหน้า: *Production Records (Yield, UPH & Efficiency)*  
-แถบสรุป: `Total Input Qty`, `Calculated FPY`, `Calculated FY`, `Calculated Output UPH`, `Calculated Efficiency` ตัวกรอง `All Stations / Processes`, `Search defect, downtime, config...`, `Import CSV / Excel`, `Log Record`
+แถบสรุป: `Total Input Qty`, `Calculated FPY`, `Calculated FY`, `Calculated Output UPH`, `Calculated Efficiency` ตัวกรอง `All Stations / Processes`, `Search defect, downtime, config...`, ปุ่ม `Master processes`, `Import CSV / Excel`, `Log Record`
 
-ฟอร์ม `Log Production Record` / `Edit Production Record` กรอก `Product *`, `Family`, `Phase`, `Date`, `Station / Process`, `Config`, `Side`, `Input Qty`, `Planned Time (hr)` มีตาราง defect (`Defect Mode`, `Fallout (Initial)`, `Salvage (Recov.)`, `Net Reject`) และ downtime (category, reason, minutes) แสดง live preview `Calc. FPY`, `Calc. FY`, `Calc. UPH`, `Calc. Eff.` แถวที่ขยายจะเห็น `Defects Breakdown` และ `Downtime Events`
+**Master processes:** กด `Master processes` เพื่อเปิดหน้าต่าง `Master Processes` ใช้จัดการรายการกระบวนการ:
+- เพิ่มกระบวนการ: กรอก `Process name` แล้วกด `Add`
+- เปลี่ยนชื่อ: กดไอคอนดินสอ แก้ชื่อ แล้วกด `Save` หรือ `Cancel` การเปลี่ยนชื่อจะอัปเดตชื่อกระบวนการในบันทึกการผลิตเดิมและ Master Specs ที่ใช้ชื่อเดิมด้วย
+- ลบ: กดไอคอนถังขยะ ระบบไม่ให้ลบกระบวนการที่ถูกใช้ในบันทึกการผลิตหรือ Master Spec หรือกระบวนการสุดท้าย
+- ระบบไม่รับชื่อว่างหรือชื่อซ้ำ และแสดงจำนวนบันทึกที่ใช้แต่ละกระบวนการ
+- ลำดับกระบวนการในรายการนี้กำหนดลำดับแท็บในฟอร์มบันทึก รายการ `Station / Process` และตัวกรอง
+
+ฟอร์ม `Log Production Record` / `Edit Production Record` กรอกส่วนหัว `Product *`, `Family`, `Phase`, `Date`, `Config`, `Side` จากนั้นฟอร์มจะแสดงหนึ่งแท็บต่อหนึ่งกระบวนการ (ตามลำดับ Master processes) คลิกแท็บเพื่อกรอก `Station / Process`, `Input Qty`, `Planned Time (hr)` และตาราง defect (`Defect Mode`, `Fallout (Initial)`, `Salvage (Recov.)`, `Net Reject`) กับ downtime (category, reason, minutes) ของกระบวนการนั้น แต่ละแท็บมี live preview `Calc. FPY`, `Calc. FY`, `Calc. UPH`, `Calc. Eff.` แท็บที่มีข้อผิดพลาดจะมีจุดสีแดง กด `Add process` เพื่อเพิ่มกระบวนการในบันทึกนี้ หรือกดปุ่มถังขยะในแท็บเพื่อลบออก (เหลืออย่างน้อยหนึ่งกระบวนการ) ถ้าจำนวน input ไม่ต่อเนื่องกัน ระบบจะแสดงคำเตือนพร้อมปุ่มเติมจำนวนที่คาดไว้ แถวที่ขยายจะเห็น `Defects Breakdown` และ `Downtime Events`
 
 สูตร: fallout = ผลรวม initial reject; salvage ถูก clamp; net reject = fallout − salvage; FPY = (input − fallout)/input; FY = (input − fallout + salvage)/input; final good = input − net reject; UPH = final good / planned hours; efficiency = output UPH / input UPH  
 `Total Production = Shipment Req. (FBU + Main + REL) + Additional Req. (MBO + IQC + OQC + DOE + Est. Loss)`
@@ -220,7 +231,7 @@ KPI หลักพร้อมเป้าหมาย: `First Pass Yield (FPY)
 
 **ทุกเช้า (ทุกบทบาท):** เปิด `My Actions` → เลือก Owner ของตัวเอง → จัดการ `Owed signature`, `Blocked gate`, `Overdue task` ก่อน
 
-**NPI engineer:** `Program Setup & Products` → `Build Plan & Status` (เพิ่ม Config/Side) → `Tasks & AIL` → `Build Timeline` → `Gate Sign-Off` (แนบหลักฐานใน Drive + ให้แต่ละบทบาทเซ็น) → ตรวจ `Sign-off Ledger`
+**NPI engineer:** `Program Setup & Products` → `Add Product` หรือ `Edit Product` → `Initialize Program` → `Build Plan & Status` (เพิ่ม Config/Side) → `Tasks & AIL` → `Build Timeline` → `Gate Sign-Off` (แนบหลักฐานใน Drive + ให้แต่ละบทบาทเซ็น) → ตรวจ `Sign-off Ledger`
 
 **Approver:** `My Actions` → `Owed signature` → `Gate Sign-Off` → ติ๊ก exit criteria → เซ็นด้วย decision ของตัวเอง → ตรวจ `Sign-off Ledger`
 

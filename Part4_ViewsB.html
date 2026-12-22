@@ -3584,7 +3584,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
   );
 }
 
-function MasterProcessesModal({ processes = [], records = [], onClose, onSave, onDelete }) {
+function MasterProcessesModal({ processes = [], records = [], specs = [], onClose, onSave, onDelete }) {
   useModalA11y(onClose);
   const list = normalizeMasterProcesses(processes);
   const [newName, setNewName] = useState('');
@@ -3593,6 +3593,8 @@ function MasterProcessesModal({ processes = [], records = [], onClose, onSave, o
   const [error, setError] = useState('');
   const usageCount = (name) =>
     (Array.isArray(records) ? records : []).filter((r) => r && r.station === name).length;
+  const specUsageCount = (name) =>
+    (Array.isArray(specs) ? specs : []).filter((s) => s && s.station === name).length;
   const nameTaken = (name, skipId) =>
     list.some((p) => p.id !== skipId && p.name.toLowerCase() === name.toLowerCase());
 
@@ -3644,6 +3646,11 @@ function MasterProcessesModal({ processes = [], records = [], onClose, onSave, o
     const used = usageCount(proc.name);
     if (used > 0) {
       setError(tr('production.masterProcessesInUse', { name: stationLabel(proc.name), count: used }));
+      return;
+    }
+    const specUsed = specUsageCount(proc.name);
+    if (specUsed > 0) {
+      setError(tr('production.masterProcessesInUseSpecs', { name: stationLabel(proc.name), count: specUsed }));
       return;
     }
     setError('');
@@ -3707,6 +3714,7 @@ function MasterProcessesModal({ processes = [], records = [], onClose, onSave, o
             ) : (
               list.map((proc, index) => {
                 const used = usageCount(proc.name);
+                const specUsed = specUsageCount(proc.name);
                 const editing = editingId === proc.id;
                 return (
                   <div key={proc.id} className="px-3 py-2 flex items-center gap-2">
@@ -3733,6 +3741,7 @@ function MasterProcessesModal({ processes = [], records = [], onClose, onSave, o
                         <span>{stationLabel(proc.name)}</span>
                         <span className="ml-2 text-[11px] font-normal text-slate-500 dark:text-slate-400">
                           {used > 0 ? tr('production.masterProcessesUsed', { count: used }) : tr('production.masterProcessesUnused')}
+                          {specUsed > 0 && ` · ${tr('production.masterProcessesUsedSpecs', { count: specUsed })}`}
                         </span>
                       </span>
                     )}

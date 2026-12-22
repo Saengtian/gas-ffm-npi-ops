@@ -104,6 +104,28 @@ const PROBE = `(async () => {
   result.masterErrors = FFM.errors.slice(0, 2);
   FFM.unmount();
 
+  // 2b. A process used by a master spec cannot be deleted.
+  const specDeleted = [];
+  FFM.mount('MasterProcessesModal', {
+    processes: [
+      { id: 'proc-fan-assembly', name: 'Fan Assembly' },
+      { id: 'proc-bearing-assy-fdb', name: 'Bearing Assy (FDB)' }
+    ],
+    records: [],
+    specs: [{ id: 'S1', station: 'Fan Assembly' }],
+    onClose: () => {},
+    onSave: () => {},
+    onDelete: (id) => specDeleted.push(id)
+  });
+  await sleep(250);
+  result.specUsageText = document.querySelector('.max-h-72').innerText;
+  [...document.querySelectorAll('button[aria-label^="Delete"]')][0].click();
+  await sleep(120);
+  result.specInUseError = (document.querySelector('[role="alert"]') || {}).innerText || '';
+  result.specDeleted = specDeleted.slice();
+  result.specErrors = FFM.errors.slice(0, 2);
+  FFM.unmount();
+
   // 3. Production Records view exposes the Master processes button.
   let opened = 0;
   FFM.mount('ProductionRecordsView', {
@@ -167,6 +189,10 @@ try {
     assert.deepEqual(result.edited, { name: 'Bearing Sub-Assy', id: 'proc-bearing-assy-fdb' }, 'rename calls onSave with the id');
     assert.deepEqual(result.deleted, ['proc-bearing-assy-fdb'], 'unused process is deleted');
     assert.deepEqual(result.masterErrors, [], 'master modal renders without errors');
+    assert.match(result.specUsageText, /Used in 1 spec/i, 'master modal shows spec usage');
+    assert.match(result.specInUseError, /used in 1 master spec/i, 'delete of a process used by a master spec is refused');
+    assert.deepEqual(result.specDeleted, [], 'spec-used process is not deleted');
+    assert.deepEqual(result.specErrors, [], 'master modal renders without errors with specs');
 
     assert.equal(result.manageButton, true, 'Master processes button is shown');
     assert.equal(result.manageOpened, 1, 'Master processes button opens the dialog');

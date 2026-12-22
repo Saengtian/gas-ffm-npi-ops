@@ -48,15 +48,20 @@ program or product. The spreadsheet must be shared with them as **Editor**.
 5. Use each action's link to open its source view and fix it there.
 6. Return to **My Actions** to confirm the item is gone.
 
-## 4. Program setup
+## 4. Program setup and product master
 
-1. Open **Program Setup & Products** (a page; products are cards there).
-2. In **Products**, add the product and its PL/PE first (`Add Product`).
-3. In **Initialize Program**, fill `Model Code *`, `Build Phase`, `Product
-   Family`, `Fan Side`, `MO (SPP Range)`, `Customer / FATP`, `Program Leader`,
-   `Lead Engineer`.
-4. Press **Initialize Program**, then **Close**.
-5. Open **Build Plan & Status** and add the needed **Config / Side** rows.
+1. Open **Program Setup & Products**. This page lists products only.
+2. Use `Board` (default) or `Table` to switch the product view. The search box
+   filters both views.
+3. Press `Add Product` to register a new product with its family and PL/PE.
+   Add Product has no Initialize Program form.
+4. Use the edit (pencil) button to open `Edit Product`. For a saved product,
+   the form includes an **Initialize Program** section at the bottom.
+5. Check `Model Code *`, `Build Phase`, `Product Family`, `Fan Side`,
+   `MO (SPP Range)`, `Customer / FATP`, `Program Leader`, `Lead Engineer`.
+   Model and family start from the product.
+6. Press **Initialize Program**. The modal closes when the program is created.
+7. Open **Build Plan & Status** and add the needed **Config / Side** rows.
 
 ## 5. Build matrix and timeline
 
@@ -151,13 +156,34 @@ Notes:
 
 ## 10. Production record procedure
 
+### 10.1 Master processes
+
+1. **Production Records** → `Master processes`.
+2. Type a process name in `Process name` and press `Add`.
+3. Press the pencil icon to rename a process, then `Save` or `Cancel`.
+   A rename also updates the process name in existing records and in master
+   specs that use the old name.
+4. Press the trash icon to delete an unused process. You cannot delete a
+   process used in a production record or a master spec, or the last process.
+5. Blank names and duplicate names are refused.
+6. Master process order sets the tab order in the record form, the station
+   list, and the filters.
+
+### 10.2 Log or edit a record
+
 1. **Production Records** → `Log Record` (or `Edit` on a row).
-2. Fill `Product *`, `Family`, `Phase`, `Date`, `Station / Process`, `Config`,
-   `Side`, `Input Qty`, `Planned Time (hr)`.
-3. Add defect rows (`Defect Mode`, `Fallout`, `Salvage`) and downtime events
-   (category, reason, minutes). Watch the live FPY / FY / UPH / efficiency
-   preview.
-4. Save.
+2. Fill the header: `Product *`, `Family`, `Phase`, `Date`, `Config`, `Side`.
+3. The form shows one tab for each process, in master process order. Click a
+   tab to edit that process: `Station / Process`, `Input Qty`,
+   `Planned Time (hr)`, defect rows (`Defect Mode`, `Fallout`, `Salvage`), and
+   downtime events (category, reason, minutes).
+4. Watch the live FPY / FY / UPH / efficiency preview for the active tab. A red
+   dot marks a tab with an error.
+5. Use `Add process` to add a process to this record. Use the trash button in
+   a tab to remove it (at least one process stays).
+6. If the input quantity does not match the previous process output, a warning
+   shows with a button to fill the expected quantity.
+7. Save.
 
 Validation: missing or future date, non-positive input or planned hours,
 impossible quantities, and duplicate date-model-config-side-station rows are

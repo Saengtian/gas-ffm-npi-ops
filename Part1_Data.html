@@ -101,16 +101,11 @@ function withCanonicalProgramPhase(project) {
 
 // Production, Cpk, cost and feedback rows carry a model and phase too, so the
 // same NPI/MP classification applies when they are loaded or saved. Feedback
-// rows also carry a build/buildConfig pair; a non-active model is MP there too.
+// build and buildConfig stay as typed: they are independent of the model phase.
 function withCanonicalModelPhase(row) {
   if (!row || typeof row !== 'object') return row;
   const phase = canonicalProgramPhase(row.model, row.phase);
-  let next = phase === row.phase ? row : { ...row, phase };
-  if (!isActiveNpiModel(row.model)) {
-    if (next.build && next.build !== 'MP') next = { ...next, build: 'MP' };
-    if (next.buildConfig && next.buildConfig !== 'MP') next = { ...next, buildConfig: 'MP' };
-  }
-  return next;
+  return phase === row.phase ? row : { ...row, phase };
 }
 
 // Position of a value in a known order; anything unknown sorts after the list.
@@ -1959,6 +1954,19 @@ function normalizeMasterProcesses(list) {
 
 function masterProcessNames(list) {
   return normalizeMasterProcesses(list).map((p) => p.name);
+}
+
+// A process rename carries both production records and master specs with it, so
+// no row points at a station name that is no longer in the master list.
+function renameMasterProcessStation(list, oldName, newName) {
+  if (!Array.isArray(list) || !oldName || oldName === newName) return list;
+  let changed = false;
+  const next = list.map((item) => {
+    if (!item || item.station !== oldName) return item;
+    changed = true;
+    return { ...item, station: newName };
+  });
+  return changed ? next : list;
 }
 
 const DOWNTIME_CATEGORIES = [
@@ -13655,6 +13663,8 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesUsed': 'Used in {count} record(s)',
     'production.masterProcessesUnused': 'Not used',
     'production.masterProcessesInUse': 'Cannot delete {name}: it is used in {count} production record(s).',
+    'production.masterProcessesInUseSpecs': 'Cannot delete {name}: it is used in {count} master spec(s).',
+    'production.masterProcessesUsedSpecs': 'Used in {count} spec(s)',
     'production.masterProcessesDuplicate': 'A process named {name} already exists.',
     'production.masterProcessesNameRequired': 'Enter a process name.',
     'production.masterProcessesLast': 'At least one process is required.',
@@ -15140,6 +15150,8 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesUsed': 'ใช้ใน {count} บันทึก',
     'production.masterProcessesUnused': 'ยังไม่ถูกใช้',
     'production.masterProcessesInUse': 'ลบ {name} ไม่ได้: ถูกใช้ในบันทึกการผลิต {count} รายการ',
+    'production.masterProcessesInUseSpecs': 'ลบ {name} ไม่ได้: ถูกใช้ใน Master Spec {count} รายการ',
+    'production.masterProcessesUsedSpecs': 'ใช้ใน Spec {count} รายการ',
     'production.masterProcessesDuplicate': 'มีกระบวนการชื่อ {name} อยู่แล้ว',
     'production.masterProcessesNameRequired': 'ระบุชื่อกระบวนการ',
     'production.masterProcessesLast': 'ต้องมีอย่างน้อยหนึ่งกระบวนการ',
@@ -16625,6 +16637,8 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesUsed': '{count} 件の記録で使用',
     'production.masterProcessesUnused': '未使用',
     'production.masterProcessesInUse': '{name} は生産記録 {count} 件で使用中のため削除できません。',
+    'production.masterProcessesInUseSpecs': '{name} はマスタ仕様 {count} 件で使用中のため削除できません。',
+    'production.masterProcessesUsedSpecs': '仕様 {count} 件で使用',
     'production.masterProcessesDuplicate': '工程名 {name} はすでに存在します。',
     'production.masterProcessesNameRequired': '工程名を入力してください。',
     'production.masterProcessesLast': '工程は少なくとも 1 件必要です。',

@@ -3954,11 +3954,11 @@ function App() {
       const old = current.find((p) => p.id === existingId);
       if (!old) return;
       setMasterProcesses(current.map((p) => (p.id === existingId ? { ...p, name: clean } : p)));
-      // A rename carries the records with it, so no run becomes an off-line station.
+      // A rename carries production records and master specs with it, so no row
+      // points at an off-line station.
       if (old.name !== clean) {
-        setProductionRecords((prev) =>
-          prev.map((r) => (r.station === old.name ? { ...r, station: clean } : r))
-        );
+        setProductionRecords((prev) => renameMasterProcessStation(prev, old.name, clean));
+        setMasterSpecs((prev) => renameMasterProcessStation(prev, old.name, clean));
       }
       showToast(toastText('production.masterProcessesUpdated', { name: clean }));
       return;
@@ -3985,6 +3985,11 @@ function App() {
     const usedCount = productionRecords.filter((r) => r.station === target.name).length;
     if (usedCount > 0) {
       showToast(toastText('production.masterProcessesInUse', { name: target.name, count: usedCount }), 'error');
+      return;
+    }
+    const usedSpecCount = masterSpecs.filter((s) => s && s.station === target.name).length;
+    if (usedSpecCount > 0) {
+      showToast(toastText('production.masterProcessesInUseSpecs', { name: target.name, count: usedSpecCount }), 'error');
       return;
     }
     setMasterProcesses(current.filter((p) => p.id !== id));
@@ -4689,11 +4694,9 @@ function App() {
       model: cleanModel,
       familyGroup: form.familyGroup || inferFamilyFromModel(cleanModel),
       dateCode: (form.dateCode || '').trim(),
-      build: isActiveNpiModel(cleanModel) ? form.build || 'NPI' : 'MP',
-      phase: canonicalProgramPhase(cleanModel, form.phase || (form.build === 'MP' ? 'MP' : 'EVT')),
-      buildConfig: isActiveNpiModel(cleanModel)
-        ? (form.buildConfig || form.phase || 'EVT').trim()
-        : 'MP',
+      build: String(form.build || '').trim(),
+      phase: canonicalProgramPhase(cleanModel, form.phase || 'EVT'),
+      buildConfig: String(form.buildConfig || '').trim(),
       side: form.side || (cleanModel === 'X3784' ? 'Single' : 'RHS & LHS'),
       issueCategory: form.issueCategory || 'Function',
       issueItem: (form.issueItem || '').trim(),
@@ -6908,6 +6911,7 @@ function App() {
         <MasterProcessesModal
           processes={masterProcesses}
           records={productionRecords}
+          specs={masterSpecs}
           onClose={() => setMasterProcessesModalOpen(false)}
           onSave={handleSaveMasterProcess}
           onDelete={handleDeleteMasterProcess}

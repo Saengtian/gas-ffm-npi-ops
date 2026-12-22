@@ -2874,21 +2874,13 @@ function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = nul
               />
             </div>
             <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Build</label>
-              <select
+              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">MO Build</label>
+              <input aria-label="MO Build"
                 value={form.build}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    build: e.target.value,
-                    phase: e.target.value === 'MP' ? 'MP' : form.phase
-                  })
-                }
-                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
-              >
-                <option value="NPI">NPI</option>
-                <option value="MP">MP</option>
-              </select>
+                onChange={(e) => setForm({ ...form, build: e.target.value })}
+                placeholder="NPI / MP / MO"
+                className="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+              />
             </div>
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Build Config</label>
