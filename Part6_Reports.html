@@ -5,15 +5,18 @@
 
 const REPORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const REPORT_KPI_DEFS = [
+/** The six report KPIs with the targets from Settings in place of the site defaults. */
+function buildReportKpiDefs(targets) {
+  const t = normalizeKpiTargets(targets);
+  return [
   {
     id: 'fpy',
     label: 'First Pass Yield (FPY)',
     short: 'FPY',
     unit: '%',
     digits: 1,
-    target: KPI_TARGETS.fpy,
-    targetLabel: `≥ ${KPI_TARGETS.fpy.toFixed(1)}%`,
+    target: t.fpy,
+    targetLabel: `≥ ${t.fpy.toFixed(1)}%`,
     better: 'high',
     source: 'Production Records'
   },
@@ -23,8 +26,8 @@ const REPORT_KPI_DEFS = [
     short: 'Final Yield',
     unit: '%',
     digits: 1,
-    target: KPI_TARGETS.fy,
-    targetLabel: `≥ ${KPI_TARGETS.fy.toFixed(1)}%`,
+    target: t.fy,
+    targetLabel: `≥ ${t.fy.toFixed(1)}%`,
     better: 'high',
     source: 'Production Records'
   },
@@ -34,8 +37,8 @@ const REPORT_KPI_DEFS = [
     short: 'Efficiency',
     unit: '%',
     digits: 1,
-    target: KPI_TARGETS.efficiency,
-    targetLabel: `≥ ${KPI_TARGETS.efficiency.toFixed(1)}%`,
+    target: t.efficiency,
+    targetLabel: `≥ ${t.efficiency.toFixed(1)}%`,
     better: 'high',
     source: 'Production Records'
   },
@@ -45,8 +48,8 @@ const REPORT_KPI_DEFS = [
     short: 'Claims',
     unit: '',
     digits: 0,
-    target: KPI_TARGETS.customerClaims,
-    targetLabel: `≤ ${KPI_TARGETS.customerClaims}`,
+    target: t.customerClaims,
+    targetLabel: `≤ ${t.customerClaims}`,
     better: 'low',
     source: 'Customer Feedback'
   },
@@ -67,12 +70,14 @@ const REPORT_KPI_DEFS = [
     short: 'Shipment to MIH',
     unit: '%',
     digits: 0,
-    target: KPI_TARGETS.mihAchievement,
-    targetLabel: `${KPI_TARGETS.mihAchievement}%`,
+    target: t.mihAchievement,
+    targetLabel: `${t.mihAchievement}%`,
     better: 'high',
     source: 'Build Matrix'
   }
-];
+  ];
+}
+const REPORT_KPI_DEFS = buildReportKpiDefs(KPI_TARGETS);
 
 function reportEsc(value) {
   return String(value === null || value === undefined ? '' : value)
@@ -524,11 +529,11 @@ function reportParetoSvg(rows) {
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Fallout Pareto and cumulative share" style="width:100%;height:auto;display:block">${parts.join('')}</svg>`;
 }
 
-function buildKpiReport({ records, costProjects, customerFeedback, projects, gateRecords, scheduleOverrides = {}, from, to, selectedIds, scopeLabel }) {
+function buildKpiReport({ records, costProjects, customerFeedback, projects, gateRecords, scheduleOverrides = {}, defs = REPORT_KPI_DEFS, kpiTargets = KPI_TARGETS, from, to, selectedIds, scopeLabel }) {
   const start = from <= to ? from : to;
   const end = from <= to ? to : from;
   const selected = new Set(Array.isArray(selectedIds) ? selectedIds : []);
-  const defsById = Object.fromEntries(REPORT_KPI_DEFS.map((def) => [def.id, def]));
+  const defsById = Object.fromEntries(defs.map((def) => [def.id, def]));
 
   const productionRecords = (records || []).filter((record) => reportInRange(record.date, start, end));
   const claims = (customerFeedback || []).filter(
@@ -609,7 +614,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
     (sum, item) => sum + computeCostSavingMetrics(item).annualSavingThb,
     0
   );
-  const savingValue = costSavingAchievementPct(savingActualThb);
+  const savingValue = costSavingAchievementPct(savingActualThb, kpiTargets.annualSavingThb);
   const savingFamilies = new Map();
   savingItems.forEach((item) => {
     const family = getFamilyGroup(item) || 'Other';
@@ -763,7 +768,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
       comparisonBars: savingComparisonBars,
       reference: null,
       hasData: savingItems.length > 0,
-      coverage: `Actual ${formatThbCompact(savingActualThb)} / Plan ${formatThbCompact(KPI_TARGETS.annualSavingThb)} this year · ${savingItems.length} initiative${savingItems.length === 1 ? '' : 's'} tagged FY${fiscalYear}`,
+      coverage: `Actual ${formatThbCompact(savingActualThb)} / Plan ${formatThbCompact(kpiTargets.annualSavingThb)} this year · ${savingItems.length} initiative${savingItems.length === 1 ? '' : 's'} tagged FY${fiscalYear}`,
       notes: topSavingFamily
         ? [`Largest contributor: ${topSavingFamily.label} at ${formatThbCompact(topSavingFamily.value)} across ${topSavingFamily.count} initiative${topSavingFamily.count === 1 ? '' : 's'}.`]
         : []
@@ -1049,7 +1054,7 @@ function buildKpiReport({ records, costProjects, customerFeedback, projects, gat
 }
 
 /** Compact 3-page A4-landscape report: no external CSS, fonts or scripts. */
-function reportDeckHtml(model, chartMode = 'trend') {
+function reportDeckHtml(model, chartMode = 'trend', defs = REPORT_KPI_DEFS) {
   const esc = reportEsc;
   const generated = esc(model.generatedAt);
   const deep = model.deep;
@@ -1153,7 +1158,7 @@ function reportDeckHtml(model, chartMode = 'trend') {
     ? deep.insights.map((line) => `<li>${esc(line)}</li>`).join('')
     : '<li>No production or claim evidence inside this period to analyse.</li>';
 
-  const targetsLine = REPORT_KPI_DEFS.filter((def) => model.kpis.some((kpi) => kpi.id === def.id))
+  const targetsLine = defs.filter((def) => model.kpis.some((kpi) => kpi.id === def.id))
     .map((def) => `${esc(def.short)} ${esc(def.targetLabel)} · ${esc(def.source)}`)
     .join('  ·  ');
 
@@ -1387,6 +1392,7 @@ function ReportsView({
   customerFeedback = [],
   gateRecords = {},
   scheduleOverrides = {},
+  kpiTargets = KPI_TARGETS,
   scopeLabel = 'All programs'
 }) {
   // The report opens on the fiscal year that contains today, so the FY presets and
@@ -1394,9 +1400,10 @@ function ReportsView({
   const today = todayIso();
   const fiscalYear = reportFiscalYearOf(today);
   const fiscalWindow = fiscalYearWindow(fiscalYear);
+  const reportDefs = useMemo(() => buildReportKpiDefs(kpiTargets), [kpiTargets]);
   const [from, setFrom] = useState(fiscalWindow.start);
   const [to, setTo] = useState(fiscalWindow.end);
-  const [selectedIds, setSelectedIds] = useState(() => REPORT_KPI_DEFS.map((def) => def.id));
+  const [selectedIds, setSelectedIds] = useState(() => reportDefs.map((def) => def.id));
   const [chartMode, setChartMode] = useState('trend');
 
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
@@ -1410,12 +1417,14 @@ function ReportsView({
         projects,
         gateRecords,
         scheduleOverrides,
+        defs: reportDefs,
+        kpiTargets,
         from,
         to,
         selectedIds,
         scopeLabel
       }),
-    [records, costProjects, customerFeedback, projects, gateRecords, scheduleOverrides, from, to, selectedIds, scopeLabel]
+    [records, costProjects, customerFeedback, projects, gateRecords, scheduleOverrides, reportDefs, kpiTargets, from, to, selectedIds, scopeLabel]
   );
 
   const toggleKpi = (id) =>
@@ -1441,7 +1450,7 @@ function ReportsView({
 
   const handleExportSlides = () => {
     if (model.kpis.length === 0) return;
-    const html = reportDeckHtml(model, chartMode);
+    const html = reportDeckHtml(model, chartMode, reportDefs);
     const fileName = `FFM-KPI-Report_${model.from}_to_${model.to}.html`;
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1470,7 +1479,7 @@ function ReportsView({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setSelectedIds(REPORT_KPI_DEFS.map((def) => def.id))}
+              onClick={() => setSelectedIds(reportDefs.map((def) => def.id))}
               className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               Select all
@@ -1545,7 +1554,7 @@ function ReportsView({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                KPIs in scope ({selectedIds.length}/{REPORT_KPI_DEFS.length})
+                KPIs in scope ({selectedIds.length}/{reportDefs.length})
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 {model.counts.runs} runs · {model.counts.claims} claims · {model.counts.initiatives} initiatives ·{' '}
@@ -1553,7 +1562,7 @@ function ReportsView({
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {REPORT_KPI_DEFS.map((def) => {
+              {reportDefs.map((def) => {
                 const isOn = selected.has(def.id);
                 return (
                   <button

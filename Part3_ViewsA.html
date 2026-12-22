@@ -112,9 +112,11 @@ function OverviewView({
   onLogFaca,
   onLogInternalFaca,
   showKpiCards = true,
-  disabledKpiCards = []
+  disabledKpiCards = [],
+  kpiTargets = KPI_TARGETS
 }) {
   const t = useTranslate();
+  const targets = kpiTargets || KPI_TARGETS;
   const runsText = (n) => (n === 1 ? t('overview.runsOne') : t('overview.runsMany', { n }));
   const blockedOrHighTasks = useMemo(
     () => tasks.filter((t) => t.status !== 'Done').slice(0, 5),
@@ -360,7 +362,7 @@ function OverviewView({
     // a reported figure.
     const mihTrust = null;
     const mihTile = mihSummary.due > 0
-      ? build('mih', t('overview.kpi.mih'), mihSummary.pct, KPI_TARGETS.mihAchievement, {
+      ? build('mih', t('overview.kpi.mih'), mihSummary.pct, targets.mihAchievement, {
           digits: 0,
           unit: '%',
           footnote: mihFootnote,
@@ -370,12 +372,12 @@ function OverviewView({
           key: 'mih',
           label: t('overview.kpi.mih'),
           valueText: '100%',
-          targetText: `${KPI_TARGETS.mihAchievement}%`,
+          targetText: `${targets.mihAchievement}%`,
           deltaText: t('overview.kpi.ytd100'),
           onTarget: true,
           tone: 'good',
           barPct: 100,
-          target: KPI_TARGETS.mihAchievement,
+          target: targets.mihAchievement,
           mode: 'max',
           trendPoints: [],
           trendDir: null,
@@ -384,40 +386,40 @@ function OverviewView({
         };
 
     return [
-      build('fpy', t('overview.kpi.fpy'), kpiResults.fpy, KPI_TARGETS.fpy, {
+      build('fpy', t('overview.kpi.fpy'), kpiResults.fpy, targets.fpy, {
         unit: '%',
         footnote: t('overview.kpi.runsScope', { n: kpiResults.runs }),
         trust: dataTrust.fpy
       }),
-      build('fy', t('overview.kpi.fy'), kpiResults.fy, KPI_TARGETS.fy, {
+      build('fy', t('overview.kpi.fy'), kpiResults.fy, targets.fy, {
         unit: '%',
         footnote: t('overview.kpi.unitsInput', { n: kpiResults.totalInput.toLocaleString() }),
         trust: dataTrust.fy
       }),
-      build('eff', t('overview.kpi.eff'), kpiResults.efficiency, KPI_TARGETS.efficiency, {
+      build('eff', t('overview.kpi.eff'), kpiResults.efficiency, targets.efficiency, {
         unit: '%',
         footnote: t('overview.kpi.effNote'),
         trust: dataTrust.eff
       }),
-      build('claims', t('overview.kpi.claims', { fy: currentFiscalYear() }), claimsFy2026, KPI_TARGETS.customerClaims, {
+      build('claims', t('overview.kpi.claims', { fy: currentFiscalYear() }), claimsFy2026, targets.customerClaims, {
         digits: 0,
         mode: 'min',
         targetFormat: (v) => `\u2264 ${v}`,
         footnote: kpiFiscalScopeLabel(),
         trust: dataTrust.claims
       }),
-      build('saving', t('overview.kpi.saving', { fy: currentFiscalYear() }), costSavingAchievementPct(annualSavingThb), 100, {
+      build('saving', t('overview.kpi.saving', { fy: currentFiscalYear() }), costSavingAchievementPct(annualSavingThb, targets.annualSavingThb), 100, {
         unit: '%',
         targetFormat: (v) => `${v}%`,
         footnote: `${t('overview.kpi.savingActualPlan', {
           actual: formatThbCompact(annualSavingThb),
-          plan: formatThbCompact(KPI_TARGETS.annualSavingThb)
+          plan: formatThbCompact(targets.annualSavingThb)
         })} · ${t('overview.kpi.savingTagged', { n: fySavingProjects.length, fy: currentFiscalYear() })}`,
         trust: dataTrust.saving
       }),
       mihTile
     ];
-  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust, t]);
+  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust, t, targets]);
 
   // Cards switched off in Settings stay out of the board; the deep dive keeps every KPI.
   const activeKpiTiles = useMemo(() => {
@@ -723,6 +725,7 @@ function OverviewView({
               focusKpiKey={deepDiveFocus.key}
               focusToken={deepDiveFocus.token}
               sectionRef={deepDiveRef}
+              kpiTargets={targets}
               onLogFaca={onLogFaca}
               onLogInternalFaca={onLogInternalFaca}
             />
@@ -952,7 +955,7 @@ function OverviewView({
                         </td>
                         <td
                           className={`py-2.5 px-2.5 text-right font-bold ${
-                            m.fy >= KPI_TARGETS.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                            m.fy >= targets.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {m.fy.toFixed(2)}%
@@ -4732,7 +4735,7 @@ function BuildTimelineGanttView({
                                     e.stopPropagation();
                                     toggleTaskSelection(`${project.id}::${taskRow.id}`);
                                   }}
-                                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded border text-[10px] leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded border text-[11px] leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                     selectedTaskKeys[`${project.id}::${taskRow.id}`]
                                       ? 'border-indigo-600 bg-indigo-600 text-white'
                                       : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-transparent hover:border-indigo-400'
@@ -4950,7 +4953,7 @@ function BuildTimelineGanttView({
                                 {formatShortDate(rowStartIso)}
                                 {baseRow && baseRow.startIso && rowStartIso && diffDaysIso(baseRow.startIso, rowStartIso) !== 0 ? (
                                   <span
-                                    className={`block mt-0.5 text-[9px] leading-none whitespace-nowrap font-bold ${
+                                    className={`block mt-0.5 text-[11px] leading-none whitespace-nowrap font-bold ${
                                       diffDaysIso(baseRow.startIso, rowStartIso) > 0
                                         ? 'text-rose-600 dark:text-rose-400'
                                         : 'text-emerald-600 dark:text-emerald-400'
@@ -4973,7 +4976,7 @@ function BuildTimelineGanttView({
                                 {formatShortDate(rowEndIso)}
                                 {baseRow && baseRow.endIso && rowEndIso && diffDaysIso(baseRow.endIso, rowEndIso) !== 0 ? (
                                   <span
-                                    className={`block mt-0.5 text-[9px] leading-none whitespace-nowrap font-bold ${
+                                    className={`block mt-0.5 text-[11px] leading-none whitespace-nowrap font-bold ${
                                       diffDaysIso(baseRow.endIso, rowEndIso) > 0
                                         ? 'text-rose-600 dark:text-rose-400'
                                         : 'text-emerald-600 dark:text-emerald-400'
@@ -7433,8 +7436,10 @@ function ProductionRecordsView({
   onImportFile,
   onLogFaca,
   onLogInternalFaca,
+  kpiTargets = KPI_TARGETS,
   disabledFeatures = []
 }) {
+  const targets = kpiTargets || KPI_TARGETS;
   const [searchQuery, setSearchQuery] = useState('');
   const [stationFilter, setStationFilter] = useState('ALL');
   const [expandedIds, setExpandedIds] = useState({});
@@ -7516,7 +7521,7 @@ function ProductionRecordsView({
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('gate.calcFpy')}</div>
           <div
             className={`text-xl font-bold tabular-nums ${
-              totals.fpy >= KPI_TARGETS.fpy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+              totals.fpy >= targets.fpy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
             }`}
           >
             {totals.fpy.toFixed(2)}%
@@ -7528,7 +7533,7 @@ function ProductionRecordsView({
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('gate.calcFy')}</div>
           <div
             className={`text-xl font-bold tabular-nums ${
-              totals.fy >= KPI_TARGETS.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+              totals.fy >= targets.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
             }`}
           >
             {totals.fy.toFixed(2)}%
@@ -7553,7 +7558,7 @@ function ProductionRecordsView({
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{tr('production.calcEff')}</div>
           <div
             className={`text-xl font-bold tabular-nums ${
-              totals.efficiency >= KPI_TARGETS.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+              totals.efficiency >= targets.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
             }`}
           >
             {totals.efficiency.toFixed(1)}%
@@ -7569,6 +7574,7 @@ function ProductionRecordsView({
         periodFrom={periodFrom}
         periodTo={periodTo}
         kpiTabs={PRODUCTION_KPI_TABS}
+        kpiTargets={targets}
         onLogFaca={onLogFaca}
         onLogInternalFaca={onLogInternalFaca}
       />
@@ -7782,14 +7788,14 @@ function ProductionRecordsView({
                         </td>
                         <td
                           className={`py-2.5 px-2 text-right font-semibold bg-slate-50/50 dark:bg-slate-800/50 ${
-                            agg.fpy >= KPI_TARGETS.fpy ? 'text-slate-900 dark:text-slate-100' : 'text-rose-600 dark:text-rose-400'
+                            agg.fpy >= targets.fpy ? 'text-slate-900 dark:text-slate-100' : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {agg.fpy.toFixed(2)}%
                         </td>
                         <td
                           className={`py-2.5 px-2 text-right font-bold bg-slate-50/50 dark:bg-slate-800/50 ${
-                            agg.fy >= KPI_TARGETS.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                            agg.fy >= targets.fy ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {agg.fy.toFixed(2)}%
@@ -7799,7 +7805,7 @@ function ProductionRecordsView({
                         </td>
                         <td
                           className={`py-2.5 px-2 text-right font-bold bg-slate-50/50 dark:bg-slate-800/50 ${
-                            agg.efficiency >= KPI_TARGETS.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                            agg.efficiency >= targets.efficiency ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {agg.efficiency.toFixed(1)}%

@@ -1400,7 +1400,8 @@ const SETTINGS_LABELS = {
   disabledModules: 'the module visibility',
   disabledFeatures: 'the feature visibility',
   showKpiCards: 'the KPI card visibility',
-  disabledKpiCards: 'the individual KPI card visibility'
+  disabledKpiCards: 'the individual KPI card visibility',
+  kpiTargets: 'the KPI targets'
 };
 
 /**
@@ -1414,7 +1415,8 @@ const SETTINGS_DEFAULTS = {
   disabledModules: [],
   disabledFeatures: {},
   showKpiCards: true,
-  disabledKpiCards: []
+  disabledKpiCards: [],
+  kpiTargets: { fpy: 98, fy: 99.5, efficiency: 90, customerClaims: 5, annualSavingThb: 10000000, mihAchievement: 100 }
 };
 
 /** The setting's value, or its default when the store predates the key. */
@@ -2711,20 +2713,53 @@ function syncMirrorSheets_(ss, payload) {
       // cannot be downloaded and re-imported, because UPH and efficiency divide
       // by the planned time and the import refuses a row that has none.
       const planned = Number(r.plannedTimeHr) || 0;
-      const downtimeMin = (Array.isArray(r.downtimeEvents) ? r.downtimeEvents : []).reduce(
-        function(s, e) { return s + Math.max(0, Number(e && e.durationMin) || 0); },
-        0
-      );
+      const events = Array.isArray(r.downtimeEvents) ? r.downtimeEvents : [];
+      const downtimeMin = events.length
+        ? events.reduce(
+            function(s, e) { return s + Math.max(0, Number(e && e.durationMin) || 0); },
+            0
+          )
+        : Math.max(0, (Number(r.downtimeHr) || 0) * 60);
       const downtimeHr = (downtimeMin / 60).toFixed(2);
+      const modes = [];
+      defects.forEach(function(d) {
+        const mode = String((d && d.mode) || '').trim();
+        if (mode && modes.indexOf(mode) < 0) modes.push(mode);
+      });
+      const categories = [];
+      const reasons = [];
+      events.forEach(function(e) {
+        const category = String((e && e.category) || '').trim();
+        const reason = String((e && e.reason) || '').trim();
+        if (category && categories.indexOf(category) < 0) categories.push(category);
+        if (reason && reasons.indexOf(reason) < 0) reasons.push(reason);
+      });
+      const defectItems = defects.map(function(d) {
+        return {
+          mode: String((d && d.mode) || '').trim(),
+          falloutQty: Math.max(0, Number(d && d.falloutQty) || 0),
+          salvageQty: Math.max(0, Number(d && d.salvageQty) || 0)
+        };
+      });
+      const downtimeEvents = events.map(function(e) {
+        return {
+          category: String((e && e.category) || '').trim(),
+          reason: String((e && e.reason) || '').trim(),
+          durationMin: Number(e && e.durationMin) || 0
+        };
+      });
       return [
         r.id || '', r.date || '', r.model || '', r.phase || '', r.side || '',
         r.config || '', r.station || '', inp, planned, fallout, salvage, downtimeHr, fpy, fy,
-        r.createdBy || '', r.createdAt || '', r.updatedBy || '', r.updatedAt || ''
+        r.createdBy || '', r.createdAt || '', r.updatedBy || '', r.updatedAt || '',
+        modes.join('; '), categories.join('; '), reasons.join('; '),
+        defectItems.length ? JSON.stringify(defectItems) : '',
+        downtimeEvents.length ? JSON.stringify(downtimeEvents) : ''
       ];
     });
     writeTable(
       'ProductionRecords',
-      ['ID', 'Date', 'Model', 'Phase', 'Side', 'Config', 'Station', 'InputQty', 'PlannedHr', 'Fallout', 'Salvage', 'DowntimeHr', 'FPY', 'FY', 'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt'],
+      ['ID', 'Date', 'Model', 'Phase', 'Side', 'Config', 'Station', 'InputQty', 'PlannedHr', 'Fallout', 'Salvage', 'DowntimeHr', 'FPY', 'FY', 'LoggedBy', 'LoggedAt', 'UpdatedBy', 'UpdatedAt', 'DefectMode', 'DowntimeCategory', 'DowntimeReason', 'DefectItems', 'DowntimeEvents'],
       rows
     );
   }

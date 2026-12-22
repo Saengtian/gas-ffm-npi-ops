@@ -16,8 +16,10 @@ function CostSavingView({
   onUpdateFinalGate = () => {},
   onUpdateDueDate,
   onImportFile,
+  kpiTargets = KPI_TARGETS,
   disabledFeatures = []
 }) {
+  const targets = kpiTargets || KPI_TARGETS;
   const [subTabChoice, setSubTab] = useState('dashboard'); // 'dashboard' | 'projects'
   // Tabs switched off in Settings are hidden; an active off tab falls back.
   const allowedCostTabs = enabledFeatureIds('costs', disabledFeatures);
@@ -157,7 +159,7 @@ function CostSavingView({
       surplusThb,
       annualSavingThb,
       actualSavingThb,
-      actualAchievementPct: costSavingAchievementPct(actualSavingThb),
+      actualAchievementPct: costSavingAchievementPct(actualSavingThb, targets.annualSavingThb),
       portfolioSharePct: annualSavingThb > 0 ? (actualSavingThb / annualSavingThb) * 100 : 0,
       implementCount,
       pendingFinalCount: filteredItems.length - implementCount,
@@ -166,7 +168,7 @@ function CostSavingView({
       pendingCount,
       noGoCount
     };
-  }, [filteredItems, allItemsCount]);
+  }, [filteredItems, allItemsCount, targets]);
 
   return (
     <div className="space-y-6">
@@ -352,7 +354,7 @@ function CostSavingView({
                     {summary.actualAchievementPct.toFixed(1)}%
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Actual {formatThbCompact(summary.actualSavingThb)} / Plan {formatThbCompact(KPI_TARGETS.annualSavingThb)} this year
+                    Actual {formatThbCompact(summary.actualSavingThb)} / Plan {formatThbCompact(targets.annualSavingThb)} this year
                   </div>
                 </div>
                 <div>
@@ -1534,6 +1536,7 @@ function QualityFacaView({
   onDeleteInternal,
   onUpdateInternalStatus,
   onExportInternal,
+  kpiTargets = KPI_TARGETS,
   disabledFeatures = []
 }) {
   const [tabChoice, setTab] = useState('customer');
@@ -1583,6 +1586,7 @@ function QualityFacaView({
       {tab === 'customer' ? (
         <CustomerFeedbackView
           items={customerItems}
+          kpiTargets={kpiTargets}
           onOpenNew={onOpenNew}
           onEdit={onEdit}
           onDelete={onDelete}
@@ -1890,8 +1894,10 @@ function CustomerFeedbackView({
   onDelete,
   onToggle8D,
   onUpdateStatus,
-  onImportFile
+  onImportFile,
+  kpiTargets = KPI_TARGETS
 }) {
+  const targets = kpiTargets || KPI_TARGETS;
   const [locationFilter, setLocationFilter] = useState('ALL');
   const [issueCatFilter, setIssueCatFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -2018,10 +2024,10 @@ function CustomerFeedbackView({
             {stats.faCount} FA · {stats.feedbackCount} FB · {stats.claims} Claim
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {tr('feedback.claimCeiling', { ceiling: KPI_TARGETS.customerClaims })} ·{' '}
+            {tr('feedback.claimCeiling', { ceiling: targets.customerClaims })} ·{' '}
             <span
               className={
-                claimsFy > KPI_TARGETS.customerClaims
+                claimsFy > targets.customerClaims
                   ? 'text-rose-600 dark:text-rose-400 font-semibold'
                   : 'text-slate-600 dark:text-slate-300'
               }
@@ -4157,6 +4163,24 @@ const KPI_DEEP_DIVE_META = {
   }
 };
 
+const KPI_DEEP_DIVE_TARGET_KEY = {
+  fpy: 'fpy',
+  fy: 'fy',
+  eff: 'efficiency',
+  claims: 'customerClaims',
+  mih: 'mihAchievement'
+};
+
+/** The deep-dive meta with the target from Settings in place of the site default. */
+function kpiDeepDiveMetaWithTargets(kpiKey, kpiTargets) {
+  const base = KPI_DEEP_DIVE_META[kpiKey] || KPI_DEEP_DIVE_META.fpy;
+  const targetKey = KPI_DEEP_DIVE_TARGET_KEY[kpiKey];
+  if (!targetKey) return base;
+  const value = normalizeKpiTargets(kpiTargets)[targetKey];
+  if (value === base.target) return base;
+  return { ...base, target: value, targetText: `${value}${kpiKey === 'claims' ? '' : '%'}` };
+}
+
 // Display helpers resolve the message keys at render time. Plain English fields on
 // the meta stay in place for the CSV export only.
 function kpiDisplayTitle(meta) {
@@ -4766,14 +4790,15 @@ const KPI_FAMILY_BUILDERS = {
     };
   },
 
-  savings({ savingItems, variantKey }) {
+  savings({ savingItems, variantKey, targets }) {
     const familyOf = (item) => item.familyGroup || '—';
     // Initiatives are tagged with a fiscal year rather than dated, so the tile's
     // fiscal year is the tag test here too (untagged keeps the current KPI year).
     const fyItems = savingItems.filter(({ item }) => isKpiFiscalYearTag(item.fyTarget));
     const scopeItems = variantKey ? fyItems.filter((s) => familyOf(s.item) === variantKey) : fyItems;
     const total = scopeItems.reduce((sum, s) => sum + s.metrics.annualSavingThb, 0);
-    const achievedPct = costSavingAchievementPct(total);
+    const plan = targets && targets.annualSavingThb > 0 ? targets.annualSavingThb : KPI_TARGETS.annualSavingThb;
+    const achievedPct = costSavingAchievementPct(total, plan);
     const byFamily = new Map();
     const byCategory = new Map();
     // The category's money and the heads it removes are two different savings, so
@@ -4799,8 +4824,8 @@ const KPI_FAMILY_BUILDERS = {
         value: amount,
         pct: (amount / maxFamily) * 100,
         valueText: formatThbCompact(amount),
-        meta: tr('deepDive.meta.savingOfTarget', { pct: ((amount / KPI_TARGETS.annualSavingThb) * 100).toFixed(0) }),
-        metaEn: `${((amount / KPI_TARGETS.annualSavingThb) * 100).toFixed(0)}% of target`,
+        meta: tr('deepDive.meta.savingOfTarget', { pct: ((amount / plan) * 100).toFixed(0) }),
+        metaEn: `${((amount / plan) * 100).toFixed(0)}% of target`,
         barClass: 'bg-emerald-500'
       }));
 
@@ -4812,7 +4837,7 @@ const KPI_FAMILY_BUILDERS = {
       headline: { value: achievedPct, text: `${achievedPct.toFixed(1)}%` },
       headlineNote: tr('overview.kpi.savingActualPlan', {
         actual: formatThbCompact(total),
-        plan: formatThbCompact(KPI_TARGETS.annualSavingThb)
+        plan: formatThbCompact(plan)
       }),
       scopeLabel: kpiFiscalScopeLabel(
         tr('deepDive.scope.savings', { count: fyItems.length, fy: currentFiscalYear() })
@@ -5561,7 +5586,8 @@ function buildKpiDeepDiveView({
   cutoffIso,
   endIso,
   trendGrain = 'day',
-  variantFilter
+  variantFilter,
+  targets = KPI_TARGETS
 }) {
   const rangedRecords = (records || [])
     .filter((r) => r.date && kpiInRange(r.date, cutoffIso, endIso))
@@ -5580,7 +5606,8 @@ function buildKpiDeepDiveView({
       endIso,
       rangeLabel,
       trendGrain,
-      variantKey
+      variantKey,
+      targets
     });
   const all = build(null);
   const variants = all.variant.slice();
@@ -5639,9 +5666,11 @@ function KpiDeepDiveSection({
   focusKpiKey,
   focusToken,
   sectionRef,
+  kpiTargets = KPI_TARGETS,
   onLogFaca = () => {},
   onLogInternalFaca = () => {}
 }) {
+  const targets = useMemo(() => normalizeKpiTargets(kpiTargets), [kpiTargets]);
   const [kpiKey, setKpiKey] = useState('fpy');
   const [variantFilter, setVariantFilter] = useState('ALL');
   const [trendGrain, setTrendGrain] = useState('run');
@@ -5667,7 +5696,7 @@ function KpiDeepDiveSection({
     setKpiKey(focusKpiKey);
     setVariantFilter('ALL');
   }, [focusKpiKey, focusToken]);
-  const meta = KPI_DEEP_DIVE_META[kpiKey] || KPI_DEEP_DIVE_META.fpy;
+  const meta = useMemo(() => kpiDeepDiveMetaWithTargets(kpiKey, targets), [kpiKey, targets]);
   const metaTitle = kpiDisplayTitle(meta);
   const cutoffIso = periodFrom || null;
   const endIso = periodTo || null;
@@ -5702,9 +5731,10 @@ function KpiDeepDiveSection({
         cutoffIso,
         endIso,
         trendGrain,
-        variantFilter
+        variantFilter,
+        targets
       }),
-    [meta, kpiKey, records, claims, savingItems, scopedLines, gateRecords, cutoffIso, endIso, rangeLabel, trendGrain, variantFilter]
+    [meta, kpiKey, records, claims, savingItems, scopedLines, gateRecords, cutoffIso, endIso, rangeLabel, trendGrain, variantFilter, targets]
   );
 
   // Same interaction as the modal: clicking the active variant clears the
@@ -8503,6 +8533,15 @@ function DataQualityView({
  * portfolio is stored — everything else is read live from the sync state, so a
  * stale copy of the settings tab cannot disagree with the real connection.
  */
+function kpiTargetDrafts(targets) {
+  const drafts = {};
+  APP_KPI_CARDS.forEach((card) => {
+    const field = KPI_CARD_TARGETS[card.id];
+    if (field) drafts[card.id] = String(targets[field.key]);
+  });
+  return drafts;
+}
+
 function SettingsView({
   settings,
   members = [],
@@ -8532,6 +8571,11 @@ function SettingsView({
   const disabledFeatures = (settings && settings.disabledFeatures) || {};
   const showKpiCards = !settings || settings.showKpiCards !== false;
   const disabledKpiCards = (settings && Array.isArray(settings.disabledKpiCards)) ? settings.disabledKpiCards : [];
+  const kpiTargets = normalizeKpiTargets(settings && settings.kpiTargets);
+  const [targetDrafts, setTargetDrafts] = useState(() => kpiTargetDrafts(kpiTargets));
+  useEffect(() => {
+    setTargetDrafts(kpiTargetDrafts(kpiTargets));
+  }, [settings]);
   const enabledKpiCardCount = APP_KPI_CARDS.filter((card) => !disabledKpiCards.includes(card.id)).length;
   const enabledModuleCount = APP_MODULES.filter((module) => !disabledModules.includes(module.id)).length;
   const scopeFields = [
@@ -8559,6 +8603,13 @@ function SettingsView({
       ? disabledKpiCards.filter((id) => id !== cardId)
       : [...disabledKpiCards, cardId];
     onChange({ disabledKpiCards: next });
+  };
+  const commitKpiTarget = (cardId) => {
+    const field = KPI_CARD_TARGETS[cardId];
+    if (!field) return;
+    const next = normalizeKpiTargets({ ...kpiTargets, [field.key]: targetDrafts[cardId] });
+    setTargetDrafts((prev) => ({ ...prev, [cardId]: String(next[field.key]) }));
+    if (next[field.key] !== kpiTargets[field.key]) onChange({ kpiTargets: next });
   };
   const memberOptions = (Array.isArray(members) ? members : []).map((member) => ({
     id: String(member.id || ''),
@@ -8861,6 +8912,51 @@ function SettingsView({
               </button>
             );
           })}
+        </div>
+        <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {t('settings.kpiTargetsTitle')}
+          </div>
+          <p className={`mt-0.5 mb-2 ${noteClass}`}>{t('settings.kpiTargetsNote')}</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {APP_KPI_CARDS.map((card) => {
+              const field = KPI_CARD_TARGETS[card.id];
+              if (!field) return null;
+              const label = t(card.labelKey, { fy: currentFiscalYear() });
+              const inputId = `settings-kpi-target-${card.id}`;
+              return (
+                <label key={card.id} htmlFor={inputId} className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    {label}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      id={inputId}
+                      type="number"
+                      inputMode="decimal"
+                      min={field.min}
+                      max={field.max}
+                      step={field.step}
+                      value={targetDrafts[card.id] ?? String(kpiTargets[field.key])}
+                      disabled={!canEdit}
+                      aria-label={t('settings.kpiTargetAria', { label })}
+                      onChange={(event) =>
+                        setTargetDrafts((prev) => ({ ...prev, [card.id]: event.target.value }))
+                      }
+                      onBlur={() => commitKpiTarget(card.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') event.currentTarget.blur();
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs tabular-nums text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <span className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+                      {t(field.unitKey)}
+                    </span>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
         </div>
       </section>
 

@@ -137,7 +137,7 @@ check('without an MBO start, BRR keeps its date and BBR derives from it', () => 
 });
 
 check('the timeline offers a one-click realign of saved schedules', () => {
-  assert.match(viewsSrc, /Realign schedules/);
+  assert.match(viewsSrc, /tr\('timeline\.realign'\)/);
   assert.match(viewsSrc, /onRealignSchedules/);
   assert.match(appSrc, /onRealignSchedules=\{handleRealignSchedules\}/);
   assert.match(appSrc, /const handleRealignSchedules = \(\) =>/);

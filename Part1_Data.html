@@ -1051,8 +1051,8 @@ const KPI_TARGETS = {
 };
 
 /** Annual cost saving achievement: actual saving as a percentage of the annual plan. */
-function costSavingAchievementPct(actualSavingThb) {
-  const plan = KPI_TARGETS.annualSavingThb;
+function costSavingAchievementPct(actualSavingThb, planTarget = KPI_TARGETS.annualSavingThb) {
+  const plan = Number(planTarget);
   return plan > 0 ? (Math.max(0, Number(actualSavingThb) || 0) / plan) * 100 : 0;
 }
 const FEEDBACK_SEVERITIES = ['Critical', 'Major', 'Minor'];
@@ -8776,6 +8776,34 @@ const APP_KPI_CARDS = [
   { id: 'mih', labelKey: 'overview.kpi.mih' }
 ];
 
+/** The setting each Overview KPI card measures against, keyed by card id. */
+const KPI_CARD_TARGETS = {
+  fpy: { key: 'fpy', unitKey: 'settings.kpiTargetUnitPercent', min: 0.1, max: 100, step: '0.1' },
+  fy: { key: 'fy', unitKey: 'settings.kpiTargetUnitPercent', min: 0.1, max: 100, step: '0.1' },
+  eff: { key: 'efficiency', unitKey: 'settings.kpiTargetUnitPercent', min: 0.1, max: 100, step: '0.1' },
+  claims: { key: 'customerClaims', unitKey: 'settings.kpiTargetUnitClaims', min: 0, max: 100000, step: '1' },
+  saving: { key: 'annualSavingThb', unitKey: 'settings.kpiTargetUnitThb', min: 1, max: 1000000000000, step: '100000' },
+  mih: { key: 'mihAchievement', unitKey: 'settings.kpiTargetUnitPercent', min: 0.1, max: 100, step: '0.1' }
+};
+
+/** KPI targets from Settings; missing, blank or out-of-range values keep the site default. */
+function normalizeKpiTargets(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const next = { ...KPI_TARGETS };
+  const pick = (key, field, integer) => {
+    const text = source[key];
+    if (text === undefined || text === null || String(text).trim() === '') return;
+    const value = Number(String(text).trim().replace(/,/g, ''));
+    if (!Number.isFinite(value) || value < field.min || value > field.max) return;
+    next[key] = integer ? Math.round(value) : value;
+  };
+  Object.keys(KPI_CARD_TARGETS).forEach((cardId) => {
+    const field = KPI_CARD_TARGETS[cardId];
+    pick(field.key, field, cardId === 'claims');
+  });
+  return next;
+}
+
 const APP_SCOPE_DEFAULTS = {
   family: 'ALL',
   model: 'ALL',
@@ -8792,7 +8820,8 @@ const APP_SETTINGS_DEFAULTS = {
   disabledModules: [],
   disabledFeatures: {},
   showKpiCards: true,
-  disabledKpiCards: []
+  disabledKpiCards: [],
+  kpiTargets: { ...KPI_TARGETS }
 };
 
 /** Every gate has at most two signatures: a primary and a second reviewer. */
@@ -8908,6 +8937,9 @@ function normalizeAppSettings(raw) {
     showKpiCards: source.showKpiCards !== false,
     disabledKpiCards: normalizeDisabledKpiCards(
       source.disabledKpiCards === undefined ? APP_SETTINGS_DEFAULTS.disabledKpiCards : source.disabledKpiCards
+    ),
+    kpiTargets: normalizeKpiTargets(
+      source.kpiTargets === undefined ? APP_SETTINGS_DEFAULTS.kpiTargets : source.kpiTargets
     )
   };
 }
@@ -13022,6 +13054,12 @@ const LANGUAGE_MESSAGES = {
     'settings.kpiCardsTitle': 'KPI cards',
     'settings.kpiCardsNote': 'Show or hide the KPI Results Summary cards on the Overview page, and turn each card on or off. At least one KPI card stays on.',
     'settings.kpiCardsShow': 'Show KPI cards',
+    'settings.kpiTargetsTitle': 'KPI targets',
+    'settings.kpiTargetsNote': 'Set the target each KPI card measures against. Changes apply to the KPI cards, the deep dive and reports.',
+    'settings.kpiTargetAria': 'Target for {label}',
+    'settings.kpiTargetUnitPercent': '%',
+    'settings.kpiTargetUnitClaims': 'issues',
+    'settings.kpiTargetUnitThb': 'THB',
     'settings.versionNote': 'The Apps Script version this bundle belongs to. The build hash identifies the code, so two pages with the same hash are the same code whatever the version numbers say.',
     'settings.versionUnbuilt': 'This page was not built by tools/build.mjs, so it carries no release stamp.',
     'common.target': 'Target',
@@ -14473,6 +14511,12 @@ const LANGUAGE_MESSAGES = {
     'settings.kpiCardsTitle': 'การ์ด KPI',
     'settings.kpiCardsNote': 'แสดงหรือซ่อนการ์ดสรุปผล KPI ในหน้า Overview และเปิดหรือปิดการ์ดแต่ละใบได้ อย่างน้อยต้องเปิดการ์ด KPI ไว้หนึ่งใบ',
     'settings.kpiCardsShow': 'แสดงการ์ด KPI',
+    'settings.kpiTargetsTitle': 'เป้าหมาย KPI',
+    'settings.kpiTargetsNote': 'กำหนดเป้าหมายที่การ์ด KPI แต่ละใบใช้วัดผล การเปลี่ยนแปลงมีผลกับการ์ด KPI, deep dive และรายงาน',
+    'settings.kpiTargetAria': 'เป้าหมายสำหรับ {label}',
+    'settings.kpiTargetUnitPercent': '%',
+    'settings.kpiTargetUnitClaims': 'เคส',
+    'settings.kpiTargetUnitThb': 'บาท',
     'settings.versionNote': 'เวอร์ชัน Apps Script ที่บันเดิลนี้สังกัด แฮชบิลด์ระบุตัวโค้ด หน้าสองหน้าที่มีแฮชเดียวกันคือโค้ดเดียวกัน ไม่ว่าเลขเวอร์ชันจะว่าอย่างไร',
     'settings.versionUnbuilt': 'หน้านี้ไม่ได้สร้างด้วย tools/build.mjs จึงไม่มีตราปล่อยเวอร์ชัน',
     'common.target': 'เป้าหมาย',
@@ -15924,6 +15968,12 @@ const LANGUAGE_MESSAGES = {
     'settings.kpiCardsTitle': 'KPIカード',
     'settings.kpiCardsNote': '概要ページのKPI結果サマリーカードの表示を切り替え、カードごとにオンまたはオフにします。KPIカードは少なくとも1枚オンになります。',
     'settings.kpiCardsShow': 'KPIカードを表示',
+    'settings.kpiTargetsTitle': 'KPI目標',
+    'settings.kpiTargetsNote': '各KPIカードが比較する目標を設定します。変更はKPIカード、詳細分析、レポートに反映されます。',
+    'settings.kpiTargetAria': '{label}の目標',
+    'settings.kpiTargetUnitPercent': '%',
+    'settings.kpiTargetUnitClaims': '件',
+    'settings.kpiTargetUnitThb': 'THB',
     'settings.versionNote': 'このバンドルが属するApps Scriptのバージョン。ビルドハッシュがコードを識別するため、同じハッシュの2ページはバージョン番号に関係なく同じコードです。',
     'settings.versionUnbuilt': 'このページは tools/build.mjs でビルドされていないため、リリーススタンプがありません。',
     'common.target': '目標',

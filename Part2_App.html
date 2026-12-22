@@ -6423,6 +6423,7 @@ function App() {
                     onLogInternalFaca={handleLogInternalFacaFromDefect}
                     showKpiCards={appSettings.showKpiCards !== false}
                     disabledKpiCards={appSettings.disabledKpiCards || []}
+                    kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                   />
                 );
 
@@ -6566,6 +6567,7 @@ function App() {
                 return (
                   <CostSavingView
                     items={scopedCostProjects}
+                    kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                     disabledFeatures={(appSettings.disabledFeatures || {}).costs || []}
                     allItemsCount={costProjects.length}
                     onOpenNew={() => setNewCostModalOpen(true)}
@@ -6583,6 +6585,7 @@ function App() {
                   <QualityFacaView
                     customerItems={scopedCustomerFeedback}
                     internalItems={scopedInternalFaca}
+                    kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                     disabledFeatures={(appSettings.disabledFeatures || {}).feedback || []}
                     onOpenNew={() => setNewFeedbackModalOpen(true)}
                     onEdit={(item) => setEditingFeedback(item)}
@@ -6601,6 +6604,7 @@ function App() {
                 return (
                   <ProductionRecordsView
                     records={scopedProductionRecords}
+                    kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                     disabledFeatures={(appSettings.disabledFeatures || {}).production || []}
                     periodFrom={globalPeriodFrom}
                     periodTo={globalPeriodTo}
@@ -6670,6 +6674,7 @@ function App() {
                 return (
                   <ReportsView
                     projects={scopedProjects}
+                    kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                     records={scopedProductionRecords}
                     costProjects={scopedCostProjects}
                     customerFeedback={scopedCustomerFeedback}

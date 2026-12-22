@@ -119,7 +119,7 @@ check('existing cases match the defect exactly, newest first', () => {
 
 check('the deep dive wires pareto clicks to the FACA modal', () => {
   assert.ok(part5Src.includes('function FacaDefectModal('), 'FACA modal component is missing');
-  assert.ok(part5Src.includes('setFacaDefect(row.label)'), 'pareto rows do not open the FACA modal');
+  assert.ok(part5Src.includes('setFacaDefect(row.key)'), 'pareto rows do not open the FACA modal');
   assert.ok(part5Src.includes('if (!row.isOthers)'), 'the Others row is not excluded from FACA');
   assert.ok(part5Src.includes("kpiKey === 'claims'"), 'the claims tab is not FACA-enabled');
 });
