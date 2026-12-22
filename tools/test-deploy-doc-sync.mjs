@@ -4,6 +4,10 @@
  * Runs the real tools/deploy.sh in a throwaway git project with a fake `clasp`
  * on PATH, so no Apps Script project is touched:
  *   - a doc deployment ID, version or build mismatch stops before push;
+ *   - a failed live web app URL check rolls the deployment back to the
+ *     previous version;
+ *   - --rollback <version> puts the chosen earlier version back on the live
+ *     deployment and updates the doc;
  *   - a successful deploy writes the new version, build and date into the doc.
  */
 import assert from 'node:assert/strict';
@@ -25,6 +29,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DEPLOY_SRC = readFileSync(join(ROOT, 'tools/deploy.sh'), 'utf8');
 const DEPLOY_ID = DEPLOY_SRC.match(/^DEPLOY_ID="([^"]+)"/m)[1];
 const HEAD_ID = DEPLOY_SRC.match(/^HEAD_DEPLOY_ID="([^"]+)"/m)[1];
+const CHECK_SCRIPTS = [...DEPLOY_SRC.matchAll(/"[^|"]+\|(tools\/test-[\w-]+\.mjs)"/g)].map(
+  (match) => match[1]
+);
 const DIGEST = 'a1b2c3d';
 const OLD_ID = 'AKfycbzTp5BNGBn0o2COnV7iUAPu2xCATosfYdUUqCCgEnzdBqzOianAzlJUfmnAENcMg8FylA';
 
@@ -39,6 +46,10 @@ case "$cmd" in
     echo "- ${HEAD_ID} @HEAD "
     echo "- $FAKE_CLASP_ID @$(cat "$STATE/version") - $(cat "$STATE/desc") — Build $(cat "$STATE/build")"
     ;;
+  versions)
+    echo "Found 2 versions."
+    while IFS= read -r line; do echo "$line"; done < "$STATE/versions"
+    ;;
   push)
     echo "Pushed."
     ;;
@@ -48,7 +59,15 @@ case "$cmd" in
     echo "Created version $next"
     ;;
   deploy)
-    for arg in "$@"; do desc="$arg"; done
+    shift || true
+    desc=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --versionNumber) echo "$2" > "$STATE/version" ;;
+        --description) desc="$2" ;;
+      esac
+      shift 2
+    done
     echo "$desc" > "$STATE/desc"
     build="$(printf '%s' "$desc" | sed -n 's/.*Build \\([0-9a-f]*\\).*/\\1/p')"
     if [ -n "$build" ]; then echo "$build" > "$STATE/build"; fi
@@ -59,6 +78,25 @@ case "$cmd" in
   *)
     echo "fake clasp: unexpected command $cmd" >&2
     exit 1
+    ;;
+esac
+`;
+
+const FAKE_CURL = `#!/usr/bin/env bash
+set -euo pipefail
+url=""
+for arg in "$@"; do url="$arg"; done
+printf '%s\\n' "$url" >> "$FAKE_CLASP_STATE/checked_urls"
+case "\${FAKE_CURL_MODE:-ok}" in
+  ok)
+    printf '%s' "302 https://www.google.com/a/minebea.co.th/ServiceLogin?passive=1209600&continue=https%3A%2F%2Fscript.google.com%2Fs%2F\${FAKE_CLASP_ID}%2Fexec"
+    ;;
+  404)
+    printf '%s' "404 "
+    ;;
+  *)
+    echo "fake curl: unexpected mode \$FAKE_CURL_MODE" >&2
+    exit 2
     ;;
 esac
 `;
@@ -93,7 +131,9 @@ function makeProject(options = {}) {
     docVersion = '184',
     docBuild = 'c4fe7b4',
     liveVersion = '184',
-    liveBuild = 'c4fe7b4'
+    liveBuild = 'c4fe7b4',
+    failingCheck = null,
+    curlMode = 'ok'
   } = options;
   const container = mkdtempSync(join(tmpdir(), 'ffm-deploy-test-'));
   const repo = join(container, 'repo');
@@ -104,6 +144,16 @@ function makeProject(options = {}) {
   mkdirSync(binDir);
   mkdirSync(stateDir);
   copyFileSync(join(ROOT, 'tools', 'deploy.sh'), join(repo, 'tools', 'deploy.sh'));
+  assert.ok(CHECK_SCRIPTS.length > 0, 'deploy.sh lists no pre-deploy check scripts');
+  for (const script of CHECK_SCRIPTS) {
+    mkdirSync(dirname(join(repo, script)), { recursive: true });
+    writeFileSync(
+      join(repo, script),
+      script === failingCheck
+        ? "console.error('FAIL stub check failed');\nprocess.exitCode = 1;\n"
+        : "console.log('PASS stub check');\n"
+    );
+  }
   writeFileSync(join(repo, 'tools', 'build.mjs'), BUILD_SCRIPT);
   writeFileSync(join(repo, 'Bundle.html'), 'bundle-body\n');
   writeFileSync(join(repo, '.clasp.json'), '{"scriptId":"test"}\n');
@@ -114,17 +164,25 @@ function makeProject(options = {}) {
   writeFileSync(join(stateDir, 'version'), `${liveVersion}\n`);
   writeFileSync(join(stateDir, 'build'), `${liveBuild}\n`);
   writeFileSync(join(stateDir, 'desc'), 'Previous deploy');
+  writeFileSync(
+    join(stateDir, 'versions'),
+    `185 - Deployed from committed build — Build ${DIGEST}\n184 - Deployed from committed build — Build c4fe7b4\n`
+  );
   writeFileSync(join(stateDir, 'calls'), '');
+  writeFileSync(join(stateDir, 'checked_urls'), '');
   const claspPath = join(binDir, 'clasp');
   writeFileSync(claspPath, FAKE_CLASP);
   chmodSync(claspPath, 0o755);
+  const curlPath = join(binDir, 'curl');
+  writeFileSync(curlPath, FAKE_CURL);
+  chmodSync(curlPath, 0o755);
   git(repo, 'init', '-q');
   git(repo, 'config', 'user.email', 'test@example.invalid');
   git(repo, 'config', 'user.name', 'Test');
   git(repo, 'config', 'core.autocrlf', 'false');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'init');
-  return { container, repo, binDir, stateDir };
+  return { container, repo, binDir, stateDir, curlMode };
 }
 
 function withProject(options, fn) {
@@ -136,13 +194,14 @@ function withProject(options, fn) {
   }
 }
 
-function runDeploy(project) {
+function runDeploy(project, args = ['Test deploy']) {
   const env = { ...process.env };
   env.PATH = `${slash(project.binDir)}:${env.PATH}`;
   env.FAKE_CLASP_STATE = slash(project.stateDir);
   env.FAKE_CLASP_ID = DEPLOY_ID;
   env.FAKE_CLASP_BUNDLE = slash(join(project.repo, 'Bundle.html'));
-  const result = spawnSync('bash', ['tools/deploy.sh', 'Test deploy'], {
+  env.FAKE_CURL_MODE = project.curlMode;
+  const result = spawnSync('bash', ['tools/deploy.sh', ...args], {
     cwd: project.repo,
     env,
     encoding: 'utf8'
@@ -162,6 +221,23 @@ function callsOf(project) {
 
 function docOf(project) {
   return readFileSync(join(project.repo, 'docs', 'deployment.md'), 'utf8');
+}
+
+function stateOf(project, name) {
+  return readFileSync(join(project.stateDir, name), 'utf8').trim();
+}
+
+function checkedUrls(project) {
+  return stateOf(project, 'checked_urls').split(/\r?\n/).filter(Boolean);
+}
+
+function assertDocVersion(project, version, build) {
+  const doc = docOf(project);
+  assert.ok(
+    doc.includes('| Version | `@' + version + '` (as of ') && doc.includes(', build `' + build + '`) |'),
+    `doc Version row read: ${doc}`
+  );
+  assert.ok(doc.includes('| Deployment ID | `' + DEPLOY_ID + '` |'), `doc Deployment ID row read: ${doc}`);
 }
 
 function test(name, fn) {
@@ -191,15 +267,93 @@ test('deploy stops before push when the doc disagrees with the live deployment',
   }
 });
 
+test('deploy stops before any clasp call when a pre-deploy check fails', () => {
+  const failingCheck = CHECK_SCRIPTS[0];
+  withProject({ failingCheck }, (project) => {
+    const result = runDeploy(project);
+    assert.notEqual(result.status, 0, 'deploy should fail when a check fails');
+    assert.ok(
+      result.output.includes(`ERROR: pre-deploy check failed — `) && result.output.includes(failingCheck),
+      `expected the failing check name in output:\n${result.output}`
+    );
+    assert.ok(result.output.includes('FAIL stub check failed'), 'the failing check output was not shown');
+    assert.deepEqual(callsOf(project), [], 'clasp must not run when a pre-deploy check fails');
+  });
+});
+
+test('deploy rolls back to the previous version when the live URL check fails', () => {
+  withProject({ curlMode: '404' }, (project) => {
+    const result = runDeploy(project);
+    assert.notEqual(result.status, 0, 'deploy should fail when the live URL check fails');
+    assert.ok(
+      result.output.includes('ERROR: live web app check failed — rolling back to @184'),
+      `expected the live check failure in output:\n${result.output}`
+    );
+    assert.ok(result.output.includes('HTTP 404'), `expected the HTTP status in output:\n${result.output}`);
+    assert.ok(result.output.includes('rolled back to @184'), `expected the rollback in output:\n${result.output}`);
+    assert.deepEqual(
+      callsOf(project),
+      ['deployments', 'push', 'version', 'deploy', 'deploy'],
+      'expected the deploy and one rollback deploy'
+    );
+    assert.equal(stateOf(project, 'version'), '184', 'the rollback did not redeploy the previous version 184');
+    assert.equal(stateOf(project, 'build'), 'c4fe7b4', 'the rollback did not restore the previous build');
+    assert.match(stateOf(project, 'desc'), /^Rollback to @184 — Build c4fe7b4/);
+    assert.ok(!docOf(project).includes('@185'), 'the doc was updated after a failed live check');
+    const urls = checkedUrls(project);
+    assert.equal(urls.length, 1, 'the live URL was not checked exactly once');
+    assert.ok(urls[0].includes(`${DEPLOY_ID}/exec`), `checked URL read: ${urls[0]}`);
+  });
+});
+
+test('--rollback puts the chosen earlier version back on the live deployment', () => {
+  withProject(
+    { docVersion: '185', docBuild: DIGEST, liveVersion: '185', liveBuild: DIGEST },
+    (project) => {
+      const result = runDeploy(project, ['--rollback', '184']);
+      assert.equal(result.status, 0, `rollback should succeed:\n${result.output}`);
+      assert.ok(result.output.includes('rollback complete — @184 (Build c4fe7b4)'), `unexpected output:\n${result.output}`);
+      assert.deepEqual(callsOf(project), ['versions', 'deploy', 'deployments']);
+      assert.equal(stateOf(project, 'version'), '184');
+      assert.equal(stateOf(project, 'build'), 'c4fe7b4');
+      assert.match(stateOf(project, 'desc'), /^Rollback to @184 — Build c4fe7b4/);
+      assertDocVersion(project, '184', 'c4fe7b4');
+      const urls = checkedUrls(project);
+      assert.equal(urls.length, 1, 'the live URL was not checked exactly once');
+      assert.ok(urls[0].includes(`${DEPLOY_ID}/exec`), `checked URL read: ${urls[0]}`);
+    }
+  );
+});
+
+test('--rollback dry run reports the version without deploying', () => {
+  withProject({}, (project) => {
+    const result = runDeploy(project, ['--dry-run', '--rollback', '184']);
+    assert.equal(result.status, 0, `rollback dry run should succeed:\n${result.output}`);
+    assert.ok(
+      result.output.includes('DRY RUN: would roll back the live deployment to @184 (build c4fe7b4)'),
+      `unexpected output:\n${result.output}`
+    );
+    assert.deepEqual(callsOf(project), ['versions'], 'dry run must not deploy');
+  });
+});
+
+test('--rollback fails clearly when the version does not exist', () => {
+  withProject({}, (project) => {
+    const result = runDeploy(project, ['--rollback', '999']);
+    assert.notEqual(result.status, 0, 'rollback to a missing version should fail');
+    assert.ok(result.output.includes('ERROR: version @999 not found in clasp versions.'), `unexpected output:\n${result.output}`);
+    assert.deepEqual(callsOf(project), ['versions'], 'deploy must not run for a missing version');
+  });
+});
+
 test('deploy writes the new version, build and date into the doc', () => {
   withProject({}, (project) => {
     const result = runDeploy(project);
     assert.equal(result.status, 0, `deploy should succeed:\n${result.output}`);
-    const doc = docOf(project);
-    assert.match(
-      doc,
-      new RegExp(`^\\| Version \\| \`@185\` \\(as of \\d{4}-\\d{2}-\\d{2}, build \`${DIGEST}\`\\) \\|$`, 'm')
-    );
-    assert.match(doc, new RegExp(`^\\| Deployment ID \\| \`${DEPLOY_ID}\` \\|$`, 'm'));
+    assert.ok(result.output.includes('✓ live web app URL answers'), 'the live URL check did not run or pass');
+    const urls = checkedUrls(project);
+    assert.equal(urls.length, 1, 'the live URL was not checked exactly once');
+    assert.ok(urls[0].includes(`${DEPLOY_ID}/exec`), `checked URL read: ${urls[0]}`);
+    assertDocVersion(project, '185', DIGEST);
   });
 });

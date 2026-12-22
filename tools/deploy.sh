@@ -5,10 +5,18 @@
 # deployment, rebuilds from a clean `git archive HEAD`, asserts the rebuilt
 # Bundle.html matches the committed one byte-for-byte, pushes, creates a
 # version, deploys to the existing deployment with the build digest in the
-# description, pulls the project back and verifies what Apps Script holds, then
-# writes the live version, build and date into docs/deployment.md.
+# description, checks the live web app URL answers and rolls back to the
+# previous version if it does not, pulls the project back and verifies what
+# Apps Script holds, then writes the live version, build and date into
+# docs/deployment.md.
+#
+# --rollback <version> puts an earlier version back on the live deployment
+# instead of deploying a new build. It reads that version's build digest from
+# `clasp versions`, redeploys it, checks the live URL answers and updates
+# docs/deployment.md.
 #
 # Usage:  bash tools/deploy.sh [--dry-run] [description]
+#         bash tools/deploy.sh [--dry-run] --rollback <version>
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,18 +35,86 @@ trap cleanup EXIT
 cleanup
 
 DRY_RUN=0
-if [ "${1:-}" = "--dry-run" ]; then
-  DRY_RUN=1
-  shift
+ROLLBACK_VERSION=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --rollback)
+      if [ -z "${2:-}" ]; then
+        echo "ERROR: --rollback needs a version number." >&2
+        exit 1
+      fi
+      ROLLBACK_VERSION="$2"
+      shift 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+if [ -n "$ROLLBACK_VERSION" ] && ! printf '%s' "$ROLLBACK_VERSION" | grep -Eq '^[0-9]+$'; then
+  echo "ERROR: --rollback needs a numeric version, got: $ROLLBACK_VERSION" >&2
+  exit 1
 fi
 
 DEPLOY_ID="AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA"
 HEAD_DEPLOY_ID="AKfycbwfobaGEpywTzpxuhTtgoY2mojz2K_WwwPu2dFlvoXH"
+WEB_APP_URL="https://script.google.com/a/macros/minebea.co.th/s/$DEPLOY_ID/exec"
 DESCRIPTION="${1:-Deployed from committed build}"
 
 # The live deployment's "<version> <build>" from the `clasp deployments` output.
 live_version_build() {
   printf '%s\n' "$1" | tr -d '\r' | sed -n "s/^- $DEPLOY_ID @\([0-9][0-9]*\) .*Build \([0-9a-f][0-9a-f]*\).*/\1 \2/p" | head -n 1
+}
+
+# Quick post-deploy check: the live URL must answer. A direct 200 is fine; a
+# 302 to the Google sign-in page is also fine when it carries this deployment
+# ID (the app needs a sign-in). A 404, 5xx, network error or other redirect is
+# not. Prints the reason and returns 1 when the check fails.
+check_live_url() {
+  local url="$1"
+  local result code location
+  if ! result="$(curl -sS -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}' "$url" 2>&1)"; then
+    echo "could not reach $url: $result" >&2
+    return 1
+  fi
+  code="${result%% *}"
+  location="${result#* }"
+  case "$code" in
+    200)
+      return 0
+      ;;
+    302)
+      if printf '%s' "$location" | grep -q 'accounts\.google\.com\|/ServiceLogin' &&
+        printf '%s' "$location" | grep -qF "$DEPLOY_ID"; then
+        return 0
+      fi
+      echo "unexpected redirect from $url: $location" >&2
+      return 1
+      ;;
+    *)
+      echo "HTTP $code from $url" >&2
+      return 1
+      ;;
+  esac
+}
+
+# Run the live URL check; on failure print the caller's clear error and return 1.
+require_live_url() {
+  echo "Checking live web app URL..."
+  if ! check_live_url "$WEB_APP_URL"; then
+    echo "$1" >&2
+    return 1
+  fi
+  echo "✓ live web app URL answers"
+}
+
+# Put a known version back on the live deployment with its build digest in the description.
+deploy_previous() {
+  clasp deploy --deploymentId "$DEPLOY_ID" --versionNumber "$1" --description "Rollback to @$1 — Build $2"
 }
 
 # The version and build recorded in docs/deployment.md.
@@ -70,6 +146,18 @@ fs.writeFileSync(file, lines.join(eol));
 ' "$ROOT/docs/deployment.md" "$1" "$2" "$3"
 }
 
+# Write the version, build and date into docs/deployment.md and confirm it took.
+write_and_check_doc() {
+  local version="$1" build="$2" day
+  day="$(date +%F)"
+  write_deployment_doc "$version" "$build" "$day"
+  if [ "$(doc_version_of)" != "$version" ] || [ "$(doc_build_of)" != "$build" ]; then
+    echo "ERROR: docs/deployment.md did not update to @$version (build $build)." >&2
+    return 1
+  fi
+  echo "✓ docs/deployment.md updated to @$version (build $build, $day)"
+}
+
 # 1. Refuse tracked changes (untracked scratch files are ignored).
 if ! git diff --quiet HEAD; then
   echo "ERROR: tracked files are modified. Commit or stash first." >&2
@@ -77,6 +165,73 @@ if ! git diff --quiet HEAD; then
   exit 1
 fi
 echo "✓ tracked tree clean"
+
+# 1.05. Rollback mode: put one earlier version back on the live deployment.
+if [ -n "$ROLLBACK_VERSION" ]; then
+  echo "Rolling back the live deployment to @$ROLLBACK_VERSION..."
+  VERSIONS_LIST="$(clasp versions 2>&1)" || {
+    echo "ERROR: 'clasp versions' failed" >&2
+    echo "$VERSIONS_LIST" >&2
+    exit 1
+  }
+  TARGET_DESC="$(printf '%s\n' "$VERSIONS_LIST" | tr -d '\r' | sed -n "s/^$ROLLBACK_VERSION - //p" | head -n 1)"
+  if [ -z "$TARGET_DESC" ]; then
+    echo "ERROR: version @$ROLLBACK_VERSION not found in clasp versions." >&2
+    exit 1
+  fi
+  TARGET_BUILD="$(printf '%s' "$TARGET_DESC" | sed -n 's/.*Build \([0-9a-f][0-9a-f]*\).*/\1/p' | head -n 1)"
+  if [ -z "$TARGET_BUILD" ]; then
+    echo "ERROR: version @$ROLLBACK_VERSION has no Build digest in its description: $TARGET_DESC" >&2
+    exit 1
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "DRY RUN: would roll back the live deployment to @$ROLLBACK_VERSION (build $TARGET_BUILD)"
+    echo "✓ dry run complete — rollback to @$ROLLBACK_VERSION not applied"
+    exit 0
+  fi
+  deploy_previous "$ROLLBACK_VERSION" "$TARGET_BUILD" || exit 1
+  echo "✓ deployed @$ROLLBACK_VERSION to the live deployment"
+  DEPLOYMENTS_AFTER="$(clasp deployments 2>&1)" || {
+    echo "ERROR: 'clasp deployments' failed after rollback." >&2
+    echo "$DEPLOYMENTS_AFTER" >&2
+    exit 1
+  }
+  AFTER_INFO="$(live_version_build "$DEPLOYMENTS_AFTER")"
+  AFTER_VERSION="${AFTER_INFO%% *}"
+  AFTER_BUILD="${AFTER_INFO#* }"
+  if [ "$AFTER_VERSION" != "$ROLLBACK_VERSION" ] || [ "$AFTER_BUILD" != "$TARGET_BUILD" ]; then
+    echo "ERROR: live deployment reports @$AFTER_VERSION (build $AFTER_BUILD), expected @$ROLLBACK_VERSION (build $TARGET_BUILD)." >&2
+    exit 1
+  fi
+  require_live_url "ERROR: live web app check failed after rollback to @$ROLLBACK_VERSION." || exit 1
+  write_and_check_doc "$ROLLBACK_VERSION" "$TARGET_BUILD" || exit 1
+  echo "✓ rollback complete — @$ROLLBACK_VERSION (Build $TARGET_BUILD)"
+  exit 0
+fi
+
+# 1.1. Fast pre-deploy checks: bundle and preview drift, language tables,
+# hardcoded English and the deployment IDs. A failure stops before any clasp call.
+CHECK_FILES=(
+  "bundle drift|tools/test-bundle-drift.mjs"
+  "preview drift|tools/test-local-preview-drift.mjs"
+  "language tables|tools/test-language-tables.mjs"
+  "hardcoded English scan|tools/test-hardcoded-english.mjs"
+  "retired deployment ID|tools/test-no-retired-deployment-id.mjs"
+  "live deployment ID|tools/test-production-backend-config.mjs"
+)
+echo "Running pre-deploy checks..."
+for entry in "${CHECK_FILES[@]}"; do
+  label="${entry%%|*}"
+  script="${entry#*|}"
+  if ! CHECK_OUTPUT="$(node "$script" 2>&1)"; then
+    echo "ERROR: pre-deploy check failed — $label ($script)" >&2
+    if [ -n "$CHECK_OUTPUT" ]; then
+      printf '%s\n' "$CHECK_OUTPUT" >&2
+    fi
+    exit 1
+  fi
+  echo "✓ $label check passed"
+done
 
 # 1.5. Refuse to deploy unless clasp shows only @HEAD and the live deployment.
 # A stale or unknown deployment means the project is not in the expected state;
@@ -176,6 +331,16 @@ else
   clasp version "$FULL_DESC"
   clasp deploy --deploymentId "$DEPLOY_ID" --description "$FULL_DESC"
   echo "✓ deployed"
+
+  # Check the live URL answers; if it does not, put the previous version back.
+  if ! require_live_url "ERROR: live web app check failed — rolling back to @$LIVE_VERSION."; then
+    if deploy_previous "$LIVE_VERSION" "$LIVE_BUILD"; then
+      echo "✓ rolled back to @$LIVE_VERSION"
+    else
+      echo "ERROR: rollback to @$LIVE_VERSION failed — deployment $DEPLOY_ID may still serve build $DIGEST." >&2
+    fi
+    exit 1
+  fi
 fi
 
 # Prune stale version-pinned deployments so the list cannot fill up again.
@@ -227,7 +392,6 @@ echo "✓ pulled project matches deployed Bundle.html"
 cd "$ROOT"
 
 # 6. Record the deployed version, build and date in docs/deployment.md.
-DEPLOY_DATE="$(date +%F)"
 FINAL_DEPLOYMENTS="$(clasp deployments 2>&1)" || {
   echo "ERROR: 'clasp deployments' failed after deploy." >&2
   exit 1
@@ -239,12 +403,7 @@ if [ -z "$NEW_VERSION" ] || [ "$FINAL_BUILD" != "$DIGEST" ]; then
   echo "ERROR: could not confirm the live deployment version and build after deploy." >&2
   exit 1
 fi
-write_deployment_doc "$NEW_VERSION" "$DIGEST" "$DEPLOY_DATE"
-if [ "$(doc_version_of)" != "$NEW_VERSION" ] || [ "$(doc_build_of)" != "$DIGEST" ]; then
-  echo "ERROR: docs/deployment.md did not update to @$NEW_VERSION (build $DIGEST)." >&2
-  exit 1
-fi
-echo "✓ docs/deployment.md updated to @$NEW_VERSION (build $DIGEST, $DEPLOY_DATE)"
+write_and_check_doc "$NEW_VERSION" "$DIGEST" || exit 1
 
 # 7. Temp trees are removed by the EXIT trap; nothing to do here.
 echo "✓ deploy complete — Build $DIGEST"
