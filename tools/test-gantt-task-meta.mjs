@@ -326,7 +326,7 @@ check('Part2 handleSaveTask saves meta and warns on dependency violations', () =
   const win = part2Src.slice(start, saveEnd === -1 ? start + 9000 : saveEnd);
   assert.ok(win.includes('handleSaveTaskMeta('), 'does not save meta');
   assert.ok(win.includes('ganttLinkViolation('), 'does not check violations');
-  assert.ok(win.includes("t('ganttTask.depWarn')"), 'no localized depWarn toast');
+  assert.ok(win.includes("toastText('ganttTask.depWarn')"), 'no localized depWarn toast');
   assert.ok(win.includes("'warning'"), 'toast is not warning tone');
 });
 
@@ -751,6 +751,7 @@ const makeDependencyAdder = (getStored, setStored, toasts) => {
     'ganttLinkViolation',
     't',
     'showToast',
+    'toastText',
     'ganttTaskMeta',
     'setGanttTaskMeta',
     `${part2Src.slice(start, end)}; return handleAddDependency;`
@@ -763,6 +764,7 @@ const makeDependencyAdder = (getStored, setStored, toasts) => {
     ganttLinkViolation,
     (key) => key,
     (message, tone, options) => toasts.push({ message, tone, options }),
+    (key) => key,
     getStored(),
     (updater) => setStored(updater(getStored()))
   );

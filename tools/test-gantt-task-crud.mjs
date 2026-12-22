@@ -151,8 +151,8 @@ check('the task modal offers Undo for task details and manual progress clear', (
   const start = appSrc.indexOf('const handleSaveTask =');
   const end = appSrc.indexOf('// Task modal opener', start);
   const win = appSrc.slice(start, end === -1 ? start + 9000 : end);
-  assert.ok(win.includes("t('ganttTask.detailsSaved'"), 'details save toast missing');
-  assert.ok(win.includes("label: t('ui.undo')"), 'details save Undo label missing');
+  assert.ok(win.includes("toastText('ganttTask.detailsSaved'"), 'details save toast missing');
+  assert.ok(win.includes("label: toastText('ui.undo')"), 'details save Undo label missing');
   assert.ok(win.includes('undoMetaPatch.status'), 'status restore patch missing');
   assert.ok(win.includes('undoMetaPatch.predecessorKeys'), 'dependency restore patch missing');
   assert.ok(win.includes('undoMetaPatch.title'), 'title restore patch missing');
@@ -168,10 +168,10 @@ check('the app saves row deletes and date changes with Undo', () => {
   const delStart = appSrc.indexOf('const handleDeleteGanttTask');
   const delWin = appSrc.slice(delStart, delStart + 4000);
   assert.ok(delWin.includes('hidden: true'), 'built-in delete must hide the row');
-  assert.ok(delWin.includes("label: t('ui.undo')"), 'delete must offer Undo');
+  assert.ok(delWin.includes("label: toastText('ui.undo')"), 'delete must offer Undo');
   const dateWin = appSrc.slice(appSrc.indexOf('const handleUpdateTaskDates'), appSrc.indexOf('const handleUpdateTaskDates') + 1600);
   assert.ok(dateWin.includes('startIso, endIso'), 'date handler must save both dates');
-  assert.ok(dateWin.includes("label: t('ui.undo')"), 'date change must offer Undo');
+  assert.ok(dateWin.includes("label: toastText('ui.undo')"), 'date change must offer Undo');
 });
 
 check('the task modal renames and deletes built-in rows', () => {
@@ -255,6 +255,7 @@ check('built-in delete clears predecessor and successor links, and Undo restores
     'setGanttTaskMeta',
     'showToast',
     't',
+    'toastText',
     'handleRemoveParallelTask',
     `${appSrc.slice(delStart, delEnd)}; return handleDeleteGanttTask;`
   )(
@@ -269,6 +270,7 @@ check('built-in delete clears predecessor and successor links, and Undo restores
       Object.assign(meta, next);
     },
     (message, tone, options) => { toast = { message, tone, options }; },
+    (key) => key,
     (key) => key,
     () => { throw new Error('built-in delete must not call custom delete'); }
   );
@@ -299,12 +301,12 @@ check('task delete and adjusted date messages are translated', () => {
   }
   const delStart = appSrc.indexOf('const handleDeleteGanttTask');
   const delWin = appSrc.slice(delStart, delStart + 4000);
-  assert.ok(delWin.includes("t('ganttTask.deleted', { label })"), 'delete toast must use the translated message');
-  assert.ok(delWin.includes("label: t('ui.undo')"), 'delete Undo must use the translated label');
+  assert.ok(delWin.includes("toastText('ganttTask.deleted', { label })"), 'delete toast must use the translated message');
+  assert.ok(delWin.includes("label: toastText('ui.undo')"), 'delete Undo must use the translated label');
   const dateStart = appSrc.indexOf('const handleUpdateTaskDates');
   const dateWin = appSrc.slice(dateStart, dateStart + 1800);
-  assert.ok(dateWin.includes("t('ganttTask.datesAdjusted', { label: options.label || rowId })"), 'adjusted toast must use the translated message');
-  assert.ok(dateWin.includes("label: t('ui.undo')"), 'adjusted Undo must use the translated label');
+  assert.ok(dateWin.includes("toastText('ganttTask.datesAdjusted', { label: options.label || rowId })"), 'adjusted toast must use the translated message');
+  assert.ok(dateWin.includes("label: toastText('ui.undo')"), 'adjusted Undo must use the translated label');
 });
 
 check('modal shows adjusted dates for line, summary and milestone rows', () => {

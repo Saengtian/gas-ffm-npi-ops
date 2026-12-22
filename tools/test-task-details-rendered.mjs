@@ -125,14 +125,12 @@ const PROBE = `(async () => {
   );
   if (!deleteButton) return { error: 'the Delete task button is missing' };
   deleteButton.click();
-  const toast = () => document.querySelector('[data-app-toast]');
-  const toastButtons = () => (toast() ? [...toast().querySelectorAll('button')] : []);
-  const hasUndo = await waitFor(() =>
-    toastButtons().some((button) => button.textContent.trim() === tr('ui.undo'))
-  );
-  const undo = toastButtons().find(
-    (button) => button.textContent.trim() === tr('ui.undo')
-  );
+  const undoInToast = () =>
+    [...document.querySelectorAll('[data-app-toast] button')].find(
+      (button) => button.textContent.trim() === tr('ui.undo')
+    );
+  const hasUndo = await waitFor(() => Boolean(undoInToast()));
+  const undo = undoInToast();
   const toastLine =
     document.body.innerText
       .split(String.fromCharCode(10))

@@ -427,7 +427,7 @@ check('multi-step undo keeps a history stack and wires a toolbar button and Ctrl
   assert.ok(appSrc.includes("setGanttTaskMeta(normalizeGanttTaskMeta(prior.ganttTaskMeta || {}));"), 'undo does not restore task meta');
   assert.ok(appSrc.includes('setParallelTasks(prior.parallelTasks || {});'), 'undo does not restore custom tasks');
   assert.ok(appSrc.includes('setScheduleOverrides(prior.scheduleOverrides || {});'), 'undo does not restore schedule overrides');
-  assert.ok(appSrc.includes("showToast(t('timeline.undone'), 'success');"), 'undo does not toast');
+  assert.ok(appSrc.includes("showToast(toastText('timeline.undone'), 'success');"), 'undo does not toast');
   const pushSites = (appSrc.match(/pushGanttUndo\(\)/g) || []).length;
   assert.ok(pushSites >= 4, 'undo is not pushed before date edits, drags, custom moves and baseline restore');
   assert.ok(appSrc.includes('onUndoGantt={undoGanttChange}') && appSrc.includes('canUndoGantt={ganttUndoCount > 0}'), 'undo is not wired to the view');
@@ -453,7 +453,7 @@ check('selected rows can be moved and resized in one bulk action', () => {
   assert.ok(appSrc.includes('const metaUpdates = updates.filter((u) => !u.customId);'), 'bulk handler does not split built-in and custom rows');
   assert.ok(appSrc.includes('const customUpdates = updates.filter((u) => u.customId);'), 'bulk handler does not update custom rows');
   assert.ok(appSrc.includes("onBulkUpdateTaskDates={handleBulkUpdateTaskDates}"), 'bulk handler is not wired to the view');
-  assert.ok(appSrc.includes("showToast(t('timeline.bulkMoved', { count: updates.length })"), 'bulk action has no toast');
+  assert.ok(appSrc.includes("showToast(toastText('timeline.bulkMoved', { count: updates.length })"), 'bulk action has no toast');
   const bulkStart = appSrc.indexOf('const handleBulkUpdateTaskDates');
   assert.ok(appSrc.slice(bulkStart, bulkStart + 1200).includes('pushGanttUndo();'), 'bulk action is not one undo step');
 });
@@ -617,6 +617,7 @@ check('undo stack runs: undo restores task meta, custom tasks, overrides and bui
       'const normalizeGanttTaskMeta = (v) => (v && typeof v === "object" ? { ...v } : {});',
       'const showToast = (key, type, opts) => { state.toasts.push({ key, type, opts }); };',
       'const t = (key) => key;',
+      'const toastText = (key) => key;',
       undoSlice,
       'return { pushGanttUndo, undoGanttChange, setCurrent: (v) => { ganttTaskMeta = v.ganttTaskMeta; parallelTasks = v.parallelTasks; scheduleOverrides = v.scheduleOverrides; projects = v.projects; state.ganttTaskMeta = ganttTaskMeta; state.parallelTasks = parallelTasks; state.scheduleOverrides = scheduleOverrides; state.projects = projects; } };'
     ].join('\n');
@@ -694,7 +695,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   const runBulk = (cfg) => new Function(
     'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
     'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
-    'showToast', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
+    'showToast', 'toastText', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
     'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
     'setBulkConflictKeys', 'useMemo', 'ganttBaseline', 'compareBaselineId', 'baselinePlanByProject', 'hasFrozenBaseline',
     bulkSlice + '\nreturn { bulkRowDates, applyBulkSelected, isBulkSelectableRow, bulkLinkConflictKeys };'
@@ -702,7 +703,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
     dataApi.shiftWorkingDaysIso, dataApi.addDaysIso, dataApi.diffDaysIso, cfg.holidays, cfg.projects,
     cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys, () => {},
     cfg.setSrAnnouncement, cfg.onBulkUpdateTaskDates, cfg.tr,
-    () => {}, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}, () => {}, () => null,
+    () => {}, (key) => key, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}, () => {}, () => null,
     {}, '', {}, false
   );
   const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
@@ -797,6 +798,7 @@ check('named baseline save and select run: caps at 10, defaults the name, normal
     'const setGanttBaseline = (v) => { ganttBaseline = v; state.ganttBaseline = v; };',
     'const showToast = (...args) => state.toasts.push(args);',
     "const t = (key, vars) => `${key}:${JSON.stringify(vars || {})}`;",
+    "const toastText = (key, vars) => `${key}:${JSON.stringify(vars || {})}`;",
     baselineSlice,
     'return { handleSaveGanttBaseline, handleSelectGanttBaseline };'
   ].join('\n');
@@ -884,7 +886,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
     const api = new Function(
       'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
       'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
-      'showToast', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
+      'showToast', 'toastText', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
       'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
       'setBulkConflictKeys', 'useMemo', 'ganttBaseline', 'compareBaselineId', 'baselinePlanByProject', 'hasFrozenBaseline',
       bulkSlice + '\nreturn { applyBulkSelected, bulkStageConflict, bulkLinkConflict };'
@@ -894,6 +896,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
       () => {}, (text) => announcements.push(text), (updates) => calls.push(updates),
       (key, vars) => (vars && Object.keys(vars).length ? `${key}:${JSON.stringify(vars)}` : key),
       (message, tone) => toasts.push({ message, tone }),
+      (key) => key,
       cfg.onDepWarn === undefined ? () => { depWarns += 1; } : cfg.onDepWarn,
       cfg.ganttTaskMeta || {},
       (metaMap, projectId, rowId) => (metaMap || {})[`${projectId}::${rowId}`] || {},
