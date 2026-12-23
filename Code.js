@@ -66,7 +66,13 @@ const CONFIG = {
   // Pre-restore snapshots live in the same folder but keep their own count:
   // a burst of restores must not evict the daily copies, and vice versa.
   RESTORE_SNAPSHOT_PREFIX: 'FFM_NPI_Ops_pre_restore_',
-  RESTORE_SNAPSHOT_KEEP: 10
+  RESTORE_SNAPSHOT_KEEP: 10,
+  // Record-level change history: one copy of each record before a save changes
+  // or deletes it. Bounded per record and in total so the tab cannot grow forever.
+  RECORD_HISTORY_SHEET: '_FFM_RECORD_HISTORY',
+  RECORD_HISTORY_KEEP_PER_RECORD: 10,
+  RECORD_HISTORY_MAX_ENTRIES: 5000,
+  RECORD_HISTORY_LIST_LIMIT: 500
 };
 
 /** Handler name the daily trigger calls. Must stay a top-level function name. */
@@ -112,6 +118,19 @@ const PERSISTED_SLICES = [
   'teamMembers',
   'products',
   'settings'
+];
+
+// Record types kept in the per-record change history. Gate decisions are
+// append-only (SignOffLog), settings are owner-only, team members control access,
+// and support data stays covered by whole-state history and backups.
+const RECORD_HISTORY_SLICES = [
+  'projects', 'tasks', 'products', 'masterProcesses', 'masterSpecs',
+  'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'internalFaca'
+];
+
+const RECORD_HISTORY_HEADERS = [
+  'HistoryID', 'Revision', 'Slice', 'RecordID', 'RecordLabel', 'Action',
+  'ChangedFields', 'SavedAt', 'SavedBy', 'ChunkIndex', 'ChunkCount', 'PayloadChunk'
 ];
 
 const STATE_STORE_HEADERS = ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt', 'PayloadChunk'];
@@ -303,6 +322,12 @@ function ensureAllTabs_() {
     historySheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
     historySheet.setFrozenRows(1);
   }
+  const recordHistorySheet = getOrCreateSheet_(ss, CONFIG.RECORD_HISTORY_SHEET);
+  if (recordHistorySheet.getLastRow() === 0) {
+    recordHistorySheet.getRange(1, 1, 1, RECORD_HISTORY_HEADERS.length).setValues([RECORD_HISTORY_HEADERS]);
+    recordHistorySheet.getRange(1, 1, 1, RECORD_HISTORY_HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    recordHistorySheet.setFrozenRows(1);
+  }
   ['Projects', 'Tasks', 'ProductionRecords', 'MasterSpecs', 'Holidays', 'CpkRecords', 'CostProjects', 'CustomerFeedback', 'InternalFACA', TEAM_MASTER_TAB].forEach(function(tab) {
     getOrCreateSheet_(ss, tab);
   });
@@ -325,6 +350,8 @@ function protectManagedTabs_(ss, force) {
     'FFM NPI Ops — append-only audit trail. Do not edit by hand.', force);
   protectManagedTab_(ss, CONFIG.SIGN_OFF_SHEET,
     'FFM NPI Ops — append-only gate sign-off decisions; the app stamps their commit marker after a successful save. Do not edit by hand.', force);
+  protectManagedTab_(ss, CONFIG.RECORD_HISTORY_SHEET,
+    'FFM NPI Ops — record change history; the app appends old record copies before a save changes them. Do not edit by hand.', force);
 }
 
 function protectManagedTab_(ss, tabName, description, force) {
@@ -1883,6 +1910,32 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
       }
     }
 
+    // Keep a copy of every record this save changes or deletes, before the
+    // state commit. Restoring one is a normal save later, so nothing is lost.
+    // A failed write refuses the save while the old state is still intact.
+    if (prevRevision > 0 && previousRows.length > 0) {
+      const previousRecordSlices = {};
+      RECORD_HISTORY_SLICES.forEach(function(slice) {
+        const prev = previousSlice_(previousRows, slice);
+        if (prev !== null && prev !== undefined) previousRecordSlices[slice] = prev;
+      });
+      const recordEntries = recordHistoryEntries_(previousRecordSlices, payload, {
+        revision: nextRevision,
+        savedAt: nowIso,
+        savedBy: actorLabel
+      });
+      if (recordEntries.length > 0) {
+        try {
+          appendRecordHistory_(ss, recordEntries);
+        } catch (err) {
+          throw new Error(
+            'Save refused: record history could not be written (' + errorMessage_(err) + '). ' +
+            'No workspace change was saved.'
+          );
+        }
+      }
+    }
+
     // Keep the copy being replaced: every save is undoable from the history tab.
     if (prevRevision > 0 && previousRows.length > 0) {
       archiveStateRevision_(ss, prevRevision, previousRows);
@@ -2552,6 +2605,371 @@ function loadStateRevision(revision) {
   return { ok: true, revision: target, lastSavedAt: savedAt, lastSavedBy: savedBy, data: data };
   } catch (err) {
     return { ok: false, error: (err && err.message) ? err.message : String(err || 'the revision could not be read') };
+  }
+}
+
+/**
+ * A short, readable name for one record in the change history. Falls back to
+ * the record id so no entry is listed without a label.
+ */
+function recordHistoryLabel_(slice, record) {
+  if (!record || typeof record !== 'object') return '';
+  const text = function(value) {
+    if (value === undefined || value === null) return '';
+    return String(value).trim();
+  };
+  const first = function(keys) {
+    for (let i = 0; i < keys.length; i++) {
+      const value = text(record[keys[i]]);
+      if (value) return value;
+    }
+    return '';
+  };
+  const parts = [];
+  if (slice === 'projects') {
+    parts.push(first(['model', 'name', 'id']), text(record.phase));
+  } else if (slice === 'tasks') {
+    parts.push(first(['title', 'name', 'id']));
+  } else if (slice === 'products') {
+    parts.push(first(['model', 'name', 'id']));
+  } else if (slice === 'masterProcesses') {
+    parts.push(first(['name', 'id']));
+  } else if (slice === 'masterSpecs') {
+    parts.push(first(['name', 'code', 'id']));
+  } else if (slice === 'productionRecords') {
+    parts.push(first(['model', 'id']), [text(record.config), text(record.side)].filter(Boolean).join(' '));
+  } else if (slice === 'cpkRecords') {
+    parts.push(first(['model', 'id']), text(record.date));
+  } else if (slice === 'costProjects') {
+    parts.push(first(['title', 'name', 'id']));
+  } else if (slice === 'customerFeedback') {
+    parts.push(first(['model', 'id']), first(['issueItem', 'title']));
+  } else if (slice === 'internalFaca') {
+    parts.push(first(['facaId', 'id']), first(['model']), first(['failure', 'issueItem', 'title']));
+  } else {
+    parts.push(first(['name', 'title', 'model', 'id']));
+  }
+  const label = parts.filter(Boolean).join(' · ') || first(['id']);
+  return label.slice(0, 160);
+}
+
+/** Deterministic JSON so a key-order change alone is not saved as an edit. */
+function recordHistoryStableJson_(value) {
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return '[' + value.map(recordHistoryStableJson_).join(',') + ']';
+  }
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map(function(key) {
+    return JSON.stringify(key) + ':' + recordHistoryStableJson_(value[key]);
+  }).join(',') + '}';
+}
+
+/** Top-level field names that differ between the old and the new record. */
+function recordHistoryChangedFields_(before, after) {
+  const left = before && typeof before === 'object' ? before : {};
+  const right = after && typeof after === 'object' ? after : {};
+  const seen = {};
+  const changed = [];
+  [left, right].forEach(function(obj) {
+    Object.keys(obj).forEach(function(key) {
+      if (seen[key]) return;
+      seen[key] = true;
+      if (recordHistoryStableJson_(left[key]) !== recordHistoryStableJson_(right[key])) {
+        changed.push(key);
+      }
+    });
+  });
+  return changed.slice(0, 40).join(', ').slice(0, 500);
+}
+
+/**
+ * Old copies for the records this save changes or deletes. A new record has no
+ * old copy to keep; an unchanged record writes nothing.
+ */
+function recordHistoryEntries_(previousSlices, nextPayload, meta) {
+  const entries = [];
+  const previous = previousSlices && typeof previousSlices === 'object' ? previousSlices : {};
+  const next = nextPayload && typeof nextPayload === 'object' ? nextPayload : {};
+  const revision = Number(meta && meta.revision) || 0;
+  const savedAt = String((meta && meta.savedAt) || '');
+  const savedBy = String((meta && meta.savedBy) || '');
+  RECORD_HISTORY_SLICES.forEach(function(slice) {
+    const before = Array.isArray(previous[slice]) ? previous[slice] : null;
+    if (!before || before.length === 0) return;
+    const afterById = {};
+    (Array.isArray(next[slice]) ? next[slice] : []).forEach(function(record) {
+      if (!record || typeof record !== 'object') return;
+      const id = record.id === undefined || record.id === null ? '' : String(record.id);
+      if (id) afterById[id] = record;
+    });
+    const seen = {};
+    before.forEach(function(record) {
+      if (!record || typeof record !== 'object') return;
+      const id = record.id === undefined || record.id === null ? '' : String(record.id);
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      const hasAfter = Object.prototype.hasOwnProperty.call(afterById, id);
+      const oldJson = JSON.stringify(record);
+      // The fast compare covers the normal unchanged record; the stable compare
+      // only runs when the raw JSON differs, so key order alone is not an edit.
+      if (hasAfter && oldJson === JSON.stringify(afterById[id])) return;
+      if (hasAfter && recordHistoryStableJson_(record) === recordHistoryStableJson_(afterById[id])) return;
+      entries.push({
+        historyId: 'RH-' + revision + '-' + slice + '-' + id,
+        revision: revision,
+        slice: slice,
+        recordId: id,
+        label: recordHistoryLabel_(slice, record),
+        action: hasAfter ? 'updated' : 'deleted',
+        changedFields: hasAfter ? recordHistoryChangedFields_(record, afterById[id]) : '',
+        savedAt: savedAt,
+        savedBy: savedBy,
+        payloadJson: oldJson
+      });
+    });
+  });
+  return entries;
+}
+
+/** One sheet row per chunk, like the state store, to stay under the cell limit. */
+function recordHistoryRows_(entries) {
+  const rows = [];
+  (entries || []).forEach(function(entry) {
+    const json = String(entry.payloadJson || '');
+    const chunkCount = Math.max(1, Math.ceil(json.length / CONFIG.CHUNK_SIZE));
+    for (let c = 0; c < chunkCount; c++) {
+      rows.push([
+        entry.historyId,
+        entry.revision,
+        entry.slice,
+        entry.recordId,
+        safeSheetText_(String(entry.label || '')),
+        entry.action,
+        String(entry.changedFields || ''),
+        entry.savedAt || '',
+        entry.savedBy || '',
+        c,
+        chunkCount,
+        json.substring(c * CONFIG.CHUNK_SIZE, (c + 1) * CONFIG.CHUNK_SIZE)
+      ]);
+    }
+  });
+  return rows;
+}
+
+/**
+ * Drops the oldest entries above the per-record and total limits. Rows of one
+ * entry are appended together, so a dropped entry is deleted as row ranges.
+ */
+function pruneRecordHistory_(sheet, keepPerRecord, maxEntries) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+  const count = lastRow - 1;
+  const values = sheet.getRange(2, 1, count, 4).getValues();
+  const entries = [];
+  values.forEach(function(row, index) {
+    const historyId = String(row[0] || '');
+    if (!historyId) return;
+    const rowNumber = index + 2;
+    const last = entries[entries.length - 1];
+    if (last && last.historyId === historyId) {
+      last.endRow = rowNumber;
+      return;
+    }
+    entries.push({
+      historyId: historyId,
+      slice: String(row[2] || ''),
+      recordId: String(row[3] || ''),
+      startRow: rowNumber,
+      endRow: rowNumber
+    });
+  });
+  if (entries.length === 0) return;
+  const keep = Math.max(1, Number(keepPerRecord) || 1);
+  const max = Math.max(1, Number(maxEntries) || 1);
+  const dropped = {};
+  const perRecord = {};
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const key = entries[i].slice + '\u0000' + entries[i].recordId;
+    perRecord[key] = (perRecord[key] || 0) + 1;
+    if (perRecord[key] > keep) dropped[entries[i].historyId] = true;
+  }
+  let kept = entries.filter(function(entry) { return !dropped[entry.historyId]; }).length;
+  for (let i = 0; i < entries.length && kept > max; i++) {
+    if (dropped[entries[i].historyId]) continue;
+    dropped[entries[i].historyId] = true;
+    kept -= 1;
+  }
+  let i = entries.length - 1;
+  while (i >= 0) {
+    if (!dropped[entries[i].historyId]) { i -= 1; continue; }
+    let start = entries[i].startRow;
+    let end = entries[i].endRow;
+    while (i > 0 && dropped[entries[i - 1].historyId] && entries[i - 1].endRow === start - 1) {
+      i -= 1;
+      start = entries[i].startRow;
+    }
+    const rowCount = end - start + 1;
+    if (typeof sheet.deleteRows === 'function') {
+      sheet.deleteRows(start, rowCount);
+    } else {
+      for (let r = end; r >= start; r--) sheet.deleteRow(r);
+    }
+    i -= 1;
+  }
+}
+
+/** Writes the old copies, then trims the tab to its limits. */
+function appendRecordHistory_(ss, entries) {
+  if (!entries || entries.length === 0) return 0;
+  const sheet = getOrCreateSheet_(ss, CONFIG.RECORD_HISTORY_SHEET);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, RECORD_HISTORY_HEADERS.length).setValues([RECORD_HISTORY_HEADERS]);
+    sheet.getRange(1, 1, 1, RECORD_HISTORY_HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+  }
+  // A failed save can leave an entry whose revision the next attempt reuses, so
+  // make every HistoryID unique before writing. Two copies never share a key.
+  const used = {};
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const existing = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    existing.forEach(function(row) {
+      const key = String(row[0] || '');
+      if (key) used[key] = true;
+    });
+  }
+  const unique = [];
+  entries.forEach(function(entry) {
+    const base = String(entry.historyId || '');
+    if (!base) return;
+    let historyId = base;
+    let suffix = 2;
+    while (used[historyId]) {
+      historyId = base + '-' + suffix;
+      suffix += 1;
+    }
+    used[historyId] = true;
+    const copy = {};
+    Object.keys(entry).forEach(function(key) { copy[key] = entry[key]; });
+    copy.historyId = historyId;
+    unique.push(copy);
+  });
+  const rows = recordHistoryRows_(unique);
+  if (rows.length === 0) return 0;
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, RECORD_HISTORY_HEADERS.length).setValues(rows);
+  try {
+    pruneRecordHistory_(sheet, CONFIG.RECORD_HISTORY_KEEP_PER_RECORD, CONFIG.RECORD_HISTORY_MAX_ENTRIES);
+  } catch (err) {
+    console.error('Record history prune failed: ' + errorMessage_(err));
+  }
+  return unique.length;
+}
+
+/** Reads the metadata columns of one entry row; shared by list and load. */
+function recordHistoryMeta_(row, historyId) {
+  return {
+    historyId: String(historyId || '').trim(),
+    revision: Number(row[1]) || 0,
+    slice: String(row[2] || '').trim(),
+    recordId: String(row[3] || ''),
+    label: String(row[4] || '').replace(/^'(?=[=+\-@\t\r])/, ''),
+    action: String(row[5] || ''),
+    changedFields: String(row[6] || '').split(',').map(function(part) { return part.trim(); }).filter(Boolean),
+    savedAt: String(row[7] || ''),
+    savedBy: String(row[8] || '')
+  };
+}
+
+/**
+ * History entries for the Change history panel, newest first. Reads only the
+ * metadata columns, never the record payload chunks. Filters: slice, recordId.
+ */
+function listRecordHistory(filters) {
+  try {
+    const options = filters && typeof filters === 'object' ? filters : {};
+    const sliceFilter = String(options.slice || '').trim();
+    const recordIdFilter = options.recordId === undefined || options.recordId === null ? '' : String(options.recordId);
+    const rawLimit = Number(options.limit);
+    const limit = Math.min(Math.max(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : CONFIG.RECORD_HISTORY_LIST_LIMIT, 1), 2000);
+    const sheet = getSpreadsheet_().getSheetByName(CONFIG.RECORD_HISTORY_SHEET);
+    const result = {
+      ok: true,
+      keepPerRecord: CONFIG.RECORD_HISTORY_KEEP_PER_RECORD,
+      maxEntries: CONFIG.RECORD_HISTORY_MAX_ENTRIES,
+      entries: []
+    };
+    if (!sheet || sheet.getLastRow() < 2) return result;
+    const count = sheet.getLastRow() - 1;
+    const values = sheet.getRange(2, 1, count, 9).getValues();
+    const seen = {};
+    const entries = [];
+    values.forEach(function(row, index) {
+      const meta = recordHistoryMeta_(row, row[0]);
+      if (!meta.historyId || seen[meta.historyId]) return;
+      seen[meta.historyId] = true;
+      if (sliceFilter && sliceFilter !== 'ALL' && meta.slice !== sliceFilter) return;
+      if (recordIdFilter && meta.recordId !== recordIdFilter) return;
+      meta.order = index;
+      entries.push(meta);
+    });
+    entries.sort(function(a, b) { return (b.revision - a.revision) || (b.order - a.order); });
+    result.entries = entries.slice(0, limit).map(function(entry) {
+      return {
+        historyId: entry.historyId,
+        revision: entry.revision,
+        slice: entry.slice,
+        recordId: entry.recordId,
+        label: entry.label,
+        action: entry.action,
+        changedFields: entry.changedFields,
+        savedAt: entry.savedAt,
+        savedBy: entry.savedBy
+      };
+    });
+    return result;
+  } catch (err) {
+    return {
+      ok: false,
+      error: (err && err.message) ? err.message : String(err || 'the change history could not be read'),
+      keepPerRecord: CONFIG.RECORD_HISTORY_KEEP_PER_RECORD,
+      maxEntries: CONFIG.RECORD_HISTORY_MAX_ENTRIES,
+      entries: []
+    };
+  }
+}
+
+/** One old record copy, reassembled from its chunks. Read-only: restore is a normal save. */
+function loadRecordHistoryEntry(historyId) {
+  try {
+    const id = String(historyId || '').trim();
+    if (!id) return { ok: false, error: 'No history entry was supplied.' };
+    const sheet = getSpreadsheet_().getSheetByName(CONFIG.RECORD_HISTORY_SHEET);
+    if (!sheet || sheet.getLastRow() < 2) {
+      return { ok: false, error: 'This history copy is no longer available.' };
+    }
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 12).getValues();
+    let entry = null;
+    const chunks = [];
+    values.forEach(function(row) {
+      if (String(row[0] || '').trim() !== id) return;
+      if (!entry) entry = recordHistoryMeta_(row, id);
+      chunks.push({ idx: Number(row[9]) || 0, count: Number(row[10]) || 0, text: String(row[11] || '') });
+    });
+    if (!entry) return { ok: false, error: 'This history copy is no longer available.' };
+    const parsed = parseChunkGroup_(chunks);
+    if (!parsed.ok) {
+      return { ok: false, error: 'This history copy is stored incompletely and was not loaded.' };
+    }
+    if (!parsed.value || typeof parsed.value !== 'object') {
+      return { ok: false, error: 'This history copy is not a valid record.' };
+    }
+    return { ok: true, entry: entry, record: parsed.value };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) ? err.message : String(err || 'the history copy could not be read') };
   }
 }
 

@@ -1029,6 +1029,8 @@ function App() {
   const [feedbackImportDraft, setFeedbackImportDraft] = useState(null);
   const [masterSpecImportDraft, setMasterSpecImportDraft] = useState(null);
   const [stateHistory, setStateHistory] = useState(null);
+  const [recordHistory, setRecordHistory] = useState(null);
+  const recordHistoryRequestRef = useRef(0);
   const [specCorrection, setSpecCorrection] = useState(null);
   const [workspaceExportCopy, setWorkspaceExportCopy] = useState(null);
   const [restoreCandidate, setRestoreCandidate] = useState(null);
@@ -1446,6 +1448,132 @@ function App() {
       payload: restored
     });
     setStateHistory(null);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Record change history: the server keeps a copy of each record before a save
+  // changes or deletes it. Restoring one loads that copy and saves it as the
+  // next revision, so the copy it replaces is kept in the history too.
+  // ---------------------------------------------------------------------------
+  const closeRecordHistory = () => {
+    recordHistoryRequestRef.current += 1;
+    setRecordHistory(null);
+  };
+
+  const openRecordHistory = (slice = '', recordId = '') => {
+    if (!isGasEnv) {
+      showToast(toastText('history.notAvailable'), 'info');
+      return;
+    }
+    const filter = {
+      slice: slice ? String(slice) : '',
+      recordId: recordId !== undefined && recordId !== null ? String(recordId) : ''
+    };
+    const requestId = recordHistoryRequestRef.current + 1;
+    recordHistoryRequestRef.current = requestId;
+    setRecordHistory({
+      filter,
+      loading: true,
+      error: null,
+      keepPerRecord: 10,
+      maxEntries: 5000,
+      entries: [],
+      selected: null,
+      selectedMeta: null,
+      record: null,
+      entryLoading: false,
+      entryError: null
+    });
+    window.google.script.run
+      .withSuccessHandler((res) => {
+        if (recordHistoryRequestRef.current !== requestId) return;
+        setRecordHistory((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                keepPerRecord: Number(res?.keepPerRecord) || 10,
+                maxEntries: Number(res?.maxEntries) || 5000,
+                entries: Array.isArray(res?.entries) ? res.entries : [],
+                error: res && res.ok === false ? res.error || t('history.readError') : null
+              }
+            : prev
+        );
+      })
+      .withFailureHandler((err) => {
+        if (recordHistoryRequestRef.current !== requestId) return;
+        const msg = (err && err.message) ? err.message : String(err || t('history.readError'));
+        setRecordHistory((prev) => (prev ? { ...prev, loading: false, error: msg } : prev));
+      })
+      .listRecordHistory(filter);
+  };
+
+  const selectRecordHistoryEntry = (historyId) => {
+    setRecordHistory((prev) =>
+      prev
+        ? {
+            ...prev,
+            selected: historyId,
+            selectedMeta: null,
+            record: null,
+            entryLoading: true,
+            entryError: null
+          }
+        : prev
+    );
+    window.google.script.run
+      .withSuccessHandler((res) => {
+        setRecordHistory((prev) => {
+          if (!prev || prev.selected !== historyId) return prev;
+          if (!res || res.ok === false) {
+            return {
+              ...prev,
+              entryLoading: false,
+              record: null,
+              selectedMeta: null,
+              entryError: (res && res.error) || t('history.copyError')
+            };
+          }
+          return {
+            ...prev,
+            entryLoading: false,
+            entryError: null,
+            selectedMeta: res.entry || null,
+            record: res.record || null
+          };
+        });
+      })
+      .withFailureHandler((err) => {
+        const msg = (err && err.message) ? err.message : String(err || t('history.copyError'));
+        setRecordHistory((prev) =>
+          prev && prev.selected === historyId ? { ...prev, entryLoading: false, entryError: msg } : prev
+        );
+      })
+      .loadRecordHistoryEntry(historyId);
+  };
+
+  const restoreRecordHistoryEntry = () => {
+    const panel = recordHistory;
+    if (!panel || !panel.record || !panel.selectedMeta) return;
+    const meta = panel.selectedMeta;
+    const nextPayload = mergeRestoredRecord(buildWorkspacePayload(), meta.slice, panel.record);
+    if (!nextPayload) {
+      setRecordHistory((prev) => (prev ? { ...prev, entryError: t('history.restoreFailed') } : prev));
+      return;
+    }
+    const hydratedRestore = hydrateFromPayload(nextPayload);
+    announceProductionDrops(hydratedRestore && hydratedRestore.productionDrops);
+    pushToGoogleSheet(
+      `Restored ${meta.slice} ${meta.recordId} from change history (copy from before Rev #${meta.revision})`,
+      {
+        toast: true,
+        refreshMirrors: true,
+        expectedRevision: revisionRef.current,
+        payload: nextPayload
+      }
+    );
+    recordHistoryRequestRef.current += 1;
+    setRecordHistory(null);
   };
 
   const loadFromGoogleSheet = (showNotice = false) => {
@@ -6406,6 +6534,16 @@ function App() {
                     >
                       <Clock className="w-3 h-3" />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => openRecordHistory()}
+                      disabled={cloudSync.status === 'saving' || cloudSync.status === 'loading'}
+                      title={t('view.changeHistory')}
+                      aria-label={t('view.changeHistory')}
+                      className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 disabled:opacity-50"
+                    >
+                      <HistoryIcon className="w-3 h-3" />
+                    </button>
                   </>
                 )}
               </div>
@@ -6680,6 +6818,7 @@ function App() {
                     }
                     onEditProject={setEditingProject}
                     onDeleteProject={setDeletingProject}
+                    onHistoryProject={(project) => openRecordHistory('projects', project.id)}
                     canDeletePrograms={projects.length > 1}
                     activeTab={projectsTab}
                     onTabChange={setProjectsTab}
@@ -6796,6 +6935,7 @@ function App() {
                     onOpenNewSpec={() => setNewMasterSpecModalOpen(true)}
                     onEditSpec={(spec) => setEditingMasterSpec(spec)}
                     onDeleteSpec={handleDeleteMasterSpec}
+                    onHistorySpec={(spec) => openRecordHistory('masterSpecs', spec.id)}
                     onDeleteCpkColumn={handleDeleteCpkColumn}
                     onDeleteCpkRow={handleDeleteCpkRow}
                   />
@@ -6810,6 +6950,7 @@ function App() {
                     onOpenNew={() => setNewCostModalOpen(true)}
                     onEdit={(item) => setEditingCostProject(item)}
                     onDelete={(item) => setDeletingCostProject(item)}
+                    onHistory={(item) => openRecordHistory('costProjects', item.id)}
                     onUpdateStage={handleUpdateCostStage}
                     onUpdateFeasibility={handleUpdateCostFeasibility}
                     onUpdateFinalGate={handleUpdateCostFinalGate}
@@ -6827,12 +6968,14 @@ function App() {
                     onOpenNew={() => setNewFeedbackModalOpen(true)}
                     onEdit={(item) => setEditingFeedback(item)}
                     onDelete={(item) => setDeletingFeedback(item)}
+                    onHistory={(item) => openRecordHistory('customerFeedback', item.id)}
                     onToggle8D={handleToggleFeedback8D}
                     onUpdateStatus={handleUpdateFeedbackStatus}
                     onImportFile={handleImportFeedbackCsv}
                     onOpenNewInternal={handleOpenInternalFacaNew}
                     onEditInternal={(item) => setEditingInternalFaca(item)}
                     onDeleteInternal={(item) => setDeletingInternalFaca(item)}
+                    onHistoryInternal={(item) => openRecordHistory('internalFaca', item.id)}
                     onUpdateInternalStatus={handleUpdateInternalFacaStatus}
                     onExportInternal={handleExportInternalFaca}
                   />
@@ -6850,6 +6993,7 @@ function App() {
                     onManageProcesses={() => setMasterProcessesModalOpen(true)}
                     onEditRecord={(rec) => setEditingProdRecord(rec)}
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
+                    onHistory={(rec) => openRecordHistory('productionRecords', rec.id)}
                     onImportFile={handleImportProductionRecords}
                     onLogFaca={handleOpenFeedbackPrefill}
                     onLogInternalFaca={handleLogInternalFacaFromRecordOrDefect}
@@ -6956,6 +7100,7 @@ function App() {
                     }
                     onReload={() => loadFromGoogleSheet(true)}
                     onOpenStateHistory={openStateHistory}
+                    onOpenRecordHistory={() => openRecordHistory()}
                     scopeOptions={defaultScopeOptions}
                   />
                 );
@@ -6969,6 +7114,7 @@ function App() {
                     canEdit={canEditWorkspace}
                     onSaveProduct={handleSaveProduct}
                     onDeleteProduct={handleDeleteProduct}
+                    onHistoryProduct={(product) => openRecordHistory('products', product.id)}
                   />
                 );
               default:
@@ -7021,6 +7167,10 @@ function App() {
           onUpdateStatus={(st) => handleUpdateTaskStatus(activeDrawerTask.id, st)}
           onUpdateCategory={(category) => handleUpdateTaskCategory(activeDrawerTask.id, category)}
           onAddNote={(txt) => handleAddTaskNote(activeDrawerTask.id, txt)}
+          onHistory={(task) => {
+            setActiveTaskDrawerId(null);
+            openRecordHistory('tasks', task.id);
+          }}
           onJumpToGate={() => {
             const pid = activeDrawerTask.projectId;
             const gid = activeDrawerTask.gateId;
@@ -7093,6 +7243,10 @@ function App() {
           onClose={() => setMasterProcessesModalOpen(false)}
           onSave={handleSaveMasterProcess}
           onDelete={handleDeleteMasterProcess}
+          onHistory={(proc) => {
+            setMasterProcessesModalOpen(false);
+            openRecordHistory('masterProcesses', proc.id);
+          }}
         />
       )}
 
@@ -7188,6 +7342,14 @@ function App() {
           }
           onDelete={
             cpkReadingDraft.record ? () => handleDeleteCpkReading(cpkReadingDraft.record) : null
+          }
+          onHistory={
+            cpkReadingDraft.record
+              ? (rec) => {
+                  setCpkReadingDraft(null);
+                  openRecordHistory('cpkRecords', rec.id);
+                }
+              : null
           }
         />
       )}
@@ -7465,6 +7627,32 @@ function App() {
           onSelect={selectStateHistoryRevision}
           onRestore={restoreStateHistoryRevision}
           onClose={closeStateHistory}
+        />
+      )}
+
+      {/* Change history: old copies of records kept before a save changed or deleted them */}
+      {recordHistory && (
+        <RecordHistoryPanel
+          filter={recordHistory.filter}
+          entries={recordHistory.entries}
+          loading={recordHistory.loading}
+          error={recordHistory.error}
+          keepPerRecord={recordHistory.keepPerRecord}
+          maxEntries={recordHistory.maxEntries}
+          selected={recordHistory.selected}
+          selectedMeta={recordHistory.selectedMeta}
+          record={recordHistory.record}
+          entryLoading={recordHistory.entryLoading}
+          entryError={recordHistory.entryError}
+          blockedReason={
+            cloudSync.status === 'saving' || cloudSync.status === 'loading'
+              ? t('history.blocked')
+              : null
+          }
+          onSelect={selectRecordHistoryEntry}
+          onRestore={restoreRecordHistoryEntry}
+          onShowAll={() => openRecordHistory()}
+          onClose={closeRecordHistory}
         />
       )}
 

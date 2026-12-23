@@ -1370,7 +1370,7 @@ function ProcessCapabilityChartModal({ record, spec, onClose, onEditMasterSpec, 
  * to, its measurement date and the readings themselves. Delete sits here too,
  * because it needs the record in front of the reader before it removes it.
  */
-function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onClose, onSubmit, onDelete }) {
+function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onClose, onSubmit, onDelete, onHistory }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialRecord);
   // Only CTQ parameters reach the matrix, so only they can be given a reading.
@@ -1581,7 +1581,16 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
               >{tr('cpk.keepReading')}</button>
             </span>
           ) : (
-            <span>
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {isEditing && typeof onHistory === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => onHistory(initialRecord)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <HistoryIcon className="w-3.5 h-3.5" />{tr('history.rowAction')}
+                </button>
+              )}
               {isEditing && onDelete && (
                 <button
                   type="button"
@@ -1977,7 +1986,7 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, modelOptions =
 // DRAWERS & MODALS
 // ============================================================================
 
-function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpdateCategory, onAddNote, onJumpToGate }) {
+function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpdateCategory, onAddNote, onJumpToGate, onHistory }) {
   const [note, setNote] = useState('');
 
   return (
@@ -1993,13 +2002,26 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
             <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">{task.id}</span>
             <StatusBadge status={task.priority} />
           </div>
-          <button aria-label={tr('ui.closeDialog')}
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 dark:dark:hover:bg-slate-600"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            {typeof onHistory === 'function' && (
+              <button
+                type="button"
+                onClick={() => onHistory(task)}
+                title={tr('history.rowAction')}
+                aria-label={tr('history.openAria')}
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <HistoryIcon className="w-4 h-4" />
+              </button>
+            )}
+            <button aria-label={tr('ui.closeDialog')}
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 dark:dark:hover:bg-slate-600"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
@@ -3584,7 +3606,7 @@ function NewProductionRecordModal({ initialRecord = null, existingRecords = [], 
   );
 }
 
-function MasterProcessesModal({ processes = [], records = [], specs = [], onClose, onSave, onDelete }) {
+function MasterProcessesModal({ processes = [], records = [], specs = [], onClose, onSave, onDelete, onHistory }) {
   useModalA11y(onClose);
   const list = normalizeMasterProcesses(processes);
   const [newName, setNewName] = useState('');
@@ -3764,6 +3786,9 @@ function MasterProcessesModal({ processes = [], records = [], specs = [], onClos
                       </div>
                     ) : (
                       <div className="flex items-center gap-1 shrink-0">
+                        {typeof onHistory === 'function' && (
+                          <RecordHistoryButton onClick={() => onHistory(proc)} />
+                        )}
                         <button
                           type="button"
                           onClick={() => startEdit(proc)}

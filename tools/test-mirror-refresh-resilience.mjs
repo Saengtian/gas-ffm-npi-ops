@@ -25,7 +25,9 @@ const fnParams = [
   'getExecutorEmail_', 'previousSlice_', 'authorizeWorkspaceSave_',
   'isSpreadsheetOwner_', 'spreadsheetOwnerEmail_', 'foreignSignOffEdits_',
   'signOffLedgerRows', 'ledgerRowCount_', 'readLedgerExpectation_',
-  'appendSignOffLedgerOnce_', 'archiveStateRevision_', 'markSignOffAttemptCommitted_',
+  'appendSignOffLedgerOnce_', 'archiveStateRevision_',
+  'recordHistoryEntries_', 'appendRecordHistory_',
+  'markSignOffAttemptCommitted_',
   'syncMirrorSheets_', 'markMirrorsRefreshed_', 'safeSheetRow_',
   'markLedgerExpectation_', 'errorMessage_', 'newSaveAttemptId_',
   'CONFIG', 'PERSISTED_SLICES', 'STATE_STORE_HEADERS', 'GATE_LEDGER_LABELS'
@@ -50,6 +52,11 @@ const PERSISTED_SLICES = [
   'projects', 'tasks', 'gateRecords', 'productionRecords',
   'masterSpecs', 'cpkRecords', 'costProjects', 'customerFeedback',
   'scheduleOverrides', 'teamMembers', 'products', 'settings'
+];
+
+const RECORD_HISTORY_SLICES = [
+  'projects', 'tasks', 'products', 'masterProcesses', 'masterSpecs',
+  'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'internalFaca'
 ];
 
 const STATE_STORE_HEADERS = ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt', 'PayloadChunk'];
@@ -79,6 +86,8 @@ function ledgerRowCount_(ss) { return 0; }
 function readLedgerExpectation_() { return 0; }
 function appendSignOffLedgerOnce_(ss, rows) { return 0; }
 function archiveStateRevision_(ss, revision, rows) {}
+function recordHistoryEntries_() { return []; }
+function appendRecordHistory_() { return 0; }
 function markSignOffAttemptCommitted_(ss, attemptId, committedAt) {}
 function signOffLedgerRows() { return []; }
 function newSaveAttemptId_() { return 'SA-test'; }
@@ -237,6 +246,8 @@ function save(options) {
     readLedgerExpectation_,
     appendSignOffLedgerOnce_,
     archiveStateRevision_,
+    recordHistoryEntries_,
+    appendRecordHistory_,
     markSignOffAttemptCommitted_,
     syncMirrorSheets_,
     markMirrorsRefreshed_,
@@ -247,7 +258,8 @@ function save(options) {
     CONFIG,
     PERSISTED_SLICES,
     STATE_STORE_HEADERS,
-    GATE_LEDGER_LABELS
+    GATE_LEDGER_LABELS,
+    RECORD_HISTORY_SLICES
   );
 
   // The inner saveWorkspaceState has its own 5-parameter signature. Invoke it.

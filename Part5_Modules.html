@@ -11,6 +11,7 @@ function CostSavingView({
   onOpenNew,
   onEdit,
   onDelete,
+  onHistory,
   onUpdateStage,
   onUpdateFeasibility,
   onUpdateFinalGate = () => {},
@@ -871,6 +872,9 @@ function CostSavingView({
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
+                            {typeof onHistory === 'function' && (
+                              <RecordHistoryButton onClick={() => onHistory(item)} />
+                            )}
                             <button
                               type="button"
                               onClick={() => onEdit(item)}
@@ -1528,12 +1532,14 @@ function QualityFacaView({
   onOpenNew,
   onEdit,
   onDelete,
+  onHistory,
   onToggle8D,
   onUpdateStatus,
   onImportFile,
   onOpenNewInternal,
   onEditInternal,
   onDeleteInternal,
+  onHistoryInternal,
   onUpdateInternalStatus,
   onExportInternal,
   kpiTargets = KPI_TARGETS,
@@ -1590,6 +1596,7 @@ function QualityFacaView({
           onOpenNew={onOpenNew}
           onEdit={onEdit}
           onDelete={onDelete}
+          onHistory={onHistory}
           onToggle8D={onToggle8D}
           onUpdateStatus={onUpdateStatus}
           onImportFile={onImportFile}
@@ -1600,6 +1607,7 @@ function QualityFacaView({
           onOpenNew={onOpenNewInternal}
           onEdit={onEditInternal}
           onDelete={onDeleteInternal}
+          onHistory={onHistoryInternal}
           onUpdateStatus={onUpdateInternalStatus}
           onExport={onExportInternal}
         />
@@ -1613,6 +1621,7 @@ function InternalFacaView({
   onOpenNew,
   onEdit,
   onDelete,
+  onHistory,
   onUpdateStatus,
   onExport
 }) {
@@ -1858,6 +1867,9 @@ function InternalFacaView({
                     </td>
                     <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {typeof onHistory === 'function' && (
+                          <RecordHistoryButton onClick={() => onHistory(item)} />
+                        )}
                         <button
                           type="button"
                           onClick={() => onEdit(item)}
@@ -1892,6 +1904,7 @@ function CustomerFeedbackView({
   onOpenNew,
   onEdit,
   onDelete,
+  onHistory,
   onToggle8D,
   onUpdateStatus,
   onImportFile,
@@ -2346,6 +2359,9 @@ function CustomerFeedbackView({
                     </td>
                     <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {typeof onHistory === 'function' && (
+                          <RecordHistoryButton onClick={() => onHistory(c)} />
+                        )}
                         <button
                           type="button"
                           onClick={() => onEdit(c)}
@@ -3767,6 +3783,333 @@ function SpecCorrectionModal({
           >
             {refreeze ? `Correct & re-freeze ${affected.length}` : 'Correct limits only'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Small History button for a record row. It opens the Change history panel
+ * filtered to that record.
+ */
+function RecordHistoryButton({ onClick, className = 'p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800' }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={tr('history.rowAction')}
+      aria-label={tr('history.openAria')}
+      className={className}
+    >
+      <HistoryIcon className="w-3.5 h-3.5" />
+    </button>
+  );
+}
+
+/**
+ * Change history panel: old copies of records kept before a save changed or
+ * deleted them, with a read-only preview and a restore that saves as the next
+ * revision (so the copy it replaces is kept too).
+ */
+function RecordHistoryPanel({
+  filter = {},
+  entries = [],
+  loading = false,
+  error = null,
+  keepPerRecord = 10,
+  maxEntries = 5000,
+  selected = null,
+  selectedMeta = null,
+  record = null,
+  entryLoading = false,
+  entryError = null,
+  blockedReason = null,
+  onSelect,
+  onRestore,
+  onShowAll,
+  onClose
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [actionFilter, setActionFilter] = useState('ALL');
+  const [userFilter, setUserFilter] = useState('ALL');
+  const [periodFilter, setPeriodFilter] = useState('any');
+  const [search, setSearch] = useState('');
+  const filterSlice = filter && filter.slice ? String(filter.slice) : '';
+  const filterRecordId = filter && filter.recordId ? String(filter.recordId) : '';
+  const oneRecord = Boolean(filterSlice || filterRecordId);
+
+  useEffect(() => {
+    setConfirming(false);
+  }, [selected]);
+
+  const userOptions = useMemo(
+    () => Array.from(new Set((entries || []).map((entry) => entry && entry.savedBy).filter(Boolean))).sort(),
+    [entries]
+  );
+  const filtered = useMemo(() => {
+    const now = Date.now();
+    const needle = search.trim().toLowerCase();
+    return (Array.isArray(entries) ? entries : []).filter((entry) => {
+      if (!entry) return false;
+      if (typeFilter !== 'ALL' && entry.slice !== typeFilter) return false;
+      if (actionFilter !== 'ALL' && entry.action !== actionFilter) return false;
+      if (userFilter !== 'ALL' && entry.savedBy !== userFilter) return false;
+      if (periodFilter !== 'any') {
+        const days = Number(periodFilter);
+        const when = Date.parse(entry.savedAt || '');
+        if (!Number.isFinite(days) || !Number.isFinite(when) || now - when > days * 24 * 60 * 60 * 1000) return false;
+      }
+      if (needle) {
+        const hay = [
+          entry.label || '',
+          entry.recordId || '',
+          entry.savedBy || '',
+          ...(Array.isArray(entry.changedFields) ? entry.changedFields : [])
+        ].join(' ').toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [entries, typeFilter, actionFilter, userFilter, periodFilter, search]);
+
+  const formatWhen = (value) => (value ? String(value).replace('T', ' ').slice(0, 16) : 'unknown time');
+  const actionLabel = (action) => (action === 'deleted' ? tr('history.deleted') : tr('history.updated'));
+  const sliceLabel = (slice) => tr(`history.slice.${slice}`);
+  const selectedEntry = selectedMeta || (entries || []).find((entry) => entry && entry.historyId === selected) || null;
+  const canRestore = Boolean(selected && record && selectedEntry) && !entryLoading && !blockedReason;
+  const selectClass = 'w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-200';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-record-history-panel-title"
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2">
+            <HistoryIcon className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+            <h3 id="dialog-record-history-panel-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">{tr('view.changeHistory')}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={tr('ui.closeDialog')}
+            className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{tr('history.intro')}</p>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>{tr('history.limits', { perRecord: keepPerRecord, max: maxEntries })}</span>
+            {oneRecord && (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">{tr('history.oneRecord')}</span>
+                {typeof onShowAll === 'function' && (
+                  <button
+                    type="button"
+                    onClick={onShowAll}
+                    className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    {tr('history.showAll')}
+                  </button>
+                )}
+              </span>
+            )}
+          </div>
+
+          {oneRecord && (
+            <div className="text-[11px] text-slate-600 dark:text-slate-300">
+              <span className="font-semibold">{filterSlice ? sliceLabel(filterSlice) : ''}</span>
+              {filterRecordId ? ` · ${filterRecordId}` : ''}
+              {entries && entries[0] && entries[0].label ? ` · ${entries[0].label}` : ''}
+            </div>
+          )}
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {!oneRecord && (
+              <label className="block">
+                <span className="block mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('history.filterType')}</span>
+                <select aria-label={tr('history.filterType')} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className={selectClass}>
+                  <option value="ALL">{tr('history.filterAll')}</option>
+                  {RECORD_HISTORY_TYPES.map((slice) => (
+                    <option key={slice} value={slice}>{sliceLabel(slice)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="block">
+              <span className="block mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('history.filterAction')}</span>
+              <select aria-label={tr('history.filterAction')} value={actionFilter} onChange={(event) => setActionFilter(event.target.value)} className={selectClass}>
+                <option value="ALL">{tr('history.filterAll')}</option>
+                <option value="updated">{tr('history.updated')}</option>
+                <option value="deleted">{tr('history.deleted')}</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="block mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('history.filterUser')}</span>
+              <select aria-label={tr('history.filterUser')} value={userFilter} onChange={(event) => setUserFilter(event.target.value)} className={selectClass}>
+                <option value="ALL">{tr('history.filterAll')}</option>
+                {userOptions.map((email) => (
+                  <option key={email} value={email}>{email}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="block mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{tr('history.filterPeriod')}</span>
+              <select aria-label={tr('history.filterPeriod')} value={periodFilter} onChange={(event) => setPeriodFilter(event.target.value)} className={selectClass}>
+                <option value="any">{tr('history.anyTime')}</option>
+                <option value="7">{tr('history.last7')}</option>
+                <option value="30">{tr('history.last30')}</option>
+              </select>
+            </label>
+          </div>
+
+          <input
+            type="search"
+            aria-label={tr('history.search')}
+            placeholder={tr('history.search')}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className={selectClass}
+          />
+
+          {loading && <p className="text-[11px] text-slate-500 dark:text-slate-400">{tr('history.reading')}</p>}
+          {!loading && error && <p className="text-[11px] text-rose-700 dark:text-rose-300">{error}</p>}
+
+          {!loading && !error && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden max-h-56 overflow-y-auto">
+              {entries.length === 0 && (
+                <div className="px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">{tr('history.empty')}</div>
+              )}
+              {entries.length > 0 && filtered.length === 0 && (
+                <div className="px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">{tr('history.noMatches')}</div>
+              )}
+              {filtered.map((entry) => {
+                const active = selected === entry.historyId;
+                return (
+                  <button
+                    key={entry.historyId}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setConfirming(false);
+                      if (typeof onSelect === 'function') onSelect(entry.historyId);
+                    }}
+                    className={`w-full px-3 py-2 flex items-start justify-between gap-2 text-left ${
+                      active
+                        ? 'bg-blue-50 dark:bg-blue-950'
+                        : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{entry.label || entry.recordId}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            entry.action === 'deleted'
+                              ? 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                              : 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                          }`}
+                        >
+                          {actionLabel(entry.action)}
+                        </span>
+                      </span>
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                        {sliceLabel(entry.slice)} · {entry.recordId} · {tr('history.oldCopyBefore', { revision: entry.revision })} · {formatWhen(entry.savedAt)}
+                        {entry.savedBy ? ` · ${entry.savedBy}` : ''}
+                      </span>
+                      {Array.isArray(entry.changedFields) && entry.changedFields.length > 0 && (
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                          {tr('history.changedFields', {
+                            fields: entry.changedFields.slice(0, 6).join(', ') + (entry.changedFields.length > 6 ? ` +${entry.changedFields.length - 6}` : '')
+                          })}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {entryLoading && <p className="text-[11px] text-slate-500 dark:text-slate-400">{tr('history.loadingCopy')}</p>}
+          {!entryLoading && entryError && <p className="text-[11px] text-rose-700 dark:text-rose-300">{entryError}</p>}
+
+          {!entryLoading && !entryError && selected && record && selectedEntry && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {tr('history.oldCopyBefore', { revision: selectedEntry.revision })}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {formatWhen(selectedEntry.savedAt)}{selectedEntry.savedBy ? ` · ${selectedEntry.savedBy}` : ''}
+                </span>
+              </div>
+              <div className="px-3 py-2 space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedEntry.label || selectedEntry.recordId}</span>
+                  <span className="text-slate-500 dark:text-slate-400">{sliceLabel(selectedEntry.slice)} · {selectedEntry.recordId}</span>
+                </div>
+                {Array.isArray(selectedEntry.changedFields) && selectedEntry.changedFields.length > 0 && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                    {tr('history.changedFields', { fields: selectedEntry.changedFields.join(', ') })}
+                  </p>
+                )}
+                <pre className="max-h-48 overflow-auto rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-2 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-words">
+                  {JSON.stringify(record, null, 2)}
+                </pre>
+              </div>
+              <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60">
+                {confirming ? (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed">{tr('history.confirmBody')}</p>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirming(false)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      >{tr('ui.cancel')}</button>
+                      <button
+                        type="button"
+                        onClick={() => typeof onRestore === 'function' && onRestore(selected)}
+                        disabled={!canRestore}
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        {tr('history.confirmYes')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {blockedReason && <span className="text-[11px] text-amber-700 dark:text-amber-300">{blockedReason}</span>}
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(true)}
+                      disabled={!canRestore}
+                      title={blockedReason || ''}
+                      className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      {tr('history.restore')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!entryLoading && !entryError && !(selected && record) && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">{tr('history.pickEntry')}</p>
+          )}
         </div>
       </div>
     </div>
@@ -7236,7 +7579,7 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
   );
 }
 
-function ProductMasterView({ products = [], usageByModel = {}, members = [], canEdit = true, onSave, onDelete, onCreateProgram, embedded = false }) {
+function ProductMasterView({ products = [], usageByModel = {}, members = [], canEdit = true, onSave, onDelete, onHistory, onCreateProgram, embedded = false }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrl: '' });
@@ -7439,6 +7782,9 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                     <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">{product.weight || '—'}</td>
                     <td className="px-4 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1">
+                        {typeof onHistory === 'function' && (
+                          <RecordHistoryButton onClick={() => onHistory(product)} />
+                        )}
                         <button
                           type="button"
                           onClick={() => openEdit(product)}
@@ -7502,6 +7848,9 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-1">
+                    {typeof onHistory === 'function' && (
+                      <RecordHistoryButton onClick={() => onHistory(product)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100" />
+                    )}
                     <button
                       type="button"
                       onClick={() => openEdit(product)}
@@ -7812,7 +8161,8 @@ function ProgramSetupPage({
   teamMembers = [],
   canEdit = true,
   onSaveProduct,
-  onDeleteProduct
+  onDeleteProduct,
+  onHistoryProduct
 }) {
   return (
     <div className="space-y-6">
@@ -7829,6 +8179,7 @@ function ProgramSetupPage({
           canEdit={canEdit}
           onSave={onSaveProduct}
           onDelete={onDeleteProduct}
+          onHistory={onHistoryProduct}
           onCreateProgram={onCreateProgram}
           embedded
         />
@@ -8656,6 +9007,7 @@ function SettingsView({
   onSaveNow,
   onReload,
   onOpenStateHistory,
+  onOpenRecordHistory,
   scopeOptions = {}
 }) {
   // Gate approval matrix: gate id -> the roster ids who must sign it. An empty
@@ -9190,6 +9542,16 @@ function SettingsView({
             <button type="button" onClick={onOpenStateHistory} className={actionClass}>
               <Clock className="h-3.5 w-3.5" />
               {t('settings.historyBtn')}
+            </button>
+          </div>
+          <div className={rowClass}>
+            <div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">{tr('view.changeHistory')}</div>
+              <div className={noteClass}>{tr('history.settingsNote')}</div>
+            </div>
+            <button type="button" onClick={onOpenRecordHistory} className={actionClass}>
+              <HistoryIcon className="h-3.5 w-3.5" />
+              {tr('history.settingsBtn')}
             </button>
           </div>
         </div>
