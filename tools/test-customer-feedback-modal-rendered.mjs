@@ -111,10 +111,33 @@ const PROBE = `(async () => {
   result.created = submitted[1] ? { build: submitted[1].build, buildConfig: submitted[1].buildConfig } : null;
   result.newErrors = FFM.errors.slice(0, 2);
   FFM.unmount();
+
+  // 4. Customer Feedback NPI/MP split follows the model portfolio, not MO Build.
+  const caseRow = (id, model, build) => ({
+    id, no: 1, location: 'QSMC', feedbackDate: '2026-12-20', facaNo: '',
+    severity: 'Major', model, familyGroup: 'MB14"', dateCode: '2647',
+    build, phase: 'EVT', buildConfig: 'EVT', side: 'RHS & LHS',
+    issueCategory: 'Function', issueItem: 'No spin', ngQty: 1, rtvDate: '',
+    category: 'FA', eightD: { d1d3: 'Open', d4: 'Open', d5: 'Open', d6: 'Open', d7: 'Open', d8: 'Open' },
+    nmbStatus: 'Open', customerStatus: 'Open', remark: '', driveLink: ''
+  });
+  FFM.mount('CustomerFeedbackView', {
+    items: [
+      caseRow('CF-A', 'X4151', 'MO'),
+      caseRow('CF-B', 'X3784', 'NPI'),
+      caseRow('CF-C', 'X4151', 'MP')
+    ],
+    onOpenNew: () => {}, onEdit: () => {}, onDelete: () => {}, onToggle8D: () => {},
+    onUpdateStatus: () => {}, onImportFile: () => {}
+  });
+  await sleep(300);
+  result.portfolioSplit = document.body.textContent.replace(/\s+/g, ' ');
+  result.viewErrors = FFM.errors.slice(0, 2);
+  FFM.unmount();
   return result;
 })()`;
 
-const harness = await buildHarness(['CustomerFeedbackModal']);
+const harness = await buildHarness(['CustomerFeedbackModal', 'CustomerFeedbackView']);
 const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   response.end(harness);
@@ -151,6 +174,8 @@ try {
     assert.deepEqual(result.editErrors, [], 'edit modal renders without errors');
     assert.deepEqual(result.created, { build: 'MO', buildConfig: 'EVT-X' }, 'new feedback saves typed build values');
     assert.deepEqual(result.newErrors, [], 'new feedback modal renders without errors');
+    assert.match(result.portfolioSplit, /NPI:\s*2\s*·\s*MP:\s*1/, 'NPI/MP split follows the model portfolio');
+    assert.deepEqual(result.viewErrors, [], 'feedback view renders without errors');
     console.log('PASS rendered customer feedback build inputs are independent');
   }
 } finally {

@@ -287,6 +287,27 @@ function ScopeFilterSelect({
   );
 }
 
+/**
+ * How many scope controls fit in the single scope row before the More... button.
+ * `fixedWidth` is the Scope toggle and live counters (desktop only); `moreWidth`
+ * is the measured More... button, or a fallback before it is mounted.
+ */
+function fitScopeControlCount(widths, available, fixedWidth, moreWidth) {
+  const gap = 4;
+  const total = widths.reduce((sum, width) => sum + gap + width, fixedWidth);
+  if (total <= available) return widths.length;
+  let used = fixedWidth;
+  let count = 0;
+  for (let index = 0; index < widths.length; index += 1) {
+    const next = used + gap + widths[index];
+    const reserve = index < widths.length - 1 ? gap + moreWidth : 0;
+    if (next + reserve > available) break;
+    used = next;
+    count = index + 1;
+  }
+  return count;
+}
+
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error: error }; }
@@ -719,8 +740,16 @@ function App() {
   const [activeView, setActiveView] = useState('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  // Scope bar: one collapsible filter row, shared by mobile toggle and desktop toggle.
+  // Scope bar: one collapsible single row with overflow controls under More.
   const [scopeFiltersOpen, setScopeFiltersOpen] = useState(false);
+  const [scopeMoreOpen, setScopeMoreOpen] = useState(false);
+  // Control widths measured for the current filters; null until the first measure.
+  const [scopeLayout, setScopeLayout] = useState(null);
+  const scopeRowRef = useRef(null);
+  const scopeFixedRef = useRef(null);
+  const scopeControlRefs = useRef({});
+  const scopeMoreButtonRef = useRef(null);
+  const scopeMoreMenuRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
   // Bumped when the onboarding banner asks the roster panel to reveal its queue; the
   // panel consumes it once the queue has rendered and clears it again.
@@ -5781,6 +5810,234 @@ function App() {
     }
   ];
 
+  useEffect(() => {
+    if (!scopeMoreOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (scopeMoreMenuRef.current && scopeMoreMenuRef.current.contains(event.target)) return;
+      if (scopeMoreButtonRef.current && scopeMoreButtonRef.current.contains(event.target)) return;
+      setScopeMoreOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') setScopeMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [scopeMoreOpen]);
+
+  const scopeControlItems = [
+    {
+      key: 'portfolio',
+      node: (
+        <div className="inline-flex items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('ui.portfolio')}</span>
+          <div className="inline-flex rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
+            {['ALL', 'NPI', 'MP'].map((portfolio) => (
+              <button
+                key={portfolio}
+                type="button"
+                aria-pressed={globalPortfolio === portfolio}
+                onClick={() => handleGlobalPortfolioChange(portfolio)}
+                className={`rounded px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                  globalPortfolio === portfolio
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {portfolio === 'ALL' ? t('ui.all') : portfolio}
+              </button>
+            ))}
+          </div>
+        </div>
+      )
+    },
+    ...scopeFilters.map((filter) => ({
+      key: filter.key,
+      node: (
+        <ScopeFilterSelect
+          label={filter.label}
+          ariaLabel={filter.ariaLabel}
+          value={filter.value}
+          options={filter.options}
+          onChange={filter.onChange}
+          fullWidthOnMobile={Boolean(filter.fullWidthOnMobile)}
+          groupByFamily={Boolean(filter.groupByFamily)}
+        />
+      )
+    })),
+    {
+      key: 'period',
+      node: (
+        <div
+          className={`inline-flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1 shadow-2xs ${
+            globalPeriodFrom || globalPeriodTo
+              ? 'border-blue-300 bg-blue-50 dark:border-blue-700 dark:bg-blue-950/60'
+              : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+          }`}
+          title="Filters production records and the KPIs computed from them"
+        >
+          <span
+            className={`text-[11px] font-semibold ${
+              globalPeriodFrom || globalPeriodTo
+                ? 'text-blue-700 dark:text-blue-300'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Period
+          </span>
+          <input
+            type="date"
+            aria-label="Period from"
+            value={globalPeriodFrom}
+            max={globalPeriodTo || undefined}
+            onChange={(e) => setGlobalPeriodFrom(e.target.value)}
+            className="w-[6.5rem] bg-transparent text-xs font-bold text-slate-900 focus:outline-none dark:text-slate-100"
+          />
+          <span className="text-slate-500 dark:text-slate-400">–</span>
+          <input
+            type="date"
+            aria-label="Period to"
+            value={globalPeriodTo}
+            min={globalPeriodFrom || undefined}
+            onChange={(e) => setGlobalPeriodTo(e.target.value)}
+            className="w-[6.5rem] bg-transparent text-xs font-bold text-slate-900 focus:outline-none dark:text-slate-100"
+          />
+        </div>
+      )
+    },
+    {
+      key: 'presets',
+      node: (
+        <div
+          className={`inline-flex items-center justify-center gap-1 rounded-lg border p-0.5 shadow-2xs ${
+            activeGlobalRangePreset && activeGlobalRangePreset.days
+              ? 'border-blue-300 bg-blue-50 dark:border-blue-700 dark:bg-blue-950/60'
+              : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800'
+          }`}
+          title="Set the global Period from–to in one click"
+          role="group"
+          aria-label="Quick range for the global Period filter"
+        >
+          {GLOBAL_RANGE_PRESETS.map((preset) => {
+            const pressed = activeGlobalRangePreset && activeGlobalRangePreset.key === preset.key;
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                aria-pressed={pressed}
+                onClick={() => handleGlobalRangePreset(preset)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  pressed
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-900'
+                }`}
+              >
+                {preset.key}
+              </button>
+            );
+          })}
+        </div>
+      )
+    },
+    ...(isGlobalFilterActive
+      ? [
+          {
+            key: 'reset',
+            node: (
+              <button
+                type="button"
+                onClick={handleResetGlobalFilters}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{tr('ui.reset')}</span>
+              </button>
+            )
+          }
+        ]
+      : [])
+  ];
+
+  // Widths change with the option labels (language, data) and with the reset button.
+  const scopeContentSignature = [
+    language,
+    globalPortfolio,
+    globalFamily,
+    globalModel,
+    globalPhase,
+    globalSide,
+    globalProcess,
+    isGlobalFilterActive,
+    ...scopeFilters.map((filter) =>
+      filter.options
+        .map((option) => (option && typeof option === 'object' ? `${option.value}:${option.label}` : option))
+        .join(',')
+    )
+  ].join('|');
+  const scopeBreakpoint = window.innerWidth >= 640 ? 'sm' : 'xs';
+  const scopeLayoutCurrent =
+    scopeLayout &&
+    scopeLayout.signature === scopeContentSignature &&
+    scopeLayout.breakpoint === scopeBreakpoint;
+  // Until the widths are measured, show every control so they can be read.
+  const visibleScopeCount = scopeLayoutCurrent ? scopeLayout.count : scopeControlItems.length;
+  const visibleScopeItems = scopeControlItems.slice(0, visibleScopeCount);
+  const hiddenScopeItems = scopeControlItems.slice(visibleScopeCount);
+
+  useEffect(() => {
+    if (!scopeMoreOpen) return;
+    if (scopeFiltersOpen && hiddenScopeItems.length > 0) return;
+    setScopeMoreOpen(false);
+  }, [scopeFiltersOpen, scopeMoreOpen, hiddenScopeItems.length]);
+
+  // Keep the scope bar to one row: measure every control, keep the ones that
+  // fit, and move the rest into the More... menu.
+  useEffect(() => {
+    if (!scopeFiltersOpen) return undefined;
+    const row = scopeRowRef.current;
+    if (!row) return undefined;
+    const breakpoint = window.innerWidth >= 640 ? 'sm' : 'xs';
+    const fitCount = (widths) => {
+      const fixedWidth = scopeFixedRef.current ? scopeFixedRef.current.getBoundingClientRect().width : 0;
+      const moreWidth = scopeMoreButtonRef.current
+        ? scopeMoreButtonRef.current.getBoundingClientRect().width
+        : 84;
+      return fitScopeControlCount(widths, row.clientWidth, fixedWidth, moreWidth);
+    };
+    const current =
+      scopeLayout &&
+      scopeLayout.signature === scopeContentSignature &&
+      scopeLayout.breakpoint === breakpoint &&
+      scopeLayout.widths.length === scopeControlItems.length;
+    if (!current) {
+      // Hidden controls are not mounted, so the row is showing all of them now.
+      const widths = scopeControlItems.map((item) => {
+        const el = scopeControlRefs.current[item.key];
+        return el ? el.getBoundingClientRect().width : 0;
+      });
+      setScopeLayout({ signature: scopeContentSignature, breakpoint, widths, count: fitCount(widths) });
+      return undefined;
+    }
+    const syncCount = () => {
+      setScopeLayout((prev) => {
+        if (!prev || prev.signature !== scopeContentSignature || prev.breakpoint !== breakpoint) return prev;
+        const count = fitCount(prev.widths);
+        return prev.count === count ? prev : { ...prev, count };
+      });
+    };
+    syncCount();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if ((window.innerWidth >= 640 ? 'sm' : 'xs') !== breakpoint) setScopeLayout(null);
+      else syncCount();
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [scopeFiltersOpen, scopeContentSignature, scopeLayout]);
+
   // Gate Sign-Off is a Build Plan & Status tab now, so the dossier workspace is
   // built here once and handed to the tab. The empty-scope guard stays with it.
   // A tab switched off in Settings falls back to the first enabled tab.
@@ -6227,158 +6484,79 @@ function App() {
             </div>
             <div
               id="global-scope-controls"
-              className={`${scopeFiltersOpen ? 'flex' : 'hidden'} sm:flex`}
+              className={`${scopeFiltersOpen ? 'flex' : 'hidden'} relative flex-col sm:flex`}
             >
-            <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:gap-1">
-              <span className="col-span-2 inline-flex w-full items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:hidden">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>{t('shell.scope')}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setScopeFiltersOpen((open) => !open)}
-                aria-expanded={scopeFiltersOpen}
-                aria-controls="global-scope-controls"
-                title={scopeFiltersOpen ? 'Collapse scope filters' : 'Expand scope filters'}
-                className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:inline-flex"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>{t('shell.scope')}</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${scopeFiltersOpen ? 'rotate-180' : ''}`} />
-              </button>
-              <div className="col-span-2 ml-1 flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:col-auto">
-                <span>
-                  <strong className="text-slate-800 dark:text-slate-200">{scopedProjects.length}</strong>{' '}
-                  {t('shell.programsShort')} ·{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">{globalStats.activeLineCount}</strong>{' '}
-                  {t('shell.linesShort')}
-                </span>
-                <span className="hidden text-slate-300 dark:text-slate-300 xl:inline">|</span>
-                <span className="hidden xl:inline">
-                  {t('shell.prodRecords')}{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">{scopedProductionRecords.length}</strong>{' '}
-                  {t('shell.rowsShort')}
-                </span>
+              <div ref={scopeRowRef} className="flex w-full min-w-0 flex-nowrap items-center gap-1">
+                <div ref={scopeFixedRef} className="hidden shrink-0 items-center gap-1 sm:flex">
+                  <button
+                    type="button"
+                    onClick={() => setScopeFiltersOpen((open) => !open)}
+                    aria-expanded={scopeFiltersOpen}
+                    aria-controls="global-scope-controls"
+                    title={scopeFiltersOpen ? 'Collapse scope filters' : 'Expand scope filters'}
+                    className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:inline-flex"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span>{t('shell.scope')}</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${scopeFiltersOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  <div className="ml-1 flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                    <span>
+                      <strong className="text-slate-800 dark:text-slate-200">{scopedProjects.length}</strong>{' '}
+                      {t('shell.programsShort')} ·{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">{globalStats.activeLineCount}</strong>{' '}
+                      {t('shell.linesShort')}
+                    </span>
+                    <span className="hidden text-slate-300 dark:text-slate-300 xl:inline">|</span>
+                    <span className="hidden xl:inline">
+                      {t('shell.prodRecords')}{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">{scopedProductionRecords.length}</strong>{' '}
+                      {t('shell.rowsShort')}
+                    </span>
+                  </div>
+                </div>
+                {scopeFiltersOpen && visibleScopeItems.map((item) => (
+                  <div
+                    key={item.key}
+                    ref={(el) => {
+                      if (el) scopeControlRefs.current[item.key] = el;
+                      else delete scopeControlRefs.current[item.key];
+                    }}
+                    className="shrink-0"
+                  >
+                    {item.node}
+                  </div>
+                ))}
+                {scopeFiltersOpen && hiddenScopeItems.length > 0 && (
+                  <button
+                    ref={scopeMoreButtonRef}
+                    type="button"
+                    onClick={() => setScopeMoreOpen((open) => !open)}
+                    aria-expanded={scopeMoreOpen}
+                    aria-haspopup="menu"
+                    aria-controls="global-scope-more"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <span>{tr('shell.more')}</span>
+                    <ChevronDown className={`w-3 h-3 transition-transform ${scopeMoreOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
               </div>
-              {scopeFiltersOpen && (
-                <>
-              <div className="col-span-2 inline-flex w-full shrink-0 items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:col-auto sm:w-auto sm:justify-start">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('ui.portfolio')}</span>
-                <div className="inline-flex rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
-                  {['ALL', 'NPI', 'MP'].map((portfolio) => (
-                    <button
-                      key={portfolio}
-                      type="button"
-                      aria-pressed={globalPortfolio === portfolio}
-                      onClick={() => handleGlobalPortfolioChange(portfolio)}
-                      className={`rounded px-2 py-0.5 text-[11px] font-bold transition-colors ${
-                        globalPortfolio === portfolio
-                          ? 'bg-blue-600 text-white shadow-2xs'
-                          : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      {portfolio === 'ALL' ? t('ui.all') : portfolio}
-                    </button>
+              {scopeFiltersOpen && scopeMoreOpen && hiddenScopeItems.length > 0 && (
+                <div
+                  ref={scopeMoreMenuRef}
+                  id="global-scope-more"
+                  role="menu"
+                  aria-label={tr('shell.moreFilters')}
+                  className="absolute left-0 top-full z-40 mt-1.5 flex w-[min(92vw,24rem)] max-h-[70vh] flex-col gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+                >
+                  {hiddenScopeItems.map((item) => (
+                    <div key={item.key} role="none" className="flex w-full items-center">
+                      {item.node}
+                    </div>
                   ))}
                 </div>
-              </div>
-
-              {scopeFilters.map((filter) => (
-                <React.Fragment key={filter.key}>
-                  {filter.key !== 'family' && (
-                    <ChevronRight className="hidden 2xl:block w-3.5 h-3.5 text-slate-300 dark:text-slate-600" />
-                  )}
-                  <ScopeFilterSelect
-                    label={filter.label}
-                    ariaLabel={filter.ariaLabel}
-                    value={filter.value}
-                    options={filter.options}
-                    onChange={filter.onChange}
-                    fullWidthOnMobile={Boolean(filter.fullWidthOnMobile)}
-                    groupByFamily={Boolean(filter.groupByFamily)}
-                  />
-                </React.Fragment>
-              ))}
-
-              <div
-                className={`col-span-2 inline-flex w-full shrink-0 items-center justify-between gap-1.5 rounded-lg border px-2 py-1 shadow-2xs sm:col-auto sm:w-auto sm:justify-start ${
-                  globalPeriodFrom || globalPeriodTo
-                    ? 'border-blue-300 bg-blue-50 dark:border-blue-700 dark:bg-blue-950/60'
-                    : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-                }`}
-                title="Filters production records and the KPIs computed from them"
-              >
-                <span
-                  className={`text-[11px] font-semibold ${
-                    globalPeriodFrom || globalPeriodTo
-                      ? 'text-blue-700 dark:text-blue-300'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  Period
-                </span>
-                <input
-                  type="date"
-                  aria-label="Period from"
-                  value={globalPeriodFrom}
-                  max={globalPeriodTo || undefined}
-                  onChange={(e) => setGlobalPeriodFrom(e.target.value)}
-                  className="w-[6.5rem] bg-transparent text-xs font-bold text-slate-900 focus:outline-none dark:text-slate-100"
-                />
-                <span className="text-slate-500 dark:text-slate-400">–</span>
-                <input
-                  type="date"
-                  aria-label="Period to"
-                  value={globalPeriodTo}
-                  min={globalPeriodFrom || undefined}
-                  onChange={(e) => setGlobalPeriodTo(e.target.value)}
-                  className="w-[6.5rem] bg-transparent text-xs font-bold text-slate-900 focus:outline-none dark:text-slate-100"
-                />
-              </div>
-
-              <div
-                className={`col-span-2 inline-flex w-full shrink-0 items-center justify-center gap-1 rounded-lg border p-0.5 shadow-2xs sm:col-auto sm:w-auto ${
-                  activeGlobalRangePreset && activeGlobalRangePreset.days
-                    ? 'border-blue-300 bg-blue-50 dark:border-blue-700 dark:bg-blue-950/60'
-                    : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800'
-                }`}
-                title="Set the global Period from–to in one click"
-                role="group"
-                aria-label="Quick range for the global Period filter"
-              >
-                {GLOBAL_RANGE_PRESETS.map((preset) => {
-                  const pressed = activeGlobalRangePreset && activeGlobalRangePreset.key === preset.key;
-                  return (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      aria-pressed={pressed}
-                      onClick={() => handleGlobalRangePreset(preset)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                        pressed
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-900'
-                      }`}
-                    >
-                      {preset.key}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {isGlobalFilterActive && (
-                <button
-                  type="button"
-                  onClick={handleResetGlobalFilters}
-                  className="col-span-2 inline-flex w-full shrink-0 items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors sm:col-auto sm:w-auto sm:justify-start"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>{tr('ui.reset')}</span>
-                </button>
               )}
-                </>
-              )}
-            </div>
             </div>
           </div>
 

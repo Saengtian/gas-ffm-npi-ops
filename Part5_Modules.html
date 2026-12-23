@@ -1957,8 +1957,9 @@ function CustomerFeedbackView({
       if (c.category === 'Claim') claims += 1;
       else if (c.category === 'FA') faCount += 1;
       else feedbackCount += 1;
-      if (c.build === 'MP') mpCount += 1;
-      else npiCount += 1;
+      // MO Build is free text, so the portfolio split follows the model registry.
+      if (isActiveNpiModel(c.model)) npiCount += 1;
+      else mpCount += 1;
 
       byCategory[c.issueCategory] = (byCategory[c.issueCategory] || 0) + 1;
       byLocation[c.location] = (byLocation[c.location] || 0) + 1;

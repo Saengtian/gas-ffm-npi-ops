@@ -78,14 +78,28 @@ const OVERFLOW_PROBE = `(async () => {
   const row = bar ? bar.firstElementChild : null;
   if (!bar || !row) return { error: 'the scope bar was not rendered', console: FFM.errors.slice(0, 2) };
 
+  const more = bar.querySelector('button[aria-controls="global-scope-more"]');
   const result = {
     innerWidth: window.innerWidth,
     docOverflow: document.documentElement.scrollWidth - window.innerWidth,
     barOverflow: bar.scrollWidth - bar.clientWidth,
     rowOverflow: row.scrollWidth - row.clientWidth,
+    rowHeight: Math.round(row.getBoundingClientRect().height),
+    moreVisible: Boolean(more),
+    moreExpanded: false,
+    moreMenuOpen: false,
+    moreMenuControls: 0,
     filters: bar.querySelectorAll('button[aria-pressed]').length,
     console: FFM.errors.slice(0, 2)
   };
+  if (more) {
+    more.click();
+    await sleep(200);
+    const menu = document.getElementById('global-scope-more');
+    result.moreExpanded = more.getAttribute('aria-expanded') === 'true';
+    result.moreMenuOpen = Boolean(menu && menu.offsetParent !== null);
+    result.moreMenuControls = menu ? menu.querySelectorAll('select, input, button').length : 0;
+  }
   FFM.unmount();
   return result;
 })()`;
@@ -143,6 +157,20 @@ try {
         assert.equal(measured.closedDisplay, 'none', `#global-scope-controls rendered with display:${measured.closedDisplay} after the second click`);
       });
 
+      // The expanded phone bar must also fit after the filter data loads.
+      // This is the case the stale width-cache bug broke.
+      const narrow = await browser.evaluate(OVERFLOW_PROBE);
+      if (narrow?.error) throw new Error(`at 390px: ${narrow.error}`);
+      if (narrow.console?.length) throw new Error(`at 390px console errors: ${narrow.console.join(' | ')}`);
+
+      test('the expanded scope bar does not overflow at 390px', () => {
+        assert.ok(narrow.innerWidth >= 380, `the emulated viewport stayed at ${narrow.innerWidth}px`);
+        assert.ok(narrow.docOverflow <= 0, `the page overflows horizontally by ${narrow.docOverflow}px`);
+        assert.ok(narrow.barOverflow <= 0, `#global-scope-controls overflows by ${narrow.barOverflow}px`);
+        assert.ok(narrow.rowOverflow <= 0, `the scope filter row overflows by ${narrow.rowOverflow}px`);
+        assert.equal(narrow.moreVisible, true, 'narrow widths move overflow controls into More...');
+      });
+
       // At `sm` and up the filter groups must wrap onto another line rather
       // than hiding the overflow behind a horizontal scrollbar.
       for (const width of WIDE_WIDTHS) {
@@ -156,6 +184,11 @@ try {
           assert.ok(wide.docOverflow <= 0, `the page overflows horizontally by ${wide.docOverflow}px`);
           assert.ok(wide.barOverflow <= 0, `#global-scope-controls overflows by ${wide.barOverflow}px`);
           assert.ok(wide.rowOverflow <= 0, `the scope filter row overflows by ${wide.rowOverflow}px`);
+          assert.ok(wide.rowHeight <= 44, `the scope bar wraps to ${wide.rowHeight}px tall`);
+          assert.equal(wide.moreVisible, true, 'narrow widths move overflow controls into More...');
+          assert.equal(wide.moreExpanded, true, 'More... opens its menu');
+          assert.equal(wide.moreMenuOpen, true, 'the More... menu is visible');
+          assert.ok(wide.moreMenuControls > 0, 'the More... menu contains the overflow controls');
           assert.ok(wide.filters > 0, 'the filters did not render when opened');
         });
       }
