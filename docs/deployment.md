@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA` |
-| Version | `@184` (as of 2026-12-21, build `689c55d`) |
+| Version | `@186` (as of 2026-12-23, build `d5307dc`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@186` is release @186: **Per-record change history, single-row scope bar and feedback split**. The scope filters now sit in one row with a More menu. The Customer Feedback NPI/MP split follows the model portfolio. Every save keeps a copy of each changed or deleted record in `_FFM_RECORD_HISTORY` before the state commit (10 copies per record, 5,000 entries in total), with a Change history panel and History actions on record rows to view and restore an old copy. Sign-off records, settings and team members are not restorable. New English, Thai and Japanese text covers the history panel. Deployed from commit `c064808` (clasp created version 185, then the deployment was updated to 186 from the same pushed code; the deployment serves 186, build `d5307dc`, and the pulled-back bundle matches local).
 
 `@184` is release @184: **Deploy tooling doc sync and live deployment ID**. The deployment ID and web URL now point to the current live deployment. `tools/deploy.sh` fails when `docs/deployment.md` disagrees with the live deployment, and writes the new version, build and date into the doc after each deploy. A new report export test checks the 3-page report in English, Thai and Japanese. Deployed from commit `b1a23b7` (clasp created version 183, then the deployment was updated to 184 from the same pushed code; the deployment serves 184, build `689c55d`, and the pulled-back bundle matches local).
 
