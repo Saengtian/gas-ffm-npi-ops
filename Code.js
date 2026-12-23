@@ -2895,11 +2895,18 @@ function listRecordHistory(filters) {
     const recordIdFilter = options.recordId === undefined || options.recordId === null ? '' : String(options.recordId);
     const rawLimit = Number(options.limit);
     const limit = Math.min(Math.max(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : CONFIG.RECORD_HISTORY_LIST_LIMIT, 1), 2000);
-    const sheet = getSpreadsheet_().getSheetByName(CONFIG.RECORD_HISTORY_SHEET);
+    const ss = getSpreadsheet_();
+    let isOwner = false;
+    try {
+      isOwner = isSpreadsheetOwner_(ss, getActiveUserEmail_());
+    } catch (err) {}
+    const sheet = ss.getSheetByName(CONFIG.RECORD_HISTORY_SHEET);
     const result = {
       ok: true,
+      isOwner: isOwner,
       keepPerRecord: CONFIG.RECORD_HISTORY_KEEP_PER_RECORD,
       maxEntries: CONFIG.RECORD_HISTORY_MAX_ENTRIES,
+      stats: { entries: 0, rows: 0 },
       entries: []
     };
     if (!sheet || sheet.getLastRow() < 2) return result;
@@ -2916,6 +2923,7 @@ function listRecordHistory(filters) {
       meta.order = index;
       entries.push(meta);
     });
+    result.stats = { entries: Object.keys(seen).length, rows: count };
     entries.sort(function(a, b) { return (b.revision - a.revision) || (b.order - a.order); });
     result.entries = entries.slice(0, limit).map(function(entry) {
       return {
@@ -2935,8 +2943,10 @@ function listRecordHistory(filters) {
     return {
       ok: false,
       error: (err && err.message) ? err.message : String(err || 'the change history could not be read'),
+      isOwner: false,
       keepPerRecord: CONFIG.RECORD_HISTORY_KEEP_PER_RECORD,
       maxEntries: CONFIG.RECORD_HISTORY_MAX_ENTRIES,
+      stats: { entries: 0, rows: 0 },
       entries: []
     };
   }
@@ -2970,6 +2980,58 @@ function loadRecordHistoryEntry(historyId) {
     return { ok: true, entry: entry, record: parsed.value };
   } catch (err) {
     return { ok: false, error: (err && err.message) ? err.message : String(err || 'the history copy could not be read') };
+  }
+}
+
+/**
+ * Owner-only cleanup: deletes every saved record copy, keeping the header row.
+ * Takes the same script lock as a save, so a save cannot append while rows are
+ * being deleted. Counts the copies before deleting them for the toast.
+ */
+function clearRecordHistory() {
+  try {
+    const ss = getSpreadsheet_();
+    if (!isSpreadsheetOwner_(ss, getActiveUserEmail_())) {
+      return {
+        ok: false,
+        error: 'Only the spreadsheet owner can clear the change history.',
+        stats: { entries: 0, rows: 0 }
+      };
+    }
+    const sheet = ss.getSheetByName(CONFIG.RECORD_HISTORY_SHEET);
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
+      return {
+        ok: false,
+        error: 'Another user is currently saving to the Google Sheet. Please retry in a few seconds.'
+      };
+    }
+    try {
+      if (!sheet || sheet.getLastRow() < 2) {
+        return { ok: true, removedEntries: 0, stats: { entries: 0, rows: 0 } };
+      }
+      const count = sheet.getLastRow() - 1;
+      const values = sheet.getRange(2, 1, count, 1).getValues();
+      const seen = {};
+      values.forEach(function(row) {
+        const id = String(row[0] || '').trim();
+        if (id) seen[id] = true;
+      });
+      const removedEntries = Object.keys(seen).length;
+      if (typeof sheet.deleteRows === 'function') {
+        sheet.deleteRows(2, count);
+      } else {
+        for (let r = count + 1; r >= 2; r--) sheet.deleteRow(r);
+      }
+      return { ok: true, removedEntries: removedEntries, stats: { entries: 0, rows: 0 } };
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      error: (err && err.message) ? err.message : String(err || 'the change history could not be cleared')
+    };
   }
 }
 

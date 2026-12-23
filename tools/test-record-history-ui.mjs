@@ -27,7 +27,7 @@ const helperStart = part1.indexOf('const RECORD_HISTORY_TYPES =');
 const helperEnd = part1.indexOf('function triggerCsvDownload(');
 assert.ok(helperStart >= 0 && helperEnd > helperStart, 'restore helper found in Part1_Data.html');
 const ui = new Function(
-  `${part1.slice(helperStart, helperEnd)}\nreturn { RECORD_HISTORY_TYPES, mergeRestoredRecord };`
+  `${part1.slice(helperStart, helperEnd)}\nreturn { RECORD_HISTORY_TYPES, mergeRestoredRecord, findRestoredRecord, recordHistoryCompareFields, recordHistoryValueText };`
 )();
 
 const serverSlices = new Function(
@@ -85,6 +85,65 @@ check('restoring into an empty or missing slice adds the record', () => {
   assert.deepEqual(next.tasks, [{ id: 'TSK-7', title: 'Build' }]);
 });
 
+check('current record lookup finds a record by trimmed id and returns null when deleted', () => {
+  const payload = { masterSpecs: [{ id: 'SPEC-1', name: 'Length' }], gateRecords: { P1: {} } };
+  assert.equal(ui.findRestoredRecord(payload, 'masterSpecs', ' SPEC-1 '), payload.masterSpecs[0]);
+  assert.equal(ui.findRestoredRecord(payload, 'masterSpecs', 'SPEC-9'), null);
+  assert.equal(ui.findRestoredRecord(payload, 'gateRecords', 'P1'), null, 'unsupported types are not searched');
+  assert.equal(ui.findRestoredRecord(null, 'masterSpecs', 'SPEC-1'), null);
+});
+
+check('comparison lists changed fields with current and old values', () => {
+  const current = { id: 'SPEC-1', name: 'Length v2', usl: 12, note: { a: 1 }, extra: '' };
+  const old = { id: 'SPEC-1', name: 'Length', usl: 10.5, note: { a: 2 }, removed: true };
+  const rows = ui.recordHistoryCompareFields(current, old);
+  assert.deepEqual(rows.map((row) => row.field), ['extra', 'name', 'note', 'removed', 'usl']);
+  const byField = Object.fromEntries(rows.map((row) => [row.field, row]));
+  assert.equal(byField.name.current, 'Length v2');
+  assert.equal(byField.name.old, 'Length');
+  assert.equal(byField.usl.current, '12');
+  assert.equal(byField.usl.old, '10.5');
+  assert.equal(byField.note.current, '{"a":1}');
+  assert.equal(byField.note.old, '{"a":2}');
+  assert.equal(byField.removed.current, '\u2014');
+  assert.equal(byField.removed.old, 'true');
+  assert.equal(byField.extra.current, '\u2014');
+  assert.equal(byField.extra.old, '\u2014');
+  assert.deepEqual(ui.recordHistoryCompareFields({ id: '1', a: 1 }, { id: '1', a: 1 }), [], 'same record shows no changed fields');
+  assert.deepEqual(
+    ui.recordHistoryCompareFields({ id: '1', detail: { a: 1, b: { c: 2, d: 3 } } }, { id: '1', detail: { b: { d: 3, c: 2 }, a: 1 } }),
+    [],
+    'nested key order alone is not a change'
+  );
+  assert.equal(
+    ui.recordHistoryCompareFields({ id: '1', list: [1, 2] }, { id: '1', list: [2, 1] }).length,
+    1,
+    'array order still counts as a change'
+  );
+  assert.deepEqual(
+    ui.recordHistoryCompareFields(null, { id: 'CF-1', issueItem: 'Noise' }).map((row) => row.field),
+    ['id', 'issueItem'],
+    'a deleted record lists every old field'
+  );
+  const many = {};
+  for (let i = 0; i < 50; i++) many[`k${i}`] = i;
+  assert.equal(ui.recordHistoryCompareFields({}, many).length, 40, 'long records are capped');
+});
+
+check('new history text exists in all three languages', () => {
+  const keys = [
+    'history.notCovered', 'history.storage', 'history.compareTitle', 'history.compareField',
+    'history.compareCurrent', 'history.compareOld', 'history.compareMissing', 'history.compareSame',
+    'history.clear', 'history.clearConfirm', 'history.clearYes', 'history.clearing',
+    'history.cleared', 'history.clearFailed'
+  ];
+  for (const key of keys) {
+    for (const lang of ['en', 'th', 'ja']) {
+      assert.ok(table[lang][key], `${lang} is missing ${key}`);
+    }
+  }
+});
+
 check('a bad copy or an unsupported record type is refused', () => {
   assert.equal(ui.mergeRestoredRecord({}, 'gateRecords', { id: 'P1' }), null, 'sign-off data is not restorable');
   assert.equal(ui.mergeRestoredRecord({}, 'settings', { theme: 'dark' }), null, 'settings are not restorable');
@@ -119,6 +178,25 @@ check('row History buttons are present in the record lists and dialogs', () => {
   assert.ok((part4.match(/<RecordHistoryButton/g) || []).length >= 1, 'master processes');
   assert.match(part4, /function CpkReadingModal\([^\n]*onHistory/);
   assert.match(part4, /function TaskDetailDrawer\([^\n]*onHistory/);
+});
+
+check('the panel compares old and current fields and offers owner-only clear', () => {
+  assert.match(part5, /recordHistoryCompareFields\(currentRecord, record\)/);
+  assert.match(part5, /data-history-compare/);
+  assert.match(part5, /history\.compareMissing/);
+  assert.match(part5, /history\.notCovered/);
+  assert.match(part5, /history\.clearConfirm/);
+  assert.match(part5, /isOwner && stats && stats\.entries > 0/);
+  assert.match(part2, /findRestoredRecord\(buildWorkspacePayload\(\), recordHistory\.selectedMeta\.slice, recordHistory\.selectedMeta\.recordId\)/);
+  assert.match(part2, /\.clearRecordHistory\(\)/);
+  assert.match(part2, /isOwner: res\?\.isOwner === true/);
+  const clearStart = code.indexOf('function clearRecordHistory()');
+  const clearEnd = code.indexOf('\n}\n', clearStart);
+  const clear = code.slice(clearStart, clearEnd);
+  assert.ok(clearStart > 0, 'clearRecordHistory is on the server');
+  assert.match(clear, /isSpreadsheetOwner_\(ss, getActiveUserEmail_\(\)\)/);
+  assert.match(clear, /LockService\.getScriptLock\(\)/);
+  assert.match(clear, /sheet\.deleteRows\(2, count\)/);
 });
 
 check('the server protects the record history tab and writes it before the state', () => {

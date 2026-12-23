@@ -44,8 +44,12 @@ const PROBE = `(async () => {
 
   // 1. List renders newest first with updated and deleted labels.
   const selected = [];
+  const clearCalls = [];
   FFM.mount('RecordHistoryPanel', {
     entries,
+    stats: { entries: 3, rows: 4 },
+    isOwner: true,
+    onClear: () => clearCalls.push(1),
     onSelect: (id) => selected.push(id),
     onClose: () => {},
     onShowAll: () => {}
@@ -57,6 +61,19 @@ const PROBE = `(async () => {
   result.firstEntry = texts[0] || '';
   result.secondEntry = texts[1] || '';
   result.hasLimits = /Keeps the last 10 copies per record, up to 5000 entries in total/.test(document.body.innerText);
+  result.notCovered = /Sign-off records, settings, the team roster/.test(document.body.innerText);
+  result.hasStorage = /Sheet: 3 record copies in 4 rows/.test(document.body.innerText);
+  const clearBtn = buttonByText('Clear history');
+  result.hasClearButton = Boolean(clearBtn);
+  if (clearBtn) clearBtn.click();
+  await sleep(100);
+  result.clearConfirmShown = /Delete all 3 saved record copies/.test(document.body.innerText);
+  result.clearBeforeConfirm = clearCalls.length;
+  const clearYesBtn = buttonByText('Yes, clear all copies');
+  result.hasClearYes = Boolean(clearYesBtn);
+  if (clearYesBtn) clearYesBtn.click();
+  await sleep(100);
+  result.clearCalls = clearCalls.slice();
   entryButtons()[0].click();
   await sleep(80);
   result.selected = selected.slice();
@@ -69,6 +86,7 @@ const PROBE = `(async () => {
     selected: 'RH-5-masterSpecs-SPEC-1',
     selectedMeta: entries[0],
     record: { id: 'SPEC-1', name: 'Length', lsl: 9.5, usl: 10.5 },
+    currentRecord: { id: 'SPEC-1', name: 'Length', lsl: 9.5, usl: 12 },
     onSelect: () => {},
     onRestore: (id) => restored.push(id),
     onClose: () => {}
@@ -78,6 +96,8 @@ const PROBE = `(async () => {
   result.previewJson = pre ? pre.textContent.replace(/\\s+/g, ' ') : '';
   result.hasCopyHeading = /Old copy before Rev #5/.test(document.body.innerText);
   result.changedLine = /Changed: usl, lsl/.test(document.body.innerText);
+  result.compareTitle = /Old copy vs current record/.test(document.body.innerText);
+  result.compareRows = [...document.querySelectorAll('[data-history-compare] tbody tr')].map((row) => [...row.cells].map((cell) => cell.textContent.trim()));
   const restoreBtn = buttonByText('Restore this copy');
   result.hasRestoreButton = Boolean(restoreBtn);
   if (restoreBtn) restoreBtn.click();
@@ -89,6 +109,22 @@ const PROBE = `(async () => {
   if (yesBtn) yesBtn.click();
   await sleep(100);
   result.restored = restored.slice();
+  FFM.unmount();
+
+  // 2b. A deleted record compares as missing now and lists every old field.
+  FFM.mount('RecordHistoryPanel', {
+    entries,
+    selected: 'RH-4-customerFeedback-CF-2',
+    selectedMeta: entries[1],
+    record: { id: 'CF-2', model: 'X4151', issueItem: 'Noise' },
+    currentRecord: null,
+    onSelect: () => {},
+    onRestore: () => {},
+    onClose: () => {}
+  });
+  await sleep(200);
+  result.deletedNote = /This record is deleted now/.test(document.body.innerText);
+  result.deletedCompareFields = [...document.querySelectorAll('[data-history-compare] tbody tr')].map((row) => row.cells[0].textContent.trim());
   FFM.unmount();
 
   // 3. A blocked sync disables restore and shows the reason.
@@ -109,6 +145,7 @@ const PROBE = `(async () => {
   // 4. Filters narrow the list by type, action and search text.
   FFM.mount('RecordHistoryPanel', { entries, onSelect: () => {}, onClose: () => {} });
   await sleep(250);
+  result.nonOwnerNoClear = !buttonByText('Clear history');
   setSelect(document.querySelector('select[aria-label="Record type"]'), 'products');
   await sleep(120);
   result.typeFiltered = entryButtons().map((button) => button.innerText.replace(/\\s+/g, ' '));
@@ -175,6 +212,14 @@ try {
     assert.ok(!result.error, result.error || 'probe failed');
     assert.equal(result.intro, true, 'panel explains that each save keeps an old copy');
     assert.equal(result.hasLimits, true, 'panel states the agreed limits');
+    assert.equal(result.notCovered, true, 'panel states which items are not covered');
+    assert.equal(result.hasStorage, true, 'panel shows the sheet copy count');
+    assert.equal(result.hasClearButton, true, 'the owner sees the clear button');
+    assert.equal(result.clearConfirmShown, true, 'clearing asks for confirmation');
+    assert.equal(result.clearBeforeConfirm, 0, 'nothing is cleared before confirmation');
+    assert.equal(result.hasClearYes, true, 'the clear confirm button is shown');
+    assert.deepEqual(result.clearCalls, [1], 'confirmation asks the app to clear history');
+    assert.equal(result.nonOwnerNoClear, true, 'a non-owner does not see the clear button');
     assert.equal(result.entryCount, 3, 'all history entries are listed');
     assert.match(result.firstEntry, /Length/, 'newest entry is first');
     assert.match(result.firstEntry, /Updated/, 'an updated copy is marked Updated');
@@ -187,6 +232,10 @@ try {
     assert.match(result.previewJson, /"usl": 10.5/);
     assert.equal(result.hasCopyHeading, true, 'preview names the revision the copy came from');
     assert.equal(result.changedLine, true, 'preview lists the changed fields');
+    assert.equal(result.compareTitle, true, 'preview compares the old copy with the current record');
+    assert.deepEqual(result.compareRows, [['usl', '12', '10.5']], 'changed field shows current then old value');
+    assert.equal(result.deletedNote, true, 'a deleted record says it is missing now');
+    assert.deepEqual(result.deletedCompareFields, ['id', 'issueItem', 'model'], 'all old fields are listed for a deleted record');
     assert.equal(result.hasRestoreButton, true, 'restore button is shown');
     assert.equal(result.confirmShown, true, 'restore asks for confirmation');
     assert.equal(result.restoredBeforeConfirm, 0, 'nothing is restored before confirmation');

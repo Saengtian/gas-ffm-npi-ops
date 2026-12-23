@@ -1477,6 +1477,9 @@ function App() {
       error: null,
       keepPerRecord: 10,
       maxEntries: 5000,
+      stats: null,
+      isOwner: false,
+      clearing: false,
       entries: [],
       selected: null,
       selectedMeta: null,
@@ -1494,6 +1497,8 @@ function App() {
                 loading: false,
                 keepPerRecord: Number(res?.keepPerRecord) || 10,
                 maxEntries: Number(res?.maxEntries) || 5000,
+                stats: res && res.stats ? res.stats : null,
+                isOwner: res?.isOwner === true,
                 entries: Array.isArray(res?.entries) ? res.entries : [],
                 error: res && res.ok === false ? res.error || t('history.readError') : null
               }
@@ -1550,6 +1555,46 @@ function App() {
         );
       })
       .loadRecordHistoryEntry(historyId);
+  };
+
+  const clearRecordHistoryEntries = () => {
+    if (!recordHistory || recordHistory.clearing) return;
+    const requestId = recordHistoryRequestRef.current;
+    setRecordHistory((prev) => (prev ? { ...prev, clearing: true } : prev));
+    window.google.script.run
+      .withSuccessHandler((res) => {
+        if (recordHistoryRequestRef.current !== requestId) return;
+        if (!res || res.ok === false) {
+          setRecordHistory((prev) => (prev ? { ...prev, clearing: false } : prev));
+          showToast((res && res.error) || toastText('history.clearFailed'), 'error');
+          return;
+        }
+        const removed = Number(res.removedEntries) || 0;
+        setRecordHistory((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                clearing: false,
+                entries: [],
+                selected: null,
+                selectedMeta: null,
+                record: null,
+                entryLoading: false,
+                entryError: null,
+                error: null,
+                stats: res.stats || { entries: 0, rows: 0 }
+              }
+            : prev
+        );
+        showToast(toastText('history.cleared', { count: removed }), 'success');
+      })
+      .withFailureHandler((err) => {
+        if (recordHistoryRequestRef.current !== requestId) return;
+        setRecordHistory((prev) => (prev ? { ...prev, clearing: false } : prev));
+        showToast((err && err.message) ? err.message : toastText('history.clearFailed'), 'error');
+      })
+      .clearRecordHistory();
   };
 
   const restoreRecordHistoryEntry = () => {
@@ -7642,6 +7687,14 @@ function App() {
           selected={recordHistory.selected}
           selectedMeta={recordHistory.selectedMeta}
           record={recordHistory.record}
+          currentRecord={
+            recordHistory.selectedMeta
+              ? findRestoredRecord(buildWorkspacePayload(), recordHistory.selectedMeta.slice, recordHistory.selectedMeta.recordId)
+              : null
+          }
+          stats={recordHistory.stats}
+          isOwner={recordHistory.isOwner === true}
+          clearing={recordHistory.clearing === true}
           entryLoading={recordHistory.entryLoading}
           entryError={recordHistory.entryError}
           blockedReason={
@@ -7652,6 +7705,7 @@ function App() {
           onSelect={selectRecordHistoryEntry}
           onRestore={restoreRecordHistoryEntry}
           onShowAll={() => openRecordHistory()}
+          onClear={clearRecordHistoryEntries}
           onClose={closeRecordHistory}
         />
       )}

@@ -33,7 +33,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 ### แถบด้านบน (Header)
 - `New Task`, `New Program` — สร้างรายการใหม่
 - ปุ่มสลับโหมดสีสว่าง/มืด (theme จำต่อ browser)
-- ปุ่มซิงก์: **Save now to Google Sheet**, **Reload latest data from Google Sheet**, **State history**
+- ปุ่มซิงก์: **Save now to Google Sheet**, **Reload latest data from Google Sheet**, **State history**, **Change history**
 
 ### ตัวกรองขอบเขต (Scope filters)
 ใช้กับเกือบทุกหน้า: `Portfolio` (All / NPI / MP), `Family`, `Model`, `Phase`, `Side`, `Process` และ `Reset` ควรตั้งขอบเขตก่อนอ่านตัวเลขหรือรายงานเสมอ
@@ -47,6 +47,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 - **Save conflict:** ถ้ามีคนอื่นบันทึกก่อน แอปจะบันทึกข้อมูลที่แก้ใน browser นี้ทับอีกฉบับโดยอัตโนมัติ (ไม่มีหน้าต่างให้เลือก) และแจ้ง revision ใหม่เมื่อบันทึกสำเร็จ
 - **Reload:** โหลดข้อมูลล่าสุดจาก Sheet **และทิ้งการแก้ไขที่ยังไม่บันทึก** ใช้ด้วยความระวัง
 - **State history:** เก็บ revision ก่อนหน้าได้ 5 revision เลือก revision เพื่อดูตัวอย่าง กด restore จะบันทึกกลับเป็น revision ใหม่โดยยังเก็บของเดิมไว้
+- **Change history:** ทุกครั้งที่บันทึก ระบบจะเก็บสำเนาของรายการก่อนถูกแก้ไขหรือลบ เก็บได้ 10 สำเนาต่อรายการ รวมสูงสุด 5,000 รายการ เปิดได้จากปุ่ม **History** ท้ายแถวรายการ ปุ่ม **Change history** บน header หรือ **Open change history** ใน Settings หน้าต่างจะเทียบสำเนาเดิมกับรายการปัจจุบันทีละฟิลด์ก่อนยืนยัน **Restore this copy** การกู้คืนเป็นการบันทึกปกติ สำเนาปัจจุบันจึงถูกเก็บไว้และย้อนกลับได้ ครอบคลุม Programs, Tasks, Products, Master processes, Master specs, Production records, Cpk records, Cost initiatives, Customer feedback และ Internal FACA ส่วน sign-off records, settings, team roster และข้อมูลสนับสนุน (holidays, Gantt data) ไม่ได้เก็บใน Change history เจ้าของสเปรดชีตเห็นจำนวนสำเนาในชีตและกด **Clear history** เพื่อล้างสำเนาทั้งหมดได้
 - **Backup / Copy / Restore:** ปุ่มใน sidebar ดาวน์โหลด JSON (`FFM_NPI_Ops_Backup_<date>.json`), คัดลอก JSON ที่มี revision กำกับ, หรือกู้คืนจากไฟล์ ก่อน restore แอปจะเขียน snapshot ลง Drive ก่อนเสมอ
 - **Daily backup:** ระบบสำรองอัตโนมัติเวลา 01:30 ลงโฟลเดอร์ Drive **“FFM NPI Ops State Backups”** เก็บ 30 ไฟล์รายวันและ 10 pre-restore snapshot
 - **Mirror tabs:** สร้างใหม่เมื่อบันทึกแบบ manual หรือกด refresh เท่านั้น ไม่สร้างบน autosave เลข revision และเวลาที่ rebuild ล่าสุดแสดงในเมนูของ Sheet
@@ -220,7 +221,7 @@ KPI หลักพร้อมเป้าหมาย: `First Pass Yield (FPY)
 - ข้อมูลระบบ: Web app, Version, Build, Data source, **Signed in as**, Sheet revision, Last saved
 - `Scope defaults` — `All portfolios / NPI only / MP only` จะมีผล session ถัดไป
 - `Gate approval matrix` — สองช่องสำหรับ roster ของแต่ละ gate ปล่อยว่างเพื่อใช้ค่าเริ่มต้น Engineering Manager + QA Manager; การเปลี่ยนจะแก้เฉพาะช่องที่ยังไม่เซ็น
-- `Data & maintenance` — `Save now`, `Reload` (ทิ้งการแก้ไขที่ยังไม่บันทึก), `Open history`
+- `Data & maintenance` — `Save now`, `Reload` (ทิ้งการแก้ไขที่ยังไม่บันทึก), `Open history`, `Open change history`
 - `Theme` — `Switch to light/dark`
 
 ถ้าไม่ใช่ owner ของสเปรดชีต จะเห็นข้อความ **“Read-only: these settings are shared by everyone…”**
@@ -257,7 +258,7 @@ KPI หลักพร้อมเป้าหมาย: `First Pass Yield (FPY)
 - `Protect Managed Tabs (owner)`
 - `Daily State Backup` → `Install / repair the daily trigger`, `Back up now`, `Backup status`
 
-แท็บ `_FFM_STATE_STORE`, `AuditLog`, `SignOffLog` เป็นของแอป อย่าแก้ด้วยมือ (มี warning protection) แท็บ mirror ถูก rebuild จาก state จริง
+แท็บ `_FFM_STATE_STORE`, `_FFM_RECORD_HISTORY`, `AuditLog`, `SignOffLog` เป็นของแอป อย่าแก้ด้วยมือ (มี warning protection) แท็บ mirror ถูก rebuild จาก state จริง
 
 ---
 

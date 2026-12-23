@@ -14,7 +14,7 @@ const api = new Function(src + '\nreturn {' +
   'STATE_STORE_HEADERS, GATE_LEDGER_LABELS,' +
   'recordHistoryEntries_, recordHistoryRows_, recordHistoryLabel_,' +
   'recordHistoryChangedFields_, pruneRecordHistory_, appendRecordHistory_,' +
-  'listRecordHistory, loadRecordHistoryEntry, previousSlice_, safeSheetRow_,' +
+  'listRecordHistory, loadRecordHistoryEntry, clearRecordHistory, previousSlice_, safeSheetRow_,' +
   'errorMessage_, parseChunkGroup_' +
   '};')();
 
@@ -85,9 +85,10 @@ class FakeSheet {
   }
 }
 
-function fakeSpreadsheetWith(sheet) {
+function fakeSpreadsheetWith(sheet, owner = 'boss@minebea.co.th') {
   const sheets = { [sheet.name]: sheet };
   return {
+    getOwner() { return owner ? { getEmail: () => owner } : null; },
     getSheetByName(name) { return sheets[name] || null; },
     insertSheet(name) {
       const created = new FakeSheet(name);
@@ -247,6 +248,16 @@ test('rows split a large old record into chunks that reassemble exactly', () => 
 const sheet = new FakeSheet(api.CONFIG.RECORD_HISTORY_SHEET);
 const ss = fakeSpreadsheetWith(sheet);
 globalThis.SpreadsheetApp = { openById: () => ss };
+let activeEmail = 'boss@minebea.co.th';
+let lockFree = true;
+let lockReleases = 0;
+globalThis.Session = { getActiveUser: () => ({ getEmail: () => activeEmail }) };
+globalThis.LockService = {
+  getScriptLock: () => ({
+    tryLock: () => lockFree,
+    releaseLock: () => { lockReleases += 1; }
+  })
+};
 
 function appendChanges(previous, next, revision) {
   const entries = api.recordHistoryEntries_(previous, next, meta(revision));
@@ -276,8 +287,10 @@ test('append writes the header once and list returns newest first', () => {
 
   const all = api.listRecordHistory({});
   assert.equal(all.ok, true);
+  assert.equal(all.isOwner, true);
   assert.equal(all.keepPerRecord, 10);
   assert.equal(all.maxEntries, 5000);
+  assert.deepEqual(all.stats, { entries: 3, rows: 3 });
   assert.deepEqual(all.entries.map((entry) => entry.revision), [3, 2, 1]);
   assert.equal(all.entries[1].action, 'deleted');
   assert.deepEqual(all.entries[2].changedFields, ['name']);
@@ -440,6 +453,65 @@ test('prune deletes every chunk row of a dropped copy', () => {
     }
   } finally {
     api.CONFIG.CHUNK_SIZE = originalChunk;
+  }
+});
+
+test('only the owner can clear the change history and clearing keeps the header', () => {
+  const clearSheet = new FakeSheet(api.CONFIG.RECORD_HISTORY_SHEET);
+  const clearSs = fakeSpreadsheetWith(clearSheet, 'boss@minebea.co.th');
+  api.appendRecordHistory_(clearSs, api.recordHistoryEntries_(
+    { masterSpecs: [{ id: 'SPEC-C1', name: 'Length', model: 'X4151' }], products: [{ id: 'PROD-C1', model: 'X4152' }] },
+    { masterSpecs: [], products: [{ id: 'PROD-C1', model: 'X4152' }] },
+    meta(20)
+  ));
+  api.appendRecordHistory_(clearSs, api.recordHistoryEntries_(
+    { masterSpecs: [{ id: 'SPEC-C2', name: 'Width' }, { id: 'SPEC-C3', name: 'Height' }] },
+    { masterSpecs: [] },
+    meta(21)
+  ));
+  globalThis.SpreadsheetApp = { openById: () => clearSs };
+  const previousEmail = activeEmail;
+  try {
+    const before = api.listRecordHistory({});
+    assert.equal(before.isOwner, true);
+    assert.deepEqual(before.stats, { entries: 3, rows: 3 });
+
+    activeEmail = 'eng@minebea.co.th';
+    assert.equal(api.listRecordHistory({}).isOwner, false, 'a non-owner sees no clear control');
+    const refused = api.clearRecordHistory();
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /Only the spreadsheet owner/);
+    assert.equal(clearSheet.rows.length - 1, 3, 'a non-owner cannot delete rows');
+
+    activeEmail = previousEmail;
+    lockFree = false;
+    const busy = api.clearRecordHistory();
+    assert.equal(busy.ok, false);
+    assert.match(busy.error, /retry/i);
+    assert.equal(clearSheet.rows.length - 1, 3, 'a busy lock leaves the rows intact');
+
+    lockFree = true;
+    const releasesBefore = lockReleases;
+    const cleared = api.clearRecordHistory();
+    assert.equal(cleared.ok, true);
+    assert.equal(cleared.removedEntries, 3);
+    assert.deepEqual(cleared.stats, { entries: 0, rows: 0 });
+    assert.ok(lockReleases > releasesBefore, 'the script lock is released');
+    assert.deepEqual(clearSheet.rows, [api.RECORD_HISTORY_HEADERS], 'the header row stays');
+
+    const after = api.listRecordHistory({});
+    assert.equal(after.ok, true);
+    assert.deepEqual(after.stats, { entries: 0, rows: 0 });
+    assert.equal(after.entries.length, 0);
+
+    const again = api.clearRecordHistory();
+    assert.equal(again.ok, true, 'clearing an empty tab succeeds');
+    assert.equal(again.removedEntries, 0);
+    assert.deepEqual(again.stats, { entries: 0, rows: 0 });
+  } finally {
+    activeEmail = previousEmail;
+    lockFree = true;
+    globalThis.SpreadsheetApp = { openById: () => ss };
   }
 });
 

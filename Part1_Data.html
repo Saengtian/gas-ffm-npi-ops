@@ -10166,6 +10166,48 @@ function mergeRestoredRecord(payload, slice, record) {
   return { ...base, [slice]: list };
 }
 
+/** The current record with this id, or null when it is deleted or not in a covered list. */
+function findRestoredRecord(payload, slice, recordId) {
+  if (!RECORD_HISTORY_TYPES.includes(slice)) return null;
+  const id = recordId === undefined || recordId === null ? '' : String(recordId).trim();
+  if (!id) return null;
+  const list = payload && Array.isArray(payload[slice]) ? payload[slice] : [];
+  const match = list.find((item) => item && String(item.id).trim() === id);
+  return match || null;
+}
+
+/** Text for one value in the old-copy comparison table. */
+function recordHistoryValueText(value) {
+  if (value === undefined || value === null || value === '') return '\u2014';
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value); } catch (err) { return String(value); }
+  }
+  return String(value);
+}
+
+/** Stable text for nested values, so key order alone is not a field change. */
+function recordHistoryCanonicalText(value) {
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(recordHistoryCanonicalText).join(',') + ']';
+  return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + recordHistoryCanonicalText(value[key])).join(',') + '}';
+}
+
+/** Top-level fields that differ between the current record and an old copy. */
+function recordHistoryCompareFields(currentRecord, oldRecord, limit = 40) {
+  const left = currentRecord && typeof currentRecord === 'object' ? currentRecord : {};
+  const right = oldRecord && typeof oldRecord === 'object' ? oldRecord : {};
+  const keys = Array.from(new Set([...Object.keys(left), ...Object.keys(right)])).sort();
+  const fields = [];
+  for (const key of keys) {
+    if (recordHistoryCanonicalText(left[key]) === recordHistoryCanonicalText(right[key])) continue;
+    fields.push({ field: key, current: recordHistoryValueText(left[key]), old: recordHistoryValueText(right[key]) });
+    if (fields.length >= limit) break;
+  }
+  return fields;
+}
+
 function triggerCsvDownload(filename, csv) {
   // UTF-8 BOM so Excel shows Thai text and the ฿ sign instead of mojibake.
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -14353,6 +14395,20 @@ const LANGUAGE_MESSAGES = {
     'history.blocked': 'Wait for the current sync to finish.',
     'history.notAvailable': 'Change history is available once the app is deployed to Google Sheets.',
     'history.limits': 'Keeps the last {perRecord} copies per record, up to {max} entries in total.',
+    'history.notCovered': 'Sign-off records, settings, the team roster and support data (holidays, Gantt data) are not kept here.',
+    'history.storage': 'Sheet: {entries} record copies in {rows} rows.',
+    'history.compareTitle': 'Old copy vs current record',
+    'history.compareField': 'Field',
+    'history.compareCurrent': 'Current',
+    'history.compareOld': 'Old copy',
+    'history.compareMissing': 'This record is deleted now. Restoring adds it back.',
+    'history.compareSame': 'This old copy matches the current record.',
+    'history.clear': 'Clear history',
+    'history.clearConfirm': 'Delete all {count} saved record copies? This cannot be undone.',
+    'history.clearYes': 'Yes, clear all copies',
+    'history.clearing': 'Clearing history\u2026',
+    'history.cleared': 'Cleared {count} record copies from the change history.',
+    'history.clearFailed': 'The change history could not be cleared.',
     'history.slice.projects': 'Programs',
     'history.slice.tasks': 'Tasks',
     'history.slice.products': 'Products',
@@ -15887,6 +15943,20 @@ const LANGUAGE_MESSAGES = {
     'history.blocked': 'รอให้การซิงก์ปัจจุบันเสร็จก่อน',
     'history.notAvailable': 'ประวัติการเปลี่ยนแปลงใช้ได้เมื่อแอปถูก deploy ไปยัง Google Sheets แล้ว',
     'history.limits': 'เก็บสำเนาล่าสุด {perRecord} รายการต่อหนึ่งรายการ รวมสูงสุด {max} รายการ',
+    'history.notCovered': 'ประวัติการเซ็น gate การตั้งค่า รายชื่อทีม และข้อมูลสนับสนุน (วันหยุด ข้อมูล Gantt) ไม่ได้เก็บที่นี่',
+    'history.storage': 'ชีตเก็บสำเนารายการ {entries} รายการ ใน {rows} แถว',
+    'history.compareTitle': 'สำเนาเดิมเทียบกับรายการปัจจุบัน',
+    'history.compareField': 'ฟิลด์',
+    'history.compareCurrent': 'ปัจจุบัน',
+    'history.compareOld': 'สำเนาเดิม',
+    'history.compareMissing': 'รายการนี้ถูกลบแล้ว การกู้คืนจะเพิ่มกลับเข้าไป',
+    'history.compareSame': 'สำเนาเดิมตรงกับรายการปัจจุบัน',
+    'history.clear': 'ล้างประวัติ',
+    'history.clearConfirm': 'ลบสำเนารายการที่บันทึกไว้ทั้งหมด {count} รายการใช่ไหม การลบนี้ย้อนกลับไม่ได้',
+    'history.clearYes': 'ใช่ ล้างสำเนาทั้งหมด',
+    'history.clearing': 'กำลังล้างประวัติ\u2026',
+    'history.cleared': 'ล้างสำเนารายการ {count} รายการจากประวัติการเปลี่ยนแปลงแล้ว',
+    'history.clearFailed': 'ล้างประวัติการเปลี่ยนแปลงไม่ได้',
     'history.slice.projects': 'โปรแกรม',
     'history.slice.tasks': 'งาน',
     'history.slice.products': 'ผลิตภัณฑ์',
@@ -17421,6 +17491,20 @@ const LANGUAGE_MESSAGES = {
     'history.blocked': '現在の同期が終わるまでお待ちください。',
     'history.notAvailable': '変更履歴はアプリを Google Sheets にデプロイすると利用できます。',
     'history.limits': 'レコードごとに最新 {perRecord} 件、合計 {max} 件まで保存します。',
+    'history.notCovered': '署名記録、設定、チーム名簿、補助データ（休日、ガントデータ）はここに保存されません。',
+    'history.storage': 'シートには {entries} 件のレコードコピーが {rows} 行あります。',
+    'history.compareTitle': '以前のコピーと現在のレコードの比較',
+    'history.compareField': '項目',
+    'history.compareCurrent': '現在',
+    'history.compareOld': '以前のコピー',
+    'history.compareMissing': 'このレコードは現在削除されています。復元すると元に戻ります。',
+    'history.compareSame': '以前のコピーは現在のレコードと同じです。',
+    'history.clear': '履歴を消去',
+    'history.clearConfirm': '保存されている {count} 件のレコードコピーをすべて削除しますか？この操作は元に戻せません。',
+    'history.clearYes': 'はい、すべてのコピーを消去',
+    'history.clearing': '履歴を消去中\u2026',
+    'history.cleared': '変更履歴から {count} 件のレコードコピーを消去しました。',
+    'history.clearFailed': '変更履歴を消去できませんでした。',
     'history.slice.projects': 'プログラム',
     'history.slice.tasks': 'タスク',
     'history.slice.products': '製品',
