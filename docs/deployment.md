@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA` |
-| Version | `@186` (as of 2026-12-23, build `d5307dc`) |
+| Version | `@188` (as of 2026-12-24, build `32a0746`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@188` is release @188: **Change history comparison and owner clear**. The Change history panel now compares the selected old copy with the current record field by field, marks deleted records, and notes that Gantt data and Thai/Japanese text are not covered. Owners can clear a record's history from the panel after confirmation. Deployed from commit `10d3ff3` (clasp created version 187, then the deployment was updated to 188 from the same pushed code; the deployment serves 188, build `32a0746`, and the pulled-back bundle matches local).
 
 `@186` is release @186: **Per-record change history, single-row scope bar and feedback split**. The scope filters now sit in one row with a More menu. The Customer Feedback NPI/MP split follows the model portfolio. Every save keeps a copy of each changed or deleted record in `_FFM_RECORD_HISTORY` before the state commit (10 copies per record, 5,000 entries in total), with a Change history panel and History actions on record rows to view and restore an old copy. Sign-off records, settings and team members are not restorable. New English, Thai and Japanese text covers the history panel. Deployed from commit `c064808` (clasp created version 185, then the deployment was updated to 186 from the same pushed code; the deployment serves 186, build `d5307dc`, and the pulled-back bundle matches local).
 
