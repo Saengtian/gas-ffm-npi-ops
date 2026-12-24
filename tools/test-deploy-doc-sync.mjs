@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -22,7 +23,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,6 +109,31 @@ console.log('Bundle.html 1 KB compiled bundle (build ${DIGEST})');
 
 function slash(path) {
   return path.replace(/\\/g, '/');
+}
+
+// Windows has no `bash` on the default PATH and spells the PATH variable
+// `Path`. Git Bash also prepends /mingw64/bin (with its own curl.exe) ahead
+// of the inherited PATH, so on Windows the fake bin dir must be prepended
+// inside bash, after Git Bash has finished initialising PATH.
+function gitBashDir() {
+  if (process.platform !== 'win32') return '';
+  const candidates = [
+    join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin'),
+    join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'bin')
+  ];
+  return candidates.find((dir) => existsSync(join(dir, 'bash.exe'))) || '';
+}
+
+function bashPathOf(path) {
+  const slashed = slash(path);
+  return process.platform === 'win32'
+    ? slashed.replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)
+    : slashed;
+}
+
+function prependPath(env, dirs) {
+  const key = Object.keys(env).find((name) => name.toLowerCase() === 'path') || 'PATH';
+  env[key] = [...dirs, env[key]].filter(Boolean).join(delimiter);
 }
 
 function docText({ id, version, build }) {
@@ -196,12 +222,17 @@ function withProject(options, fn) {
 
 function runDeploy(project, args = ['Test deploy']) {
   const env = { ...process.env };
-  env.PATH = `${slash(project.binDir)}:${env.PATH}`;
+  const gitBin = gitBashDir();
+  prependPath(env, [project.binDir, ...(gitBin ? [gitBin] : [])]);
   env.FAKE_CLASP_STATE = slash(project.stateDir);
   env.FAKE_CLASP_ID = DEPLOY_ID;
   env.FAKE_CLASP_BUNDLE = slash(join(project.repo, 'Bundle.html'));
   env.FAKE_CURL_MODE = project.curlMode;
-  const result = spawnSync('bash', ['tools/deploy.sh', ...args], {
+  const bash = gitBin ? join(gitBin, 'bash.exe') : 'bash';
+  const command = gitBin
+    ? `PATH='${bashPathOf(project.binDir)}':"$PATH"; export PATH; exec bash tools/deploy.sh "$@"`
+    : 'exec bash tools/deploy.sh "$@"';
+  const result = spawnSync(bash, ['-c', command, 'deploy', ...args], {
     cwd: project.repo,
     env,
     encoding: 'utf8'
