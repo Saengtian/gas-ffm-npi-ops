@@ -2514,10 +2514,12 @@ function archiveStateRevision_(ss, revision, rows) {
     ];
   });
   if (out.length === 0) return;
+  // setValues fails on a range past the grid end, and the history tab can run
+  // out of rows, so grow it to hold the block first.
   const startRow = sheet.getLastRow() + 1;
+  const maxRows = sheet.getMaxRows();
   const neededRows = startRow + out.length - 1;
-  const maxRows = typeof sheet.getMaxRows === 'function' ? Number(sheet.getMaxRows()) || 0 : 0;
-  if (maxRows > 0 && neededRows > maxRows && typeof sheet.insertRowsAfter === 'function') {
+  if (neededRows > maxRows) {
     sheet.insertRowsAfter(maxRows, neededRows - maxRows);
   }
   sheet.getRange(startRow, 1, out.length, 7).setValues(out);
