@@ -2132,8 +2132,14 @@ function appendSignOffLedger_(ss, rows) {
     sheet.getRange(1, 1, 1, SIGN_OFF_LEDGER_HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
     sheet.setFrozenRows(1);
   }
+  // Grow the tab when it is full so the append does not throw.
+  const startRow = sheet.getLastRow() + 1;
+  const maxRows = sheet.getMaxRows();
+  if (startRow + rows.length - 1 > maxRows) {
+    sheet.insertRowsAfter(maxRows, startRow + rows.length - 1 - maxRows);
+  }
   sheet
-    .getRange(sheet.getLastRow() + 1, 1, rows.length, SIGN_OFF_LEDGER_HEADERS.length)
+    .getRange(startRow, 1, rows.length, SIGN_OFF_LEDGER_HEADERS.length)
     .setValues(rows.map(safeSheetRow_));
   return rows.length;
 }
@@ -3022,7 +3028,13 @@ function appendRecordHistory_(ss, entries) {
   });
   const rows = recordHistoryRows_(unique);
   if (rows.length === 0) return 0;
-  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, RECORD_HISTORY_HEADERS.length).setValues(rows);
+  // Grow the tab when it is full so the append does not throw.
+  const historyStartRow = sheet.getLastRow() + 1;
+  const historyMaxRows = sheet.getMaxRows();
+  if (historyStartRow + rows.length - 1 > historyMaxRows) {
+    sheet.insertRowsAfter(historyMaxRows, historyStartRow + rows.length - 1 - historyMaxRows);
+  }
+  sheet.getRange(historyStartRow, 1, rows.length, RECORD_HISTORY_HEADERS.length).setValues(rows);
   try {
     pruneRecordHistory_(sheet, CONFIG.RECORD_HISTORY_KEEP_PER_RECORD, CONFIG.RECORD_HISTORY_MAX_ENTRIES);
   } catch (err) {

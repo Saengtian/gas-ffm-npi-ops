@@ -14,6 +14,7 @@ const api = new Function(src + '\nreturn {' +
   'STATE_STORE_HEADERS, GATE_LEDGER_LABELS,' +
   'recordHistoryEntries_, recordHistoryRows_, recordHistoryLabel_,' +
   'recordHistoryChangedFields_, pruneRecordHistory_, appendRecordHistory_,' +
+  'appendSignOffLedger_,' +
   'listRecordHistory, loadRecordHistoryEntry, clearRecordHistory, previousSlice_, safeSheetRow_,' +
   'errorMessage_, parseChunkGroup_, duplicateCpkRecordIds_, archiveStateRevision_' +
   '};')();
@@ -550,6 +551,42 @@ test('state history grows the sheet when the next archive block needs more rows'
   assert.equal(historySheet.rows.length, 5);
   assert.equal(historySheet.rows[3][1], 3);
   assert.equal(historySheet.rows[4][0], 'projects');
+});
+
+test('sign-off ledger grows the sheet when the next append needs more rows', () => {
+  const ledgerSheet = new FakeSheet(api.CONFIG.SIGN_OFF_SHEET);
+  ledgerSheet.maxRows = 3;
+  ledgerSheet.rows = [
+    ['Gate', 'Program', 'Line', 'Approver', 'Role', 'Decision', 'Remark', 'Email'],
+    ['G1', 'P1', 'L1', 'a@x.com', 'Engineer', 'approved', '', 'a@x.com'],
+    ['G2', 'P1', 'L1', 'b@x.com', 'Engineer', 'approved', '', 'b@x.com']
+  ];
+  const ledgerSs = fakeSpreadsheetWith(ledgerSheet);
+  api.appendSignOffLedger_(ledgerSs, [['G3', 'P1', 'L1', 'c@x.com', 'Engineer', 'approved', '', 'c@x.com']]);
+  assert.deepEqual(ledgerSheet.insertRowsCalls, [{ after: 3, count: 1 }]);
+  assert.equal(ledgerSheet.maxRows, 4);
+  assert.equal(ledgerSheet.rows.length, 4);
+  assert.equal(ledgerSheet.rows[3][0], 'G3');
+});
+
+test('record history grows the sheet when the next append needs more rows', () => {
+  const recordSheet = new FakeSheet(api.CONFIG.RECORD_HISTORY_SHEET);
+  recordSheet.maxRows = 2;
+  recordSheet.rows = [
+    api.RECORD_HISTORY_HEADERS.slice(),
+    ['RH-OLD-masterSpecs-OLD']
+  ];
+  const recordSs = fakeSpreadsheetWith(recordSheet);
+  const entries = api.recordHistoryEntries_(
+    { masterSpecs: [{ id: 'SPEC-NEW', name: 'Length' }] },
+    { masterSpecs: [] },
+    meta(7)
+  );
+  api.appendRecordHistory_(recordSs, entries);
+  assert.deepEqual(recordSheet.insertRowsCalls, [{ after: 2, count: 1 }]);
+  assert.equal(recordSheet.maxRows, 3);
+  assert.equal(recordSheet.rows.length, 3);
+  assert.equal(recordSheet.rows[2][0], 'RH-7-masterSpecs-SPEC-NEW');
 });
 
 test('load refuses a copy whose chunks are incomplete', () => {
