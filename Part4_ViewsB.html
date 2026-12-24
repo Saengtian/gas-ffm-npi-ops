@@ -2214,7 +2214,8 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
   const fields = (
       <div className={embedded ? 'space-y-3.5' : 'p-5 space-y-3.5'}>
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            {!embedded && (
+<div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.modelCodeStar')}</label>
               <input aria-label={tr('drawer.modelCode')}
                 required
@@ -2229,6 +2230,7 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
                 className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
               />
             </div>
+            )}
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.buildPhase')}</label>
               <select
@@ -2251,7 +2253,8 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
           </p>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            {!embedded && (
+<div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.productFamily')}</label>
               <select
                 value={form.familyGroup}
@@ -2271,6 +2274,7 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
                 <option value="Display">Display</option>
               </select>
             </div>
+            )}
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.fanSide')}</label>
               <select

@@ -63,9 +63,6 @@ const PROBE = `(async () => {
   const heading = dialog ? [...dialog.querySelectorAll('h4')].map((h) => h.innerText.trim()) : [];
   result.editHeadings = heading;
   const initSection = dialog ? dialog.querySelector('h4').closest('.rounded-xl') : null;
-  const modelInput = initSection ? initSection.querySelector('input[aria-label="Model Code"]') : null;
-  result.initModel = modelInput ? modelInput.value : null;
-  result.initFamily = initSection ? initSection.querySelectorAll('select')[1].value : null;
   const initButton = dialog
     ? [...dialog.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Initialize Program')
     : null;
@@ -98,8 +95,6 @@ const PROBE = `(async () => {
   const pageDialog = document.querySelector('[role="dialog"]');
   result.pageModalHasInit = Boolean(pageDialog && pageDialog.querySelector('h4'));
   const pageInitSection = pageDialog ? pageDialog.querySelector('h4').closest('.rounded-xl') : null;
-  result.pageModalModel = pageInitSection ? pageInitSection.querySelector('input[aria-label="Model Code"]').value : null;
-  result.pageModalFamily = pageInitSection ? pageInitSection.querySelectorAll('select')[1].value : null;
   const pageInitButton = pageDialog
     ? [...pageDialog.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Initialize Program')
     : null;
@@ -143,8 +138,6 @@ try {
     assert.equal(result.addHasInit, false, 'Add Product does not show Initialize Program');
     assert.ok(result.editWidth.includes('max-w-2xl'), 'Edit Product modal widens to hold the program form');
     assert.deepEqual(result.editHeadings.map((h) => h.toLowerCase()), ['initialize program'], 'Edit Product modal has the Initialize Program heading');
-    assert.equal(result.initModel, 'X4151', 'program form starts with the product model');
-    assert.equal(result.initFamily, 'MB14"', 'program form starts with the product family');
     assert.equal(result.hasInitButton, true, 'Initialize Program button is in the Edit Product modal');
     assert.deepEqual(result.created, [{ model: 'X4151', familyGroup: 'MB14"', leader: 'Saengtian N.' }], 'Initialize Program creates the program from the modal');
     assert.equal(result.dialogClosed, true, 'the modal closes after initializing the program');
@@ -153,8 +146,6 @@ try {
     assert.equal(result.pageHasStandaloneInit, false, 'Program Setup page no longer shows the standalone Initialize Program form');
     assert.equal(result.pageHasProducts, true, 'Program Setup page keeps the Products list');
     assert.equal(result.pageModalHasInit, true, 'Edit Product on Program Setup opens the combined modal');
-    assert.equal(result.pageModalModel, 'X4152', 'Program Setup modal uses the edited product model');
-    assert.equal(result.pageModalFamily, 'MB16"', 'Program Setup modal uses the edited product family');
     assert.deepEqual(result.pageCreated, [{ model: 'X4152', familyGroup: 'MB16"', leader: 'Saengtian N.' }], 'Program Setup modal initializes the program');
     assert.deepEqual(result.pageErrors, [], 'Program Setup page renders without errors');
     console.log('PASS rendered Edit Product modal includes Initialize Program');
