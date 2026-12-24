@@ -29,10 +29,11 @@ new Function(
     'normalizeSpecLimits: typeof normalizeSpecLimits !== "undefined" ? normalizeSpecLimits : undefined,' +
     'cpkSpecLimitFlags: typeof cpkSpecLimitFlags !== "undefined" ? cpkSpecLimitFlags : undefined,' +
     'computeCapabilityStats: typeof computeCapabilityStats !== "undefined" ? computeCapabilityStats : undefined,' +
-    'cpkNominalReference: typeof cpkNominalReference !== "undefined" ? cpkNominalReference : undefined' +
+    'cpkNominalReference: typeof cpkNominalReference !== "undefined" ? cpkNominalReference : undefined,' +
+    'specLimitsDiffer: typeof specLimitsDiffer !== "undefined" ? specLimitsDiffer : undefined' +
     '});'
 )(moduleObj, moduleObj.exports);
-const { normalizeSpecLimits, cpkSpecLimitFlags, computeCapabilityStats, cpkNominalReference } = moduleObj.exports;
+const { normalizeSpecLimits, cpkSpecLimitFlags, computeCapabilityStats, cpkNominalReference, specLimitsDiffer } = moduleObj.exports;
 
 function test(name, fn) {
   try {
@@ -170,5 +171,34 @@ test('the edit form hides the limit the selected spec type does not use', () => 
     modal,
     /form\.specType !== 'lower' &&/,
     'the USL field should only render when the spec is not lower-only'
+  );
+});
+
+test('a lower-only spec has no target reference line', () => {
+  hasFunction('cpkNominalReference', cpkNominalReference);
+  const ref = cpkNominalReference({ nominal: 0, specType: 'lower', lsl: 0.15, usl: null }, 0.15, null);
+  assert.equal(ref.value, null, 'lower-only must not draw a target');
+  assert.equal(ref.fromSpec, false);
+});
+
+test('a lower-only spec saved without a target does not look like a limit change', () => {
+  hasFunction('specLimitsDiffer', specLimitsDiffer);
+  const legacy = { specType: 'lower', lsl: 0.15, nominal: 0.2, usl: null, cpkTarget: 1.33, limitsProvisional: false };
+  const saved = { specType: 'lower', lsl: 0.15, nominal: null, usl: null, cpkTarget: 1.33, limitsProvisional: false };
+  assert.equal(specLimitsDiffer(legacy, saved), false, 'dropping the unused nominal must not create a revision');
+  assert.equal(specLimitsDiffer(legacy, { ...saved, lsl: 0.2 }), true, 'a real LSL change must still create a revision');
+});
+
+test('the edit form and chart hide Target for a lower-only spec', () => {
+  const modal = readFileSync(join(ROOT, 'Part4_ViewsB.html'), 'utf8');
+  assert.match(
+    modal,
+    /form\.specType !== 'lower' && \(\s*<div>\s*<label[^>]*>\{tr\('ui\.nominal'\)\}<\/label>/,
+    'the Target field should only render when the spec is not lower-only'
+  );
+  assert.match(
+    modal,
+    /flagged\.specType !== 'lower' && \(\s*<div>\s*<span[^>]*>\{tr\('ui\.nominal'\)\}<\/span>/,
+    'the chart Target block should only render when the spec is not lower-only'
   );
 });

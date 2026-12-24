@@ -196,7 +196,8 @@ check('the panel compares old and current fields and offers owner-only clear', (
   assert.ok(clearStart > 0, 'clearRecordHistory is on the server');
   assert.match(clear, /isSpreadsheetOwner_\(ss, getActiveUserEmail_\(\)\)/);
   assert.match(clear, /LockService\.getScriptLock\(\)/);
-  assert.match(clear, /sheet\.deleteRows\(2, count\)/);
+  assert.match(clear, /sheet\.getRange\(2, 1, count, RECORD_HISTORY_HEADERS\.length\)\.clearContent\(\)/);
+  assert.doesNotMatch(clear, /deleteRows|deleteRow\(/, 'clear must not delete all non-frozen rows');
 });
 
 check('the server protects the record history tab and writes it before the state', () => {

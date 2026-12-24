@@ -266,16 +266,31 @@ check('the dialog has nine part inputs and the new numeric labels', () => {
   assert.doesNotMatch(dialog, /'Vendor Split \/ DOE Notes'/);
 });
 
-check('Ship Req. shows the FBU / Main / REL split in the body and the totals', () => {
+check('Ship Req. shows the FBU+Main+REL equation in the body and the totals', () => {
   for (const scope of ['c', 'totals']) {
-    assert.match(views, new RegExp(`FBU \\{${scope}\\.fbu\\.toLocaleString\\(\\)\\}`), `${scope} FBU missing`);
-    assert.match(views, new RegExp(`Main \\{${scope}\\.main\\.toLocaleString\\(\\)\\}`), `${scope} Main missing`);
-    assert.match(views, new RegExp(`REL \\{${scope}\\.rel\\.toLocaleString\\(\\)\\}`), `${scope} REL missing`);
+    const equation =
+      'FBU+Main+REL = ${' +
+      scope +
+      '.fbu.toLocaleString()}+${' +
+      scope +
+      '.main.toLocaleString()}+${' +
+      scope +
+      '.rel.toLocaleString()}';
+    assert.ok(views.includes(equation), `${scope} Ship Req. equation missing`);
   }
-  // Each breakdown wraps between segments — a flex-wrap line whose segments stay
-  // whole — so the column stays compact instead of growing to the full sentence.
-  assert.equal((views.match(/flex flex-wrap justify-end gap-x-1\.5/g) || []).length, 2);
-  assert.equal((views.match(/className="whitespace-nowrap">(?:FBU|Main|REL)/g) || []).length, 6);
+  // The equation is one nowrap line under the total, with 0 in the position of
+  // each part the line does not carry, so it never breaks after the equals sign.
+  assert.equal((views.match(/whitespace-nowrap">\s*\{`FBU\+Main\+REL = /g) || []).length, 2);
+});
+
+check('a Ship Req. part that a line does not carry reads 0 in the equation', () => {
+  const onlyMain = computeBuildMatrixRow({ main: 500 });
+  assert.deepEqual([onlyMain.fbu, onlyMain.main, onlyMain.rel], [0, 500, 0]);
+  const mainRel = computeBuildMatrixRow({ main: 500, rel: 80 });
+  assert.deepEqual([mainRel.fbu, mainRel.main, mainRel.rel], [0, 500, 80]);
+  const all = computeBuildMatrixRow({ fbu: 100, main: 500, rel: 80 });
+  assert.deepEqual([all.fbu, all.main, all.rel], [100, 500, 80]);
+  assert.equal(all.shipmentReq, 680);
 });
 
 check('the matrix sorts Left before Right, then Config, by default', () => {

@@ -2342,10 +2342,8 @@ function ProjectsMatrixView({
 
                             <td className="py-1.5 px-2 text-right font-bold text-blue-800 dark:text-blue-200 bg-blue-50/20 dark:bg-blue-950/20">
                               <div>{c.shipmentReq.toLocaleString()}</div>
-                              <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 flex flex-wrap justify-end gap-x-1.5">
-                                <span className="whitespace-nowrap">FBU {c.fbu.toLocaleString()}</span>
-                                <span className="whitespace-nowrap">Main {c.main.toLocaleString()}</span>
-                                <span className="whitespace-nowrap">REL {c.rel.toLocaleString()}</span>
+                              <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {`FBU+Main+REL = ${c.fbu.toLocaleString()}+${c.main.toLocaleString()}+${c.rel.toLocaleString()}`}
                               </div>
                             </td>
                             <td
@@ -2429,10 +2427,8 @@ function ProjectsMatrixView({
                         </td>
                         <td className="py-1.5 px-2 text-right text-blue-900 dark:text-blue-100">
                           <div>{totals.shipmentReq.toLocaleString()}</div>
-                          <div className="text-[11px] font-normal text-slate-600 dark:text-slate-300 flex flex-wrap justify-end gap-x-1.5">
-                            <span className="whitespace-nowrap">FBU {totals.fbu.toLocaleString()}</span>
-                            <span className="whitespace-nowrap">Main {totals.main.toLocaleString()}</span>
-                            <span className="whitespace-nowrap">REL {totals.rel.toLocaleString()}</span>
+                          <div className="text-[11px] font-normal text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {`FBU+Main+REL = ${totals.fbu.toLocaleString()}+${totals.main.toLocaleString()}+${totals.rel.toLocaleString()}`}
                           </div>
                         </td>
                         <td
@@ -8204,56 +8200,6 @@ function DeleteCpkColumnModal({ readings, onClose, onConfirm }) {
   );
 }
 
-function DeleteCpkRowModal({ spec, readings, onClose, onConfirm }) {
-  useModalA11y(onClose);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-delete-cpk-row-title"
-        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-xs"
-      >
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-          <h3 id="dialog-delete-cpk-row-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {tr('cpk.deleteRowTitle')}
-          </h3>
-        </div>
-        <div className="px-5 py-4 space-y-2">
-          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-            {tr('cpk.deleteRowHint')}
-          </p>
-          <p className="text-[11px] font-bold tabular-nums text-rose-700 dark:text-rose-300">
-            {tr('cpk.deleteRowCount', { count: Number(readings) || 0 })}
-          </p>
-          {spec && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {spec.name} · {spec.code}
-            </p>
-          )}
-        </div>
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-lg font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            {tr('ui.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white hover:bg-rose-700"
-          >
-            {tr('cpk.deleteRowConfirm')}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function CpkMasterSpecsView({
   masterSpecs,
   cpkRecords,
@@ -8268,8 +8214,8 @@ function CpkMasterSpecsView({
   onEditSpec,
   onDeleteSpec,
   onHistorySpec,
-  onDeleteCpkColumn,
-  onDeleteCpkRow,
+  onOpenCpkImportForColumn,
+  activeNpiPhase = '',
   disabledFeatures = []
 }) {
   const [subTabChoice, setSubTab] = useState('transposed'); // 'transposed' | 'specs'
@@ -8295,13 +8241,6 @@ function CpkMasterSpecsView({
   const [familyFilter, setFamilyFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [specModel, setSpecModel] = useState('ALL');
-
-  // Deleting a column is permanent: the modal holds the column whose readings
-  // will be removed, and Cancel leaves the matrix untouched.
-  const [pendingCpkColumn, setPendingCpkColumn] = useState(null);
-  // Deleting a row removes every reading for that variable; the Master
-  // Specification stays, so the modal asks before anything goes.
-  const [pendingCpkRow, setPendingCpkRow] = useState(null);
 
   const specMap = useMemo(() => {
     const m = {};
@@ -8385,7 +8324,6 @@ function CpkMasterSpecsView({
       });
     }
 
-    const stageRank = (station) => orderedRank(PROCESS_STEPS, PROCESS_STEP_BY_STATION[station] || '');
     return Array.from(byFamily.entries())
       .map(([family, familyRecords]) => {
         const model = buildCpkColumnModel(familyRecords);
@@ -8418,7 +8356,11 @@ function CpkMasterSpecsView({
           modelStages: model.modelStages,
           groups: Array.from(groups.entries())
             .map(([station, specs]) => ({ station, specs }))
-            .sort((a, b) => stageRank(a.station) - stageRank(b.station) || a.station.localeCompare(b.station))
+            .sort(
+              (a, b) =>
+                stationProcessRank(a.station) - stationProcessRank(b.station) ||
+                a.station.localeCompare(b.station)
+            )
         };
       })
       .filter((section) => section.groups.length > 0)
@@ -8438,6 +8380,36 @@ function CpkMasterSpecsView({
     activeCpkFamily === 'ALL'
       ? cpkFamilyMatrices
       : cpkFamilyMatrices.filter((section) => section.family === activeCpkFamily);
+
+  // Changes when the visible columns change (a filter, a load, an upload or a
+  // delete), not on every render, so a user's own scroll is not snapped back.
+  const cpkScrollKey = visibleCpkFamilyMatrices
+    .map((section) => `${section.family}:${section.columns.map((col) => col.phase).join(',')}`)
+    .join('|');
+
+  // The matrix can be wider than the screen. On open (and when the visible
+  // columns change), put the active NPI phase's first column in view to the
+  // right of the frozen Station · Variable · Spec column.
+  useEffect(() => {
+    if (subTab !== 'transposed') return;
+    const root = matrixRef.current;
+    if (!root) return;
+    root.querySelectorAll('[data-cpk-matrix-scroll]').forEach((box) => {
+      const focusIndex = Number(box.getAttribute('data-cpk-focus-col'));
+      if (!Number.isFinite(focusIndex) || focusIndex < 0) return;
+      const table = box.querySelector('table');
+      if (!table) return;
+      const headerCells = table.querySelectorAll('thead tr:last-child th');
+      const target = headerCells[focusIndex];
+      if (!target) return;
+      const frozen = table.querySelector('thead tr:first-child th');
+      const frozenWidth = frozen ? frozen.getBoundingClientRect().width : 0;
+      const boxRect = box.getBoundingClientRect();
+      const targetLeft = box.scrollLeft + target.getBoundingClientRect().left - boxRect.left;
+      const maxScroll = Math.max(0, box.scrollWidth - box.clientWidth);
+      box.scrollLeft = Math.max(0, Math.min(maxScroll, targetLeft - frozenWidth));
+    });
+  }, [subTab, activeCpkFamily, activeNpiPhase, cpkScrollKey]);
 
   const cpkSectionRollup = (section) => {
     const cells = [];
@@ -8535,6 +8507,23 @@ function CpkMasterSpecsView({
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [masterSpecs, search, activeSpecModel, provisionalActive]);
+
+  // The repository table groups its rows by process (station) in line order,
+  // with a separator row at the start of each process block.
+  const filteredSpecGroups = useMemo(() => {
+    const groups = new Map();
+    filteredSpecs.forEach((spec) => {
+      const station = spec.station || 'Unassigned station';
+      if (!groups.has(station)) groups.set(station, []);
+      groups.get(station).push(spec);
+    });
+    return Array.from(groups.entries())
+      .map(([station, specs]) => ({ station, specs }))
+      .sort(
+        (a, b) =>
+          stationProcessRank(a.station) - stationProcessRank(b.station) || a.station.localeCompare(b.station)
+      );
+  }, [filteredSpecs]);
 
   return (
     <div className="space-y-6">
@@ -8973,6 +8962,9 @@ function CpkMasterSpecsView({
                   const cpkColumns = section.columns;
                   const cpkSpecGroups = section.groups;
                   const cpkModelStages = section.modelStages;
+                  const focusColumnIndex = activeNpiPhase
+                    ? cpkColumns.findIndex((col) => col.phase === activeNpiPhase)
+                    : -1;
                   const rollup = cpkSectionRollup(section);
                   const ctqCount = section.groups.reduce((sum, group) => sum + group.specs.length, 0);
                   return (
@@ -9014,7 +9006,11 @@ function CpkMasterSpecsView({
                           )}
                         </span>
                       </div>
-                      <div className="overflow-x-auto">
+                      <div
+                        className="overflow-x-auto"
+                        data-cpk-matrix-scroll="true"
+                        data-cpk-focus-col={focusColumnIndex}
+                      >
                         <table className="table-freeze-first w-full text-left border-collapse text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <tr>
@@ -9052,10 +9048,10 @@ function CpkMasterSpecsView({
                           >
                             <button
                               type="button"
-                              onClick={() => setPendingCpkColumn(col)}
-                              title={`${tr('cpk.deleteColumn')} — ${columnContext}`}
-                              aria-label={`${tr('cpk.deleteColumn')}: ${columnContext}`}
-                              className="w-full py-1.5 px-1.5 font-semibold normal-case text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                              onClick={() => onOpenCpkImportForColumn && onOpenCpkImportForColumn(col)}
+                              title={`${tr('cpk.openColumnPipeline')} — ${columnContext}`}
+                              aria-label={`${tr('cpk.openColumnPipeline')}: ${columnContext}`}
+                              className="w-full py-1.5 px-1.5 font-semibold normal-case text-slate-600 dark:text-slate-300 hover:text-blue-700 hover:bg-blue-50 dark:hover:text-blue-300 dark:hover:bg-blue-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                             >
                               {cpkConfigSideLabel(col)}
                             </button>
@@ -9084,10 +9080,10 @@ function CpkMasterSpecsView({
                               <div className="flex items-start justify-between gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => setPendingCpkRow(spec)}
-                                  title={`${tr('cpk.deleteRow')} — ${spec.name}`}
-                                  aria-label={`${tr('cpk.deleteRow')}: ${spec.name} · ${spec.code}`}
-                                  className="min-w-0 flex-1 text-left rounded p-0 hover:text-rose-600 dark:hover:text-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                                  onClick={() => onEditSpec(spec)}
+                                  title={tr('cpk.editSpec')}
+                                  aria-label={`${tr('cpk.editSpec')}: ${spec.name} · ${spec.code}`}
+                                  className="min-w-0 flex-1 text-left rounded p-0 hover:text-blue-700 dark:hover:text-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                                 >
                                   <div className="font-bold text-slate-900 dark:text-slate-100">
                                     {spec.name}
@@ -9247,118 +9243,114 @@ function CpkMasterSpecsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-                {filteredSpecs.map((spec) => {
-                  const limits = describeSpecLimits(spec);
-                  const specLimits = cpkSpecLimitFlags(spec);
-                  return (
-                    <tr key={spec.id} className="align-top hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
-                      <td className="py-2.5 px-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-bold text-blue-700 dark:text-blue-300">{spec.code}</span>
-                          {spec.ctq === false ? (
-                            <span className="px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 text-[11px] font-semibold">{tr('cpk.noCtq')}</span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded border bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 text-[11px] font-semibold">
-                              CTQ
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">{spec.name}</div>
-                        {spec.limitsProvisional === true && (
-                          <div className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[11px] font-bold">{tr('cpk.provisionalLimits')}</div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2.5">
-                        {spec.model ? (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">
-                            {spec.model}
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 dark:text-slate-400">{tr('ui.allModels')}</span>
-                        )}
-                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          {stationLabel(spec.station)}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right">
-                        <div className="text-slate-700 dark:text-slate-300">
-                          {specLimits.hasLsl ? specLimits.lsl : '—'} /{' '}
-                          <span className="font-semibold text-blue-700 dark:text-blue-300">{spec.nominal}</span> /{' '}
-                          {specLimits.hasUsl ? specLimits.usl : '—'}{' '}
-                          <span className="text-slate-500 dark:text-slate-400">{spec.unit}</span>
-                        </div>
-                        <div
-                          className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400"
-                          title={`${limits.count} limit revision(s) on file — Cpk records use the one in force on their measurement date`}
-                        >
-                          {limits.label}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                        ≥ {Number(spec.cpkTarget).toFixed(2)}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="text-slate-600 dark:text-slate-300">{spec.metrology}</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">{spec.docRef}</div>
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          {typeof onHistorySpec === 'function' && (
-                            <RecordHistoryButton onClick={() => onHistorySpec(spec)} />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onEditSpec(spec)}
-                            title={tr('cpk.editSpec')}
-                            aria-label={`Edit master specification ${spec.name}`}
-                            className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteSpec(spec)}
-                            title={tr('cpk.deleteSpec')}
-                            aria-label={`Delete master specification ${spec.name}`}
-                            className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                {filteredSpecGroups.map((group) => (
+                  <React.Fragment key={group.station}>
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="py-1.5 px-3 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
+                      >
+                        {stationLabel(group.station)}
                       </td>
                     </tr>
-                  );
-                })}
+                    {group.specs.map((spec) => {
+                      const limits = describeSpecLimits(spec);
+                      const specLimits = cpkSpecLimitFlags(spec);
+                      return (
+                        <tr key={spec.id} className="align-top hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
+                          <td className="py-2.5 px-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-bold text-blue-700 dark:text-blue-300">{spec.code}</span>
+                              {spec.ctq === false ? (
+                                <span className="px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 text-[11px] font-semibold">{tr('cpk.noCtq')}</span>
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded border bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 text-[11px] font-semibold">
+                                  CTQ
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">{spec.name}</div>
+                            {spec.limitsProvisional === true && (
+                              <div className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded border border-dashed border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[11px] font-bold">{tr('cpk.provisionalLimits')}</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2.5">
+                            {spec.model ? (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">
+                                {spec.model}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500 dark:text-slate-400">{tr('ui.allModels')}</span>
+                            )}
+                            <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              {stationLabel(spec.station)}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right">
+                            <div className="text-slate-700 dark:text-slate-300">
+                              {specLimits.specType === 'lower' ? (
+                                <>
+                                  ≥ {specLimits.hasLsl ? specLimits.lsl : '—'}{' '}
+                                  <span className="text-slate-500 dark:text-slate-400">{spec.unit}</span>
+                                </>
+                              ) : (
+                                <>
+                                  {specLimits.hasLsl ? specLimits.lsl : '—'} /{' '}
+                                  <span className="font-semibold text-blue-700 dark:text-blue-300">{spec.nominal ?? '—'}</span> /{' '}
+                                  {specLimits.hasUsl ? specLimits.usl : '—'}{' '}
+                                  <span className="text-slate-500 dark:text-slate-400">{spec.unit}</span>
+                                </>
+                              )}
+                            </div>
+                            <div
+                              className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400"
+                              title={`${limits.count} limit revision(s) on file — Cpk records use the one in force on their measurement date`}
+                            >
+                              {limits.label}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                            ≥ {Number(spec.cpkTarget).toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="text-slate-600 dark:text-slate-300">{spec.metrology}</div>
+                            <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">{spec.docRef}</div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              {typeof onHistorySpec === 'function' && (
+                                <RecordHistoryButton onClick={() => onHistorySpec(spec)} />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onEditSpec(spec)}
+                                title={tr('cpk.editSpec')}
+                                aria-label={`Edit master specification ${spec.name}`}
+                                className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteSpec(spec)}
+                                title={tr('cpk.deleteSpec')}
+                                aria-label={`Delete master specification ${spec.name}`}
+                                className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </React.Fragment>
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </section>
-
-      {pendingCpkColumn && (
-        <DeleteCpkColumnModal
-          readings={Object.keys(pendingCpkColumn.bySpec || {}).length}
-          onClose={() => setPendingCpkColumn(null)}
-          onConfirm={() => {
-            const column = pendingCpkColumn;
-            setPendingCpkColumn(null);
-            if (column && onDeleteCpkColumn) onDeleteCpkColumn(column);
-          }}
-        />
-      )}
-
-      {pendingCpkRow && (
-        <DeleteCpkRowModal
-          spec={pendingCpkRow}
-          readings={cpkRecords.filter((record) => record.specId === pendingCpkRow.id).length}
-          onClose={() => setPendingCpkRow(null)}
-          onConfirm={() => {
-            const spec = pendingCpkRow;
-            setPendingCpkRow(null);
-            if (spec && onDeleteCpkRow) onDeleteCpkRow(spec);
-          }}
-        />
-      )}
 
       {compareSpec && (
         <CpkDistributionCompareModal

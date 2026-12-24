@@ -1,12 +1,8 @@
 /**
- * Deleting a Cpk column is permanent, so only a real browser can prove the
- * contract the confirmation dialog makes: the column header asks first, Cancel
- * leaves the matrix untouched, Confirm removes that column's readings and
- * nothing else, and the Master Specs behind the matrix stay.
- *
- * The old view hid columns and offered a restore chip, so this test replaces
- * the hide/restore probes: there is no restore button any more, and the count
- * the dialog shows has to reach the toast that reports what was deleted.
+ * A Cpk column header opens the Process Capability (Cpk) Data Pipeline modal
+ * for that column. That modal has the delete button: it asks first, Cancel
+ * leaves the matrix untouched, and Confirm removes that column's readings and
+ * nothing else, while the Master Specs behind the matrix stay.
  *
  * Skipped, loudly, when no Chromium is installed.
  */
@@ -53,10 +49,9 @@ const BOOT = `
 `;
 
 /**
- * Everything a probe compares: the family rollup, the per-column delete
- * buttons, the counted readings, the Master Specs count on its tab, the open
- * dialog and the toast. Cells that carry a provisional star or a reference
- * dagger are not plain numbers and stay out of `cells`.
+ * Everything a probe compares: the family rollup, the column header buttons,
+ * the counted readings, the Master Specs count on its tab, the open pipeline
+ * modal, the delete confirmation modal and the toast.
  */
 const SNAPSHOT = `
   const flat = (element) => element.innerText.split(String.fromCharCode(10)).join(' | ');
@@ -75,35 +70,57 @@ const SNAPSHOT = `
   const modal = document.querySelector(
     '[role="dialog"][aria-labelledby="dialog-delete-cpk-column-title"]'
   );
+  const pipeline = document.querySelector(
+    '[role="dialog"][aria-labelledby="dialog-cpk-import-pipeline-modal-title"]'
+  );
   const toastDismiss = document.querySelector('button[aria-label="Dismiss notification"]');
-  const deleteLabels = [...matrix.querySelectorAll('thead tr:last-child th')]
-    .map((cell) => cell.querySelector('button[aria-label]'))
-    .filter(Boolean)
-    .map((button) => button.getAttribute('aria-label'));
+  const headerPrefix = tr('cpk.openColumnPipeline') + ':';
   const headerLabels = [...matrix.querySelectorAll('thead tr:last-child th')].map((cell) => ({
     text: cell.innerText.trim(),
     context: cell.querySelector('button[aria-label]')?.getAttribute('aria-label') || ''
   }));
+  const columns = headerLabels
+    .map((header) => header.context)
+    .filter((label) => label.indexOf(headerPrefix) === 0);
+  const dialogInfo = (dialog) =>
+    dialog
+      ? {
+          title: (dialog.querySelector('h3') || {}).innerText
+            ? dialog.querySelector('h3').innerText.trim()
+            : null,
+          text: flat(dialog),
+          count: Number((dialog.innerText.match(/\\d+/) || ['0'])[0]),
+          buttons: [...dialog.querySelectorAll('button')].map((button) => button.innerText.trim())
+        }
+      : null;
+  const pipelineSelects = pipeline ? [...pipeline.querySelectorAll('select')] : [];
   return {
     familyText,
     headerLabels,
+    headerPrefix,
     green: ratio ? ratio[0] : null,
     total: ratio ? ratio[1] : null,
     specTab: specTab ? specTab.textContent.trim() : null,
-    columns: deleteLabels,
+    columns,
     cells: [...matrix.querySelectorAll('tbody td button')]
       .map((button) => button.innerText.trim())
       .filter((text) => text && !Number.isNaN(Number(text))),
-    modal: modal
+    pipeline: pipeline
       ? {
-          title: (modal.querySelector('h3') || {}).innerText
-            ? modal.querySelector('h3').innerText.trim()
+          title: (pipeline.querySelector('h3') || {}).innerText
+            ? pipeline.querySelector('h3').innerText.trim()
             : null,
-          text: flat(modal),
-          count: Number((modal.innerText.match(/\\d+/) || ['0'])[0]),
-          buttons: [...modal.querySelectorAll('button')].map((button) => button.innerText.trim())
+          text: flat(pipeline),
+          buttons: [...pipeline.querySelectorAll('button')].map((button) => button.innerText.trim()),
+          defaults: {
+            model: (pipeline.querySelector('input[aria-label="' + tr('cpk.defaultModel') + '"]') || {}).value || '',
+            config: (pipeline.querySelector('input[aria-label="' + tr('cpk.defaultConfig') + '"]') || {}).value || '',
+            phase: pipelineSelects[0] ? pipelineSelects[0].value : '',
+            side: pipelineSelects[1] ? pipelineSelects[1].value : ''
+          }
         }
       : null,
+    modal: dialogInfo(modal),
     toast: toastDismiss
       ? toastDismiss.parentElement.innerText.split(String.fromCharCode(10)).join(' | ')
       : null,
@@ -114,11 +131,11 @@ const SNAPSHOT = `
 const FIRST_SNAPSHOT = `(async () => { ${BOOT} ${SNAPSHOT} })()`;
 
 /**
- * Opens the confirmation dialog on the column that holds the first counted
- * reading (a plain number: no provisional star, no reference dagger), so the
- * probe follows a reading that actually counts towards the rollup.
+ * Opens the pipeline modal from the column header of the column that holds the
+ * first counted reading (a plain number: no provisional star, no reference
+ * dagger), so the probe follows a reading that actually counts towards the rollup.
  */
-const OPEN_DIALOG = `
+const OPEN_PIPELINE = `
   const before = (() => { ${SNAPSHOT} })();
   if (before.error) return before;
   const cellButton = [...document.querySelectorAll('tbody td button')].find((button) => {
@@ -133,52 +150,80 @@ const OPEN_DIALOG = `
   const columnIndex = [...row.children].indexOf(cell) - 1;
   const table = cellButton.closest('table');
   const headRow = table.querySelector('thead tr:last-child');
-  const deleteButton = headRow.children[columnIndex].querySelector(
-    'button[aria-label^="' + tr('cpk.deleteColumn') + ':"]'
-  );
-  if (!deleteButton) return { error: 'no delete button on the counted column' };
+  const headerButton = headRow.children[columnIndex].querySelector('button[aria-label]');
+  if (!headerButton || headerButton.getAttribute('aria-label').indexOf(before.headerPrefix) !== 0) {
+    return { error: 'no pipeline button on the counted column' };
+  }
   const value = cellButton.innerText.trim();
-  const label = deleteButton.getAttribute('aria-label');
-  deleteButton.click();
+  const label = headerButton.getAttribute('aria-label');
+  const context = label.split(': ').slice(1).join(': ');
+  headerButton.click();
   await sleep(500);
-  return { before, open: (() => { ${SNAPSHOT} })() , value, label };
+  return { before, open: (() => { ${SNAPSHOT} })(), value, label, context };
 `;
 
-/** Cancel must leave the matrix exactly as it was, with no toast. */
+const PIPELINE_DELETE = `
+  const pipe = document.querySelector(
+    '[role="dialog"][aria-labelledby="dialog-cpk-import-pipeline-modal-title"]'
+  );
+  if (!pipe) return { error: 'the pipeline modal did not open from the column header' };
+  const pipeDelete = [...pipe.querySelectorAll('button')].find(
+    (button) => button.innerText.trim() === tr('cpk.deleteColumn')
+  );
+  if (!pipeDelete) return { error: 'the pipeline modal has no Delete column button' };
+  pipeDelete.click();
+  await sleep(400);
+`;
+
+/** Cancel in the confirmation and the pipeline must leave the matrix as it was. */
 const CANCEL_PROBE = `(async () => {
   ${BOOT}
-  const state = (async () => { ${OPEN_DIALOG} })();
-  const opened = await state;
+  const opened = await (async () => { ${OPEN_PIPELINE} })();
   if (opened.error) return opened;
-  const dialog = document.querySelector(
+  const step = await (async () => { ${PIPELINE_DELETE} })();
+  if (step && step.error) return step;
+  const confirmDialog = document.querySelector(
     '[role="dialog"][aria-labelledby="dialog-delete-cpk-column-title"]'
   );
-  if (!dialog) return { error: 'the confirmation dialog was not rendered' };
-  const cancel = [...dialog.querySelectorAll('button')].find(
+  if (!confirmDialog) return { error: 'clicking Delete column did not open the confirmation dialog' };
+  const confirmOpen = (() => { ${SNAPSHOT} })();
+  const cancel = [...confirmDialog.querySelectorAll('button')].find(
     (button) => button.innerText.trim() === tr('ui.cancel')
   );
   if (!cancel) return { error: 'the confirmation dialog has no Cancel button' };
   cancel.click();
-  await sleep(400);
-  return { opened, after: (() => { ${SNAPSHOT} })() };
+  await sleep(350);
+  const afterCancelConfirm = (() => { ${SNAPSHOT} })();
+  const pipeAfter = document.querySelector(
+    '[role="dialog"][aria-labelledby="dialog-cpk-import-pipeline-modal-title"]'
+  );
+  const pipeCancel = pipeAfter
+    ? [...pipeAfter.querySelectorAll('button')].find((button) => button.innerText.trim() === tr('ui.cancel'))
+    : null;
+  if (pipeCancel) pipeCancel.click();
+  await sleep(350);
+  return { opened, confirmOpen, afterCancelConfirm, after: (() => { ${SNAPSHOT} })() };
 })()`;
 
-/** Confirm deletes the column, its readings, and reports the count in a toast. */
+/** Confirm in the confirmation deletes the column, its readings, and reports the count in a toast. */
 const CONFIRM_PROBE = `(async () => {
   ${BOOT}
-  const opened = await (async () => { ${OPEN_DIALOG} })();
+  const opened = await (async () => { ${OPEN_PIPELINE} })();
   if (opened.error) return opened;
-  const dialog = document.querySelector(
+  const step = await (async () => { ${PIPELINE_DELETE} })();
+  if (step && step.error) return step;
+  const confirmDialog = document.querySelector(
     '[role="dialog"][aria-labelledby="dialog-delete-cpk-column-title"]'
   );
-  if (!dialog) return { error: 'the confirmation dialog was not rendered' };
-  const confirm = [...dialog.querySelectorAll('button')].find(
+  if (!confirmDialog) return { error: 'clicking Delete column did not open the confirmation dialog' };
+  const confirmOpen = (() => { ${SNAPSHOT} })();
+  const confirm = [...confirmDialog.querySelectorAll('button')].find(
     (button) => button.innerText.trim() === tr('cpk.deleteColumnConfirm')
   );
-  if (!confirm) return { error: 'the confirmation dialog has no Delete button' };
+  if (!confirm) return { error: 'the confirmation dialog has no Delete column button' };
   confirm.click();
-  await sleep(600);
-  return { opened, after: (() => { ${SNAPSHOT} })() };
+  await sleep(650);
+  return { opened, confirmOpen, after: (() => { ${SNAPSHOT} })() };
 })()`;
 
 function test(name, fn) {
@@ -219,6 +264,7 @@ try {
       const cancelled = await browser.evaluate(CANCEL_PROBE);
       if (cancelled?.error) throw new Error(cancelled.error);
       if (cancelled.opened?.error) throw new Error(cancelled.opened.error);
+      if (cancelled.opened?.open?.error) throw new Error(cancelled.opened.open.error);
       if (cancelled.after?.error) throw new Error(cancelled.after.error);
       if (cancelled.after?.errors?.length) throw new Error(`console errors: ${cancelled.after.errors.join(' | ')}`);
 
@@ -226,20 +272,24 @@ try {
       const confirmed = await browser.evaluate(CONFIRM_PROBE);
       if (confirmed?.error) throw new Error(confirmed.error);
       if (confirmed.opened?.error) throw new Error(confirmed.opened.error);
+      if (confirmed.opened?.open?.error) throw new Error(confirmed.opened.open.error);
       if (confirmed.after?.error) throw new Error(confirmed.after.error);
       if (confirmed.after?.errors?.length) throw new Error(`console errors: ${confirmed.after.errors.join(' | ')}`);
 
-      test('the matrix starts with one delete button per context column and no dialog', () => {
+      const tr = (...args) => args[0];
+
+      test('the matrix starts with one pipeline button per context column and no dialog', () => {
         assert.ok(initial.columns.length > 1, `only ${initial.columns.length} columns rendered`);
-        assert.equal(new Set(initial.columns).size, initial.columns.length, 'two columns share a delete label');
+        assert.equal(new Set(initial.columns).size, initial.columns.length, 'two columns share a header label');
         assert.equal(initial.modal, null, 'the confirmation dialog rendered before any delete');
+        assert.equal(initial.pipeline, null, 'the pipeline modal rendered before any click');
         assert.equal(initial.toast, null, 'a toast rendered before any delete');
         assert.ok(initial.total > 0, 'the family rollup has no counted cells to compare against');
         assert.ok(initial.specTab, 'the Master Specs tab was not rendered');
         assert.ok(initial.cells.length > 0, 'no counted reading was rendered');
       });
 
-      test('each column header reads as ConfigSide and deletes when clicked', () => {
+      test('each column header reads as ConfigSide and is a pipeline button', () => {
         assert.ok(initial.headerLabels.length > 0, 'no column headers rendered');
         for (const header of initial.headerLabels) {
           const parts = header.context.split(': ').slice(1).join(': ').split(' · ');
@@ -254,42 +304,70 @@ try {
             expected,
             `the header read "${header.text}" instead of "${expected}" (${header.context})`
           );
+          assert.ok(
+            header.context.indexOf(initial.headerPrefix) === 0,
+            `the header button is not a pipeline button (${header.context})`
+          );
         }
       });
 
-      test('the column header asks before anything is deleted', () => {
-        assert.ok(cancelled.opened.open.modal, 'clicking the column header did not open the confirmation dialog');
+      test('clicking a column header opens the Cpk Data Pipeline modal for that column', () => {
+        const modal = cancelled.opened.open.pipeline;
+        assert.ok(modal, 'clicking the column header did not open the pipeline modal');
         assert.equal(
-          cancelled.opened.open.modal.title,
-          'Delete Cpk column',
-          `the dialog title read "${cancelled.opened.open.modal.title}"`
+          modal.title,
+          'Process Capability (Cpk) Data Pipeline — Excel / CSV Upload',
+          `the modal title read "${modal.title}"`
         );
         assert.ok(
-          cancelled.opened.open.modal.count > 0,
-          `the dialog reported ${cancelled.opened.open.modal.count} readings`
+          modal.buttons.includes('Delete column'),
+          `the pipeline buttons were ${JSON.stringify(modal.buttons)}`
         );
+        // The context leaves out an empty part, so a demo column without a
+        // model reads "Phase · Config · Side" and one with a model reads
+        // "Model · Phase · Config · Side".
+        const parts = cancelled.opened.context.split(' · ');
+        assert.equal(modal.defaults.config, parts[parts.length - 2], `the pipeline default config was "${modal.defaults.config}"`);
+        assert.equal(modal.defaults.side, parts[parts.length - 1], `the pipeline default side was "${modal.defaults.side}"`);
+        if (parts.length >= 4) {
+          assert.equal(modal.defaults.model, parts[0], `the pipeline default model was "${modal.defaults.model}"`);
+          assert.equal(modal.defaults.phase, parts[1], `the pipeline default phase was "${modal.defaults.phase}"`);
+        } else {
+          assert.equal(modal.defaults.phase, parts[0], `the pipeline default phase was "${modal.defaults.phase}"`);
+          assert.ok(modal.defaults.model, 'the pipeline default model fell back to blank');
+        }
         assert.ok(
-          cancelled.opened.open.modal.buttons.includes('Delete column'),
-          `the dialog buttons were ${JSON.stringify(cancelled.opened.open.modal.buttons)}`
+          modal.text.indexOf(cancelled.opened.context) >= 0,
+          `the pipeline modal did not name the clicked column (${modal.text})`
         );
-        assert.ok(
-          cancelled.opened.open.modal.buttons.includes('Cancel'),
-          `the dialog buttons were ${JSON.stringify(cancelled.opened.open.modal.buttons)}`
-        );
+        assert.equal(cancelled.opened.open.modal, null, 'the delete confirmation opened on the first click');
         assert.deepEqual(
           cancelled.opened.open.columns,
           cancelled.opened.before.columns,
-          'opening the dialog changed the delete buttons'
+          'opening the pipeline changed the column headers'
         );
         assert.deepEqual(
           cancelled.opened.open.cells,
           cancelled.opened.before.cells,
-          'opening the dialog changed the readings'
+          'opening the pipeline changed the readings'
         );
       });
 
+      test('Delete column in the pipeline asks before anything is deleted', () => {
+        const modal = cancelled.confirmOpen.modal;
+        assert.ok(modal, 'clicking Delete column did not open the confirmation dialog');
+        assert.equal(modal.title, 'Delete Cpk column', `the dialog title read "${modal.title}"`);
+        assert.ok(modal.count > 0, `the dialog reported ${modal.count} readings`);
+        assert.ok(modal.buttons.includes('Delete column'), `the dialog buttons were ${JSON.stringify(modal.buttons)}`);
+        assert.ok(modal.buttons.includes('Cancel'), `the dialog buttons were ${JSON.stringify(modal.buttons)}`);
+        assert.ok(cancelled.confirmOpen.pipeline, 'the pipeline modal closed behind the confirmation');
+      });
+
       test('Cancel leaves the matrix exactly as it was', () => {
-        assert.equal(cancelled.after.modal, null, 'Cancel left the dialog open');
+        assert.equal(cancelled.afterCancelConfirm.modal, null, 'Cancel left the confirmation open');
+        assert.ok(cancelled.afterCancelConfirm.pipeline, 'Cancel in the confirmation closed the pipeline');
+        assert.equal(cancelled.after.modal, null, 'the confirmation stayed open');
+        assert.equal(cancelled.after.pipeline, null, 'Cancel in the pipeline left it open');
         assert.deepEqual(cancelled.after.columns, cancelled.opened.before.columns, 'Cancel removed a column');
         assert.deepEqual(cancelled.after.cells, cancelled.opened.before.cells, 'Cancel changed the readings');
         assert.equal(cancelled.after.total, cancelled.opened.before.total, 'Cancel changed the family rollup');
@@ -307,11 +385,11 @@ try {
         assert.equal(
           after.columns.length,
           before.columns.length - 1,
-          `${after.columns.length} delete buttons after deleting one of ${before.columns.length}`
+          `${after.columns.length} pipeline buttons after deleting one of ${before.columns.length}`
         );
         assert.ok(
           !after.columns.includes(confirmed.opened.label),
-          `the deleted column still has its delete button (${confirmed.opened.label})`
+          `the deleted column still has its header button (${confirmed.opened.label})`
         );
         for (const label of before.columns.filter((entry) => entry !== confirmed.opened.label)) {
           assert.ok(after.columns.includes(label), `${label} disappeared with the deleted column`);
@@ -320,7 +398,8 @@ try {
           !after.cells.includes(confirmed.opened.value),
           `the deleted column still shows its reading (${confirmed.opened.value})`
         );
-        assert.equal(after.modal, null, 'the dialog stayed open after Confirm');
+        assert.equal(after.modal, null, 'the confirmation stayed open after Confirm');
+        assert.equal(after.pipeline, null, 'the pipeline modal stayed open after Confirm');
         assert.equal(after.specTab, before.specTab, 'deleting a column changed the Master Specs count');
       });
 
@@ -337,13 +416,10 @@ try {
 
       test('the toast reports the column deleted and how many readings went', () => {
         const toast = confirmed.after.toast || '';
+        assert.ok(toast.indexOf('Deleted Cpk column') >= 0, `the toast read "${toast}"`);
         assert.ok(
-          toast.indexOf('Deleted Cpk column') >= 0,
-          `the toast read "${toast}"`
-        );
-        assert.ok(
-          toast.indexOf(`${confirmed.opened.open.modal.count} reading(s)`) >= 0,
-          `the toast read "${toast}", the dialog counted ${confirmed.opened.open.modal.count}`
+          toast.indexOf(`${confirmed.confirmOpen.modal.count} reading(s)`) >= 0,
+          `the toast read "${toast}", the dialog counted ${confirmed.confirmOpen.modal.count}`
         );
       });
     } finally {

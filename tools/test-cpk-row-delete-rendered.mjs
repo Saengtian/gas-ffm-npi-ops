@@ -1,10 +1,8 @@
 /**
- * Clicking a Cpk spec row's label cell asks before it deletes, and on confirm
- * removes every reading for that variable while leaving the Master Spec and
- * the other rows untouched.
- *
- * Column deletion already asked first; the row label was inert, so this drives
- * the new row modal the way a person would and pins what it removes.
+ * Clicking the Variable x Spec cell of the Cpk matrix opens Edit Master
+ * Specification for that variable. The modal has the delete button: it asks
+ * first, Cancel / Keep it leaves the matrix untouched, and Confirm removes the
+ * Master Specification together with every Cpk reading for it, and nothing else.
  *
  * Skipped, loudly, when no Chromium is installed.
  */
@@ -20,10 +18,7 @@ const VIEWPORT = { width: 1440, height: 1000 };
 // with several context columns instead of a single seed run.
 const DEMO = '{ runsPerVariant: 4, readingsPerSpec: 3, seed: 11 }';
 
-/**
- * Sets the demo workspace, mounts <App/> and opens Record -> Cpk. Every probe
- * starts from here, so it enters the view the way a person would.
- */
+/** Sets the demo workspace, mounts <App/> and opens Record -> Cpk. */
 const BOOT = `
   window.__FFM_DEMO__ = ${DEMO};
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,9 +35,6 @@ const BOOT = `
   if (!item) return { error: 'the Cpk nav item was not rendered' };
   item.click();
   await sleep(800);
-  // A load-time notice (such as the roster entries missing an address) is not
-  // part of what this probe measures: dismiss it so the toast assertions below
-  // observe only what the probe's own clicks produce.
   const bootNotice = document.querySelector('button[aria-label="Dismiss notification"]');
   if (bootNotice) {
     bootNotice.click();
@@ -51,10 +43,9 @@ const BOOT = `
 `;
 
 /**
- * Everything a probe compares: the spec rows and their counted cells, the
- * family rollup, the Master Specs count on its tab, the open dialog and the
- * toast. Cells that carry a provisional star or a reference dagger are not
- * plain numbers and stay out of `cells`.
+ * Everything a probe compares: the family rollup, the Variable x Spec rows
+ * (label buttons and counted readings), the Master Specifications count on its
+ * tab, the Edit Master Specification modal and the toast.
  */
 const SNAPSHOT = `
   const flat = (element) => element.innerText.split(String.fromCharCode(10)).join(' | ');
@@ -71,15 +62,14 @@ const SNAPSHOT = `
     (button) => button.textContent.trim().indexOf(tr('cpkTab.specs')) === 0
   );
   const modal = document.querySelector(
-    '[role="dialog"][aria-labelledby="dialog-delete-cpk-row-title"]'
+    '[role="dialog"][aria-labelledby="dialog-master-spec-modal-title"]'
   );
   const toastDismiss = document.querySelector('button[aria-label="Dismiss notification"]');
+  const rowPrefix = tr('cpk.editSpec') + ':';
   const rows = [...matrix.querySelectorAll('tbody tr')]
     .map((row) => {
-      const labelButton = row.querySelector(
-        'td:first-child button[aria-label^="' + tr('cpk.deleteRow') + ':"]'
-      );
-      if (!labelButton) return null;
+      const labelButton = row.querySelector('td:first-child button[aria-label]');
+      if (!labelButton || labelButton.getAttribute('aria-label').indexOf(rowPrefix) !== 0) return null;
       const cells = [...row.querySelectorAll('td button')]
         .filter((button) => button !== labelButton)
         .map((button) => button.innerText.trim())
@@ -89,9 +79,11 @@ const SNAPSHOT = `
     .filter(Boolean);
   return {
     rows,
+    rowPrefix,
     green: ratio ? ratio[0] : null,
     total: ratio ? ratio[1] : null,
     specTab: specTab ? specTab.textContent.trim() : null,
+    specCount: specTab ? Number((specTab.textContent.match(/\\((\\d+)\\)/) || [])[1]) : null,
     cells: [...matrix.querySelectorAll('tbody td button')]
       .map((button) => button.innerText.trim())
       .filter((text) => text && !Number.isNaN(Number(text))),
@@ -101,10 +93,14 @@ const SNAPSHOT = `
             ? modal.querySelector('h3').innerText.trim()
             : null,
           text: flat(modal),
-          count: Number((modal.innerText.match(/\\d+/) || ['0'])[0]),
-          buttons: [...modal.querySelectorAll('button')].map((button) => button.innerText.trim())
+          buttons: [...modal.querySelectorAll('button')].map((button) => button.innerText.trim()),
+          nameValue: (modal.querySelector('input[aria-label="' + tr('ui.paramName') + '"]') || {}).value || '',
+          hasTarget: Boolean(modal.querySelector('input[aria-label="' + tr('ui.nominal') + '"]'))
         }
       : null,
+    rowDeleteDialog: Boolean(
+      document.querySelector('[role="dialog"][aria-labelledby="dialog-delete-cpk-row-title"]')
+    ),
     toast: toastDismiss
       ? toastDismiss.parentElement.innerText.split(String.fromCharCode(10)).join(' | ')
       : null,
@@ -114,11 +110,8 @@ const SNAPSHOT = `
 
 const FIRST_SNAPSHOT = `(async () => { ${BOOT} ${SNAPSHOT} })()`;
 
-/**
- * Opens the confirmation dialog on the first spec row that holds a counted
- * reading (a plain number: no provisional star, no reference dagger).
- */
-const OPEN_ROW = `
+/** Opens Edit Master Specification from the label cell of a row that holds counted readings. */
+const OPEN_SPEC = `
   const before = (() => { ${SNAPSHOT} })();
   if (before.error) return before;
   const target = before.rows.filter((row) => row.cells.length > 0)[0];
@@ -126,52 +119,77 @@ const OPEN_ROW = `
   const button = [...document.querySelectorAll('tbody td:first-child button[aria-label]')].find(
     (candidate) => candidate.getAttribute('aria-label') === target.label
   );
-  if (!button) return { error: 'the chosen row has no delete button' };
+  if (!button) return { error: 'the chosen row has no Edit Master Specification button' };
   button.click();
   await sleep(500);
   return {
     before,
     open: (() => { ${SNAPSHOT} })(),
     label: target.label,
-    value: target.cells[0],
+    name: target.label.split(': ').slice(1).join(': ').split(' · ').slice(0, -1).join(' · '),
+    code: target.label.split(' · ').slice(-1)[0],
     rowCells: target.cells.length
   };
 `;
 
-/** Cancel must leave the matrix exactly as it was, with no toast. */
+/** Click Delete Master Specification in the open modal. */
+const ASK_DELETE = `
+  const dialog = document.querySelector(
+    '[role="dialog"][aria-labelledby="dialog-master-spec-modal-title"]'
+  );
+  if (!dialog) return { error: 'Edit Master Specification did not open' };
+  const deleteButton = [...dialog.querySelectorAll('button')].find(
+    (button) => button.innerText.trim() === tr('cpk.deleteSpec')
+  );
+  if (!deleteButton) return { error: 'Edit Master Specification has no Delete button' };
+  deleteButton.click();
+  await sleep(350);
+`;
+
+/** Delete asks first; Keep it cancels the question, Cancel closes the modal. */
 const CANCEL_PROBE = `(async () => {
   ${BOOT}
-  const opened = await (async () => { ${OPEN_ROW} })();
+  const opened = await (async () => { ${OPEN_SPEC} })();
   if (opened.error) return opened;
+  const step = await (async () => { ${ASK_DELETE} })();
+  if (step && step.error) return step;
   const dialog = document.querySelector(
-    '[role="dialog"][aria-labelledby="dialog-delete-cpk-row-title"]'
+    '[role="dialog"][aria-labelledby="dialog-master-spec-modal-title"]'
   );
-  if (!dialog) return { error: 'the confirmation dialog was not rendered' };
+  const asked = (() => { ${SNAPSHOT} })();
+  const keep = [...dialog.querySelectorAll('button')].find(
+    (button) => button.innerText.trim() === tr('cpk.keepSpec')
+  );
+  if (!keep) return { error: 'the delete confirmation has no Keep it button' };
+  keep.click();
+  await sleep(350);
+  const kept = (() => { ${SNAPSHOT} })();
   const cancel = [...dialog.querySelectorAll('button')].find(
     (button) => button.innerText.trim() === tr('ui.cancel')
   );
-  if (!cancel) return { error: 'the confirmation dialog has no Cancel button' };
-  cancel.click();
-  await sleep(400);
-  return { opened, after: (() => { ${SNAPSHOT} })() };
+  if (cancel) cancel.click();
+  await sleep(350);
+  return { opened, asked, kept, after: (() => { ${SNAPSHOT} })() };
 })()`;
 
-/** Confirm deletes the row's readings and reports the count in a toast. */
+/** Delete asks first; the confirm button deletes the spec and all its readings. */
 const CONFIRM_PROBE = `(async () => {
   ${BOOT}
-  const opened = await (async () => { ${OPEN_ROW} })();
+  const opened = await (async () => { ${OPEN_SPEC} })();
   if (opened.error) return opened;
+  const step = await (async () => { ${ASK_DELETE} })();
+  if (step && step.error) return step;
   const dialog = document.querySelector(
-    '[role="dialog"][aria-labelledby="dialog-delete-cpk-row-title"]'
+    '[role="dialog"][aria-labelledby="dialog-master-spec-modal-title"]'
   );
-  if (!dialog) return { error: 'the confirmation dialog was not rendered' };
+  const asked = (() => { ${SNAPSHOT} })();
   const confirm = [...dialog.querySelectorAll('button')].find(
-    (button) => button.innerText.trim() === tr('cpk.deleteRowConfirm')
+    (button) => button.innerText.trim() === 'Delete'
   );
-  if (!confirm) return { error: 'the confirmation dialog has no Delete button' };
+  if (!confirm) return { error: 'the delete confirmation has no Delete button' };
   confirm.click();
-  await sleep(600);
-  return { opened, after: (() => { ${SNAPSHOT} })() };
+  await sleep(650);
+  return { opened, asked, after: (() => { ${SNAPSHOT} })() };
 })()`;
 
 function test(name, fn) {
@@ -212,6 +230,7 @@ try {
       const cancelled = await browser.evaluate(CANCEL_PROBE);
       if (cancelled?.error) throw new Error(cancelled.error);
       if (cancelled.opened?.error) throw new Error(cancelled.opened.error);
+      if (cancelled.opened?.open?.error) throw new Error(cancelled.opened.open.error);
       if (cancelled.after?.error) throw new Error(cancelled.after.error);
       if (cancelled.after?.errors?.length) throw new Error(`console errors: ${cancelled.after.errors.join(' | ')}`);
 
@@ -219,115 +238,134 @@ try {
       const confirmed = await browser.evaluate(CONFIRM_PROBE);
       if (confirmed?.error) throw new Error(confirmed.error);
       if (confirmed.opened?.error) throw new Error(confirmed.opened.error);
+      if (confirmed.opened?.open?.error) throw new Error(confirmed.opened.open.error);
       if (confirmed.after?.error) throw new Error(confirmed.after.error);
       if (confirmed.after?.errors?.length) throw new Error(`console errors: ${confirmed.after.errors.join(' | ')}`);
 
-      test('the matrix starts with one delete button per spec row and no dialog', () => {
-        assert.ok(initial.rows.length > 1, `only ${initial.rows.length} spec rows rendered`);
-        assert.equal(
-          new Set(initial.rows.map((row) => row.label)).size,
-          initial.rows.length,
-          'two rows share a delete label'
+      test('the matrix starts with one Edit Master Specification button per variable row and no dialog', () => {
+        assert.ok(initial.rows.length > 1, `only ${initial.rows.length} variable rows rendered`);
+        const labels = initial.rows.map((row) => row.label);
+        assert.equal(new Set(labels).size, labels.length, 'two rows share a label');
+        assert.ok(
+          labels.every((label) => label.indexOf(initial.rowPrefix) === 0),
+          `the row buttons are not Edit Master Specification buttons: ${JSON.stringify(labels.slice(0, 2))}`
         );
-        assert.equal(initial.modal, null, 'the confirmation dialog rendered before any delete');
+        assert.equal(initial.modal, null, 'Edit Master Specification rendered before any click');
+        assert.equal(initial.rowDeleteDialog, false, 'the old Delete Cpk row dialog should be gone');
         assert.equal(initial.toast, null, 'a toast rendered before any delete');
         assert.ok(initial.total > 0, 'the family rollup has no counted cells to compare against');
-        assert.ok(initial.specTab, 'the Master Specs tab was not rendered');
+        assert.ok(initial.specTab, 'the Master Specifications tab was not rendered');
+        assert.ok(initial.specCount > 0, `the Master Specifications count read "${initial.specTab}"`);
         assert.ok(initial.cells.length > 0, 'no counted reading was rendered');
       });
 
-      test('the row label asks before anything is deleted', () => {
-        assert.ok(cancelled.opened.open.modal, 'clicking the row label did not open the confirmation dialog');
+      test('clicking the Variable x Spec cell opens Edit Master Specification', () => {
+        const modal = cancelled.opened.open.modal;
+        assert.ok(modal, 'clicking the row label did not open Edit Master Specification');
+        assert.equal(modal.title, 'Edit Master Specification', `the modal title read "${modal.title}"`);
+        assert.ok(
+          modal.buttons.includes('Delete Master Specification'),
+          `the modal buttons were ${JSON.stringify(modal.buttons)}`
+        );
+        assert.ok(modal.buttons.includes('Update Spec'), `the modal buttons were ${JSON.stringify(modal.buttons)}`);
+        assert.ok(modal.buttons.includes('Cancel'), `the modal buttons were ${JSON.stringify(modal.buttons)}`);
         assert.equal(
-          cancelled.opened.open.modal.title,
-          'Delete Cpk row',
-          `the dialog title read "${cancelled.opened.open.modal.title}"`
+          modal.nameValue,
+          cancelled.opened.name,
+          `the modal opened for "${modal.nameValue}" instead of "${cancelled.opened.name}"`
         );
-        assert.ok(
-          cancelled.opened.open.modal.count > 0,
-          `the dialog reported ${cancelled.opened.open.modal.count} readings`
-        );
-        assert.ok(
-          cancelled.opened.open.modal.buttons.includes('Delete row'),
-          `the dialog buttons were ${JSON.stringify(cancelled.opened.open.modal.buttons)}`
-        );
-        assert.ok(
-          cancelled.opened.open.modal.buttons.includes('Cancel'),
-          `the dialog buttons were ${JSON.stringify(cancelled.opened.open.modal.buttons)}`
-        );
+        assert.equal(cancelled.opened.open.rowDeleteDialog, false, 'the old Delete Cpk row dialog opened');
         assert.deepEqual(
           cancelled.opened.open.rows,
           cancelled.opened.before.rows,
-          'opening the dialog changed the rows'
+          'opening the modal changed the variable rows'
         );
         assert.deepEqual(
           cancelled.opened.open.cells,
           cancelled.opened.before.cells,
-          'opening the dialog changed the readings'
+          'opening the modal changed the readings'
+        );
+      });
+
+      test('Delete asks first, and Keep it cancels the question', () => {
+        assert.equal(cancelled.asked.modal.text.indexOf('Delete this master specification and all its Cpk readings?') >= 0, true, `the confirmation text was "${cancelled.asked.modal.text}"`);
+        assert.ok(
+          cancelled.asked.modal.buttons.includes('Delete'),
+          `the confirmation buttons were ${JSON.stringify(cancelled.asked.modal.buttons)}`
+        );
+        assert.ok(
+          cancelled.asked.modal.buttons.includes('Keep it'),
+          `the confirmation buttons were ${JSON.stringify(cancelled.asked.modal.buttons)}`
+        );
+        assert.ok(cancelled.kept.modal, 'Keep it closed the Edit Master Specification modal');
+        assert.equal(
+          cancelled.kept.modal.text.indexOf('Delete this master specification and all its Cpk readings?') >= 0,
+          false,
+          'Keep it left the delete confirmation visible'
         );
       });
 
       test('Cancel leaves the matrix exactly as it was', () => {
-        assert.equal(cancelled.after.modal, null, 'Cancel left the dialog open');
-        assert.deepEqual(cancelled.after.rows, cancelled.opened.before.rows, 'Cancel removed a row');
+        assert.equal(cancelled.after.modal, null, 'Cancel left Edit Master Specification open');
+        assert.deepEqual(cancelled.after.rows, cancelled.opened.before.rows, 'Cancel changed the variable rows');
         assert.deepEqual(cancelled.after.cells, cancelled.opened.before.cells, 'Cancel changed the readings');
         assert.equal(cancelled.after.total, cancelled.opened.before.total, 'Cancel changed the family rollup');
-        assert.ok(
-          cancelled.after.cells.includes(cancelled.opened.value),
-          `Cancel lost the reading (${cancelled.opened.value}) it should have kept`
-        );
+        assert.equal(cancelled.after.specCount, cancelled.opened.before.specCount, 'Cancel changed the Master Specifications count');
         assert.equal(cancelled.after.toast, null, `Cancel still showed a toast: ${cancelled.after.toast}`);
       });
 
-      test('Confirm removes the row, its readings, and nothing else', () => {
+      test('Confirm removes the Master Specification, its readings, and nothing else', () => {
         const { before } = confirmed.opened;
         const { after } = confirmed;
+        assert.ok(
+          confirmed.asked.modal.text.indexOf('Delete this master specification and all its Cpk readings?') >= 0,
+          'the probe did not reach the delete confirmation'
+        );
         assert.equal(
           after.rows.length,
           before.rows.length - 1,
-          `${after.rows.length} rows after deleting one of ${before.rows.length}`
+          `${after.rows.length} variable rows after deleting one of ${before.rows.length}`
         );
         assert.ok(
           !after.rows.some((row) => row.label === confirmed.opened.label),
-          `the deleted row still has its delete button (${confirmed.opened.label})`
+          `the deleted spec still has its row (${confirmed.opened.label})`
         );
-        for (const label of before.rows
-          .map((row) => row.label)
-          .filter((entry) => entry !== confirmed.opened.label)) {
+        for (const row of before.rows.filter((entry) => entry.label !== confirmed.opened.label)) {
           assert.ok(
-            after.rows.some((row) => row.label === label),
-            `${label} disappeared with the deleted row`
+            after.rows.some((entry) => entry.label === row.label),
+            `${row.label} disappeared with the deleted spec`
           );
         }
         assert.equal(
           after.cells.length,
           before.cells.length - confirmed.opened.rowCells,
-          `the matrix kept ${after.cells.length} readings, expected ${before.cells.length - confirmed.opened.rowCells}`
+          `${after.cells.length} counted readings after deleting ${confirmed.opened.rowCells} of ${before.cells.length}`
         );
-        assert.equal(after.modal, null, 'the dialog stayed open after Confirm');
-        assert.equal(after.specTab, before.specTab, 'deleting a row changed the Master Specs count');
+        assert.equal(after.modal, null, 'Edit Master Specification stayed open after Confirm');
+        assert.equal(
+          after.specCount,
+          before.specCount - 1,
+          `the Master Specifications count is ${after.specCount}, was ${before.specCount}`
+        );
       });
 
-      test('the family rollup drops the readings the dialog counted', () => {
+      test('the family rollup drops the deleted spec readings', () => {
         assert.ok(
           confirmed.after.total < confirmed.opened.before.total,
           `the rollup still counts ${confirmed.after.total} readings, down from ${confirmed.opened.before.total}`
         );
         assert.ok(
           confirmed.after.green <= confirmed.opened.before.green,
-          'the green count rose after deleting a row'
+          'the green count rose after deleting a spec'
         );
       });
 
-      test('the toast reports the row deleted and how many readings went', () => {
+      test('the toast reports the deleted Master Specification', () => {
         const toast = confirmed.after.toast || '';
+        assert.ok(toast.indexOf('Deleted Master Specification') >= 0, `the toast read "${toast}"`);
         assert.ok(
-          toast.indexOf('Deleted Cpk row') >= 0,
-          `the toast read "${toast}"`
-        );
-        assert.ok(
-          toast.indexOf(`${confirmed.opened.open.modal.count} reading(s)`) >= 0,
-          `the toast read "${toast}", the dialog counted ${confirmed.opened.open.modal.count}`
+          toast.indexOf(confirmed.opened.code) >= 0,
+          `the toast read "${toast}", expected the spec code ${confirmed.opened.code}`
         );
       });
     } finally {

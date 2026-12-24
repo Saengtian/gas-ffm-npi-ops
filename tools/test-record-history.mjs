@@ -37,6 +37,7 @@ class FakeSheet {
     this.rows = [];
     this.frozenRows = 0;
     this.deleteCalls = [];
+    this.clearCalls = [];
   }
   getLastRow() { return this.rows.length; }
   getLastColumn() { return this.rows.reduce((max, row) => Math.max(max, row.length), 0); }
@@ -66,6 +67,21 @@ class FakeSheet {
       },
       setValue(value) {
         chain.setValues([[value]]);
+        return chain;
+      },
+      clearContent() {
+        sheet.clearCalls.push({ row, col, numRows, numCols });
+        for (let r = 0; r < numRows; r++) {
+          const target = sheet.rows[row - 1 + r];
+          if (!target) continue;
+          for (let c = 0; c < numCols; c++) {
+            if (col - 1 + c < target.length) target[col - 1 + c] = '';
+          }
+        }
+        // Like Google Sheets, cleared trailing rows no longer count as content.
+        const blank = (line) =>
+          !line || line.every((value) => value === '' || value === undefined || value === null);
+        while (sheet.rows.length > 1 && blank(sheet.rows[sheet.rows.length - 1])) sheet.rows.pop();
         return chain;
       },
       setFontWeight() { return chain; },
@@ -188,6 +204,76 @@ test('a bulk edit saves one old copy for every changed record', () => {
   assert.deepEqual(entries.map((entry) => entry.recordId), ['PRD-1', 'PRD-3']);
   assert.equal(entries[0].changedFields, 'inputQty');
   assert.equal(JSON.parse(entries[0].payloadJson).inputQty, 10);
+});
+
+// Older Cpk uploads reused one id across dates, so several saved copies can
+// share an id. The history diff must keep those copies apart.
+const sharedCpk = (date, uploadBatchId, overrides) =>
+  Object.assign(
+    {
+      id: 'CPK-RAW-X4151-RHS-ME11-TIR',
+      model: 'X4151',
+      phase: 'EVT',
+      config: 'ME11',
+      side: 'RHS',
+      specId: 'SPEC-TIR',
+      date: date,
+      uploadBatchId: uploadBatchId,
+      mean: 0.005,
+      stdDev: 0.001,
+      sampleSize: 32,
+      sourceFile: 'a.xlsx'
+    },
+    overrides
+  );
+
+test('Cpk readings that share an id write no history when the save leaves them unchanged', () => {
+  const entries = api.recordHistoryEntries_(
+    {
+      projects: [{ id: 'P1', model: 'X4151', phase: 'EVT', name: 'Alpha' }],
+      cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.006 })]
+    },
+    {
+      projects: [{ id: 'P1', model: 'X4151', phase: 'EVT', name: 'Beta' }],
+      cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.006 })]
+    },
+    meta(21)
+  );
+  assert.deepEqual(entries.map((entry) => entry.slice), ['projects']);
+});
+
+test('an edit to one Cpk reading that shares an id keeps only that old copy', () => {
+  const entries = api.recordHistoryEntries_(
+    {
+      cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.006 })]
+    },
+    {
+      cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.007 })]
+    },
+    meta(22)
+  );
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].slice, 'cpkRecords');
+  assert.equal(entries[0].action, 'updated');
+  assert.equal(entries[0].changedFields, 'mean');
+  const oldCopy = JSON.parse(entries[0].payloadJson);
+  assert.equal(oldCopy.date, '2026-12-01');
+  assert.equal(oldCopy.uploadBatchId, 'BATCH-2');
+  assert.equal(oldCopy.mean, 0.006);
+});
+
+test('deleting one Cpk reading that shares an id keeps the deleted copy', () => {
+  const entries = api.recordHistoryEntries_(
+    { cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2')] },
+    { cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1')] },
+    meta(23)
+  );
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].action, 'deleted');
+  assert.equal(entries[0].changedFields, '');
+  const oldCopy = JSON.parse(entries[0].payloadJson);
+  assert.equal(oldCopy.date, '2026-12-01');
+  assert.equal(oldCopy.uploadBatchId, 'BATCH-2');
 });
 
 test('only the record types in the history list get copies', () => {
@@ -497,6 +583,17 @@ test('only the owner can clear the change history and clearing keeps the header'
     assert.equal(cleared.removedEntries, 3);
     assert.deepEqual(cleared.stats, { entries: 0, rows: 0 });
     assert.ok(lockReleases > releasesBefore, 'the script lock is released');
+    assert.equal(
+      clearSheet.deleteCalls.length,
+      0,
+      'clear must not try to delete all non-frozen rows'
+    );
+    assert.deepEqual(
+      clearSheet.clearCalls,
+      [{ row: 2, col: 1, numRows: 3, numCols: api.RECORD_HISTORY_HEADERS.length }],
+      'the data rows are cleared in place across the full history width'
+    );
+    assert.equal(clearSheet.frozenRows, 1, 'the header row stays frozen');
     assert.deepEqual(clearSheet.rows, [api.RECORD_HISTORY_HEADERS], 'the header row stays');
 
     const after = api.listRecordHistory({});

@@ -2699,35 +2699,59 @@ function recordHistoryEntries_(previousSlices, nextPayload, meta) {
   RECORD_HISTORY_SLICES.forEach(function(slice) {
     const before = Array.isArray(previous[slice]) ? previous[slice] : null;
     if (!before || before.length === 0) return;
+    // One id can name several saved copies: older Cpk uploads reused an id
+    // across dates. Pair each copy separately; keeping one record per id
+    // compared a copy with a different copy that shared its id and wrote a
+    // false "updated" copy on every save.
     const afterById = {};
     (Array.isArray(next[slice]) ? next[slice] : []).forEach(function(record) {
       if (!record || typeof record !== 'object') return;
       const id = record.id === undefined || record.id === null ? '' : String(record.id);
-      if (id) afterById[id] = record;
+      if (!id) return;
+      if (!afterById[id]) afterById[id] = [];
+      afterById[id].push({ record: record, json: JSON.stringify(record), used: false });
     });
-    const seen = {};
+    const beforeItems = [];
     before.forEach(function(record) {
       if (!record || typeof record !== 'object') return;
       const id = record.id === undefined || record.id === null ? '' : String(record.id);
-      if (!id || seen[id]) return;
-      seen[id] = true;
-      const hasAfter = Object.prototype.hasOwnProperty.call(afterById, id);
-      const oldJson = JSON.stringify(record);
-      // The fast compare covers the normal unchanged record; the stable compare
-      // only runs when the raw JSON differs, so key order alone is not an edit.
-      if (hasAfter && oldJson === JSON.stringify(afterById[id])) return;
-      if (hasAfter && recordHistoryStableJson_(record) === recordHistoryStableJson_(afterById[id])) return;
+      if (!id) return;
+      beforeItems.push({ id: id, record: record, json: JSON.stringify(record) });
+    });
+    const takeAfter = function(item, exact) {
+      const queue = afterById[item.id] || [];
+      for (let i = 0; i < queue.length; i++) {
+        if (queue[i].used) continue;
+        // The fast compare covers the normal unchanged record; the stable
+        // compare only runs when the raw JSON differs, so key order alone is
+        // not an edit.
+        if (exact && queue[i].json !== item.json &&
+            recordHistoryStableJson_(queue[i].record) !== recordHistoryStableJson_(item.record)) continue;
+        queue[i].used = true;
+        return queue[i].record;
+      }
+      return null;
+    };
+    // Unchanged copies match first, so a changed key order or a reordered list
+    // is not an edit. Remaining copies pair in list order; no partner = deleted.
+    const unmatched = [];
+    beforeItems.forEach(function(item) {
+      if (!takeAfter(item, true)) unmatched.push(item);
+    });
+    unmatched.forEach(function(item) {
+      const after = takeAfter(item, false);
+      const hasAfter = Boolean(after);
       entries.push({
-        historyId: 'RH-' + revision + '-' + slice + '-' + id,
+        historyId: 'RH-' + revision + '-' + slice + '-' + item.id,
         revision: revision,
         slice: slice,
-        recordId: id,
-        label: recordHistoryLabel_(slice, record),
+        recordId: item.id,
+        label: recordHistoryLabel_(slice, item.record),
         action: hasAfter ? 'updated' : 'deleted',
-        changedFields: hasAfter ? recordHistoryChangedFields_(record, afterById[id]) : '',
+        changedFields: hasAfter ? recordHistoryChangedFields_(item.record, after) : '',
         savedAt: savedAt,
         savedBy: savedBy,
-        payloadJson: oldJson
+        payloadJson: item.json
       });
     });
   });
@@ -2984,9 +3008,11 @@ function loadRecordHistoryEntry(historyId) {
 }
 
 /**
- * Owner-only cleanup: deletes every saved record copy, keeping the header row.
- * Takes the same script lock as a save, so a save cannot append while rows are
- * being deleted. Counts the copies before deleting them for the toast.
+ * Owner-only cleanup: clears every saved record copy and keeps the header row
+ * with its freeze and formatting. It clears contents instead of deleting rows
+ * because Google Sheets refuses to delete every non-frozen row. Takes the
+ * script lock so a save cannot append during the clear, and counts the copies
+ * before clearing them for the toast.
  */
 function clearRecordHistory() {
   try {
@@ -3018,11 +3044,7 @@ function clearRecordHistory() {
         if (id) seen[id] = true;
       });
       const removedEntries = Object.keys(seen).length;
-      if (typeof sheet.deleteRows === 'function') {
-        sheet.deleteRows(2, count);
-      } else {
-        for (let r = count + 1; r >= 2; r--) sheet.deleteRow(r);
-      }
+      sheet.getRange(2, 1, count, RECORD_HISTORY_HEADERS.length).clearContent();
       return { ok: true, removedEntries: removedEntries, stats: { entries: 0, rows: 0 } };
     } finally {
       lock.releaseLock();

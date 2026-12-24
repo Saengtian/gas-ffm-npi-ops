@@ -1908,6 +1908,11 @@ function getProcessStep(entity) {
   return null;
 }
 
+/** Position of a station in the line's process sequence; unknown names sort last. */
+function stationProcessRank(station) {
+  return orderedRank(PROCESS_STEPS, PROCESS_STEP_BY_STATION[station] || '');
+}
+
 const PRODUCTION_STATIONS = [
   'Bearing Assy (FDB)',
   'Rotor Assembly',
@@ -8005,6 +8010,11 @@ function cpkSpecLimitFlags(limits) {
  * neither is known, so a missing nominal never renders as a real 0.
  */
 function cpkNominalReference(spec, lsl, usl) {
+  // A lower-only spec has no target. A legacy stored nominal (such as 0) must
+  // not draw a target line or print a target value for it.
+  if (effectiveSpecType(spec && spec.specType, lsl, usl) === 'lower') {
+    return { value: null, fromSpec: false, label: 'Target' };
+  }
   const raw = spec ? spec.nominal : null;
   const fromSpec =
     raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw));
@@ -8703,8 +8713,12 @@ function correctSpecRevision(spec, limits, revisionId, stamp, actor) {
 function specLimitsDiffer(a, b) {
   const left = a || {};
   const right = b || {};
+  // A lower-only spec has no target, so a legacy nominal on file is not a limit
+  // change when the spec is saved again. A type change already counts as one.
+  const lowerOnly = effectiveSpecType(right.specType, right.lsl, right.usl) === 'lower';
   return SPEC_LIMIT_FIELDS.some((field) => {
     if (field === 'limitsProvisional') return Boolean(left[field]) !== Boolean(right[field]);
+    if (field === 'nominal' && lowerOnly) return false;
     return String(left[field] === null ? '' : left[field]) !== String(right[field] === null ? '' : right[field]);
   });
 }
@@ -9551,11 +9565,14 @@ function analyzeUploadedCpkRows(headers, rows, masterSpecs, defaults, fileName) 
       const sampleSize = Math.max(5, Number(r[nCol]) || 32);
       const measuredAt = toIsoDate(dateCol ? r[dateCol] : '');
       if (dateCol && !measuredAt) undatedRows += 1;
+      const measuredDate = measuredAt || todayIso();
 
       records.push(
         withFrozenSpecLimits(
           {
-            id: `CPK-IMP-${model}-${side}-${spec.code}-${idx}`,
+            // The id names the full reading identity, date included: a second
+            // upload on another date must not reuse the first reading's id.
+            id: `CPK-IMP-${model}-${phase}-${side}-${config}-${spec.code}-${measuredDate}-${idx}`,
             model,
             familyGroup: inferFamilyFromModel(model),
             phase,
@@ -9565,7 +9582,7 @@ function analyzeUploadedCpkRows(headers, rows, masterSpecs, defaults, fileName) 
             mean,
             stdDev: sd,
             sampleSize,
-            date: measuredAt || todayIso(),
+            date: measuredDate,
             sourceFile: fileName
           },
           spec
@@ -9702,10 +9719,12 @@ function analyzeUploadedCpkRows(headers, rows, masterSpecs, defaults, fileName) 
       const variance = vals.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / (n - 1);
       const sd = Math.max(0.0001, Math.sqrt(variance));
 
+      const measuredDate = groupDate(grp.rows);
       records.push(
         withFrozenSpecLimits(
           {
-            id: `CPK-RAW-${grp.model}-${grp.side}-${grp.config}-${spec.code}`,
+            // Include phase and date so a later upload gets its own id.
+            id: `CPK-RAW-${grp.model}-${grp.phase}-${grp.side}-${grp.config}-${spec.code}-${measuredDate}`,
             model: grp.model,
             familyGroup: inferFamilyFromModel(grp.model),
             phase: grp.phase,
@@ -9716,7 +9735,7 @@ function analyzeUploadedCpkRows(headers, rows, masterSpecs, defaults, fileName) 
             stdDev: Number(sd.toFixed(5)),
             sampleSize: n,
             rawValues: vals,
-            date: groupDate(grp.rows),
+            date: measuredDate,
             sourceFile: fileName
           },
           spec
@@ -13037,17 +13056,12 @@ const LANGUAGE_MESSAGES = {
     'cpk.newReading': 'New reading',
     'cpk.latestUpload': 'Latest Pipeline Upload:',
     'cpk.matrixHeading': 'Process Capability (Cpk) Matrix · Model × Stage × Config × Side',
-    'cpk.matrixHint': 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to compare its distribution, or a Cpk value for that single reading.',
+    'cpk.matrixHint': 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to edit its master specification, a column header to open the Cpk Data Pipeline, or a Cpk value for that single reading.',
     'cpk.deleteColumn': 'Delete column',
     'cpk.deleteColumnTitle': 'Delete Cpk column',
     'cpk.deleteColumnHint': 'This permanently deletes every Cpk reading in this Model × Stage · Config × Side column. Master Specs and their limits stay.',
     'cpk.deleteColumnCount': '{count} reading(s) in this column',
     'cpk.deleteColumnConfirm': 'Delete column',
-    'cpk.deleteRow': 'Delete row',
-    'cpk.deleteRowTitle': 'Delete Cpk row',
-    'cpk.deleteRowHint': 'This permanently deletes every Cpk reading for this variable. The Master Specification and its limits stay.',
-    'cpk.deleteRowCount': '{count} reading(s) for this variable',
-    'cpk.deleteRowConfirm': 'Delete row',
     'cpk.noCtq': 'No CTQ',
     'cpk.tooFewReadingsHint': 'At least 30 are required to identify a distribution, so this cell will be listed as skipped until more readings are entered.',
     'cpk.readingCount': '{n} readings.',
@@ -13072,7 +13086,7 @@ const LANGUAGE_MESSAGES = {
     'cpk.newReading': 'New reading',
     'cpk.latestUpload': 'Latest Pipeline Upload:',
     'cpk.matrixHeading': 'Process Capability (Cpk) Matrix · Model × Stage × Config × Side',
-    'cpk.matrixHint': 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to compare its distribution, or a Cpk value for that single reading.',
+    'cpk.matrixHint': 'Split into one section per product family; within a family, one row per CTQ by station and one column per config × side under each model × stage. Click a variable to edit its master specification, a column header to open the Cpk Data Pipeline, or a Cpk value for that single reading.',
     'cpk.noCtq': 'No CTQ',
     'cpk.tooFewReadingsHint': 'At least 30 are required to identify a distribution, so this cell will be listed as skipped until more readings are entered.',
     'cpk.readingCount': '{n} readings.',
@@ -14531,6 +14545,10 @@ const LANGUAGE_MESSAGES = {
     'cpk.skippedNote': 'Shown for reference only: no distribution was accepted for this reading, so it stays out of the Cpk share and family totals',
     'cpk.editSpec': 'Edit Master Specification',
     'cpk.deleteSpec': 'Delete Master Specification',
+    'cpk.deleteSpecConfirm': 'Delete this master specification and all its Cpk readings?',
+    'cpk.keepSpec': 'Keep it',
+    'cpk.openColumnPipeline': 'Open Cpk Data Pipeline for this column',
+    'cpk.pipelineColumnContext': 'Column: {context}',
     'cpk.closeCompare': 'Close distribution comparison',
     'cpk.stageConfigSide': 'ConfigSide',
     'cpk.observedNg': 'Observed %NG',
@@ -14585,17 +14603,12 @@ const LANGUAGE_MESSAGES = {
     'cpk.newReading': 'ค่าที่วัดใหม่',
     'cpk.latestUpload': 'การอัปโหลดไปป์ไลน์ล่าสุด:',
     'cpk.matrixHeading': 'เมทริกซ์ความสามารถกระบวนการ (Cpk) · รุ่น × ขั้นตอน × คอนฟิก × ด้าน',
-    'cpk.matrixHint': 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อคอนฟิก · ด้าน ภายใต้รุ่น · ขั้นตอน คลิกที่ตัวแปรเพื่อเปรียบเทียบการแจกแจง หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น',
+    'cpk.matrixHint': 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อคอนฟิก · ด้าน ภายใต้รุ่น · ขั้นตอน คลิกที่ตัวแปรเพื่อแก้ไข Master Specification คลิกหัวคอลัมน์เพื่อเปิดไปป์ไลน์ข้อมูล Cpk หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น',
     'cpk.deleteColumn': 'ลบคอลัมน์',
     'cpk.deleteColumnTitle': 'ลบคอลัมน์ Cpk',
     'cpk.deleteColumnHint': 'การลบนี้จะลบค่าอ่าน Cpk ทั้งหมดในคอลัมน์ Model × Stage · Config × Side นี้อย่างถาวร Master Spec และลิมิตจะยังอยู่',
     'cpk.deleteColumnCount': '{count} ค่าในคอลัมน์นี้',
     'cpk.deleteColumnConfirm': 'ลบคอลัมน์',
-    'cpk.deleteRow': 'ลบแถว',
-    'cpk.deleteRowTitle': 'ลบแถว Cpk',
-    'cpk.deleteRowHint': 'การลบนี้จะลบค่าอ่าน Cpk ทั้งหมดของตัวแปรนี้อย่างถาวร Master Spec และลิมิตจะยังอยู่',
-    'cpk.deleteRowCount': '{count} ค่าในตัวแปรนี้',
-    'cpk.deleteRowConfirm': 'ลบแถว',
     'cpk.noCtq': 'ไม่ใช่ CTQ',
     'cpk.tooFewReadingsHint': 'ต้องมีอย่างน้อย 30 ค่าเพื่อระบุการแจกแจง ช่องนี้จะถูกระบุว่า skipped จนกว่าจะมีค่าที่วัดเพิ่มขึ้น',
     'cpk.readingCount': '{n} ค่า',
@@ -14620,7 +14633,7 @@ const LANGUAGE_MESSAGES = {
     'cpk.newReading': 'ค่าที่วัดใหม่',
     'cpk.latestUpload': 'การอัปโหลดไปป์ไลน์ล่าสุด:',
     'cpk.matrixHeading': 'เมทริกซ์ความสามารถกระบวนการ (Cpk) · รุ่น × ขั้นตอน × คอนฟิก × ด้าน',
-    'cpk.matrixHint': 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อคอนฟิก · ด้าน ภายใต้รุ่น · ขั้นตอน คลิกที่ตัวแปรเพื่อเปรียบเทียบการแจกแจง หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น',
+    'cpk.matrixHint': 'แบ่งเป็นหนึ่งส่วนต่อตระกูลสินค้า ภายในแต่ละตระกูลมีหนึ่งแถวต่อ CTQ ตามสถานี และหนึ่งคอลัมน์ต่อคอนฟิก · ด้าน ภายใต้รุ่น · ขั้นตอน คลิกที่ตัวแปรเพื่อแก้ไข Master Specification คลิกหัวคอลัมน์เพื่อเปิดไปป์ไลน์ข้อมูล Cpk หรือคลิกค่า Cpk เพื่อดูค่าที่วัดเดี่ยวนั้น',
     'cpk.noCtq': 'ไม่ใช่ CTQ',
     'cpk.tooFewReadingsHint': 'ต้องมีอย่างน้อย 30 ค่าเพื่อระบุการแจกแจง ช่องนี้จะถูกระบุว่า skipped จนกว่าจะมีค่าที่วัดเพิ่มขึ้น',
     'cpk.readingCount': '{n} ค่า',
@@ -16079,6 +16092,10 @@ const LANGUAGE_MESSAGES = {
     'cpk.skippedNote': 'แสดงเพื่ออ้างอิงเท่านั้น: ไม่มีการแจกแจงที่ยอมรับสำหรับค่านี้ จึงไม่รวมในสัดส่วน Cpk และยอดรวมตระกูล',
     'cpk.editSpec': 'แก้ไข Master Specification',
     'cpk.deleteSpec': 'ลบ Master Specification',
+    'cpk.deleteSpecConfirm': 'ลบ Master Specification นี้และค่าที่วัด Cpk ทั้งหมดหรือไม่',
+    'cpk.keepSpec': 'เก็บไว้',
+    'cpk.openColumnPipeline': 'เปิดไปป์ไลน์ข้อมูล Cpk สำหรับคอลัมน์นี้',
+    'cpk.pipelineColumnContext': 'คอลัมน์: {context}',
     'cpk.closeCompare': 'ปิดการเปรียบเทียบการแจกแจง',
     'cpk.stageConfigSide': 'คอนฟิก · ด้าน',
     'cpk.observedNg': 'ค่า %NG ที่พบ',
@@ -16133,17 +16150,12 @@ const LANGUAGE_MESSAGES = {
     'cpk.newReading': '新しい測定値',
     'cpk.latestUpload': '最新のパイプラインアップロード：',
     'cpk.matrixHeading': '工程能力（Cpk）マトリクス · モデル × 工程 × 構成 × 側面',
-    'cpk.matrixHint': '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程ごとの構成 · 側面を 1 列にしています。変数をクリックすると分布を比較でき、Cpk 値をクリックするとその 1 件の測定値を確認できます。',
+    'cpk.matrixHint': '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程ごとの構成 · 側面を 1 列にしています。変数をクリックするとマスター仕様を編集でき、列ヘッダーをクリックすると Cpk データパイプラインが開き、Cpk 値をクリックするとその 1 件の測定値を確認できます。',
     'cpk.deleteColumn': '列を削除',
     'cpk.deleteColumnTitle': 'Cpk 列を削除',
     'cpk.deleteColumnHint': 'この Model × Stage · Config × Side 列の Cpk 測定値をすべて完全に削除します。Master Spec と限度は残ります。',
     'cpk.deleteColumnCount': 'この列に {count} 件の測定値',
     'cpk.deleteColumnConfirm': '列を削除',
-    'cpk.deleteRow': '行を削除',
-    'cpk.deleteRowTitle': 'Cpk 行を削除',
-    'cpk.deleteRowHint': 'この変数の Cpk 測定値をすべて完全に削除します。Master Spec と限度は残ります。',
-    'cpk.deleteRowCount': 'この変数に {count} 件の測定値',
-    'cpk.deleteRowConfirm': '行を削除',
     'cpk.noCtq': 'CTQ なし',
     'cpk.tooFewReadingsHint': '分布を特定するには 30 件以上必要です。それまではこのセルはスキップとして表示されます。',
     'cpk.readingCount': '{n} 件の測定値。',
@@ -16168,7 +16180,7 @@ const LANGUAGE_MESSAGES = {
     'cpk.newReading': '新しい測定値',
     'cpk.latestUpload': '最新のパイプラインアップロード：',
     'cpk.matrixHeading': '工程能力（Cpk）マトリクス · モデル × 工程 × 構成 × 側面',
-    'cpk.matrixHint': '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程ごとの構成 · 側面を 1 列にしています。変数をクリックすると分布を比較でき、Cpk 値をクリックするとその 1 件の測定値を確認できます。',
+    'cpk.matrixHint': '製品ファミリごとにセクションを分け、ファミリ内では工程ごとの CTQ を 1 行、モデル · 工程ごとの構成 · 側面を 1 列にしています。変数をクリックするとマスター仕様を編集でき、列ヘッダーをクリックすると Cpk データパイプラインが開き、Cpk 値をクリックするとその 1 件の測定値を確認できます。',
     'cpk.noCtq': 'CTQ なし',
     'cpk.tooFewReadingsHint': '分布を特定するには 30 件以上必要です。それまではこのセルはスキップとして表示されます。',
     'cpk.readingCount': '{n} 件の測定値。',
@@ -17627,6 +17639,10 @@ const LANGUAGE_MESSAGES = {
     'cpk.skippedNote': '参照用のみ表示：この測定値で採用された分布がないため、Cpk シェアとファミリ合計には含まれません',
     'cpk.editSpec': 'マスター仕様を編集',
     'cpk.deleteSpec': 'マスター仕様を削除',
+    'cpk.deleteSpecConfirm': 'このマスター仕様とすべての Cpk 測定値を削除しますか？',
+    'cpk.keepSpec': '保持',
+    'cpk.openColumnPipeline': 'この列の Cpk データパイプラインを開く',
+    'cpk.pipelineColumnContext': '列: {context}',
     'cpk.closeCompare': '分布比較を閉じる',
     'cpk.stageConfigSide': '構成 · 側面',
     'cpk.observedNg': '実測 %NG',

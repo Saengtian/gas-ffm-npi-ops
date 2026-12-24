@@ -1008,6 +1008,11 @@ function App() {
   const [editingMasterSpec, setEditingMasterSpec] = useState(null);
   const [newMasterSpecModalOpen, setNewMasterSpecModalOpen] = useState(false);
   const [cpkImportModalOpen, setCpkImportModalOpen] = useState(false);
+  // The column whose header opened the pipeline: it seeds the upload defaults
+  // and adds the Delete column button. Null for the toolbar Upload button.
+  const [cpkImportColumn, setCpkImportColumn] = useState(null);
+  // Column waiting for the Delete Cpk column confirmation on top of the pipeline.
+  const [pendingCpkColumnDelete, setPendingCpkColumnDelete] = useState(null);
   const [cpkUploadHistory, setCpkUploadHistory] = useState([]);
   const [lastUploadBatch, setLastUploadBatch] = useState(null);
   const [newCostModalOpen, setNewCostModalOpen] = useState(false);
@@ -1959,6 +1964,14 @@ function App() {
     () => projects.filter((project) => isActiveNpiModel(project.model)),
     [projects]
   );
+  // The phase the active NPI programs are in. The Cpk matrix opens scrolled to
+  // its columns instead of starting at the far-left phase columns.
+  const activeNpiPhase = useMemo(() => {
+    const phase = activeNpiProjects
+      .map((project) => project.phase)
+      .find((value) => NPI_PHASES.includes(value));
+    return phase || '';
+  }, [activeNpiProjects]);
 
   const gateMap = useMemo(() => {
     const map = {};
@@ -4206,7 +4219,8 @@ function App() {
     const limits = {
       specType: normalizedLimits.specType,
       lsl: normalizedLimits.lsl,
-      nominal: Number(form.nominal) || 0,
+      // A lower-only spec has no target; do not store a stray 0 as one.
+      nominal: normalizedLimits.specType === 'lower' ? null : Number(form.nominal) || 0,
       usl: normalizedLimits.usl,
       cpkTarget: Number(form.cpkTarget) || 1.33,
       // Confirming or un-confirming limits is a limit-status change: it is
@@ -4357,15 +4371,6 @@ function App() {
     showToast(`Deleted Cpk column ${context} — ${readings} reading(s)`, 'warning');
   };
 
-  // Deleting a Cpk row is the same complete delete as a column: every reading
-  // for that variable goes, while the Master Specification and its limits stay.
-  const handleDeleteCpkRow = (spec) => {
-    if (!spec) return;
-    const readings = cpkRecords.filter((record) => record.specId === spec.id).length;
-    setCpkRecords((prev) => prev.filter((record) => record.specId !== spec.id));
-    showToast(`Deleted Cpk row ${spec.code} — ${readings} reading(s)`, 'warning');
-  };
-
   const handleGenerateFfmMasterSpecs = () => {
     const existingCodes = new Set(masterSpecs.map((s) => s.code.toUpperCase()));
     const toAdd = FFM_STANDARD_MASTER_SPEC_LIBRARY.filter(
@@ -4417,6 +4422,7 @@ function App() {
     setLastUploadBatch(batchMeta);
     setCpkUploadHistory((prev) => [batchMeta, ...prev.slice(0, 4)]);
     setCpkImportModalOpen(false);
+    setCpkImportColumn(null);
     showToast(
       `Updated Cpk Dashboard: ${taggedRecords.length} matched records${
         meta.newSpecs?.length ? ` + ${meta.newSpecs.length} generated specs` : ''
@@ -6964,8 +6970,16 @@ function App() {
                     disabledFeatures={(appSettings.disabledFeatures || {}).cpk || []}
                     uploadHistory={cpkUploadHistory}
                     lastUploadBatch={lastUploadBatch}
+                    activeNpiPhase={activeNpiPhase}
                     onOpenCpkChart={(rec) => setActiveCpkChartRecord(rec)}
-                    onOpenCpkImport={() => setCpkImportModalOpen(true)}
+                    onOpenCpkImport={() => {
+                      setCpkImportColumn(null);
+                      setCpkImportModalOpen(true);
+                    }}
+                    onOpenCpkImportForColumn={(column) => {
+                      setCpkImportColumn(column);
+                      setCpkImportModalOpen(true);
+                    }}
                     onOpenNewReading={() =>
                       setCpkReadingDraft({
                         defaults: {
@@ -6981,8 +6995,6 @@ function App() {
                     onEditSpec={(spec) => setEditingMasterSpec(spec)}
                     onDeleteSpec={handleDeleteMasterSpec}
                     onHistorySpec={(spec) => openRecordHistory('masterSpecs', spec.id)}
-                    onDeleteCpkColumn={handleDeleteCpkColumn}
-                    onDeleteCpkRow={handleDeleteCpkRow}
                   />
                 );
               case 'costs':
@@ -7409,6 +7421,15 @@ function App() {
             setEditingMasterSpec(null);
           }}
           onSubmit={(form) => handleSaveMasterSpec(form, editingMasterSpec?.id || null)}
+          onDelete={
+            editingMasterSpec
+              ? (spec) => {
+                  handleDeleteMasterSpec(spec);
+                  setEditingMasterSpec(null);
+                  setNewMasterSpecModalOpen(false);
+                }
+              : null
+          }
         />
       )}
 
@@ -7419,8 +7440,30 @@ function App() {
           defaultModel={globalModel !== 'ALL' ? globalModel : selectedProject?.model || 'X4151'}
           defaultPhase={globalPhase !== 'ALL' && globalPhase !== NPI_PHASE_FILTER ? globalPhase : 'EVT'}
           defaultSide={globalSide !== 'ALL' ? globalSide : 'RHS'}
-          onClose={() => setCpkImportModalOpen(false)}
+          column={cpkImportColumn}
+          onDeleteColumn={
+            cpkImportColumn ? () => setPendingCpkColumnDelete(cpkImportColumn) : null
+          }
+          onClose={() => {
+            setCpkImportModalOpen(false);
+            setCpkImportColumn(null);
+          }}
           onImport={handleImportCpkRecords}
+        />
+      )}
+
+      {/* Delete the column whose header opened the pipeline, after confirmation */}
+      {pendingCpkColumnDelete && (
+        <DeleteCpkColumnModal
+          readings={Object.keys(pendingCpkColumnDelete.bySpec || {}).length}
+          onClose={() => setPendingCpkColumnDelete(null)}
+          onConfirm={() => {
+            const column = pendingCpkColumnDelete;
+            setPendingCpkColumnDelete(null);
+            setCpkImportModalOpen(false);
+            setCpkImportColumn(null);
+            handleDeleteCpkColumn(column);
+          }}
         />
       )}
 
