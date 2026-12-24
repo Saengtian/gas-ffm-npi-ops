@@ -15,7 +15,7 @@ const api = new Function(src + '\nreturn {' +
   'recordHistoryEntries_, recordHistoryRows_, recordHistoryLabel_,' +
   'recordHistoryChangedFields_, pruneRecordHistory_, appendRecordHistory_,' +
   'listRecordHistory, loadRecordHistoryEntry, clearRecordHistory, previousSlice_, safeSheetRow_,' +
-  'errorMessage_, parseChunkGroup_, duplicateCpkRecordIds_' +
+  'errorMessage_, parseChunkGroup_, duplicateCpkRecordIds_, archiveStateRevision_' +
   '};')();
 
 let failures = 0;
@@ -38,8 +38,15 @@ class FakeSheet {
     this.frozenRows = 0;
     this.deleteCalls = [];
     this.clearCalls = [];
+    this.maxRows = Infinity;
+    this.insertRowsCalls = [];
   }
   getLastRow() { return this.rows.length; }
+  getMaxRows() { return this.maxRows; }
+  insertRowsAfter(afterPosition, howMany) {
+    this.insertRowsCalls.push({ after: afterPosition, count: howMany });
+    this.maxRows = Math.max(this.maxRows, afterPosition + howMany);
+  }
   getLastColumn() { return this.rows.reduce((max, row) => Math.max(max, row.length), 0); }
   getRange(row, col, numRows = 1, numCols = 1) {
     const sheet = this;
@@ -58,6 +65,9 @@ class FakeSheet {
         return out;
       },
       setValues(values) {
+        if (row + numRows - 1 > sheet.maxRows || col + numCols - 1 > 26) {
+          throw new Error('The coordinates of the range are outside the dimensions of the sheet.');
+        }
         values.forEach((line, r) => {
           const index = row - 1 + r;
           if (!sheet.rows[index]) sheet.rows[index] = [];
@@ -520,6 +530,26 @@ test('old history entries for a renamed Cpk copy list and load under its current
   } finally {
     globalThis.SpreadsheetApp = { openById: () => ss };
   }
+});
+
+test('state history grows the sheet when the next archive block needs more rows', () => {
+  const historySheet = new FakeSheet(api.CONFIG.STATE_HISTORY_SHEET);
+  historySheet.maxRows = 3;
+  historySheet.rows = [
+    ['SliceKey', 'Revision', 'ChunkIndex', 'ChunkCount', 'SavedAt', 'PayloadChunk', 'SavedBy'],
+    ['tasks', 1, 0, 1, '2026-12-23T01:00:00.000Z', '{}', 'boss@minebea.co.th'],
+    ['tasks', 2, 0, 1, '2026-12-23T02:00:00.000Z', '{}', 'boss@minebea.co.th']
+  ];
+  const historySs = fakeSpreadsheetWith(historySheet);
+  api.archiveStateRevision_(historySs, 3, [
+    ['tasks', 0, 1, '2026-12-23T03:00:00.000Z', '{"tasks":[]}'],
+    ['projects', 0, 1, '2026-12-23T03:00:00.000Z', '{"projects":[]}']
+  ]);
+  assert.deepEqual(historySheet.insertRowsCalls, [{ after: 3, count: 2 }]);
+  assert.equal(historySheet.maxRows, 5);
+  assert.equal(historySheet.rows.length, 5);
+  assert.equal(historySheet.rows[3][1], 3);
+  assert.equal(historySheet.rows[4][0], 'projects');
 });
 
 test('load refuses a copy whose chunks are incomplete', () => {

@@ -2514,7 +2514,13 @@ function archiveStateRevision_(ss, revision, rows) {
     ];
   });
   if (out.length === 0) return;
-  sheet.getRange(sheet.getLastRow() + 1, 1, out.length, 7).setValues(out);
+  const startRow = sheet.getLastRow() + 1;
+  const neededRows = startRow + out.length - 1;
+  const maxRows = typeof sheet.getMaxRows === 'function' ? Number(sheet.getMaxRows()) || 0 : 0;
+  if (maxRows > 0 && neededRows > maxRows && typeof sheet.insertRowsAfter === 'function') {
+    sheet.insertRowsAfter(maxRows, neededRows - maxRows);
+  }
+  sheet.getRange(startRow, 1, out.length, 7).setValues(out);
   pruneStateHistory_(sheet, CONFIG.HISTORY_LIMIT);
 }
 
