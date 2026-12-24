@@ -136,6 +136,16 @@ function prependPath(env, dirs) {
   env[key] = [...dirs, env[key]].filter(Boolean).join(delimiter);
 }
 
+// Git exports GIT_DIR (and friends) to hook processes like pre-push. The
+// throwaway project creates its own git repo, so those must not leak in.
+function childEnv() {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) {
+    if (name.startsWith('GIT_')) delete env[name];
+  }
+  return env;
+}
+
 function docText({ id, version, build }) {
   return `# Live deployment
 
@@ -147,7 +157,7 @@ function docText({ id, version, build }) {
 }
 
 function git(cwd, ...args) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const result = spawnSync('git', args, { cwd, env: childEnv(), encoding: 'utf8' });
   assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
 }
 
@@ -221,7 +231,7 @@ function withProject(options, fn) {
 }
 
 function runDeploy(project, args = ['Test deploy']) {
-  const env = { ...process.env };
+  const env = childEnv();
   const gitBin = gitBashDir();
   prependPath(env, [project.binDir, ...(gitBin ? [gitBin] : [])]);
   env.FAKE_CLASP_STATE = slash(project.stateDir);
@@ -387,4 +397,19 @@ test('deploy writes the new version, build and date into the doc', () => {
     assert.ok(urls[0].includes(`${DEPLOY_ID}/exec`), `checked URL read: ${urls[0]}`);
     assertDocVersion(project, '185', DIGEST);
   });
+});
+
+test('fake git repos are isolated from GIT_DIR exported to hook processes', () => {
+  const previous = process.env.GIT_DIR;
+  process.env.GIT_DIR = join(ROOT, '.git');
+  try {
+    withProject({}, (project) => {
+      const result = runDeploy(project);
+      assert.equal(result.status, 0, `deploy should succeed with inherited GIT_DIR:\n${result.output}`);
+      assertDocVersion(project, '185', DIGEST);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = previous;
+  }
 });
