@@ -85,12 +85,63 @@ check('restoring into an empty or missing slice adds the record', () => {
   assert.deepEqual(next.tasks, [{ id: 'TSK-7', title: 'Build' }]);
 });
 
+check('restoring an old Cpk copy with a reused id targets its own reading', () => {
+  const payload = {
+    cpkRecords: [
+      { id: 'CPK-LEGACY', model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-11-13', mean: 0.005 },
+      { id: 'CPK-LEGACY-2026-12-01', model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-12-01', mean: 0.007 }
+    ]
+  };
+  const oldCopy = { id: 'CPK-LEGACY', model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-12-01', mean: 0.006 };
+  const next = ui.mergeRestoredRecord(payload, 'cpkRecords', oldCopy);
+  assert.ok(next, 'the old copy is accepted');
+  assert.equal(next.cpkRecords.length, 2, 'no second reading is added');
+  assert.equal(next.cpkRecords[0].mean, 0.005, 'the other reading keeps its values');
+  assert.equal(next.cpkRecords[1].id, 'CPK-LEGACY-2026-12-01', 'the current id stays');
+  assert.equal(next.cpkRecords[1].mean, 0.006, 'the old value returns to its own reading');
+});
+
+check('restoring a deleted Cpk reading whose old id is reused gets a new id', () => {
+  const payload = {
+    cpkRecords: [
+      { id: 'CPK-LEGACY', model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-11-13', mean: 0.005 }
+    ]
+  };
+  const oldCopy = { id: 'CPK-LEGACY', model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-12-01', mean: 0.006 };
+  const next = ui.mergeRestoredRecord(payload, 'cpkRecords', oldCopy);
+  assert.equal(next.cpkRecords.length, 2);
+  assert.equal(next.cpkRecords[0].mean, 0.005, 'the existing reading is not replaced');
+  assert.equal(next.cpkRecords[1].id, 'CPK-LEGACY-2', 'the added reading gets a free id');
+  assert.equal(new Set(next.cpkRecords.map((r) => r.id)).size, 2);
+});
+
 check('current record lookup finds a record by trimmed id and returns null when deleted', () => {
   const payload = { masterSpecs: [{ id: 'SPEC-1', name: 'Length' }], gateRecords: { P1: {} } };
   assert.equal(ui.findRestoredRecord(payload, 'masterSpecs', ' SPEC-1 '), payload.masterSpecs[0]);
   assert.equal(ui.findRestoredRecord(payload, 'masterSpecs', 'SPEC-9'), null);
   assert.equal(ui.findRestoredRecord(payload, 'gateRecords', 'P1'), null, 'unsupported types are not searched');
   assert.equal(ui.findRestoredRecord(null, 'masterSpecs', 'SPEC-1'), null);
+});
+
+check('an old Cpk copy compares with the renamed reading that has the same reading cell', () => {
+  const oldId = 'CPK-LEGACY';
+  const renamedId = 'CPK-LEGACY-2026-12-01';
+  const oldA = { id: oldId, model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-11-13', mean: 0.005 };
+  const currentA = { ...oldA };
+  const oldB = { id: oldId, model: 'X4151', phase: 'EVT', side: 'RHS', config: 'ME11', specId: 'SPEC-1', date: '2026-12-01', mean: 0.006 };
+  const currentB = { ...oldB, id: renamedId, mean: 0.007 };
+  const payload = { cpkRecords: [currentA, currentB] };
+  assert.equal(
+    ui.findRestoredRecord(payload, 'cpkRecords', oldId, oldB),
+    currentB,
+    'the old copy with the shared id compares with the renamed reading, not the first reading'
+  );
+  assert.equal(ui.findRestoredRecord(payload, 'cpkRecords', renamedId, oldB), currentB);
+  assert.equal(
+    ui.findRestoredRecord(payload, 'cpkRecords', oldId, { ...oldB, date: '2026-10-01' }),
+    null,
+    'a deleted reading with a reused old id is missing now, not another reading'
+  );
 });
 
 check('comparison lists changed fields with current and old values', () => {
@@ -187,7 +238,7 @@ check('the panel compares old and current fields and offers owner-only clear', (
   assert.match(part5, /history\.notCovered/);
   assert.match(part5, /history\.clearConfirm/);
   assert.match(part5, /isOwner && stats && stats\.entries > 0/);
-  assert.match(part2, /findRestoredRecord\(buildWorkspacePayload\(\), recordHistory\.selectedMeta\.slice, recordHistory\.selectedMeta\.recordId\)/);
+  assert.match(part2, /findRestoredRecord\(buildWorkspacePayload\(\), recordHistory\.selectedMeta\.slice, recordHistory\.selectedMeta\.recordId, recordHistory\.record\)/);
   assert.match(part2, /\.clearRecordHistory\(\)/);
   assert.match(part2, /isOwner: res\?\.isOwner === true/);
   const clearStart = code.indexOf('function clearRecordHistory()');

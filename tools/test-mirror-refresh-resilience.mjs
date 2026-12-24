@@ -30,7 +30,8 @@ const fnParams = [
   'markSignOffAttemptCommitted_',
   'syncMirrorSheets_', 'markMirrorsRefreshed_', 'safeSheetRow_',
   'markLedgerExpectation_', 'errorMessage_', 'newSaveAttemptId_',
-  'CONFIG', 'PERSISTED_SLICES', 'STATE_STORE_HEADERS', 'GATE_LEDGER_LABELS'
+  'CONFIG', 'PERSISTED_SLICES', 'STATE_STORE_HEADERS', 'GATE_LEDGER_LABELS',
+  'RECORD_HISTORY_SLICES', 'duplicateCpkRecordIds_'
 ];
 
 // --- Stub configuration and constants ---------------------------------------
@@ -87,6 +88,7 @@ function readLedgerExpectation_() { return 0; }
 function appendSignOffLedgerOnce_(ss, rows) { return 0; }
 function archiveStateRevision_(ss, revision, rows) {}
 function recordHistoryEntries_() { return []; }
+function duplicateCpkRecordIds_() { return []; }
 function appendRecordHistory_() { return 0; }
 function markSignOffAttemptCommitted_(ss, attemptId, committedAt) {}
 function signOffLedgerRows() { return []; }
@@ -259,7 +261,8 @@ function save(options) {
     PERSISTED_SLICES,
     STATE_STORE_HEADERS,
     GATE_LEDGER_LABELS,
-    RECORD_HISTORY_SLICES
+    RECORD_HISTORY_SLICES,
+    duplicateCpkRecordIds_
   );
 
   // The inner saveWorkspaceState has its own 5-parameter signature. Invoke it.

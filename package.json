@@ -8,6 +8,7 @@
     "build:css": "node tools/build-css.mjs",
     "preview": "python build_local_preview.py",
     "test": "node tools/run-tests.mjs",
+    "test:sheet-copy": "node tools/sheet-copy-test.mjs",
     "prepare": "node tools/install-hooks.mjs",
     "hooks:install": "node tools/install-hooks.mjs",
     "session": "node tools/session.mjs"

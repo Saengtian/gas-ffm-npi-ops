@@ -1183,11 +1183,25 @@ function App() {
     holidays
   });
 
+  // Restored payloads can come from before Cpk ids were unique. Clean the
+  // readings the same way a load does, so the saved payload matches the screen
+  // and passes the server's duplicate-id check.
+  const prepareCpkPayload = (payload) => {
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.cpkRecords)) return payload;
+    const specs = Array.isArray(payload.masterSpecs)
+      ? applyProvisionalLimitDefaults(payload.masterSpecs)
+      : masterSpecs;
+    const frozen = migrateCpkRecords(payload.cpkRecords, specs);
+    const unique = ensureUniqueCpkRecordIds(frozen);
+    return { ...payload, cpkRecords: unique.records };
+  };
+
   const handleSaveHolidays = (list) => setHolidays(normalizeHolidays(list));
 
   const hydrateFromPayload = (data) => {
     if (!data || typeof data !== 'object') return null;
     let frozenLimits = 0;
+    let repairedCpkIds = 0;
     let purgedEvidence = 0;
     let removedFabricated = 0;
     // Declared at function scope: the return below reads these, and `let` inside
@@ -1253,7 +1267,9 @@ function App() {
         );
         const cleanedCpk = stripLegacyFabricatedCpkRows(frozen);
         removedFabricated = frozen.length - cleanedCpk.length;
-        setCpkRecords(cleanedCpk.map(withCanonicalModelPhase));
+        const uniqueCpk = ensureUniqueCpkRecordIds(cleanedCpk);
+        repairedCpkIds = uniqueCpk.fixed;
+        setCpkRecords(uniqueCpk.records.map(withCanonicalModelPhase));
       }
       if (Array.isArray(data.costProjects)) {
         setCostProjects(
@@ -1283,6 +1299,7 @@ function App() {
     }, 150);
     return {
       frozenLimits,
+      repairedCpkIds,
       purgedEvidence,
       removedFabricated,
       productionDropped,
@@ -1440,10 +1457,7 @@ function App() {
     setStateHistory((prev) => (prev ? { ...prev, restoring: true, error: null } : prev));
     // Keep any slice the old copy does not carry, then freeze Cpk limits exactly
     // as a normal load would, so the save and the screen agree.
-    const restored = { ...buildWorkspacePayload(), ...panel.data };
-    if (Array.isArray(restored.cpkRecords)) {
-      restored.cpkRecords = migrateCpkRecords(restored.cpkRecords, restored.masterSpecs || masterSpecs);
-    }
+    const restored = prepareCpkPayload({ ...buildWorkspacePayload(), ...panel.data });
     const hydratedRestore = hydrateFromPayload(restored);
     announceProductionDrops(hydratedRestore && hydratedRestore.productionDrops);
     pushToGoogleSheet(`Restored Rev #${revision} from state history`, {
@@ -1606,7 +1620,7 @@ function App() {
     const panel = recordHistory;
     if (!panel || !panel.record || !panel.selectedMeta) return;
     const meta = panel.selectedMeta;
-    const nextPayload = mergeRestoredRecord(buildWorkspacePayload(), meta.slice, panel.record);
+    const nextPayload = prepareCpkPayload(mergeRestoredRecord(buildWorkspacePayload(), meta.slice, panel.record));
     if (!nextPayload) {
       setRecordHistory((prev) => (prev ? { ...prev, entryError: t('history.restoreFailed') } : prev));
       return;
@@ -1645,6 +1659,7 @@ function App() {
         if (res && res.initialized && res.data) {
           let backfill = {
             frozenLimits: 0,
+            repairedCpkIds: 0,
             purgedEvidence: 0,
             removedFabricated: 0,
             productionDropped: 0,
@@ -1675,6 +1690,9 @@ function App() {
           const backfillNotes = [];
           if (backfill.frozenLimits > 0) {
             backfillNotes.push(`Froze measurement-time Cpk limits on ${backfill.frozenLimits} record(s)`);
+          }
+          if (backfill.repairedCpkIds > 0) {
+            backfillNotes.push(`Gave ${backfill.repairedCpkIds} old Cpk reading(s) unique IDs`);
           }
           if (backfill.purgedEvidence > 0) {
             backfillNotes.push(`Removed ${backfill.purgedEvidence} placeholder Drive link(s)`);
@@ -1880,7 +1898,8 @@ function App() {
   };
 
   const applyRestoreCandidate = (candidate) => {
-    const hydratedBackup = hydrateFromPayload(candidate.payload);
+    const restoredPayload = prepareCpkPayload(candidate.payload);
+    const hydratedBackup = hydrateFromPayload(restoredPayload);
     if (!hydratedBackup) {
       setRestoreCandidate((prev) =>
         prev ? { ...prev, applying: false, error: 'The backup could not be applied, so nothing was saved.' } : prev
@@ -1898,7 +1917,7 @@ function App() {
       pushToGoogleSheet('Restored from JSON backup', {
         toast: true,
         refreshMirrors: true,
-        payload: candidate.payload
+        payload: restoredPayload
       });
     }
     return true;
@@ -4351,6 +4370,17 @@ function App() {
     setMasterSpecs((prev) => prev.filter((s) => s.id !== spec.id));
     setCpkRecords((prev) => prev.filter((r) => r.specId !== spec.id));
     showToast(`Deleted Master Specification ${spec.code}`, 'warning');
+  };
+
+  const handleToggleMasterSpecCpk = (spec) => {
+    const ctq = spec.ctq === false;
+    setMasterSpecs((prev) => prev.map((s) => (s.id === spec.id ? { ...s, ctq } : s)));
+    setEditingMasterSpec(null);
+    setNewMasterSpecModalOpen(false);
+    showToast(
+      toastText(ctq ? 'spec.cpkEnabledToast' : 'spec.cpkDisabledToast', { name: spec.name }),
+      ctq ? 'success' : 'warning'
+    );
   };
 
   // Deleting a Cpk column is a complete delete, not a hidden view state: every
@@ -7430,6 +7460,7 @@ function App() {
                 }
               : null
           }
+          onToggleCpk={editingMasterSpec ? handleToggleMasterSpecCpk : null}
         />
       )}
 
@@ -7732,7 +7763,7 @@ function App() {
           record={recordHistory.record}
           currentRecord={
             recordHistory.selectedMeta
-              ? findRestoredRecord(buildWorkspacePayload(), recordHistory.selectedMeta.slice, recordHistory.selectedMeta.recordId)
+              ? findRestoredRecord(buildWorkspacePayload(), recordHistory.selectedMeta.slice, recordHistory.selectedMeta.recordId, recordHistory.record)
               : null
           }
           stats={recordHistory.stats}

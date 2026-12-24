@@ -1623,7 +1623,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
   );
 }
 
-function MasterSpecModal({ initialSpec = null, onClose, onSubmit, onDelete, modelOptions = [] }) {
+function MasterSpecModal({ initialSpec = null, onClose, onSubmit, onDelete, onToggleCpk, modelOptions = [] }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialSpec);
   const [form, setForm] = useState(() => {
@@ -1971,7 +1971,16 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, onDelete, mode
         </div>
 
         <div className="px-5 py-3.5 shrink-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isEditing && typeof onToggleCpk === 'function' && !confirmingDelete && (
+              <button
+                type="button"
+                onClick={() => onToggleCpk(initialSpec)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                {initialSpec.ctq === false ? tr('spec.enableCpk') : tr('spec.disableCpk')}
+              </button>
+            )}
             {isEditing && typeof onDelete === 'function' && (
               confirmingDelete ? (
                 <span className="flex flex-wrap items-center gap-2">

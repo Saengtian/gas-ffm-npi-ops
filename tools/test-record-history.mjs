@@ -15,7 +15,7 @@ const api = new Function(src + '\nreturn {' +
   'recordHistoryEntries_, recordHistoryRows_, recordHistoryLabel_,' +
   'recordHistoryChangedFields_, pruneRecordHistory_, appendRecordHistory_,' +
   'listRecordHistory, loadRecordHistoryEntry, clearRecordHistory, previousSlice_, safeSheetRow_,' +
-  'errorMessage_, parseChunkGroup_' +
+  'errorMessage_, parseChunkGroup_, duplicateCpkRecordIds_' +
   '};')();
 
 let failures = 0;
@@ -262,6 +262,43 @@ test('an edit to one Cpk reading that shares an id keeps only that old copy', ()
   assert.equal(oldCopy.mean, 0.006);
 });
 
+test('renaming a shared-id Cpk copy with the same values writes no history', () => {
+  const entries = api.recordHistoryEntries_(
+    { cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.006 })] },
+    {
+      cpkRecords: [
+        sharedCpk('2026-11-13', 'BATCH-1'),
+        sharedCpk('2026-12-01', 'BATCH-2', { id: 'CPK-RAW-X4151-RHS-ME11-TIR-2026-12-01', mean: 0.006 })
+      ]
+    },
+    meta(23)
+  );
+  assert.deepEqual(entries, [], 'a pure id rename is not a reading edit');
+});
+
+test('a renamed Cpk copy that also changes keeps its old copy under the new id', () => {
+  const entries = api.recordHistoryEntries_(
+    { cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.006 })] },
+    {
+      cpkRecords: [
+        sharedCpk('2026-11-13', 'BATCH-1'),
+        sharedCpk('2026-12-01', 'BATCH-2', { id: 'CPK-RAW-X4151-RHS-ME11-TIR-2026-12-01', mean: 0.007 })
+      ]
+    },
+    meta(24)
+  );
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].slice, 'cpkRecords');
+  assert.equal(entries[0].recordId, 'CPK-RAW-X4151-RHS-ME11-TIR-2026-12-01');
+  assert.equal(entries[0].historyId, 'RH-24-cpkRecords-CPK-RAW-X4151-RHS-ME11-TIR-2026-12-01');
+  assert.equal(entries[0].action, 'updated');
+  assert.equal(entries[0].changedFields, 'mean');
+  const oldCopy = JSON.parse(entries[0].payloadJson);
+  assert.equal(oldCopy.id, 'CPK-RAW-X4151-RHS-ME11-TIR');
+  assert.equal(oldCopy.uploadBatchId, 'BATCH-2');
+  assert.equal(oldCopy.mean, 0.006);
+});
+
 test('deleting one Cpk reading that shares an id keeps the deleted copy', () => {
   const entries = api.recordHistoryEntries_(
     { cpkRecords: [sharedCpk('2026-11-13', 'BATCH-1'), sharedCpk('2026-12-01', 'BATCH-2')] },
@@ -403,6 +440,86 @@ test('load reassembles the old record and reports a missing entry', () => {
   const missing = api.loadRecordHistoryEntry('RH-99-masterSpecs-SPEC-1');
   assert.equal(missing.ok, false);
   assert.match(missing.error, /no longer available/i);
+});
+
+test('old history entries for a renamed Cpk copy list and load under its current id', () => {
+  const oldId = 'CPK-RAW-X4151-RHS-ME11-TIR';
+  const renamedId = `${oldId}-2026-12-01`;
+  const historySheet = new FakeSheet(api.CONFIG.RECORD_HISTORY_SHEET);
+  const stateSheet = new FakeSheet(api.CONFIG.STATE_SHEET);
+  const oldA = sharedCpk('2026-11-13', 'BATCH-1');
+  const oldB = sharedCpk('2026-12-01', 'BATCH-2', { mean: 0.006 });
+  const legacyEntry = (historyId, revision, record, action) => ({
+    historyId,
+    revision,
+    slice: 'cpkRecords',
+    recordId: oldId,
+    label: `X4151 · ${record.date}`,
+    action,
+    changedFields: '',
+    savedAt: `2026-12-23T0${revision}:00:00.000Z`,
+    savedBy: 'boss@minebea.co.th',
+    payloadJson: JSON.stringify(record)
+  });
+  historySheet.rows = [
+    api.RECORD_HISTORY_HEADERS.slice(),
+    ...api.recordHistoryRows_([
+      legacyEntry(`RH-4-cpkRecords-${oldId}`, 4, oldA, 'updated'),
+      legacyEntry(`RH-5-cpkRecords-${oldId}`, 5, oldB, 'deleted')
+    ])
+  ];
+  stateSheet.rows = [
+    ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt', 'PayloadChunk'],
+    ['cpkRecords', 0, 1, '', JSON.stringify([
+      sharedCpk('2026-11-13', 'BATCH-1'),
+      sharedCpk('2026-12-01', 'BATCH-2', { id: renamedId, mean: 0.007 })
+    ])]
+  ];
+  const combinedSs = {
+    getOwner: () => ({ getEmail: () => 'boss@minebea.co.th' }),
+    getSheetByName: (name) => {
+      if (name === api.CONFIG.RECORD_HISTORY_SHEET) return historySheet;
+      if (name === api.CONFIG.STATE_SHEET) return stateSheet;
+      return null;
+    },
+    insertSheet: () => { throw new Error('no sheet should be inserted'); }
+  };
+  globalThis.SpreadsheetApp = { openById: () => combinedSs };
+  try {
+    const renamed = api.listRecordHistory({ slice: 'cpkRecords', recordId: renamedId });
+    assert.equal(renamed.ok, true);
+    assert.equal(renamed.entries.length, 1, 'only the renamed copy entries appear under its History button');
+    assert.equal(renamed.entries[0].historyId, `RH-5-cpkRecords-${oldId}`);
+    assert.equal(renamed.entries[0].recordId, renamedId, 'the old shared id is reported as the renamed id');
+
+    const original = api.listRecordHistory({ slice: 'cpkRecords', recordId: oldId });
+    assert.equal(original.entries.length, 1, 'the reading that kept the shared id keeps its own entries');
+    assert.equal(original.entries[0].historyId, `RH-4-cpkRecords-${oldId}`);
+    assert.equal(original.entries[0].recordId, oldId);
+
+    const all = api.listRecordHistory({ slice: 'cpkRecords' });
+    assert.deepEqual(
+      all.entries.map((entry) => [entry.historyId, entry.recordId]),
+      [
+        [`RH-5-cpkRecords-${oldId}`, renamedId],
+        [`RH-4-cpkRecords-${oldId}`, oldId]
+      ]
+    );
+
+    const loadedRenamed = api.loadRecordHistoryEntry(`RH-5-cpkRecords-${oldId}`);
+    assert.equal(loadedRenamed.ok, true);
+    assert.equal(loadedRenamed.entry.recordId, renamedId);
+    assert.equal(loadedRenamed.record.id, renamedId, 'the old copy uses the reading current id');
+    assert.equal(loadedRenamed.record.date, '2026-12-01');
+    assert.equal(loadedRenamed.record.mean, 0.006);
+
+    const loadedOriginal = api.loadRecordHistoryEntry(`RH-4-cpkRecords-${oldId}`);
+    assert.equal(loadedOriginal.ok, true);
+    assert.equal(loadedOriginal.entry.recordId, oldId);
+    assert.equal(loadedOriginal.record.date, '2026-11-13');
+  } finally {
+    globalThis.SpreadsheetApp = { openById: () => ss };
+  }
 });
 
 test('load refuses a copy whose chunks are incomplete', () => {
@@ -664,10 +781,13 @@ function runSave(options = {}) {
   };
   const previousSlice_ = api.previousSlice_;
   const recordHistoryEntries_ = api.recordHistoryEntries_;
-  const payload = {
-    masterSpecs: [{ id: 'SPEC-1', name: 'New length', model: 'X4151' }],
-    products: [{ id: 'PROD-1', model: 'X4151', familyGroup: 'MB14"' }]
-  };
+  const payload = Object.assign(
+    {
+      masterSpecs: [{ id: 'SPEC-1', name: 'New length', model: 'X4151' }],
+      products: [{ id: 'PROD-1', model: 'X4151', familyGroup: 'MB14"' }]
+    },
+    options.extra || {}
+  );
 
   const inner = new Function(
     'payloadJson', 'summary', 'expectedRevision', 'refreshMirrors', 'saveAttemptId',
@@ -681,7 +801,7 @@ function runSave(options = {}) {
     'markSignOffAttemptCommitted_', 'syncMirrorSheets_', 'markMirrorsRefreshed_',
     'safeSheetRow_', 'markLedgerExpectation_', 'errorMessage_', 'newSaveAttemptId_',
     'CONFIG', 'PERSISTED_SLICES', 'STATE_STORE_HEADERS', 'GATE_LEDGER_LABELS',
-    'RECORD_HISTORY_SLICES',
+    'RECORD_HISTORY_SLICES', 'duplicateCpkRecordIds_',
     saveSource
   )(
     payload,
@@ -728,7 +848,8 @@ function runSave(options = {}) {
     api.PERSISTED_SLICES,
     api.STATE_STORE_HEADERS,
     api.GATE_LEDGER_LABELS,
-    api.RECORD_HISTORY_SLICES
+    api.RECORD_HISTORY_SLICES,
+    api.duplicateCpkRecordIds_
   );
 
   let result = null;
@@ -767,6 +888,56 @@ test('a failed history write refuses the save and leaves the state untouched', (
   assert.equal(run.auditRows.length, 0, 'no audit row was appended');
   assert.ok(run.events.some((event) => event.kind === 'record-history'), 'the history write was attempted');
   assert.ok(!run.events.some((event) => event.kind === 'state-archive'), 'no whole-state archive after the refusal');
+});
+
+test('duplicate Cpk record ids are reported once each', () => {
+  const duplicates = api.duplicateCpkRecordIds_({
+    cpkRecords: [
+      { id: 'CPK-1' },
+      { id: 'CPK-2' },
+      { id: 'CPK-1' },
+      { id: ' CPK-1 ' },
+      { id: '' },
+      null,
+      { id: 'CPK-3' }
+    ]
+  });
+  assert.deepEqual(duplicates, ['CPK-1']);
+  assert.deepEqual(api.duplicateCpkRecordIds_({ projects: [] }), []);
+  assert.deepEqual(api.duplicateCpkRecordIds_(null), []);
+});
+
+test('a save with duplicate Cpk record ids is refused before anything is written', () => {
+  const run = runSave({
+    extra: {
+      cpkRecords: [
+        { id: 'CPK-1', model: 'X4151', date: '2026-11-13' },
+        { id: 'CPK-1', model: 'X4151', date: '2026-12-01' }
+      ]
+    }
+  });
+  assert.ok(run.error, 'save throws');
+  assert.match(run.error.message, /Save refused: Cpk readings must have unique IDs/);
+  assert.match(run.error.message, /CPK-1/);
+  assert.match(run.error.message, /No workspace change was saved/);
+  assert.equal(run.stateWrites, 0, 'the state was not written');
+  assert.equal(run.stateClears, 0, 'the state sheet was not cleared');
+  assert.equal(run.auditRows.length, 0, 'no audit row was appended');
+  assert.ok(!run.events.some((event) => event.kind === 'record-history'), 'no history write was attempted');
+  assert.ok(!run.events.some((event) => event.kind === 'state-archive'), 'no state archive was written');
+});
+
+test('a save with unique Cpk record ids still passes the check', () => {
+  const run = runSave({
+    extra: {
+      cpkRecords: [
+        { id: 'CPK-1', model: 'X4151', date: '2026-11-13' },
+        { id: 'CPK-2', model: 'X4151', date: '2026-12-01' }
+      ]
+    }
+  });
+  assert.equal(run.error, null);
+  assert.equal(run.result.ok, true);
 });
 
 if (failures > 0) {

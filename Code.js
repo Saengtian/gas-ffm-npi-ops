@@ -1744,6 +1744,30 @@ function newSaveAttemptId_() {
 }
 
 /**
+ * Cpk record ids that appear more than once in a save payload, in the order
+ * they first repeat. Edit, delete and restore find a reading by id, so a
+ * duplicate id can point at the wrong reading. Empty ids are not checked here.
+ */
+function duplicateCpkRecordIds_(payload) {
+  const records = payload && Array.isArray(payload.cpkRecords) ? payload.cpkRecords : [];
+  const seen = {};
+  const duplicates = [];
+  records.forEach(function(record) {
+    if (!record || typeof record !== 'object') return;
+    const id = record.id === undefined || record.id === null ? '' : String(record.id).trim();
+    if (!id) return;
+    const key = '$' + id;
+    if (!seen[key]) {
+      seen[key] = 1;
+      return;
+    }
+    if (seen[key] === 1) duplicates.push(id);
+    seen[key] += 1;
+  });
+  return duplicates;
+}
+
+/**
  * Persists all workspace slices to `_FFM_STATE_STORE`, the single authoritative
  * copy of the workspace. Mirror tabs are derived reports and are only rebuilt
  * when `refreshMirrors` is true (explicit manual save or seed), which keeps the
@@ -1754,6 +1778,16 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
   // user, and a save with no identity could not be attributed or defended.
   const payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
   const userEmail = requireSaveActorEmail_(getActiveUserEmail_());
+  const duplicateCpkIds = duplicateCpkRecordIds_(payload);
+  if (duplicateCpkIds.length > 0) {
+    const shown = duplicateCpkIds.slice(0, 5).join(', ');
+    throw new Error(
+      'Save refused: Cpk readings must have unique IDs. Duplicate ID' +
+      (duplicateCpkIds.length === 1 ? '' : 's') + ': ' + shown +
+      (duplicateCpkIds.length > 5 ? ' (and ' + (duplicateCpkIds.length - 5) + ' more)' : '') +
+      '. No workspace change was saved.'
+    );
+  }
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
@@ -2667,6 +2701,72 @@ function recordHistoryStableJson_(value) {
   }).join(',') + '}';
 }
 
+/** Stable key for one Cpk reading: a reading is one model · phase · side · config · spec · date cell. */
+function cpkReadingKey_(record) {
+  const part = function(value) {
+    return String(value === null || value === undefined ? '' : value);
+  };
+  return [
+    record && record.model,
+    record && record.phase,
+    record && record.side,
+    record && record.config,
+    record && record.specId,
+    record && record.date
+  ].map(part).join('\u0000');
+}
+
+/** Current Cpk readings from the state store, or [] when the store or slice is missing. */
+function currentCpkRecords_() {
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(CONFIG.STATE_SHEET);
+    if (!sheet || sheet.getLastRow() < 2) return [];
+    const rows = sheet.getRange(1, 1, sheet.getLastRow(), 5).getValues();
+    const records = previousSlice_(rows, 'cpkRecords');
+    return Array.isArray(records) ? records : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+/** The current Cpk reading that names the same reading cell as an old copy. */
+function currentCpkRecordFor_(record, currentRecords) {
+  if (!record || !Array.isArray(currentRecords) || currentRecords.length === 0) return null;
+  const key = cpkReadingKey_(record);
+  for (let i = 0; i < currentRecords.length; i++) {
+    const current = currentRecords[i];
+    if (!current || !String(current.id === undefined || current.id === null ? '' : current.id).trim()) continue;
+    if (cpkReadingKey_(current) === key) return current;
+  }
+  return null;
+}
+
+/** Parses the payload chunks of the requested history entries only. */
+function recordHistoryPayloads_(sheet, wanted) {
+  const payloads = {};
+  const ids = Object.keys(wanted || {});
+  if (!sheet || ids.length === 0) return payloads;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return payloads;
+  const rows = sheet.getRange(2, 1, lastRow - 1, 12).getValues();
+  const chunks = {};
+  rows.forEach(function(row) {
+    const id = String(row[0] || '').trim();
+    if (!wanted[id]) return;
+    if (!chunks[id]) chunks[id] = [];
+    chunks[id].push({
+      idx: Number(row[9]) || 0,
+      count: Number(row[10]) || 0,
+      text: String(row[11] || '')
+    });
+  });
+  ids.forEach(function(id) {
+    const parsed = parseChunkGroup_(chunks[id]);
+    if (parsed.ok && parsed.value && typeof parsed.value === 'object') payloads[id] = parsed.value;
+  });
+  return payloads;
+}
+
 /** Top-level field names that differ between the old and the new record. */
 function recordHistoryChangedFields_(before, after) {
   const left = before && typeof before === 'object' ? before : {};
@@ -2704,12 +2804,15 @@ function recordHistoryEntries_(previousSlices, nextPayload, meta) {
     // compared a copy with a different copy that shared its id and wrote a
     // false "updated" copy on every save.
     const afterById = {};
+    const afterItems = [];
     (Array.isArray(next[slice]) ? next[slice] : []).forEach(function(record) {
       if (!record || typeof record !== 'object') return;
       const id = record.id === undefined || record.id === null ? '' : String(record.id);
       if (!id) return;
+      const after = { record: record, json: JSON.stringify(record), used: false };
       if (!afterById[id]) afterById[id] = [];
-      afterById[id].push({ record: record, json: JSON.stringify(record), used: false });
+      afterById[id].push(after);
+      afterItems.push(after);
     });
     const beforeItems = [];
     before.forEach(function(record) {
@@ -2732,6 +2835,20 @@ function recordHistoryEntries_(previousSlices, nextPayload, meta) {
       }
       return null;
     };
+    // A renamed Cpk copy keeps its reading key while its id changes, so pair it
+    // with the same reading before falling back to the shared id queue.
+    const takeAfterCpkKey = function(item) {
+      if (slice !== 'cpkRecords') return null;
+      const key = cpkReadingKey_(item.record);
+      for (let i = 0; i < afterItems.length; i++) {
+        const candidate = afterItems[i];
+        if (candidate.used) continue;
+        if (cpkReadingKey_(candidate.record) !== key) continue;
+        candidate.used = true;
+        return candidate.record;
+      }
+      return null;
+    };
     // Unchanged copies match first, so a changed key order or a reordered list
     // is not an edit. Remaining copies pair in list order; no partner = deleted.
     const unmatched = [];
@@ -2739,16 +2856,29 @@ function recordHistoryEntries_(previousSlices, nextPayload, meta) {
       if (!takeAfter(item, true)) unmatched.push(item);
     });
     unmatched.forEach(function(item) {
-      const after = takeAfter(item, false);
+      let after = slice === 'cpkRecords' ? takeAfterCpkKey(item) : null;
+      if (!after) after = takeAfter(item, false);
       const hasAfter = Boolean(after);
+      let changedFields = '';
+      if (hasAfter) {
+        const afterId = after.id === undefined || after.id === null ? '' : String(after.id);
+        const renamed = slice === 'cpkRecords' && afterId !== item.id;
+        const comparable = renamed ? Object.assign({}, after, { id: item.record.id }) : after;
+        changedFields = recordHistoryChangedFields_(item.record, comparable);
+        // A pure id rename changes no reading value, so it is not a reading edit.
+        if (renamed && !changedFields) return;
+      }
+      const entryRecordId = hasAfter && after.id !== undefined && after.id !== null && String(after.id) !== ''
+        ? String(after.id)
+        : item.id;
       entries.push({
-        historyId: 'RH-' + revision + '-' + slice + '-' + item.id,
+        historyId: 'RH-' + revision + '-' + slice + '-' + entryRecordId,
         revision: revision,
         slice: slice,
-        recordId: item.id,
+        recordId: entryRecordId,
         label: recordHistoryLabel_(slice, item.record),
         action: hasAfter ? 'updated' : 'deleted',
-        changedFields: hasAfter ? recordHistoryChangedFields_(item.record, after) : '',
+        changedFields: hasAfter ? changedFields : '',
         savedAt: savedAt,
         savedBy: savedBy,
         payloadJson: item.json
@@ -2937,14 +3067,44 @@ function listRecordHistory(filters) {
     const count = sheet.getLastRow() - 1;
     const values = sheet.getRange(2, 1, count, 9).getValues();
     const seen = {};
-    const entries = [];
+    const metas = [];
     values.forEach(function(row, index) {
       const meta = recordHistoryMeta_(row, row[0]);
       if (!meta.historyId || seen[meta.historyId]) return;
       seen[meta.historyId] = true;
+      meta.order = index;
+      metas.push(meta);
+    });
+    // Old Cpk copies can carry the shared id that was renamed for this reading.
+    // Match their old copy key to the current Cpk reading so they list under the
+    // renamed id and compare with that reading.
+    if (metas.some(function(meta) { return meta.slice === 'cpkRecords'; })) {
+      const currentCpk = currentCpkRecords_();
+      const currentIds = currentCpk
+        .map(function(record) {
+          return record && record.id !== undefined && record.id !== null ? String(record.id).trim() : '';
+        })
+        .filter(Boolean);
+      const wanted = {};
+      metas.forEach(function(meta) {
+        if (meta.slice !== 'cpkRecords' || !meta.recordId) return;
+        if (currentIds.some(function(id) { return id.indexOf(meta.recordId + '-') === 0; })) {
+          wanted[meta.historyId] = true;
+        }
+      });
+      if (Object.keys(wanted).length > 0) {
+        const payloads = recordHistoryPayloads_(sheet, wanted);
+        metas.forEach(function(meta) {
+          if (!wanted[meta.historyId]) return;
+          const match = currentCpkRecordFor_(payloads[meta.historyId], currentCpk);
+          if (match) meta.recordId = String(match.id).trim();
+        });
+      }
+    }
+    const entries = [];
+    metas.forEach(function(meta) {
       if (sliceFilter && sliceFilter !== 'ALL' && meta.slice !== sliceFilter) return;
       if (recordIdFilter && meta.recordId !== recordIdFilter) return;
-      meta.order = index;
       entries.push(meta);
     });
     result.stats = { entries: Object.keys(seen).length, rows: count };
@@ -3000,6 +3160,13 @@ function loadRecordHistoryEntry(historyId) {
     }
     if (!parsed.value || typeof parsed.value !== 'object') {
       return { ok: false, error: 'This history copy is not a valid record.' };
+    }
+    if (entry.slice === 'cpkRecords') {
+      const match = currentCpkRecordFor_(parsed.value, currentCpkRecords_());
+      if (match) {
+        entry.recordId = String(match.id).trim();
+        parsed.value = Object.assign({}, parsed.value, { id: entry.recordId });
+      }
     }
     return { ok: true, entry: entry, record: parsed.value };
   } catch (err) {

@@ -235,6 +235,12 @@ dialog fit, the scope bar's mobile expand/collapse and its no-overflow behaviour
 at 640/768/1024/1280px. Rendered tests skip loudly when no Chrome or Edge is
 installed.
 
+`npm run test:sheet-copy` runs save, state and change history, a Cpk upload and
+clear history against a temporary copy of the live Google Sheet, then deletes the
+copy. It uses clasp credentials; add the Sheets and Drive scopes once with
+`clasp login --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"`.
+`tools/deploy.sh` runs this check before a production deploy.
+
 Order after any source change: `npm run build` → `npm run preview` → `npm test`.
 
 ## Deploying

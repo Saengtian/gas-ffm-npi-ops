@@ -28,9 +28,10 @@ new Function(
     '\nObject.assign(module.exports, {' +
     'mergeImportedCpkRecords: typeof mergeImportedCpkRecords !== "undefined" ? mergeImportedCpkRecords : undefined' +
     ',analyzeUploadedCpkRows: typeof analyzeUploadedCpkRows !== "undefined" ? analyzeUploadedCpkRows : undefined' +
+    ',ensureUniqueCpkRecordIds: typeof ensureUniqueCpkRecordIds !== "undefined" ? ensureUniqueCpkRecordIds : undefined' +
     '});'
 )(moduleObj, moduleObj.exports);
-const { mergeImportedCpkRecords, analyzeUploadedCpkRows } = moduleObj.exports;
+const { mergeImportedCpkRecords, analyzeUploadedCpkRows, ensureUniqueCpkRecordIds } = moduleObj.exports;
 
 function test(name, fn) {
   try {
@@ -57,6 +58,54 @@ const row = (overrides) =>
     },
     overrides
   );
+
+test('old duplicate Cpk ids are renamed by reading date', () => {
+  assert.equal(typeof ensureUniqueCpkRecordIds, 'function', 'ensureUniqueCpkRecordIds is missing');
+  const legacy = [
+    row({ id: 'CPK-RAW-X4151-RHS-ME11-TIR', date: '2026-11-13', uploadBatchId: 'BATCH-1', mean: 0.005 }),
+    row({ id: 'CPK-RAW-X4151-RHS-ME11-TIR', date: '2026-12-01', uploadBatchId: 'BATCH-2', mean: 0.006 })
+  ];
+  const result = ensureUniqueCpkRecordIds(legacy);
+  assert.equal(result.fixed, 1);
+  assert.deepEqual(result.records.map((r) => r.id), [
+    'CPK-RAW-X4151-RHS-ME11-TIR',
+    'CPK-RAW-X4151-RHS-ME11-TIR-2026-12-01'
+  ]);
+  assert.equal(result.records[0].mean, 0.005, 'the first copy keeps its values');
+  assert.equal(result.records[1].mean, 0.006, 'the renamed copy keeps its values');
+  assert.equal(legacy[1].id, 'CPK-RAW-X4151-RHS-ME11-TIR', 'the input list is not changed');
+});
+
+test('renamed Cpk ids avoid existing ids and a second pass changes nothing', () => {
+  const rows = [
+    row({ id: 'CPK-1', date: '2026-11-13' }),
+    row({ id: 'CPK-1', date: '2026-12-01' }),
+    row({ id: 'CPK-1-2026-12-01', date: '2026-12-02' }),
+    row({ id: 'CPK-1', date: '2026-12-03' })
+  ];
+  const first = ensureUniqueCpkRecordIds(rows);
+  assert.deepEqual(first.records.map((r) => r.id), [
+    'CPK-1',
+    'CPK-1-2026-12-01-2',
+    'CPK-1-2026-12-01',
+    'CPK-1-2026-12-03'
+  ]);
+  assert.equal(new Set(first.records.map((r) => r.id)).size, 4);
+  const second = ensureUniqueCpkRecordIds(first.records);
+  assert.equal(second.fixed, 0);
+  assert.equal(second.records[1], first.records[1], 'already unique records are not copied');
+});
+
+test('duplicate Cpk ids without a date get numbered ids', () => {
+  const rows = [
+    row({ id: 'CPK-X', date: '' }),
+    row({ id: 'CPK-X', date: '' }),
+    row({ id: 'CPK-X', date: '' })
+  ];
+  const result = ensureUniqueCpkRecordIds(rows);
+  assert.equal(result.fixed, 2);
+  assert.deepEqual(result.records.map((r) => r.id), ['CPK-X', 'CPK-X-2', 'CPK-X-3']);
+});
 
 test('upsert keeps readings from other configs in the same model and phase', () => {
   assert.equal(typeof mergeImportedCpkRecords, 'function', 'mergeImportedCpkRecords is missing');

@@ -8631,6 +8631,47 @@ function migrateCpkRecords(records, specs) {
 }
 
 /**
+ * Old Cpk uploads gave several readings the same id. Edit, delete and restore
+ * find a reading by id, so keep the first copy with its id and give every
+ * later copy a new id: the reading date, or a counter when that id is taken.
+ * The result is deterministic, so two clients that load the same old data
+ * produce the same ids. Returns { records, fixed }; `fixed` counts renamed
+ * copies.
+ */
+function ensureUniqueCpkRecordIds(records) {
+  if (!Array.isArray(records)) return { records: records, fixed: 0 };
+  const used = new Set();
+  records.forEach((record) => {
+    if (!record || record.id === undefined || record.id === null) return;
+    const id = String(record.id).trim();
+    if (id) used.add(id);
+  });
+  const kept = new Set();
+  let fixed = 0;
+  const next = records.map((record) => {
+    if (!record || typeof record !== 'object') return record;
+    const rawId = record.id === undefined || record.id === null ? '' : String(record.id).trim();
+    if (!rawId) return record;
+    if (!kept.has(rawId)) {
+      kept.add(rawId);
+      return record;
+    }
+    const date = String(record.date || '').trim().slice(0, 10).replace(/[^0-9A-Za-z-]+/g, '-');
+    let number = date ? 1 : 2;
+    let candidate = date ? `${rawId}-${date}` : `${rawId}-${number}`;
+    while (used.has(candidate) || kept.has(candidate)) {
+      number += 1;
+      candidate = date ? `${rawId}-${date}-${number}` : `${rawId}-${number}`;
+    }
+    used.add(candidate);
+    kept.add(candidate);
+    fixed += 1;
+    return Object.assign({}, record, { id: candidate });
+  });
+  return { records: next, fixed: fixed };
+}
+
+/**
  * A spec merged with the limits the record was measured against.
  *
  * A frozen record wins over the spec's history: it keeps the limits and revision
@@ -10179,18 +10220,79 @@ function mergeRestoredRecord(payload, slice, record) {
   if (!id) return null;
   const base = payload && typeof payload === 'object' ? payload : {};
   const list = Array.isArray(base[slice]) ? base[slice].slice() : [];
+  if (slice === 'cpkRecords') {
+    // A Cpk reading is one model · phase · side · config · spec · date cell.
+    // Old copies can carry an id that another reading also used, so match the
+    // cell first and never let a reused old id replace a different reading.
+    const keyOf = (item) =>
+      [
+        item && item.model,
+        item && item.phase,
+        item && item.side,
+        item && item.config,
+        item && item.specId,
+        item && item.date
+      ]
+        .map((value) => String(value === null || value === undefined ? '' : value))
+        .join('\u0000');
+    const wanted = keyOf(record);
+    const sameReading = list.findIndex((item) => item && keyOf(item) === wanted);
+    if (sameReading >= 0) {
+      const current = list[sameReading];
+      const currentId = current.id === null || current.id === undefined ? '' : String(current.id).trim();
+      list[sameReading] = Object.assign({}, record, { id: currentId || id });
+      return { ...base, [slice]: list };
+    }
+    const idTaken = list.some((item) => item && String(item.id).trim() === id);
+    if (idTaken) {
+      const used = new Set(
+        list
+          .map((item) => (item && item.id !== undefined && item.id !== null ? String(item.id).trim() : ''))
+          .filter(Boolean)
+      );
+      let candidate = id;
+      let number = 2;
+      while (used.has(candidate)) {
+        candidate = `${id}-${number}`;
+        number += 1;
+      }
+      list.push(Object.assign({}, record, { id: candidate }));
+      return { ...base, [slice]: list };
+    }
+    list.push(record);
+    return { ...base, [slice]: list };
+  }
   const index = list.findIndex((item) => item && String(item.id).trim() === id);
   if (index >= 0) list[index] = record;
   else list.push(record);
   return { ...base, [slice]: list };
 }
 
-/** The current record with this id, or null when it is deleted or not in a covered list. */
-function findRestoredRecord(payload, slice, recordId) {
+/**
+ * The current record with this id, or null when it is deleted or not in a
+ * covered list. An old Cpk copy matches its reading cell first, so a copy that
+ * kept a reused old id compares with the renamed reading, not another copy.
+ */
+function findRestoredRecord(payload, slice, recordId, oldRecord) {
   if (!RECORD_HISTORY_TYPES.includes(slice)) return null;
+  const list = payload && Array.isArray(payload[slice]) ? payload[slice] : [];
+  if (slice === 'cpkRecords' && oldRecord && typeof oldRecord === 'object' && !Array.isArray(oldRecord)) {
+    const keyOf = (item) =>
+      [
+        item && item.model,
+        item && item.phase,
+        item && item.side,
+        item && item.config,
+        item && item.specId,
+        item && item.date
+      ]
+        .map((value) => String(value === null || value === undefined ? '' : value))
+        .join('\u0000');
+    const oldKey = keyOf(oldRecord);
+    return list.find((item) => item && keyOf(item) === oldKey) || null;
+  }
   const id = recordId === undefined || recordId === null ? '' : String(recordId).trim();
   if (!id) return null;
-  const list = payload && Array.isArray(payload[slice]) ? payload[slice] : [];
   const match = list.find((item) => item && String(item.id).trim() === id);
   return match || null;
 }
@@ -13843,6 +13945,10 @@ const LANGUAGE_MESSAGES = {
     'spec.ctqYes': 'Yes — monitor in Cpk Matrix',
     'spec.ctqNo': 'No — hide from Cpk Matrix',
     'spec.ctqHelp': 'Only parameters defined as CTQ appear in the Station × Variable matrix.',
+    'spec.disableCpk': 'Disable Cpk',
+    'spec.enableCpk': 'Enable Cpk',
+    'spec.cpkDisabledToast': 'Cpk disabled for {name} — hidden from Cpk Matrix, readings kept',
+    'spec.cpkEnabledToast': 'Cpk enabled for {name} — shown in Cpk Matrix again',
     'spec.confirmBy': 'Confirm by',
     'spec.confirmByHelp': 'Recorded on the spec so the confirmation carries an owner and a date until the limit is released.',
     'spec.ownerPlaceholder': 'Who is confirming this limit',
@@ -15390,6 +15496,10 @@ const LANGUAGE_MESSAGES = {
     'spec.ctqYes': 'ใช่ — ติดตามในเมทริกซ์ Cpk',
     'spec.ctqNo': 'ไม่ — ซ่อนจากเมทริกซ์ Cpk',
     'spec.ctqHelp': 'เฉพาะพารามิเตอร์ที่กำหนดเป็น CTQ เท่านั้นที่แสดงในเมทริกซ์สถานี × ตัวแปร',
+    'spec.disableCpk': 'ปิด Cpk',
+    'spec.enableCpk': 'เปิด Cpk',
+    'spec.cpkDisabledToast': 'ปิด Cpk สำหรับ {name} แล้ว — ซ่อนจากเมทริกซ์ Cpk และเก็บค่าที่วัดไว้',
+    'spec.cpkEnabledToast': 'เปิด Cpk สำหรับ {name} แล้ว — แสดงในเมทริกซ์ Cpk อีกครั้ง',
     'spec.confirmBy': 'ยืนยันภายใน',
     'spec.confirmByHelp': 'บันทึกบนข้อกำหนดเพื่อให้การยืนยันมีผู้รับผิดชอบและวันที่จนกว่าขีดจำกัดจะถูกปล่อยใช้',
     'spec.ownerPlaceholder': 'ผู้ยืนยันขีดจำกัดนี้',
@@ -16937,6 +17047,10 @@ const LANGUAGE_MESSAGES = {
     'spec.ctqYes': 'はい — Cpkマトリクスで監視',
     'spec.ctqNo': 'いいえ — Cpkマトリクスから除外',
     'spec.ctqHelp': 'CTQ として定義されたパラメータのみが 工程 × 変数 マトリクスに表示されます。',
+    'spec.disableCpk': 'Cpk を無効化',
+    'spec.enableCpk': 'Cpk を有効化',
+    'spec.cpkDisabledToast': '{name} の Cpk を無効化しました — Cpk マトリクスから非表示、測定値は保持',
+    'spec.cpkEnabledToast': '{name} の Cpk を有効化しました — Cpk マトリクスに再表示',
     'spec.confirmBy': '確認期限',
     'spec.confirmByHelp': '限度がリリースされるまで、確認に担当者と日付が残るよう仕様に記録されます。',
     'spec.ownerPlaceholder': 'この限度を確認する担当者',
