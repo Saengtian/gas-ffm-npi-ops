@@ -9071,7 +9071,7 @@ function productCharacteristicsText(value) {
 /** One photo link per line, or an array of links, trimmed and blank lines dropped. */
 function productPhotoLinks(value) {
   const raw = Array.isArray(value) ? value : String(value || '').split(/\r?\n/);
-  return raw.map((link) => String(link || '').trim()).filter(Boolean);
+  return [...new Set(raw.map((link) => String(link || '').trim()).filter(Boolean))];
 }
 
 /**
@@ -9092,15 +9092,17 @@ function productDisplayPhotoUrl(photoUrl) {
   return /^https?:\/\/\S+$/i.test(raw) ? raw : '';
 }
 
+/** The profile photo link, or the first link when it is not in the list. */
+function productProfilePhoto(photoUrls, asked) {
+  const url = String(asked || '').trim();
+  return photoUrls.includes(url) ? url : photoUrls[0] || '';
+}
+
 /** Stored photo links, without duplicates, and the one the card shows. */
 function normalizeProductPhotos(row) {
   const source = Array.isArray(row?.photoUrls) && row.photoUrls.length ? row.photoUrls : [row?.photoUrl];
-  const photoUrls = productPhotoLinks(source).filter(
-    (link, index, list) => productDisplayPhotoUrl(link) && list.indexOf(link) === index
-  );
-  const asked = String(row?.profilePhotoUrl || '').trim();
-  const profilePhotoUrl = photoUrls.includes(asked) ? asked : photoUrls[0] || '';
-  return { photoUrls, profilePhotoUrl };
+  const photoUrls = productPhotoLinks(source).filter(productDisplayPhotoUrl);
+  return { photoUrls, profilePhotoUrl: productProfilePhoto(photoUrls, row?.profilePhotoUrl) };
 }
 
 function normalizeProductRegistry(rows) {
@@ -9379,13 +9381,11 @@ function saveProductToRegistry(products, form, existingId = null, usageByModel =
   if (photoUrls.some((link) => !productDisplayPhotoUrl(link))) {
     return { ok: false, error: 'Photo must be a valid http(s) image link or a Google Drive file link.' };
   }
-  const askedProfile = String(input.profilePhotoUrl ?? existing?.profilePhotoUrl ?? '').trim();
-  const profilePhotoUrl = photoUrls.includes(askedProfile) ? askedProfile : photoUrls[0] || '';
+  const profilePhotoUrl = productProfilePhoto(photoUrls, input.profilePhotoUrl ?? existing?.profilePhotoUrl);
 
   const product = existing
     ? { ...existing, model, familyGroup, pl, pe, description, characteristics, weight, photoUrls, profilePhotoUrl }
     : { id: nextId('PRD-', list), model, familyGroup, pl, pe, description, characteristics, weight, photoUrls, profilePhotoUrl };
-  delete product.photoUrl;
   const next = existing
     ? list.map((row) => (row.id === existing.id ? product : row))
     : [...list, product];

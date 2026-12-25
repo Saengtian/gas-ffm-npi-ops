@@ -24,6 +24,7 @@ const api = new Function(
     extractFunction(dataSrc, 'productCharacteristicsText'),
     extractFunction(dataSrc, 'productPhotoLinks'),
     extractFunction(dataSrc, 'productDisplayPhotoUrl'),
+    extractFunction(dataSrc, 'productProfilePhoto'),
     extractFunction(dataSrc, 'normalizeProductPhotos'),
     extractFunction(dataSrc, 'normalizeProductRegistry'),
     extractFunction(dataSrc, 'saveProductToRegistry'),

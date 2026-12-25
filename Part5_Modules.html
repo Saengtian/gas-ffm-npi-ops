@@ -7655,10 +7655,12 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
   );
 }
 
+const EMPTY_PRODUCT_FORM = { model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: '', profilePhotoUrl: '' };
+
 function ProductMasterView({ products = [], usageByModel = {}, members = [], canEdit = true, onSave, onDelete, onHistory, onCreateProgram, embedded = false }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: '', profilePhotoUrl: '' });
+  const [form, setForm] = useState(EMPTY_PRODUCT_FORM);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(null);
   const [gallery, setGallery] = useState(null);
@@ -7690,7 +7692,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
   ];
 
   const openNew = () => {
-    setForm({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: '', profilePhotoUrl: '' });
+    setForm(EMPTY_PRODUCT_FORM);
     setError('');
     setEditing({ id: null });
   };
@@ -7726,6 +7728,8 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
     if (onDelete(deleting)) setDeleting(null);
   };
 
+  const formPhotoLinks = productPhotoLinks(form.photoUrls);
+  const formProfilePhoto = productProfilePhoto(formPhotoLinks, form.profilePhotoUrl);
   const showInitProgram = Boolean(editing && editing.id && typeof onCreateProgram === 'function');
   const viewButton = (mode, label) => (
     <button
@@ -8151,12 +8155,12 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                     Profile photo (shown on the product card)
                   </span>
                   <select aria-label="Profile photo"
-                    value={productPhotoLinks(form.photoUrls).includes(form.profilePhotoUrl) ? form.profilePhotoUrl : productPhotoLinks(form.photoUrls)[0] || ''}
+                    value={formProfilePhoto}
                     onChange={(event) => setForm((prev) => ({ ...prev, profilePhotoUrl: event.target.value }))}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
-                    {productPhotoLinks(form.photoUrls).length === 0 && <option value="">No photo links yet</option>}
-                    {productPhotoLinks(form.photoUrls).map((link) => (
+                    {formPhotoLinks.length === 0 && <option value="">No photo links yet</option>}
+                    {formPhotoLinks.map((link) => (
                       <option key={link} value={link}>{link}</option>
                     ))}
                   </select>
