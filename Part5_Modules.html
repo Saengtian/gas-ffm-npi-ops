@@ -7658,9 +7658,10 @@ function DeleteTeamMemberModal({ member, reports, workload, onClose, onConfirm }
 function ProductMasterView({ products = [], usageByModel = {}, members = [], canEdit = true, onSave, onDelete, onHistory, onCreateProgram, embedded = false }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrl: '' });
+  const [form, setForm] = useState({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: '', profilePhotoUrl: '' });
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(null);
+  const [gallery, setGallery] = useState(null);
   const [viewMode, setViewMode] = useState('board');
 
   const filtered = products
@@ -7689,7 +7690,7 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
   ];
 
   const openNew = () => {
-    setForm({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrl: '' });
+    setForm({ model: '', familyGroup: MODEL_FAMILY_ORDER[0], pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: '', profilePhotoUrl: '' });
     setError('');
     setEditing({ id: null });
   };
@@ -7703,7 +7704,8 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
       description: product.description || '',
       characteristics: product.characteristics || '',
       weight: product.weight || '',
-      photoUrl: product.photoUrl || ''
+      photoUrls: productPhotoLinks(product.photoUrls).join('\n'),
+      profilePhotoUrl: product.profilePhotoUrl || ''
     });
     setError('');
     setEditing(product);
@@ -7893,14 +7895,27 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                 key={product.id}
                 className="flex gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800/70"
               >
-                {productDisplayPhotoUrl(product.photoUrl) && (
-                  <img
-                    src={productDisplayPhotoUrl(product.photoUrl)}
-                    alt={product.model}
-                    loading="lazy"
-                    onError={(event) => { event.currentTarget.style.display = 'none'; }}
-                    className="h-20 w-20 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
-                  />
+                {productDisplayPhotoUrl(product.profilePhotoUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => setGallery(product)}
+                    title={`View all photos of ${product.model}`}
+                    aria-label={`View all photos of ${product.model}`}
+                    className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <img
+                      src={productDisplayPhotoUrl(product.profilePhotoUrl)}
+                      alt={product.model}
+                      loading="lazy"
+                      onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                      className="h-full w-full object-cover"
+                    />
+                    {productPhotoLinks(product.photoUrls).length > 1 && (
+                      <span className="absolute bottom-0 right-0 rounded-tl bg-slate-900/75 px-1 text-[10px] font-semibold text-white">
+                        {productPhotoLinks(product.photoUrls).length}
+                      </span>
+                    )}
+                  </button>
                 )}
                 <div className="min-w-0 flex-1 space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -8118,17 +8133,35 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
                 />
               </label>
 
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  Photo link
-                </span>
-                <input aria-label="Photo link"
-                  value={form.photoUrl}
-                  onChange={(event) => setForm((prev) => ({ ...prev, photoUrl: event.target.value }))}
-                  placeholder="Paste an image link or a Google Drive file link"
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                />
-              </label>
+              <div className="space-y-1.5">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Photo links
+                  </span>
+                  <textarea aria-label="Photo links"
+                    value={form.photoUrls}
+                    onChange={(event) => setForm((prev) => ({ ...prev, photoUrls: event.target.value }))}
+                    rows={3}
+                    placeholder="One link per line. Paste an image link or a Google Drive file link"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Profile photo (shown on the product card)
+                  </span>
+                  <select aria-label="Profile photo"
+                    value={productPhotoLinks(form.photoUrls).includes(form.profilePhotoUrl) ? form.profilePhotoUrl : productPhotoLinks(form.photoUrls)[0] || ''}
+                    onChange={(event) => setForm((prev) => ({ ...prev, profilePhotoUrl: event.target.value }))}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  >
+                    {productPhotoLinks(form.photoUrls).length === 0 && <option value="">No photo links yet</option>}
+                    {productPhotoLinks(form.photoUrls).map((link) => (
+                      <option key={link} value={link}>{link}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
               <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
                 A model in use cannot be renamed or deleted. Changing its family updates the records
@@ -8187,6 +8220,54 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {gallery && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => setGallery(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Photos of ${gallery.model}`}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Photos of {gallery.model}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setGallery(null)}
+                aria-label="Close photos"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3">
+              {productPhotoLinks(gallery.photoUrls).filter(productDisplayPhotoUrl).map((link) => (
+                <a
+                  key={link}
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"
+                >
+                  <img
+                    src={productDisplayPhotoUrl(link)}
+                    alt={`${gallery.model} photo`}
+                    loading="lazy"
+                    onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                    className="h-28 w-full object-cover"
+                  />
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

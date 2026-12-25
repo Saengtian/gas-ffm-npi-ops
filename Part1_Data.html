@@ -9068,6 +9068,12 @@ function productCharacteristicsText(value) {
     .join('\n');
 }
 
+/** One photo link per line, or an array of links, trimmed and blank lines dropped. */
+function productPhotoLinks(value) {
+  const raw = Array.isArray(value) ? value : String(value || '').split(/\r?\n/);
+  return raw.map((link) => String(link || '').trim()).filter(Boolean);
+}
+
 /**
  * A product photo kept as the link somebody pasted. A Google Drive file link
  * cannot be used as an <img> src as-is, so it becomes the thumbnail URL for
@@ -9084,6 +9090,17 @@ function productDisplayPhotoUrl(photoUrl) {
     '';
   if (driveId) return `https://drive.google.com/thumbnail?id=${driveId}&sz=w400`;
   return /^https?:\/\/\S+$/i.test(raw) ? raw : '';
+}
+
+/** Stored photo links, without duplicates, and the one the card shows. */
+function normalizeProductPhotos(row) {
+  const source = Array.isArray(row?.photoUrls) && row.photoUrls.length ? row.photoUrls : [row?.photoUrl];
+  const photoUrls = productPhotoLinks(source).filter(
+    (link, index, list) => productDisplayPhotoUrl(link) && list.indexOf(link) === index
+  );
+  const asked = String(row?.profilePhotoUrl || '').trim();
+  const profilePhotoUrl = photoUrls.includes(asked) ? asked : photoUrls[0] || '';
+  return { photoUrls, profilePhotoUrl };
 }
 
 function normalizeProductRegistry(rows) {
@@ -9104,7 +9121,7 @@ function normalizeProductRegistry(rows) {
       description: String(row.description || '').trim(),
       characteristics: productCharacteristicsText(row.characteristics),
       weight: String(row.weight || '').trim(),
-      photoUrl: String(row.photoUrl || '').trim()
+      ...normalizeProductPhotos(row)
     });
     return next;
   }, []);
@@ -9358,14 +9375,17 @@ function saveProductToRegistry(products, form, existingId = null, usageByModel =
   const description = String(input.description ?? existing?.description ?? '').trim();
   const characteristics = productCharacteristicsText(input.characteristics ?? existing?.characteristics ?? '');
   const weight = String(input.weight ?? existing?.weight ?? '').trim();
-  const photoUrl = String(input.photoUrl ?? existing?.photoUrl ?? '').trim();
-  if (photoUrl && !productDisplayPhotoUrl(photoUrl)) {
+  const photoUrls = productPhotoLinks(input.photoUrls ?? existing?.photoUrls ?? []);
+  if (photoUrls.some((link) => !productDisplayPhotoUrl(link))) {
     return { ok: false, error: 'Photo must be a valid http(s) image link or a Google Drive file link.' };
   }
+  const askedProfile = String(input.profilePhotoUrl ?? existing?.profilePhotoUrl ?? '').trim();
+  const profilePhotoUrl = photoUrls.includes(askedProfile) ? askedProfile : photoUrls[0] || '';
 
   const product = existing
-    ? { ...existing, model, familyGroup, pl, pe, description, characteristics, weight, photoUrl }
-    : { id: nextId('PRD-', list), model, familyGroup, pl, pe, description, characteristics, weight, photoUrl };
+    ? { ...existing, model, familyGroup, pl, pe, description, characteristics, weight, photoUrls, profilePhotoUrl }
+    : { id: nextId('PRD-', list), model, familyGroup, pl, pe, description, characteristics, weight, photoUrls, profilePhotoUrl };
+  delete product.photoUrl;
   const next = existing
     ? list.map((row) => (row.id === existing.id ? product : row))
     : [...list, product];

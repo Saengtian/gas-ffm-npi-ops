@@ -17,8 +17,8 @@ const PROBE = `(async () => {
   FFM.errors.length = 0;
   const result = {};
   const products = [
-    { id: 'p1', model: 'X4151', familyGroup: 'MB14"', pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrl: '' },
-    { id: 'p2', model: 'X4152', familyGroup: 'MB16"', pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrl: '' }
+    { id: 'p1', model: 'X4151', familyGroup: 'MB14"', pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: [], profilePhotoUrl: '' },
+    { id: 'p2', model: 'X4152', familyGroup: 'MB16"', pl: '', pe: '', description: '', characteristics: '', weight: '', photoUrls: [], profilePhotoUrl: '' }
   ];
   const created = [];
   const props = {
