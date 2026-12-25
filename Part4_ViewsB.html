@@ -2200,6 +2200,25 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
       mihDate: seed.mihDate || '2027-03-29'
     };
   });
+  // Embedded in the Edit Product modal: the product form above owns the model
+  // and family, so follow them when they change.
+  const initialModel = initial && initial.model;
+  const initialFamily = initial && initial.familyGroup;
+  useEffect(() => {
+    if (!embedded || !initialModel) return;
+    setForm((prev) => {
+      if (prev.model === initialModel && prev.familyGroup === initialFamily) return prev;
+      const familyGroup = initialFamily || prev.familyGroup;
+      return {
+        ...prev,
+        model: initialModel,
+        familyGroup,
+        family: `${familyGroup} FDB Fan Module`,
+        phase: canonicalProgramPhase(initialModel, prev.phase)
+      };
+    });
+  }, [embedded, initialModel, initialFamily]);
+
   const activeNpi = isActiveNpiModel(form.model);
 
   const submitForm = () => {
@@ -2213,23 +2232,23 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
 
   const fields = (
       <div className={embedded ? 'space-y-3.5' : 'p-5 space-y-3.5'}>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid gap-3 ${embedded ? '' : 'grid-cols-2'}`}>
             {!embedded && (
-<div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.modelCodeStar')}</label>
-              <input aria-label={tr('drawer.modelCode')}
-                required
-                value={form.model}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    model: e.target.value,
-                    phase: canonicalProgramPhase(e.target.value, prev.phase)
-                  }))
-                }
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.modelCodeStar')}</label>
+                <input aria-label={tr('drawer.modelCode')}
+                  required
+                  value={form.model}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      model: e.target.value,
+                      phase: canonicalProgramPhase(e.target.value, prev.phase)
+                    }))
+                  }
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              </div>
             )}
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.buildPhase')}</label>
@@ -2252,28 +2271,28 @@ function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = 
             {tr('program.activeNpiHelp', { models: ACTIVE_NPI_MODELS.join(' · ') })}
           </p>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid gap-3 ${embedded ? '' : 'grid-cols-2'}`}>
             {!embedded && (
-<div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.productFamily')}</label>
-              <select
-                value={form.familyGroup}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    familyGroup: e.target.value,
-                    family: `${e.target.value} FDB Fan Module`
-                  })
-                }
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
-              >
-                <option value='MB14"'>MB14&quot;</option>
-                <option value='MB16"'>MB16&quot;</option>
-                <option value="iMac">iMac</option>
-                <option value="MacMini">MacMini</option>
-                <option value="Display">Display</option>
-              </select>
-            </div>
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.productFamily')}</label>
+                <select
+                  value={form.familyGroup}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      familyGroup: e.target.value,
+                      family: `${e.target.value} FDB Fan Module`
+                    })
+                  }
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900"
+                >
+                  <option value='MB14"'>MB14&quot;</option>
+                  <option value='MB16"'>MB16&quot;</option>
+                  <option value="iMac">iMac</option>
+                  <option value="MacMini">MacMini</option>
+                  <option value="Display">Display</option>
+                </select>
+              </div>
             )}
             <div>
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{tr('drawer.fanSide')}</label>

@@ -63,6 +63,10 @@ const PROBE = `(async () => {
   const heading = dialog ? [...dialog.querySelectorAll('h4')].map((h) => h.innerText.trim()) : [];
   result.editHeadings = heading;
   const initSection = dialog ? dialog.querySelector('h4').closest('.rounded-xl') : null;
+  result.initHasModelField = Boolean(initSection && initSection.querySelector('input[aria-label="Model Code"]'));
+  result.initHasFamilyField = Boolean(
+    initSection && [...initSection.querySelectorAll('label')].some((l) => l.textContent.trim() === 'Product Family')
+  );
   const initButton = dialog
     ? [...dialog.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Initialize Program')
     : null;
@@ -94,7 +98,6 @@ const PROBE = `(async () => {
   await sleep(200);
   const pageDialog = document.querySelector('[role="dialog"]');
   result.pageModalHasInit = Boolean(pageDialog && pageDialog.querySelector('h4'));
-  const pageInitSection = pageDialog ? pageDialog.querySelector('h4').closest('.rounded-xl') : null;
   const pageInitButton = pageDialog
     ? [...pageDialog.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Initialize Program')
     : null;
@@ -138,6 +141,8 @@ try {
     assert.equal(result.addHasInit, false, 'Add Product does not show Initialize Program');
     assert.ok(result.editWidth.includes('max-w-2xl'), 'Edit Product modal widens to hold the program form');
     assert.deepEqual(result.editHeadings.map((h) => h.toLowerCase()), ['initialize program'], 'Edit Product modal has the Initialize Program heading');
+    assert.equal(result.initHasModelField, false, 'embedded program form hides the duplicate Model Code field');
+    assert.equal(result.initHasFamilyField, false, 'embedded program form hides the duplicate Product family field');
     assert.equal(result.hasInitButton, true, 'Initialize Program button is in the Edit Product modal');
     assert.deepEqual(result.created, [{ model: 'X4151', familyGroup: 'MB14"', leader: 'Saengtian N.' }], 'Initialize Program creates the program from the modal');
     assert.equal(result.dialogClosed, true, 'the modal closes after initializing the program');
