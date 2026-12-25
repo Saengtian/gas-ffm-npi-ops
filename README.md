@@ -60,8 +60,9 @@ it the filter groups wrap onto multiple lines rather than scrolling sideways.
 
 - **Autosave** writes about 2.5 seconds after you stop typing and flushes when the
   tab is hidden or closed.
-- Every save carries a **revision**. If someone saved first, a stale save is
-  retried once with this browser's payload (last write wins, no dialog).
+- Every save carries a **revision**. If someone saved first, the save is
+  refused with a message naming the newer revision, so it never overwrites the
+  other user's change. Reload the latest data, then apply your edits again.
 - **State history** keeps five prior revisions; restoring writes a new revision
   and keeps the old ones.
 - **Backup / Copy / Restore** (sidebar) downloads or copies a JSON snapshot, or

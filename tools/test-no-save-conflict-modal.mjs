@@ -1,7 +1,7 @@
 /**
  * The deployed app must never block the user with a save-conflict dialog.
- * A stale save is retried once with the same payload and no revision guard,
- * so the edits in the browser are the ones that reach the Sheet.
+ * When another user saved first, the client refuses the stale save, shows a
+ * clear error message and stops. It never retries with the old payload.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -41,26 +41,41 @@ test('conflict UI and state are removed from the client source', () => {
   assert.equal(modules.includes('function SyncConflictModal('), false, 'modal component still in Part5_Modules.html');
 });
 
-test('a stale save retries the same payload once without a revision guard', () => {
-  assert.match(app, /const CONFLICT_RETRY_LIMIT\s*=\s*1\b/);
-  assert.match(app, /outcome\.conflict/);
-  const retry = app.match(/pushToGoogleSheet\([\s\S]{0,700}force: true[\s\S]{0,250}\)/);
-  assert.ok(retry, 'pushToGoogleSheet does not issue a forced retry');
-  assert.match(retry[0], /payload: payloadObject/);
-  assert.match(retry[0], /retryCount: retryCount \+ 1/);
-  assert.match(app, /force \? undefined : expectedRevision/);
-});
-
-test('a persistent conflict after the retry is reported as a failed save', () => {
+test('a stale save is not retried with a forced payload', () => {
+  assert.equal(app.includes('CONFLICT_RETRY_LIMIT'), false, 'forced retry limit is still in Part2_App.html');
   const start = app.indexOf('const pushToGoogleSheet');
   const push = app.slice(start, app.indexOf('pushRef.current', start));
-  const errorBranch = push.match(/if \(outcome\.conflict\) \{[\s\S]{0,500}status: 'error'[\s\S]{0,300}\}/);
-  assert.ok(errorBranch, 'exhausted conflict is not reported as an error');
-  assert.match(errorBranch[0], /showToast\(msg, 'error'\)/);
-  assert.match(errorBranch[0], /return;/);
+  assert.equal(push.includes('force: true'), false, 'push still forces a retry');
+  assert.equal(push.includes('retryCount'), false, 'push still counts retries');
+  assert.equal(app.includes('force ? undefined : expectedRevision'), false, 'fight guard still skips the revision');
+  assert.match(push, /expectedRevisionOption !== undefined \? expectedRevisionOption : revisionRef\.current/);
+  assert.match(
+    push,
+    /\.saveWorkspaceState\(payloadJson, summaryText, expectedRevision, refreshMirrors, attemptId\)/,
+    'every save must send the expected revision'
+  );
+});
+
+test('resolveSaveResult passes on who saved and when for the message', () => {
+  const start = app.indexOf('function resolveSaveResult');
+  const body = app.slice(start, app.indexOf('\n}', start) + 2);
+  assert.match(body, /lastSavedBy/);
+  assert.match(body, /lastSavedAt/);
+});
+
+test('a conflict is reported as a clear error and the save stops', () => {
+  const start = app.indexOf('const pushToGoogleSheet');
+  const push = app.slice(start, app.indexOf('pushRef.current', start));
+  const conflictBranch = push.match(/if \(outcome\.conflict\) \{[\s\S]{0,700}?return;\s*\}/);
+  assert.ok(conflictBranch, 'conflict branch is missing');
+  assert.match(conflictBranch[0], /Not saved: another user saved to the Sheet first/);
+  assert.match(conflictBranch[0], /outcome\.revision/);
+  assert.match(conflictBranch[0], /showToast\(msg, 'error'\)/);
+  assert.match(conflictBranch[0], /status: 'error'/);
+  assert.match(conflictBranch[0], /return;/);
   assert.ok(
     push.indexOf('if (outcome.conflict) {') < push.indexOf("status: 'synced'"),
-    'success path can still run after a persistent conflict'
+    'success path can still run after a conflict'
   );
 });
 
@@ -74,9 +89,17 @@ test('state-history diff helper is kept', () => {
   assert.match(modules, /diffWorkspacePayloads\(local, data\)/);
 });
 
-test('documentation no longer tells users to choose a version', () => {
+test('documentation describes a refused save, not a silent overwrite', () => {
   assert.equal(guide.includes('Choose which version to keep'), false);
   assert.equal(guide.includes('another user saved Rev #'), false);
+  assert.equal(guide.includes('ทับอีกฉบับโดยอัตโนมัติ'), false, 'Thai guide still says the save overwrites');
+  assert.ok(guide.includes('ไม่บันทึกทับ'), 'Thai guide does not say the save is refused');
+  for (const name of ['README.md', 'PRODUCT.md', 'docs/SOP.md']) {
+    const text = read(name).toLowerCase();
+    for (const phrase of ['last write wins', 'last-write-wins', 'retried once', 'retries once', 'silently retry']) {
+      assert.equal(text.includes(phrase), false, `${name} still says "${phrase}"`);
+    }
+  }
 });
 
 test('generated clients contain no conflict dialog copy', () => {
@@ -84,11 +107,16 @@ test('generated clients contain no conflict dialog copy', () => {
     for (const copy of ['Save conflict', 'Use their version', 'Their save · Rev #']) {
       assert.equal(source.includes(copy), false, `${copy} still in ${name}`);
     }
+    assert.equal(
+      source.includes('Save refused: the Sheet changed again during this save'),
+      false,
+      `old forced-retry message still in ${name}`
+    );
   }
 });
 
-test('generated clients report a persistent conflict as a failed save', () => {
-  const copy = 'Save refused: the Sheet changed again during this save';
-  assert.ok(bundle.includes(copy), 'Bundle.html is missing the persistent-conflict error');
-  assert.ok(preview.includes(copy), 'LocalPreview.html is missing the persistent-conflict error');
+test('generated clients show the clear conflict message', () => {
+  const copy = 'Not saved: another user saved to the Sheet first';
+  assert.ok(bundle.includes(copy), 'Bundle.html is missing the conflict error');
+  assert.ok(preview.includes(copy), 'LocalPreview.html is missing the conflict error');
 });

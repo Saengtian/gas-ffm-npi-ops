@@ -44,7 +44,7 @@ FFM NPI Ops เป็น “command center” เดียวสำหรับ�
 
 - **Autosave:** ทุกการแก้ไขจะบันทึกอัตโนมัติหลังหยุดพิมพ์ประมาณ 2.5 วินาที และจะ flush เมื่อปิด/ซ่อนแท็บ
 - **Revision:** ทุกครั้งที่บันทึกจะมีเลข revision แอปตรวจสอบว่าข้อมูลในเครื่องตรงกับบน Sheet หรือไม่
-- **Save conflict:** ถ้ามีคนอื่นบันทึกก่อน แอปจะบันทึกข้อมูลที่แก้ใน browser นี้ทับอีกฉบับโดยอัตโนมัติ (ไม่มีหน้าต่างให้เลือก) และแจ้ง revision ใหม่เมื่อบันทึกสำเร็จ
+- **Save conflict:** ถ้ามีคนอื่นบันทึกก่อน แอปจะไม่บันทึกทับ แต่จะแจ้งว่าบันทึกไม่สำเร็จพร้อม revision ล่าสุด ให้โหลดข้อมูลล่าสุดจาก Google Sheet แล้วแก้ไขที่ต้องการอีกครั้ง
 - **Reload:** โหลดข้อมูลล่าสุดจาก Sheet **และทิ้งการแก้ไขที่ยังไม่บันทึก** ใช้ด้วยความระวัง
 - **State history:** เก็บ revision ก่อนหน้าได้ 5 revision เลือก revision เพื่อดูตัวอย่าง กด restore จะบันทึกกลับเป็น revision ใหม่โดยยังเก็บของเดิมไว้
 - **Change history:** ทุกครั้งที่บันทึก ระบบจะเก็บสำเนาของรายการก่อนถูกแก้ไขหรือลบ เก็บได้ 10 สำเนาต่อรายการ รวมสูงสุด 5,000 รายการ เปิดได้จากปุ่ม **History** ท้ายแถวรายการ ปุ่ม **Change history** บน header หรือ **Open change history** ใน Settings หน้าต่างจะเทียบสำเนาเดิมกับรายการปัจจุบันทีละฟิลด์ก่อนยืนยัน **Restore this copy** การกู้คืนเป็นการบันทึกปกติ สำเนาปัจจุบันจึงถูกเก็บไว้และย้อนกลับได้ ครอบคลุม Programs, Tasks, Products, Master processes, Master specs, Production records, Cpk records, Cost initiatives, Customer feedback และ Internal FACA ส่วน sign-off records, settings, team roster และข้อมูลสนับสนุน (holidays, Gantt data) ไม่ได้เก็บใน Change history เจ้าของสเปรดชีตเห็นจำนวนสำเนาในชีตและกด **Clear history** เพื่อล้างสำเนาทั้งหมดได้

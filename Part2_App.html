@@ -194,14 +194,16 @@ function makeSaveAttemptId() {
   return 'SA-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
 
-// A stale save is retried once with no revision guard: the browser's edits win
-// without interrupting the user. The cap keeps a misbehaving server from looping.
-const CONFLICT_RETRY_LIMIT = 1;
-
 /** Interpret a saveWorkspaceState response, including a stale-client conflict. */
 function resolveSaveResult(res, currentRevision) {
   if (res && res.ok === false && res.conflict) {
-    return { conflict: true, revision: Number(res.revision) || 0, warnings: [] };
+    return {
+      conflict: true,
+      revision: Number(res.revision) || 0,
+      lastSavedBy: String(res.lastSavedBy || ''),
+      lastSavedAt: String(res.lastSavedAt || ''),
+      warnings: []
+    };
   }
   return {
     conflict: false,
@@ -1311,9 +1313,8 @@ function App() {
   // Options: toast (announce success), refreshMirrors (explicit saves rebuild
   // the server's derived reporting tabs; autosaves never do), expectedRevision
   // (defaults to the loaded revision), payload (restores pass the parsed backup,
-  // because state has not re-rendered yet), force (skip the revision guard for
-  // the one retry after another user saved), retryCount (bounds that retry).
-  const pushToGoogleSheet = (summaryText = 'Auto-sync from FFM NPI Ops', { toast = false, refreshMirrors = false, expectedRevision: expectedRevisionOption, payload, force = false, retryCount = 0 } = {}) => {
+  // because state has not re-rendered yet).
+  const pushToGoogleSheet = (summaryText = 'Auto-sync from FFM NPI Ops', { toast = false, refreshMirrors = false, expectedRevision: expectedRevisionOption, payload } = {}) => {
     if (!isGasEnv) {
       if (toast) showToast('Running in Local Preview mode (deploy to GAS for Google Sheets sync).', 'info');
       return;
@@ -1321,7 +1322,7 @@ function App() {
     setCloudSync((prev) => ({ ...prev, status: 'saving', errorMsg: null }));
     const payloadObject = payload || buildWorkspacePayload();
     const payloadJson = JSON.stringify(payloadObject);
-    const expectedRevision = force ? undefined : expectedRevisionOption !== undefined ? expectedRevisionOption : revisionRef.current;
+    const expectedRevision = expectedRevisionOption !== undefined ? expectedRevisionOption : revisionRef.current;
     const saveAttemptKey = `${expectedRevision}\u0000${payloadJson}`;
     const previousAttempt = saveAttemptRef.current;
     const attemptId = previousAttempt && previousAttempt.key === saveAttemptKey
@@ -1331,20 +1332,13 @@ function App() {
     window.google.script.run
       .withSuccessHandler((res) => {
         const outcome = resolveSaveResult(res, revisionRef.current);
-        if (outcome.conflict && retryCount < CONFLICT_RETRY_LIMIT) {
-          saveAttemptRef.current = null;
-          pushToGoogleSheet(summaryText, {
-            toast,
-            refreshMirrors,
-            payload: payloadObject,
-            retryCount: retryCount + 1,
-            force: true
-          });
-          return;
-        }
         if (outcome.conflict) {
+          // Another user saved after this browser loaded the Sheet. Refuse the
+          // save instead of overwriting their change, and name the newer save.
           saveAttemptRef.current = null;
-          const msg = `Save refused: the Sheet changed again during this save (Rev #${outcome.revision}). Reload before retrying.`;
+          const by = outcome.lastSavedBy ? ` by ${outcome.lastSavedBy}` : '';
+          const at = outcome.lastSavedAt ? ` at ${outcome.lastSavedAt}` : '';
+          const msg = `Not saved: another user saved to the Sheet first (Rev #${outcome.revision}${by}${at}). Reload latest data from Google Sheet, then apply your changes again.`;
           setCloudSync((prev) => ({ ...prev, status: 'error', errorMsg: msg }));
           showToast(msg, 'error');
           return;

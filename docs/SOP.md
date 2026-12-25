@@ -281,9 +281,9 @@ writes a new revision and keeps the old ones.
 ## 17. Save conflicts and reload
 
 - Autosave runs about 2.5 seconds after you stop editing.
-- If another user saved first, a stale save is retried once with this browser's
-  payload — **last write wins, with no dialog**. Coordinate edits to the same
-  record.
+- If another user saved first, the save is refused and a message names the
+  newer revision and who saved it. Nothing is overwritten. Reload the latest
+  data, then apply your edits again.
 - **Reload latest data from Google Sheet** discards unsaved edits in this browser.
   Save first, then reload.
 - If you suspect a conflict, check **State history** before editing further.

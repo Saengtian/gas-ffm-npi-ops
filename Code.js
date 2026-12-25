@@ -1805,6 +1805,8 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
     // Read current revision, keeping the rows so the copy being replaced can
     // be archived before the store is rewritten.
     let prevRevision = 0;
+    let prevLastSavedBy = '';
+    let prevLastSavedAt = '';
     let previousRows = [];
     if (stateSheet.getLastRow() >= 2) {
       const existing = stateSheet.getDataRange().getValues();
@@ -1816,6 +1818,8 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
           try {
             const m = JSON.parse(String(previousRows[i][4] || '{}'));
             prevRevision = Number(m.revision) || 0;
+            prevLastSavedBy = String(m.lastSavedBy || '');
+            prevLastSavedAt = String(m.lastSavedAt || '');
           } catch (e) {}
           break;
         }
@@ -1834,7 +1838,9 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
       return {
         ok: false,
         conflict: true,
-        revision: prevRevision
+        revision: prevRevision,
+        lastSavedBy: prevLastSavedBy,
+        lastSavedAt: prevLastSavedAt
       };
     }
 
