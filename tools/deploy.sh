@@ -285,12 +285,22 @@ if [ "$DOC_DEPLOY_ID" != "$DEPLOY_ID" ] || [ "$DOC_VERSION" != "$LIVE_VERSION" ]
 fi
 echo "✓ docs/deployment.md matches live deployment (@$LIVE_VERSION, build $LIVE_BUILD)"
 
-# 1.7. Run the Sheet copy test before a real production deploy. It copies the
-# live Sheet, writes only to the copy, and deletes the copy. Skipped in a dry
-# run and in throwaway test projects that do not point at the production script.
+# 1.7. Check the Google login scopes, then run the Sheet copy test before a real
+# production deploy. The scope check stops the deploy before any copy starts
+# when the Sheets or Drive scope is missing. The copy test copies the live
+# Sheet, writes only to the copy, and deletes the copy. Both are skipped in a
+# dry run and in throwaway test projects that do not point at the production script.
 LIVE_SHEET_TEST_SCRIPT_ID="1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME"
 if [ "$DRY_RUN" -ne 1 ] && [ -f tools/sheet-copy-test.mjs ] &&
   node -e 'const c=require("./.clasp.json"); process.exit(c.scriptId === process.argv[1] ? 0 : 1)' "$LIVE_SHEET_TEST_SCRIPT_ID"; then
+  echo "Checking Google login scopes..."
+  if ! SCOPE_CHECK_OUTPUT="$(node tools/check-google-scopes.mjs 2>&1)"; then
+    echo "ERROR: pre-deploy Google scope check failed." >&2
+    printf '%s\n' "$SCOPE_CHECK_OUTPUT" >&2
+    exit 1
+  fi
+  printf '%s\n' "$SCOPE_CHECK_OUTPUT"
+  echo "✓ Google login scope check passed"
   echo "Running Sheet copy test..."
   if ! LIVE_SHEET_TEST_OUTPUT="$(node tools/sheet-copy-test.mjs 2>&1)"; then
     echo "ERROR: pre-deploy Sheet copy test failed." >&2

@@ -24,14 +24,13 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_DRIVE_BASE,
   DEFAULT_SHEETS_BASE,
-  DEFAULT_TOKENINFO_URL,
   SCOPE_HELP,
   createRestClient,
   createSheetsApp,
   createTokenProvider,
   loadClientHelpers,
   loadCodeApi,
-  missingScopes,
+  preflightScopes,
   quoteSheet,
   readSheetValues
 } from './lib/sheet-copy-harness.mjs';
@@ -56,33 +55,6 @@ function liveSheetIdFromCode() {
   const match = code.match(/SPREADSHEET_ID:\s*'([^']+)'/);
   if (!match) throw new Error('Could not read SPREADSHEET_ID from Code.js.');
   return match[1];
-}
-
-/**
- * Fail before any Drive or Sheets call when the Google login lacks the Sheets or
- * Drive scope, so the user gets the missing scope names and not a late 403.
- */
-function preflightScopes(rest) {
-  let info = null;
-  try {
-    info = rest.json('GET', process.env.FFM_OAUTH_TOKENINFO_URL || DEFAULT_TOKENINFO_URL);
-  } catch (error) {
-    console.log(`Note: could not read the Google scope grant (${error.message}); continuing to the API checks.`);
-    return;
-  }
-  const missing = missingScopes(info);
-  if (missing.length === 0) {
-    console.log('✓ Google login has the Sheets and Drive scopes');
-    return;
-  }
-  const names = missing.map((scope) => scope.name).join(' and ');
-  const urls = missing.map((scope) => scope.url).join(', ');
-  const error = new Error(
-    `The Google login is missing the ${names} scope${missing.length > 1 ? 's' : ''} (${urls}). ` +
-      'The Sheet copy test did not start, so no copy was made.'
-  );
-  error.scopeHelp = true;
-  throw error;
 }
 
 function clone(value) {
@@ -136,7 +108,7 @@ async function run() {
   const driveBase = process.env.FFM_DRIVE_API_BASE || DEFAULT_DRIVE_BASE;
   const tokenProvider = createTokenProvider(process.env);
   const rest = createRestClient({ tokenProvider });
-  preflightScopes(rest);
+  preflightScopes(rest, { url: process.env.FFM_OAUTH_TOKENINFO_URL || undefined });
   const client = await loadClientHelpers(ROOT);
   assert.equal(typeof client.analyzeUploadedCpkRows, 'function', 'Cpk upload analyzer is missing from Part1_Data.html');
   assert.equal(typeof client.mergeImportedCpkRecords, 'function', 'Cpk upload merge helper is missing from Part1_Data.html');

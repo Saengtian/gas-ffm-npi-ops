@@ -32,6 +32,35 @@ export function missingScopes(info) {
   return REQUIRED_SCOPES.filter((scope) => !granted.includes(scope.url));
 }
 
+/**
+ * Fail before any Drive or Sheets call when the Google login lacks the Sheets or
+ * Drive scope, so the user gets the missing scope names and not a late 403.
+ * If tokeninfo cannot be read, the caller continues to the API checks.
+ */
+export function preflightScopes(rest, options = {}) {
+  const url = options.url || DEFAULT_TOKENINFO_URL;
+  let info = null;
+  try {
+    info = rest.json('GET', url);
+  } catch (error) {
+    console.log(`Note: could not read the Google scope grant (${error.message}); continuing to the API checks.`);
+    return;
+  }
+  const missing = missingScopes(info);
+  if (missing.length === 0) {
+    console.log('✓ Google login has the Sheets and Drive scopes');
+    return;
+  }
+  const names = missing.map((scope) => scope.name).join(' and ');
+  const urls = missing.map((scope) => scope.url).join(', ');
+  const error = new Error(
+    `The Google login is missing the ${names} scope${missing.length > 1 ? 's' : ''} (${urls}). ` +
+      'Stopped before any Sheet copy was made.'
+  );
+  error.scopeHelp = true;
+  throw error;
+}
+
 /** The guide printed when the credentials cannot call Sheets or Drive. */
 export const SCOPE_HELP =
   'Give clasp the Sheets and Drive scopes once, then run the test again:\n' +

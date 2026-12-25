@@ -22,4 +22,10 @@ assert.ok(rootAt < trapAt, 'ROOT must be defined before the trap runs');
 assert.equal((src.match(/rm -rf/g) || []).length, 1, 'cleanup is repeated outside the trap');
 assert.match(src, /rm -rf "\$ROOT\/\.tmp-deploy" "\$ROOT\/\.tmp-verify"/);
 
+const scopeAt = src.indexOf('node tools/check-google-scopes.mjs');
+const copyAt = src.indexOf('node tools/sheet-copy-test.mjs');
+assert.ok(scopeAt >= 0, 'the Google scope preflight is missing from deploy.sh');
+assert.ok(copyAt >= 0, 'the Sheet copy test call is missing from deploy.sh');
+assert.ok(scopeAt < copyAt, 'the Google scope preflight must run before the Sheet copy test');
+
 console.log('deploy script checks passed');

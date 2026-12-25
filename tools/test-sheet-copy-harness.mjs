@@ -520,9 +520,9 @@ function startFakeGoogle() {
   });
 }
 
-function runChild(env) {
+function runChild(env, script = 'sheet-copy-test.mjs') {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(ROOT, 'tools', 'sheet-copy-test.mjs')], {
+    const child = spawn(process.execPath, [join(ROOT, 'tools', script)], {
       cwd: ROOT,
       env,
       stdio: ['ignore', 'pipe', 'pipe']
@@ -597,11 +597,13 @@ delete env.FFM_SHEET_COPY_CLASPRC;
 
 let result;
 let missingScope;
+let deployScopeCheck;
 try {
   result = await runChild(env);
   if (result.status === 0) {
     fake.setTokenScopes([REQUIRED_SCOPES[0].url]);
     missingScope = await runChild(env);
+    deployScopeCheck = await runChild(env, 'check-google-scopes.mjs');
   }
 } finally {
   await fake.close();
@@ -635,4 +637,11 @@ if (result.status !== 0) {
   );
   assert.equal(fake.copyCreations(), 1, 'no copy may start when a scope is missing');
   console.log('PASS a missing scope stops the test before any copy, with the scope named');
+  assert.notEqual(deployScopeCheck.status, 0, 'the deploy scope check should fail when the Drive scope is missing');
+  assert.ok(
+    deployScopeCheck.stderr.includes('missing the Drive scope'),
+    `the deploy scope check does not name the missing Drive scope:\n${deployScopeCheck.stderr}${deployScopeCheck.stdout}`
+  );
+  assert.equal(fake.copyCreations(), 1, 'the deploy scope check must not start a copy');
+  console.log('PASS the deploy scope check fails and names the missing scope');
 }
