@@ -18,6 +18,19 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const DEFAULT_SHEETS_BASE = 'https://sheets.googleapis.com/v4';
 export const DEFAULT_DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
 export const DEFAULT_OAUTH_URL = 'https://oauth2.googleapis.com/token';
+export const DEFAULT_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
+
+/** Scopes the Sheet copy test needs: copy and delete in Drive, read and write Sheets. */
+export const REQUIRED_SCOPES = [
+  { url: 'https://www.googleapis.com/auth/spreadsheets', name: 'Sheets' },
+  { url: 'https://www.googleapis.com/auth/drive', name: 'Drive' }
+];
+
+/** The required scopes that a Google tokeninfo reply does not list. */
+export function missingScopes(info) {
+  const granted = String((info && info.scope) || '').split(/\s+/);
+  return REQUIRED_SCOPES.filter((scope) => !granted.includes(scope.url));
+}
 
 /** The guide printed when the credentials cannot call Sheets or Drive. */
 export const SCOPE_HELP =
@@ -147,7 +160,11 @@ export function createTokenProvider(env = process.env) {
         if (!creds) throw new Error(`No clasp credentials found in ${file}.\n${SCOPE_HELP}`);
       }
     }
-    if (creds.accessToken && (!creds.expiresAt || creds.expiresAt > Date.now() + 60000)) {
+    // clasp can store an access token without an expiry date. Refresh it when a
+    // refresh token is available; a token without expiry and without a refresh
+    // token can only be used as it is.
+    const tokenIsFresh = creds.expiresAt > Date.now() + 60000;
+    if (creds.accessToken && (tokenIsFresh || (!creds.expiresAt && !creds.refreshToken))) {
       return creds.accessToken;
     }
     if (!creds.refreshToken) {

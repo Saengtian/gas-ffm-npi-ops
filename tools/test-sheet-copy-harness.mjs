@@ -14,7 +14,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseClaspCredentials, quoteSheet } from './lib/sheet-copy-harness.mjs';
+import { parseClaspCredentials, quoteSheet, REQUIRED_SCOPES } from './lib/sheet-copy-harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE_ID = 'live-sheet-fixture';
@@ -287,6 +287,7 @@ function startFakeGoogle() {
   const copies = new Map();
   let nextCopy = 1;
   let copyCreations = 0;
+  let tokenScopes = REQUIRED_SCOPES.map((scope) => scope.url);
 
   function spreadsheetFor(id) {
     if (id === LIVE_ID) {
@@ -300,6 +301,10 @@ function startFakeGoogle() {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       const path = decodeURIComponent(url.pathname);
+
+      if (path === '/oauth2/tokeninfo' && req.method === 'GET') {
+        return sendJson(res, 200, { scope: tokenScopes.join(' ') });
+      }
 
       if (path === '/drive/v3/about' && req.method === 'GET') {
         return sendJson(res, 200, { user: { emailAddress: OWNER } });
@@ -506,6 +511,9 @@ function startFakeGoogle() {
         liveSnapshot,
         copies,
         copyCreations: () => copyCreations,
+        setTokenScopes: (scopes) => {
+          tokenScopes = scopes.slice();
+        },
         close: () => new Promise((done) => server.close(done))
       });
     });
@@ -581,14 +589,20 @@ const env = {
   FFM_SHEET_COPY_SOURCE_ID: LIVE_ID,
   FFM_SHEETS_API_BASE: `${fake.url}/sheets/v4`,
   FFM_DRIVE_API_BASE: `${fake.url}/drive/v3`,
-  FFM_OAUTH_TOKEN_URL: `${fake.url}/oauth2/token`
+  FFM_OAUTH_TOKEN_URL: `${fake.url}/oauth2/token`,
+  FFM_OAUTH_TOKENINFO_URL: `${fake.url}/oauth2/tokeninfo`
 };
 delete env.FFM_SHEET_COPY_REFRESH_TOKEN;
 delete env.FFM_SHEET_COPY_CLASPRC;
 
 let result;
+let missingScope;
 try {
   result = await runChild(env);
+  if (result.status === 0) {
+    fake.setTokenScopes([REQUIRED_SCOPES[0].url]);
+    missingScope = await runChild(env);
+  }
 } finally {
   await fake.close();
 }
@@ -614,4 +628,11 @@ if (result.status !== 0) {
   assert.equal(fake.copies.size, 0, 'the test copy should be deleted');
   assert.equal(JSON.stringify(fake.live), fake.liveSnapshot, 'the fake live Sheet changed');
   console.log('PASS the live Sheet is untouched and the copy is deleted');
+  assert.notEqual(missingScope.status, 0, 'the Sheet copy test should fail when the Drive scope is missing');
+  assert.ok(
+    missingScope.stderr.includes('missing the Drive scope'),
+    `the failure does not name the missing Drive scope:\n${missingScope.stderr}${missingScope.stdout}`
+  );
+  assert.equal(fake.copyCreations(), 1, 'no copy may start when a scope is missing');
+  console.log('PASS a missing scope stops the test before any copy, with the scope named');
 }
