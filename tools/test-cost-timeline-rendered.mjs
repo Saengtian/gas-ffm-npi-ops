@@ -7,7 +7,7 @@
  * source scan cannot see.
  *
  * Mounted from the compiled sources through tools/lib/dialog-harness.mjs.
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

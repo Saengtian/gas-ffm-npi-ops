@@ -10,7 +10,7 @@
  *  - The sidebar logo and the Index.html favicon are present and valid.
  *
  * Runs the built LocalPreview.html over loopback, so each browser starts with
- * an empty profile and the real app shell. Skipped, loudly, when no Chromium
+ * an empty profile and the real app shell. Fails loudly, when no Chromium
  * is installed.
  */
 import assert from 'node:assert/strict';

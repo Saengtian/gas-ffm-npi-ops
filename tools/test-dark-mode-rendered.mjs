@@ -16,7 +16,7 @@
  * against its effective background must reach a 4.5:1 contrast ratio (WCAG AA
  * for normal text), and the shell itself must actually be dark.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

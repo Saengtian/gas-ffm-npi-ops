@@ -197,19 +197,26 @@ async function launchBrowser({ width = 1280, height = 360 }) {
 
 /**
  * Starts a headless browser sized to `width` x `height` (the viewport the fit
- * rules are written for). Returns null when no browser is installed, so callers
- * can skip loudly instead of failing on a machine without Chrome. A transient
- * DevTools port or WebSocket failure is retried on a fresh profile.
+ * rules are written for). Fails with a clear message when no browser is
+ * installed, so a rendered check can never report a false pass by skipping.
+ * A transient DevTools port or WebSocket failure is retried on a fresh profile.
  */
 export async function startBrowser(options = {}) {
+  if (!findBrowser()) {
+    throw new Error(
+      'no Chrome or Edge found on this machine; install Chrome or Edge, or set FFM_CHROME, to run rendered tests'
+    );
+  }
   let lastError = null;
   for (let attempt = 1; attempt <= BROWSER_ATTEMPTS; attempt += 1) {
     try {
-      return await launchBrowser(options);
+      const browser = await launchBrowser(options);
+      if (browser) return browser;
+      lastError = new Error('browser launch returned no window');
     } catch (error) {
       lastError = error;
-      if (attempt < BROWSER_ATTEMPTS) await sleep(250 * attempt);
     }
+    if (attempt < BROWSER_ATTEMPTS) await sleep(250 * attempt);
   }
   throw new Error(`${lastError.message} (browser launch failed after ${BROWSER_ATTEMPTS} attempts)`);
 }

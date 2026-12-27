@@ -10,7 +10,7 @@
  *
  * Both components are mounted straight from the compiled sources through the
  * harness in tools/lib/dialog-harness.mjs, so no nav path can hide them.
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

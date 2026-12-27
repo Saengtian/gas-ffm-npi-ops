@@ -7,7 +7,7 @@
  * Also checks the same with the add-task draft row open, which shifts rows
  * below it down by one row slot.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

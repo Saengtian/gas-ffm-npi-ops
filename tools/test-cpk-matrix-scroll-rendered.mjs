@@ -4,7 +4,7 @@
  * columns before the EVT columns of the same section, so the matrix has to
  * scroll to reach EVT.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

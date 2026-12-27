@@ -15,7 +15,7 @@
  * callbacks — because the question here is geometry, not content: the panel, its
  * scrolling body and its footer exist whichever way the lists come back.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import { createServer } from 'node:http';
 

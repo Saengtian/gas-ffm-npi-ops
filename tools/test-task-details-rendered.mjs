@@ -7,7 +7,7 @@
  * drives the modal the way a person does, and checks what comes back on screen.
  * Each step waits for the rendered result instead of relying on one fixed sleep.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

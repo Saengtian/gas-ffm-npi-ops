@@ -4,7 +4,7 @@
  * Then edit, delete and restore can find each reading.
  *
  * Runs the real App in headless Chromium with a fake google.script.run that
- * returns the old workspace. Skipped, loudly, when no Chromium is installed.
+ * returns the old workspace. Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

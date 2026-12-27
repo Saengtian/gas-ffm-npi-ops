@@ -4,7 +4,7 @@
  * Specification. On the Master Specifications tab the spec is marked "No CTQ";
  * its edit modal then offers Enable Cpk, which brings the row and readings back.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

@@ -9,7 +9,7 @@
  *
  * Mounted from the compiled sources through tools/lib/dialog-harness.mjs, so the
  * whole App — nav, cost view and modal — is the real one the preview runs.
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

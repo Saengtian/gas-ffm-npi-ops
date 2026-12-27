@@ -9,7 +9,7 @@
  * targets. The initial workspace ships real spec rows, so the measurement is
  * taken with content, not an empty tbody.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

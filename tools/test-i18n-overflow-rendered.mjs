@@ -16,7 +16,7 @@
  * The Master Specifications table is asserted on its own as well, because the
  * six-column refit is the one the test exists to protect.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

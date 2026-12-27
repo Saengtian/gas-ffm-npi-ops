@@ -4,7 +4,7 @@
  * leaves the matrix untouched, and Confirm removes that column's readings and
  * nothing else, while the Master Specs behind the matrix stay.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

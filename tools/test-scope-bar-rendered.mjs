@@ -8,7 +8,7 @@
  * not prove that clicking the toggle actually flips `aria-expanded` and makes
  * the filter buttons appear, so this runs in a real headless Chromium.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

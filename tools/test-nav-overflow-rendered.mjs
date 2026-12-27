@@ -22,7 +22,7 @@
  * `Program Setup & Products` is an ordinary page now, like every other nav
  * entry, and this walk measures it along with the rest.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 // test-timeout: 240000  (four English widths plus the Thai and Japanese passes, with browser-retry headroom)
 import assert from 'node:assert/strict';

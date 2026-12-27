@@ -4,7 +4,7 @@
  * first, Cancel / Keep it leaves the matrix untouched, and Confirm removes the
  * Master Specification together with every Cpk reading for it, and nothing else.
  *
- * Skipped, loudly, when no Chromium is installed.
+ * Fails loudly when no Chromium is installed., when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
