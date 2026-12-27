@@ -195,6 +195,8 @@ function makeSaveAttemptId() {
 }
 
 /** Interpret a saveWorkspaceState response, including a stale-client conflict. */
+const UNSAVED_EDIT_DRAFT_KEY = 'ffm-unsaved-edit-draft';
+
 function resolveSaveResult(res, currentRevision) {
   if (res && res.ok === false && res.conflict) {
     return {
@@ -212,6 +214,39 @@ function resolveSaveResult(res, currentRevision) {
     // a failed save; the sign-off ledger is now written before the commit.
     warnings: Array.isArray(res?.warnings) ? res.warnings.map(String).filter(Boolean) : []
   };
+}
+
+/**
+ * One refused save leaves one small draft in this browser, so a reload does
+ * not lose the edits. Storage can be full or blocked; the save error still shows.
+ */
+function storeUnsavedEditDraft(payloadJson, baseRevision) {
+  try {
+    localStorage.setItem(
+      UNSAVED_EDIT_DRAFT_KEY,
+      JSON.stringify({ baseRevision: Number(baseRevision) || 0, payload: JSON.parse(payloadJson) })
+    );
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function readUnsavedEditDraft() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(UNSAVED_EDIT_DRAFT_KEY) || 'null');
+    const payload = stored && stored.payload;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    return { baseRevision: Number(stored.baseRevision) || 0, payload };
+  } catch (e) {
+    return null;
+  }
+}
+
+function clearUnsavedEditDraft() {
+  try {
+    localStorage.removeItem(UNSAVED_EDIT_DRAFT_KEY);
+  } catch (e) {}
 }
 
 /**
@@ -1333,12 +1368,15 @@ function App() {
       .withSuccessHandler((res) => {
         const outcome = resolveSaveResult(res, revisionRef.current);
         if (outcome.conflict) {
-          // Another user saved after this browser loaded the Sheet. Refuse the
-          // save instead of overwriting their change, and name the newer save.
+          // Refuse the stale save instead of overwriting their change. Keep a
+          // copy of the edits in this browser, so a reload can bring them back.
           saveAttemptRef.current = null;
+          const kept = storeUnsavedEditDraft(payloadJson, expectedRevision)
+            ? ' A copy of your unsaved edits is kept in this browser.'
+            : '';
           const by = outcome.lastSavedBy ? ` by ${outcome.lastSavedBy}` : '';
           const at = outcome.lastSavedAt ? ` at ${outcome.lastSavedAt}` : '';
-          const msg = `Not saved: another user saved to the Sheet first (Rev #${outcome.revision}${by}${at}). Reload latest data from Google Sheet, then apply your changes again.`;
+          const msg = `Not saved: another user saved to the Sheet first (Rev #${outcome.revision}${by}${at}). Reload latest data from Google Sheet, then apply your changes again.${kept}`;
           setCloudSync((prev) => ({ ...prev, status: 'error', errorMsg: msg }));
           showToast(msg, 'error');
           return;
@@ -1347,6 +1385,7 @@ function App() {
           saveAttemptRef.current = null;
         }
         revisionRef.current = outcome.revision;
+        clearUnsavedEditDraft();
         setCloudSync((prev) => ({
           ...prev,
           status: 'synced',
@@ -1668,6 +1707,20 @@ function App() {
           }
           hasLoadedCloudRef.current = true;
           revisionRef.current = res.revision || 1;
+          // A draft from a refused save comes back on screen. Its old base
+          // revision stays in place, so the next save is refused again, never
+          // written over the newer copy. An explicit reload drops the draft.
+          const conflictDraft = showNotice ? null : readUnsavedEditDraft();
+          if (showNotice) clearUnsavedEditDraft();
+          if (conflictDraft) {
+            hydrateFromPayload(prepareCpkPayload(conflictDraft.payload));
+            revisionRef.current = conflictDraft.baseRevision;
+            showToast(
+              'Restored your unsaved edits from the refused save. Nothing was saved. Reload latest data from Google Sheet to drop them.',
+              'warning',
+              { durationMs: 20000 }
+            );
+          }
           setCloudSync((prev) => ({
             ...prev,
             status: 'synced',
@@ -1704,7 +1757,7 @@ function App() {
           }
           // One summary string: the sender takes a summary and options, so passing
           // the notes as separate arguments used to keep only the first.
-          if (backfillNotes.length > 0) saveSchedulerRef.current.schedule([backfillNotes.join(' · ')]);
+          if (backfillNotes.length > 0 && !conflictDraft) saveSchedulerRef.current.schedule([backfillNotes.join(' · ')]);
           if (showNotice) showToast(`Reloaded workspace from Google Sheet (Rev #${res.revision || 1})`, 'success');
           // After the reload notice, so the rows win the single toast slot.
           announceProductionDrops(backfill.productionDrops);

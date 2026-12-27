@@ -66,7 +66,7 @@ test('resolveSaveResult passes on who saved and when for the message', () => {
 test('a conflict is reported as a clear error and the save stops', () => {
   const start = app.indexOf('const pushToGoogleSheet');
   const push = app.slice(start, app.indexOf('pushRef.current', start));
-  const conflictBranch = push.match(/if \(outcome\.conflict\) \{[\s\S]{0,700}?return;\s*\}/);
+  const conflictBranch = push.match(/if \(outcome\.conflict\) \{[\s\S]{0,1400}?return;\s*\}/);
   assert.ok(conflictBranch, 'conflict branch is missing');
   assert.match(conflictBranch[0], /Not saved: another user saved to the Sheet first/);
   assert.match(conflictBranch[0], /outcome\.revision/);

@@ -282,10 +282,13 @@ writes a new revision and keeps the old ones.
 
 - Autosave runs about 2.5 seconds after you stop editing.
 - If another user saved first, the save is refused and a message names the
-  newer revision and who saved it. Nothing is overwritten. Reload the latest
-  data, then apply your edits again.
-- **Reload latest data from Google Sheet** discards unsaved edits in this browser.
-  Save first, then reload.
+  newer revision and who saved it. Nothing is overwritten.
+- The refused edits stay as one draft in this browser. After a reload, the
+  draft comes back on screen. Its old revision stays in place, so the next
+  save is refused again and never overwrites the newer copy.
+- A successful save clears the draft.
+- **Reload latest data from Google Sheet** drops the draft and the unsaved
+  edits in this browser. Save first, then reload; apply your edits again.
 - If you suspect a conflict, check **State history** before editing further.
 
 ## 18. Troubleshooting
