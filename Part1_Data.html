@@ -8845,6 +8845,9 @@ const SEEDED_GATE_APPROVERS = {
  * Settings is not listed: it is the admin (spreadsheet owner) menu.
  */
 const APP_MODULES = [
+  { id: 'home', labelKey: 'nav.home', features: [
+    { id: 'fanViewer', labelKey: 'home.fanViewerHeading' }
+  ] },
   { id: 'overview', labelKey: 'nav.overview', features: [] },
   { id: 'projects', labelKey: 'nav.projects', features: [
     { id: 'matrix', labelKey: 'feature.buildMatrix' },
@@ -8930,6 +8933,7 @@ const APP_SCOPE_DEFAULTS = {
 /** Application setup that travels with the workspace instead of the browser. */
 const APP_SETTINGS_DEFAULTS = {
   defaultPortfolio: 'ALL',
+  defaultView: 'overview',
   defaultScope: APP_SCOPE_DEFAULTS,
   gateApprovers: SEEDED_GATE_APPROVERS,
   disabledModules: [],
@@ -9000,7 +9004,8 @@ function normalizeDisabledFeatures(raw) {
     const known = module.features.map((feature) => feature.id);
     const disabled = listedDisabledIds(known, source[module.id]);
     // Turning every tab off would leave the module blank; keep the first one on.
-    if (disabled.length >= known.length) disabled.shift();
+    // Home is the exception: its feature is an optional section, not a tab.
+    if (module.id !== 'home' && disabled.length >= known.length) disabled.shift();
     if (disabled.length > 0) next[module.id] = disabled;
   });
   return next;
@@ -9021,6 +9026,7 @@ function enabledFeatureIds(moduleId, disabledFeatures) {
   const ids = moduleDef.features.map((feature) => feature.id);
   const off = disabledFeatures && Array.isArray(disabledFeatures[moduleId]) ? disabledFeatures[moduleId] : [];
   const enabled = ids.filter((id) => !off.includes(id));
+  if (moduleId === 'home') return enabled;
   return enabled.length > 0 ? enabled : ids.slice(0, 1);
 }
 
@@ -9031,10 +9037,15 @@ function enabledFeatureIds(moduleId, disabledFeatures) {
 function normalizeAppSettings(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const portfolio = String(source.defaultPortfolio || '').toUpperCase();
+  const startView = String(source.defaultView || '').trim();
+  const knownViews = APP_MODULES.map((module) => module.id);
   return {
     defaultPortfolio: ['ALL', 'NPI', 'MP'].includes(portfolio)
       ? portfolio
       : APP_SETTINGS_DEFAULTS.defaultPortfolio,
+    defaultView: knownViews.includes(startView)
+      ? startView
+      : APP_SETTINGS_DEFAULTS.defaultView,
     defaultScope: normalizeScopeDefaults(
       source.defaultScope === undefined ? APP_SETTINGS_DEFAULTS.defaultScope : source.defaultScope
     ),
@@ -13224,6 +13235,30 @@ const LANGUAGE_MESSAGES = {
     'nav.decide': 'Decide',
     'nav.record': 'Record',
     'nav.review': 'Review',
+    'nav.home': 'Home',
+    'home.eyebrow': 'Internal command center · NMB-Minebea Thai Ltd.',
+    'home.title': 'One live command center for FDB fan-assembly NPI programs.',
+    'home.lead': 'Programs, tasks, production records, the nine gates, cost saving, Cpk and customer feedback share one state. A change in one view shows up in every other view.',
+    'home.openOverview': 'Open Program Overview',
+    'home.featuresHeading': 'Everything a program needs, in one place.',
+    'home.featuresSub': 'Built for the NPI engineer driving a program forward, with views for approvers, production and quality teams, and managers.',
+    'home.cardOverview': 'KPI summary, data quality and active build progress at a glance.',
+    'home.cardProjects': 'Model × phase task plan, Config × Side build lines, dependencies and the gate timeline.',
+    'home.cardCpk': 'Master specs and the Cpk matrix per family, with imports and distribution checks.',
+    'home.cardProduction': 'Runs with FPY, final yield, UPH and efficiency, plus KPI targets and deep dives.',
+    'home.cardTasks': 'Open tasks, corrective actions and the sign-off work each gate needs.',
+    'home.cardReports': 'Period reports and snapshots for reviews and hand-offs.',
+    'home.howHeading': 'One shared state behind every screen.',
+    'home.step1Title': 'Work in the app',
+    'home.step1Text': 'Set the scope bar and edit programs, tasks, records and specs.',
+    'home.step2Title': 'Saved to the Sheet',
+    'home.step2Text': 'Edits save to the authoritative state store with a revision number. Mirror tabs rebuild from it.',
+    'home.step3Title': 'Read every view',
+    'home.step3Text': 'Gate board, Cpk matrix, production ledger, cost, feedback and reports read that same state.',
+    'home.fanViewerHeading': 'FDB fan motor assembly — 3D exploded view',
+    'home.fanViewerNote': 'Drag to orbit, scroll to zoom, and move the slider to explode the fan assembly part by part.',
+    'home.docsHeading': 'Guides and procedures',
+    'home.docsNote': 'Full details for every screen, gate and report.',
     'nav.overview': 'Program Overview',
     'nav.actions': 'My Actions',
     'nav.projects': 'Build Plan & Status',
@@ -13301,6 +13336,9 @@ const LANGUAGE_MESSAGES = {
     'settings.scopeNpi': 'NPI only',
     'settings.scopeMp': 'MP only',
     'settings.scopeApplied': 'Applied the next time the app opens.',
+    'settings.startPageTitle': 'Opening page',
+    'settings.startPageNote': 'The page the app opens on for everyone in this workspace. The current session keeps the page you are on.',
+    'settings.startPageLabel': 'First page',
     'settings.matrixNote': 'Who must sign each PEN-81-0002 gate. Signers come from the team directory, and a signature only counts when it comes from the person the gate names. Leave both slots blank to keep the seeded Engineering Manager + QA Manager pair.',
     'settings.defaultPair': 'Default pair',
     'settings.signature': 'Signature {n}',
@@ -14777,6 +14815,30 @@ const LANGUAGE_MESSAGES = {
     'nav.decide': 'การตัดสินใจ',
     'nav.record': 'การบันทึก',
     'nav.review': 'การทบทวน',
+    'nav.home': 'หน้าแรก',
+    'home.eyebrow': 'ศูนย์บัญชาการภายใน · NMB-Minebea Thai Ltd.',
+    'home.title': 'ศูนย์บัญชาการเดียวสำหรับโปรแกรม NPI ประกอบพัดลม FDB',
+    'home.lead': 'โปรแกรม งาน บันทึกการผลิต เกตทั้งเก้า ต้นทุนที่ประหยัดได้ Cpk และความคิดเห็นลูกค้าใช้ข้อมูลชุดเดียวกัน การเปลี่ยนแปลงในหน้าจอหนึ่งจะแสดงในทุกหน้าจอ',
+    'home.openOverview': 'เปิดภาพรวมโปรแกรม',
+    'home.featuresHeading': 'ทุกอย่างที่โปรแกรมต้องใช้ อยู่ในที่เดียว',
+    'home.featuresSub': 'สร้างมาเพื่อวิศวกร NPI ที่ขับเคลื่อนโปรแกรม พร้อมหน้าจอสำหรับผู้อนุมัติ ทีมผลิตและคุณภาพ และผู้จัดการ',
+    'home.cardOverview': 'สรุป KPI คุณภาพข้อมูล และความคืบหน้าการสร้างโปรแกรมแบบรวดเร็ว',
+    'home.cardProjects': 'แผนงานโมเดล × เฟส ไลน์ผลิต Config × Side ความขึ้นต่อกัน และไทม์ไลน์เกต',
+    'home.cardCpk': 'ข้อกำหนดหลักและเมทริกซ์ Cpk แยกตามตระกูลสินค้า พร้อมนำเข้าและตรวจการแจกแจง',
+    'home.cardProduction': 'รอบการผลิตพร้อม FPY ผลผลิตรวม UPH และประสิทธิภาพ พร้อมเป้าหมาย KPI',
+    'home.cardTasks': 'งานที่เปิดอยู่ งานแก้ไข และงานลงนามที่แต่ละเกตต้องใช้',
+    'home.cardReports': 'รายงานตามช่วงเวลาและสแนปช็อตสำหรับการประชุมและการส่งต่อ',
+    'home.howHeading': 'ข้อมูลชุดเดียวอยู่เบื้องหลังทุกหน้าจอ',
+    'home.step1Title': 'ทำงานในแอป',
+    'home.step1Text': 'ตั้งค่าตัวกรองขอบเขตแล้วแก้ไขโปรแกรม งาน บันทึก และข้อกำหนด',
+    'home.step2Title': 'บันทึกลงชีต',
+    'home.step2Text': 'การแก้ไขบันทึกไปยังแหล่งข้อมูลหลักพร้อมหมายเลข revision และสร้างแท็บมิเรอร์จากข้อมูลนั้น',
+    'home.step3Title': 'อ่านได้ทุกหน้าจอ',
+    'home.step3Text': 'กระดานเกต เมทริกซ์ Cpk บัญชีการผลิต ต้นทุน ความคิดเห็นลูกค้า และรายงานอ่านข้อมูลชุดเดียวกัน',
+    'home.fanViewerHeading': 'ชุดมอเตอร์พัดลม FDB — มุมมองแยกชิ้นส่วน 3D',
+    'home.fanViewerNote': 'ลากเพื่อหมุน เลื่อนเพื่อซูม และเลื่อนแถบเพื่อแยกชิ้นส่วนพัดลมทีละชิ้น',
+    'home.docsHeading': 'คู่มือและขั้นตอน',
+    'home.docsNote': 'รายละเอียดครบสำหรับทุกหน้าจอ เกต และรายงาน',
     'nav.overview': 'ภาพรวมโปรแกรม',
     'nav.actions': 'งานของฉัน',
     'nav.projects': 'แผนการสร้างและสถานะ',
@@ -14854,6 +14916,9 @@ const LANGUAGE_MESSAGES = {
     'settings.scopeNpi': 'NPI เท่านั้น',
     'settings.scopeMp': 'MP เท่านั้น',
     'settings.scopeApplied': 'มีผลเมื่อเปิดแอปครั้งถัดไป',
+    'settings.startPageTitle': 'หน้าจอเปิดแรก',
+    'settings.startPageNote': 'หน้าจอที่แอปเปิดให้ทุกคนในเวิร์กสเปซนี้ เซสชันปัจจุบันจะคงหน้าจอที่คุณอยู่ไว้',
+    'settings.startPageLabel': 'หน้าแรก',
     'settings.matrixNote': 'ใครต้องลงนามในแต่ละเกต PEN-81-0002 ผู้ลงนามมาจากทะเบียนทีม และลายเซ็นจะนับเฉพาะเมื่อมาจากผู้ที่เกตระบุ เว้นทั้งสองช่องเพื่อใช้คู่เริ่มต้น Engineering Manager + QA Manager',
     'settings.defaultPair': 'คู่เริ่มต้น',
     'settings.signature': 'ลายเซ็น {n}',
@@ -16330,6 +16395,30 @@ const LANGUAGE_MESSAGES = {
     'nav.decide': '判断',
     'nav.record': '記録',
     'nav.review': 'レビュー',
+    'nav.home': 'ホーム',
+    'home.eyebrow': '社内コマンドセンター · NMB-Minebea Thai Ltd.',
+    'home.title': 'FDB ファン組立 NPI プログラムのための統合コマンドセンター',
+    'home.lead': 'プログラム、タスク、生産記録、9 つのゲート、コスト削減、Cpk、顧客フィードバックが 1 つの状態を共有します。ある画面での変更は他のすべての画面に反映されます。',
+    'home.openOverview': 'プログラム概要を開く',
+    'home.featuresHeading': 'プログラムに必要なすべてを 1 か所に。',
+    'home.featuresSub': 'プログラムを進める NPI エンジニアのために構築。承認者、生産・品質チーム、マネージャー向けの画面も備えています。',
+    'home.cardOverview': 'KPI 概要、データ品質、ビルド進捗をひと目で確認できます。',
+    'home.cardProjects': 'モデル × フェーズのタスク計画、Config × Side のビルドライン、依存関係、ゲートのタイムライン。',
+    'home.cardCpk': 'マスター仕様と製品ファミリー別の Cpk マトリクス。インポートと分布チェックに対応します。',
+    'home.cardProduction': 'FPY、最終歩留まり、UPH、効率を含む生産ラウンドと KPI 目標。',
+    'home.cardTasks': '未完了タスク、是正処置、各ゲートに必要な署名作業。',
+    'home.cardReports': 'レビューと引き継ぎのための期間レポートとスナップショット。',
+    'home.howHeading': 'すべての画面の背後に 1 つの共有データ。',
+    'home.step1Title': 'アプリで作業',
+    'home.step1Text': 'スコープバーを設定し、プログラム、タスク、記録、仕様を編集します。',
+    'home.step2Title': 'シートに保存',
+    'home.step2Text': '編集はリビジョン番号付きで正本の状態ストアに保存され、ミラータブが再構築されます。',
+    'home.step3Title': 'すべての画面で読む',
+    'home.step3Text': 'ゲートボード、Cpk マトリクス、生産台帳、コスト、フィードバック、レポートが同じ状態を読みます。',
+    'home.fanViewerHeading': 'FDB ファンモーター組立 — 3D 分解図',
+    'home.fanViewerNote': 'ドラッグで回転、スクロールでズーム、スライダーでファン組立を部品ごとに分解できます。',
+    'home.docsHeading': 'ガイドと手順',
+    'home.docsNote': 'すべての画面、ゲート、レポートの詳細。',
     'nav.overview': 'プログラム概要',
     'nav.actions': '自分のアクション',
     'nav.projects': 'ビルド計画とステータス',
@@ -16407,6 +16496,9 @@ const LANGUAGE_MESSAGES = {
     'settings.scopeNpi': 'NPIのみ',
     'settings.scopeMp': 'MPのみ',
     'settings.scopeApplied': '次回アプリ起動時に適用されます。',
+    'settings.startPageTitle': '最初に開くページ',
+    'settings.startPageNote': 'このワークスペースの全員が起動時に開くページです。現在のセッションは表示中のページを保持します。',
+    'settings.startPageLabel': '最初のページ',
     'settings.matrixNote': '各PEN-81-0002ゲートに署名が必要な人。署名者はチーム名簿から選ばれ、ゲートが指定する本人の署名のみ有効です。両方空欄にすると既定の Engineering Manager + QA Manager の組を維持します。',
     'settings.defaultPair': '既定の組',
     'settings.signature': '署名 {n}',

@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FDB Fan Motor Assembly — 3D Exploded DWG Viewer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0b1120;
+      color: #e2e8f0;
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    #viewport-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #three-canvas:active {
+      cursor: grabbing;
+    }
+    input[type="range"].cad-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].cad-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.25);
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      margin-top: -5px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .callout-balloon {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+      z-index: 15;
+    }
+    .callout-balloon:hover {
+      transform: translate(-50%, -50%) scale(1.12);
+      z-index: 25;
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-slate-950 text-slate-100">
+
+  <!-- Top CAD Toolbar -->
+  <header class="h-12 shrink-0 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur px-3 flex items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-7 h-7 rounded-md bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-400 shrink-0">
+        <i data-lucide="fan" class="w-4 h-4"></i>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-xs sm:text-sm font-semibold tracking-tight text-slate-100 truncate">X4152 Fan Assembly — 3D Exploded · DWG 613-43077-03</h1>
+          <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono-tech bg-sky-500/10 text-sky-300 border border-sky-500/25">12 PARTS · 3 SUB-ASSY</span>
+        </div>
+        <p class="hidden sm:block text-[11px] text-slate-400 truncate">DWG,ASSY,FAN,RT,X4152 · Rev 03 · BOM 12 items · Cover Ø 57.3 mm · Hub Ø 25.3 mm · Tape Ø 23.9 mm</p>
+      </div>
+    </div>
+
+    <!-- Render Mode Switcher -->
+    <div class="flex items-center gap-1 bg-slate-950/80 p-0.5 rounded-lg border border-slate-800 shrink-0">
+      <button data-mode="shaded" class="mode-btn px-2.5 py-1 rounded-md text-xs font-medium transition bg-sky-500 text-slate-950 shadow-sm">
+        <span class="hidden sm:inline">3D </span>Shaded
+      </button>
+      <button data-mode="dwg" class="mode-btn px-2.5 py-1 rounded-md text-xs font-medium transition text-slate-300 hover:text-white">
+        DWG<span class="hidden sm:inline"> Wireframe</span>
+      </button>
+      <button data-mode="xray" class="mode-btn px-2.5 py-1 rounded-md text-xs font-medium transition text-slate-300 hover:text-white">
+        X-Ray
+      </button>
+    </div>
+
+    <!-- Right Quick Actions -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-toggle-bom" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Toggle Bill of Materials">
+        <i data-lucide="layers" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span class="hidden sm:inline">BOM &amp; Specs</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="relative flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- 3D Viewport -->
+    <div id="viewport-wrap" class="flex-1 relative">
+      <canvas id="three-canvas"></canvas>
+
+      <!-- Leader Lines Overlay (connects callout balloon to its part) -->
+      <svg id="leader-layer" class="absolute inset-0 w-full h-full pointer-events-none overflow-hidden" xmlns="http://www.w3.org/2000/svg"></svg>
+
+      <!-- Callout Balloons Overlay -->
+      <div id="callouts-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+      <!-- Top-Left Camera Views & Toggles -->
+      <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-20 max-w-[calc(100%-24px)]">
+        <div class="flex items-center bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-lg p-0.5 shadow-lg">
+          <button data-view="iso" class="view-btn px-2 py-1 text-[11px] font-medium rounded-md text-sky-300 bg-sky-500/15">ISO</button>
+          <button data-view="front" class="view-btn px-2 py-1 text-[11px] font-medium rounded-md text-slate-300 hover:text-white">Front</button>
+          <button data-view="top" class="view-btn px-2 py-1 text-[11px] font-medium rounded-md text-slate-300 hover:text-white">Top</button>
+          <button data-view="side" class="view-btn px-2 py-1 text-[11px] font-medium rounded-md text-slate-300 hover:text-white">Side</button>
+        </div>
+
+        <button id="btn-callouts" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-900/85 backdrop-blur-md border border-sky-500/40 text-sky-300 flex items-center gap-1 shadow-lg transition" title="Toggle DWG Callout Balloons">
+          <i data-lucide="tag" class="w-3 h-3"></i>
+          <span class="hidden sm:inline">Callouts</span>
+        </button>
+
+        <button id="btn-axes" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-900/85 backdrop-blur-md border border-sky-500/40 text-sky-300 flex items-center gap-1 shadow-lg transition" title="Toggle Explode Centerlines">
+          <i data-lucide="git-commit-vertical" class="w-3 h-3"></i>
+          <span class="hidden sm:inline">Axes</span>
+        </button>
+
+        <button id="btn-orbit" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-900/85 backdrop-blur-md border border-slate-700/70 text-slate-300 hover:text-white flex items-center gap-1 shadow-lg transition" title="Auto-Rotate Camera">
+          <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+          <span class="hidden sm:inline">Orbit</span>
+        </button>
+
+        <div class="flex items-center bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-lg p-0.5 shadow-lg">
+          <button id="btn-zoom-in" class="px-2 py-1 text-[11px] font-medium rounded-md text-slate-300 hover:text-white flex items-center" title="Zoom In (+)">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btn-zoom-out" class="px-2 py-1 text-[11px] font-medium rounded-md text-slate-300 hover:text-white flex items-center" title="Zoom Out (-)">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- DWG Title Block (Bottom-Left) -->
+      <div id="dwg-titleblock" class="hidden md:block absolute bottom-24 left-3 z-20 pointer-events-none bg-slate-900/80 backdrop-blur border border-slate-700/70 rounded-lg px-3 py-2 text-[10px] font-mono-tech text-slate-300 shadow-lg">
+        <div class="flex items-center justify-between gap-4 border-b border-slate-700/70 pb-1 mb-1">
+          <span class="text-sky-400 font-semibold">DWG NO: FDB-FAN-ASSY-16</span>
+          <span id="hud-mode-label" class="text-emerald-400">3D SHADED</span>
+        </div>
+        <div class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-400">
+          <span>SUB-ASSY: <strong id="hud-subassy" class="text-slate-100">ALL</strong></span>
+          <span>STATOR: 9-POLE Cu</span>
+          <span>EXPLODE: <strong id="hud-explode-pct" class="text-slate-100">82%</strong></span>
+          <span>ROTOR: <strong id="hud-rpm" class="text-slate-100">1200 RPM</strong></span>
+        </div>
+      </div>
+
+      <!-- Bottom Animation & Explode Control Dock -->
+      <div class="absolute bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+        <div class="pointer-events-auto w-full max-w-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl px-3.5 py-2.5 shadow-2xl flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="flex items-center justify-between sm:justify-start gap-2 shrink-0">
+            <div class="flex items-center gap-1.5">
+              <button id="btn-play-explode" class="h-8 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 shadow-md transition">
+                <i id="icon-play" data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+                <span id="label-play">Animate</span>
+              </button>
+              <button id="btn-spin-rotor" class="h-8 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-medium flex items-center gap-1.5 transition" title="Toggle Rotor Spin">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Spin</span>
+              </button>
+            </div>
+            <span id="explode-readout-mobile" class="sm:hidden font-mono-tech text-xs text-sky-300 font-semibold">82%</span>
+          </div>
+
+          <div class="flex-1 flex items-center gap-2.5 min-w-0">
+            <button id="btn-collapse" class="text-[11px] font-mono-tech text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-800/80 shrink-0" title="0% Assembled">0%</button>
+            <input id="slider-explode" type="range" min="0" max="100" value="82" class="cad-slider flex-1 min-w-0" aria-label="Explode Percentage" />
+            <button id="btn-full-explode" class="text-[11px] font-mono-tech text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-800/80 shrink-0" title="100% Exploded">100%</button>
+            <span id="explode-readout" class="hidden sm:inline-block w-10 text-right font-mono-tech text-xs text-sky-300 font-semibold shrink-0">82%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Collapsible BOM & Sub-Assembly Drawer -->
+    <aside id="bom-drawer" class="hidden md:flex flex-col w-80 lg:w-96 shrink-0 border-l border-slate-800 bg-slate-900/95 backdrop-blur z-30">
+      <div class="p-3 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-200">Assembly Hierarchy &amp; BOM</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Filter sub-assembly or click a part</p>
+        </div>
+        <button id="btn-close-bom" class="md:hidden text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Sub-Assembly Focus Filter -->
+      <div class="px-2.5 py-2 border-b border-slate-800/80 bg-slate-950/60 flex flex-wrap gap-1">
+        <button data-group="all" class="group-btn px-2 py-1 rounded-md text-[11px] font-medium bg-sky-500 text-slate-950">All (12)</button>
+        <button data-group="final" class="group-btn px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:text-white">Cover &amp; Trim (8)</button>
+        <button data-group="rotor" class="group-btn px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:text-white">Motor (2)</button>
+        <button data-group="stator_pillow" class="group-btn px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:text-white">Pillow &amp; FPC (2)</button>
+      </div>
+
+      <!-- Selected Part Details (side panel, does not cover the 3D view) -->
+      <div id="part-inspector" class="hidden shrink-0 mx-2.5 mt-2.5 p-3 rounded-xl bg-slate-950/80 border border-sky-500/40">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="insp-num" class="px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 font-mono-tech text-xs font-bold shrink-0">01</span>
+            <h3 id="insp-name" class="text-xs font-semibold text-white leading-snug break-words">Part Name</h3>
+          </div>
+          <button id="btn-close-insp" class="text-slate-400 hover:text-white p-0.5 rounded shrink-0">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+          <span id="insp-group" class="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30 font-medium">Sub-Assembly</span>
+          <span id="insp-mat" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 font-mono-tech">Material</span>
+          <span id="insp-qty" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 font-mono-tech">Qty: 1</span>
+        </div>
+        <p id="insp-desc" class="mt-2 text-xs text-slate-300 leading-relaxed"></p>
+        <div class="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <button id="btn-isolate-part" class="text-[11px] font-medium px-2.5 py-1 rounded-md bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+            Isolate Part
+          </button>
+          <button id="btn-focus-part" class="text-[11px] font-medium px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Reset Focus
+          </button>
+        </div>
+      </div>
+
+      <!-- Rotor Speed Control -->
+      <div class="px-3 py-2 border-b border-slate-800/80 bg-slate-950/30 flex items-center gap-3">
+        <span class="text-[11px] font-medium text-slate-300 shrink-0">Rotor RPM</span>
+        <input id="slider-rpm" type="range" min="0" max="7000" step="100" value="1200" title="Rotor speed 0–7000 RPM" class="cad-slider flex-1" />
+        <span id="rpm-readout" class="font-mono-tech text-[11px] text-emerald-400 w-12 text-right shrink-0">1200</span>
+      </div>
+
+      <!-- Parts List -->
+      <div id="bom-list" class="flex-1 min-h-0 overflow-y-auto thin-scroll p-2 space-y-2"></div>
+
+      <!-- Assembly Tree Summary -->
+      <div class="px-3 py-2 border-t border-slate-800 bg-slate-950/70 text-[10px] font-mono-tech text-slate-400 leading-relaxed">
+        <span class="text-sky-400 font-semibold">DWG 613-43077-03 (03):</span> Fan Assy = Cover (5) + Hub Tape (7) + Impeller (4) + Motor Assy (3) + Pillow (1) + FPC (2) + Screws (6) + Foams (8–11) + Seal Tape (12).<br><span class="text-emerald-400 font-semibold">NOTES:</span> Hub Ø 25.3 mm · Hub tape Ø 23.9 mm · Cover Ø 57.3 mm · 4× foam paste to cover arms, no foam protrusion · EP702 on 4 screw holes · Rotor up to 7000 RPM.
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. BOM OF DRAWING 613-43077-03 REV 03 (12 ITEMS) & SUB-ASSEMBLY GROUPS
+    // =========================================================================
+    const SUB_GROUPS = {
+      final: { label: 'Fan Assembly — Cover & Trim (5–12)', badge: 'text-violet-300 border-violet-500/30 bg-violet-500/10' },
+      rotor: { label: 'Motor Assembly — Rotor & Impeller (3–4)', badge: 'text-amber-300 border-amber-500/30 bg-amber-500/10' },
+      stator_pillow: { label: 'Stator Pillow & FPC (1–2)', badge: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' }
+    };
+
+    const PARTS_DATA = [
+      // --- BOM per drawing 613-43077-03 (Rev 03), X4152 fan assembly ---
+      {
+        id: 'pillow',
+        num: '01',
+        partNumber: '806-68993',
+        group: 'stator_pillow',
+        name: 'PILLOW,FAN,RHS,X4152',
+        material: 'Matte Stamped Steel',
+        qty: 1,
+        baseY: -0.15,
+        explodeY: -1.85,
+        spin: false,
+        calloutX: 1.95,
+        calloutZ: 0.4,
+        desc: 'แผ่นฐานพัดลม Pillow ด้านล่าง พร้อมหูยึด 4 ตำแหน่ง รูกลางสำหรับสวม Bush และช่องร้อยสาย FPC ตามแบบ 613-43077-03'
+      },
+      {
+        id: 'fpc_flex',
+        num: '02',
+        partNumber: '056-23360',
+        group: 'stator_pillow',
+        name: 'MCO,FPC,FAN,RT,X3083',
+        material: 'Polyimide FPC + QFN IC',
+        qty: 1,
+        baseY: -0.10,
+        explodeY: -3.2,
+        explodeX: -1.25,
+        spin: false,
+        calloutX: -1.25,
+        calloutZ: -1.8,
+        desc: 'สายวงจรอ่อน FPC พร้อมชิปไดรเวอร์ QFN วางพาดใต้ Pillow และมีขั้วต่อ ZIF ปลายสายด้านซ้าย'
+      },
+      {
+        id: 'motor',
+        num: '03',
+        partNumber: '604-68717',
+        group: 'rotor',
+        name: 'ASSY,EM,FAN,X4152',
+        material: 'Rotor Hub + 9-Pole Stator + FDB Bushing',
+        qty: 1,
+        baseY: 0.00,
+        explodeY: 1.05,
+        spin: false,
+        calloutX: 0.80,
+        calloutZ: 0,
+        desc: 'ชุดมอเตอร์ ASSY,EM,FAN รวม Hub OD 25.3 mm / Magnet / Shaft / Sleeve / FDB Oil / Cap / Stator coil 9 ขั้ว / Bush ประกอบเป็นชุดเดียวตามแบบ (แบบแสดงเป็นชิ้นเดียว ไม่แยกชิ้นภายใน)'
+      },
+      {
+        id: 'impeller',
+        num: '04',
+        partNumber: '818-27632',
+        group: 'rotor',
+        name: 'IMPELLER,FAN,THKCVR,RT,X3083',
+        material: 'LCP Shrouded Blade Wheel',
+        qty: 1,
+        baseY: 0.06,
+        explodeY: 1.9,
+        spin: true,
+        calloutX: 1.25,
+        calloutZ: 0,
+        desc: 'ใบพัดแบบมีฝาครอบ (shrouded impeller) รุ่น THKCVR เส้นผ่านศูนย์กลางประมาณ 56.4 mm (วัดที่ 56.4MM ตาม Note 9) หนา W+T ≈ 0.34 mm'
+      },
+      {
+        id: 'cover',
+        num: '05',
+        partNumber: '604-69763',
+        group: 'final',
+        name: 'SUBASSY,COVER,TPR,FAN,RT,X4152',
+        material: 'Stamped Al / LCP Shroud',
+        qty: 1,
+        baseY: 0.20,
+        explodeY: 3.8,
+        spin: false,
+        calloutX: 1.95,
+        calloutZ: 0,
+        desc: 'ชุดฝาครอบ Cover sub-assembly (604-69763) Ø 57.3 mm พร้อมช่องดูดอากาศกลมตรงกลางและขารางระบายลม 2 ข้าง (cover arms) ที่ติดโฟม 4 ชิ้น'
+      },
+      {
+        id: 'screw',
+        num: '06',
+        partNumber: '452-13699',
+        group: 'final',
+        name: 'SCR,M1.4X0.5X2.4,3LB,FAN,X3083',
+        material: 'SUS304 M1.4 Micro Screw',
+        qty: 4,
+        baseY: 0.28,
+        explodeY: -2.45,
+        spin: false,
+        calloutX: 1.85,
+        calloutZ: 0.75,
+        desc: 'สกรู M1.4 × 0.5 × 2.4 mm จำนวน 4 ตัว ยึด Cover เข้ากับ Pillow ใน exploded view แสดงไว้ด้านล่าง Pillow ตามแบบ พร้อมหยอดกาว EP702'
+      },
+      {
+        id: 'hub_tape',
+        num: '07',
+        partNumber: '946-45070',
+        group: 'final',
+        name: 'TAPE,HUB,FAN,X3083',
+        material: 'Matte Black Cosmetic Tape Ø 23.9 mm',
+        qty: 1,
+        baseY: 0.20,
+        explodeY: 2.8,
+        spin: true,
+        calloutX: 0.72,
+        calloutZ: 0,
+        desc: 'เทปวงกลมติดด้านบน Hub (TAPE,HUB,FAN) Ø 23.9 mm ปิดผิวโลหะของ Hub OD 25.3 mm ให้มิด ตาม Note 19 ห้ามมีรอยบุ๋มหรือรอยกดบนผิวเทป'
+      },
+      {
+        id: 'foam_tc',
+        num: '08',
+        partNumber: '875-16016',
+        group: 'final',
+        name: 'FOAM,FAN,TC,X3083',
+        material: 'Poron Acoustic Foam',
+        qty: 1,
+        baseY: 0.25,
+        explodeY: 1.78,
+        explodeX: 3.3,
+        spin: false,
+        calloutX: -1.56,
+        calloutZ: 3.19,
+        desc: 'โฟมชิ้นสั้น FOAM,FAN,TC ติดปลายขาราง Cover ด้านซ้าย (ตามแบบ 613-43077-03 ต้องไม่มีโฟมยื่นเกินและไม่ชนกับโฟมชิ้นอื่น)'
+      },
+      {
+        id: 'foam_notched',
+        num: '09',
+        partNumber: '875-16017',
+        group: 'final',
+        name: 'FOAM,FAN,NOTCHED,X3083',
+        material: 'Poron Acoustic Foam',
+        qty: 1,
+        baseY: 0.25,
+        explodeY: 1.4,
+        explodeX: 3.5,
+        spin: false,
+        calloutX: -1.56,
+        calloutZ: 2.30,
+        desc: 'โฟมยาวรูปตัว L แบบมีร่องบาก FOAM,FAN,NOTCHED ติดใต้ขาราง Cover ด้านซ้าย ปลายโฟมยกขึ้นปิดปลายขาราง'
+      },
+      {
+        id: 'foam_end_outer',
+        num: '10',
+        partNumber: '875-16014',
+        group: 'final',
+        name: 'FOAM,FAN,END-OUTR,X3083',
+        material: 'Poron Acoustic Foam',
+        qty: 1,
+        baseY: 0.25,
+        explodeY: 2.08,
+        explodeX: 3.75,
+        spin: false,
+        calloutX: 1.56,
+        calloutZ: 3.10,
+        desc: 'โฟมชิ้นแคบ FOAM,FAN,END-OUTR ติดปลายนอกของขาราง Cover ด้านขวา ปิดปลายขาราง (END-OUTER)'
+      },
+      {
+        id: 'foam_rt',
+        num: '11',
+        partNumber: '875-15078',
+        group: 'final',
+        name: 'FOAM,FAN,RT,X3083',
+        material: 'Poron Acoustic Foam',
+        qty: 1,
+        baseY: 0.25,
+        explodeY: 1.28,
+        explodeX: 3.5,
+        spin: false,
+        calloutX: 1.56,
+        calloutZ: 2.30,
+        desc: 'โฟมยาวรูปตัว L FOAM,FAN,RT ติดใต้ขาราง Cover ด้านขวา (RT) ปลายโฟมยกขึ้นปิดปลายขาราง'
+      },
+      {
+        id: 'seal_tape',
+        num: '12',
+        partNumber: '870-32036',
+        group: 'final',
+        name: 'SEAL TAPE,LI,FAN,ZIF,X3083',
+        material: 'ZIF Insulation Seal Tape',
+        qty: 1,
+        baseY: -0.095,
+        explodeY: -3.16,
+        explodeX: -1.25,
+        spin: false,
+        calloutX: -1.0,
+        calloutZ: -2.45,
+        desc: 'เทปซีลปิดขั้วต่อ ZIF ปลายสาย FPC (SEAL TAPE,LI,FAN,ZIF) ตามแบบ 613-43077-03'
+      }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, CAMERA, RENDERER & CUSTOM ORBIT CONTROLS
+    // =========================================================================
+    const canvas = document.getElementById('three-canvas');
+    const viewportWrap = document.getElementById('viewport-wrap');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+
+    const camera = new THREE.PerspectiveCamera(40, viewportWrap.clientWidth / viewportWrap.clientHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(viewportWrap.clientWidth, viewportWrap.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.85);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    keyLight.position.set(6, 10, 7);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.6);
+    fillLight.position.set(-7, 4, -5);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xfbbf24, 0.35);
+    rimLight.position.set(0, -8, -6);
+    scene.add(rimLight);
+
+    const gridHelper = new THREE.GridHelper(16, 32, 0x1e3a5f, 0x132238);
+    gridHelper.position.y = -3.4;
+    scene.add(gridHelper);
+
+    const camState = {
+      theta: Math.PI * 0.68,
+      phi: Math.PI / 2.7,
+      radius: 13.6,
+      target: new THREE.Vector3(0, 0.10, 0.15),
+      autoOrbit: false
+    };
+
+    function updateCameraFromState() {
+      const sinPhi = Math.sin(camState.phi);
+      camera.position.x = camState.target.x + camState.radius * sinPhi * Math.cos(camState.theta);
+      camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+      camera.position.z = camState.target.z + camState.radius * sinPhi * Math.sin(camState.theta);
+      camera.lookAt(camState.target);
+    }
+    updateCameraFromState();
+
+    let isDragging = false;
+    let dragMode = 'orbit';
+    let lastX = 0, lastY = 0;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => {
+      isDragging = true;
+      dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+      lastX = e.clientX;
+      lastY = e.clientY;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      if (dragMode === 'orbit') {
+        camState.theta -= dx * 0.008;
+        camState.phi = Math.max(0.12, Math.min(Math.PI - 0.12, camState.phi - dy * 0.008));
+      } else {
+        const panSpeed = camState.radius * 0.0014;
+        const right = new THREE.Vector3();
+        const up = new THREE.Vector3();
+        camera.getWorldDirection(up);
+        right.crossVectors(up, camera.up).normalize();
+        camState.target.addScaledVector(right, -dx * panSpeed);
+        camState.target.y += dy * panSpeed;
+      }
+      updateCameraFromState();
+    });
+
+    canvas.addEventListener('pointerup', e => {
+      if (!isDragging) return;
+      isDragging = false;
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist < 5) handleCanvasClick(e);
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      camState.radius = Math.max(3.5, Math.min(24, camState.radius + e.deltaY * 0.006));
+      updateCameraFromState();
+    }, { passive: false });
+
+    function zoomBy(delta) {
+      camState.radius = Math.max(2.8, Math.min(26, camState.radius + delta));
+      updateCameraFromState();
+    }
+
+    let pinchDist = null;
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 2) {
+        pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 2 && pinchDist !== null) {
+        const d = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        zoomBy((pinchDist - d) * 0.03);
+        pinchDist = d;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => { pinchDist = null; });
+
+    // =========================================================================
+    // 3. 3D GEOMETRY BUILDERS FOR THE 12 DRAWING BOM ITEMS
+    // =========================================================================
+    const assemblyGroup = new THREE.Group();
+    scene.add(assemblyGroup);
+
+    const partGroups = {};
+    const partMeshes = [];
+    const partEdgeLines = [];
+    const partMaterials = [];
+
+    const PART_ID_ALIASES = {
+      hub: 'motor', magnet: 'motor', shaft: 'motor', fdb_oil: 'motor',
+      sleeve: 'motor', cap: 'motor', stator_coil: 'motor', bush: 'motor',
+      cosmetic_tape: 'hub_tape', pull_tab: 'seal_tape'
+    };
+
+    function registerMesh(mesh, partId, isHighlightable = true) {
+      partId = PART_ID_ALIASES[partId] || partId;
+      mesh.userData.partId = partId;
+      if (mesh.material) {
+        partMaterials.push({
+          mat: mesh.material,
+          origColor: mesh.material.color.clone(),
+          origEmissive: mesh.material.emissive ? mesh.material.emissive.clone() : new THREE.Color(0x000000),
+          origOpacity: mesh.material.opacity,
+          origTransparent: mesh.material.transparent,
+          partId
+        });
+      }
+      if (isHighlightable) partMeshes.push(mesh);
+
+      const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, 28);
+      const edgesMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.0 });
+      const line = new THREE.LineSegments(edgesGeo, edgesMat);
+      mesh.add(line);
+      partEdgeLines.push({ line, mat: edgesMat, partId });
+    }
+
+    function makeMat(color, metalness = 0.25, roughness = 0.52, extra = {}) {
+      return new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+    }
+
+    function createVoluteShape(includeIntakeHole = false) {
+      const s = new THREE.Shape();
+      s.moveTo(-1.65, -1.65);
+      s.lineTo(-1.65, 0.0);
+      s.absarc(0.05, 0.08, 1.72, Math.PI, 0, true);
+      s.quadraticCurveTo(1.75, -0.95, 1.38, -1.30);
+      s.quadraticCurveTo(1.62, -1.45, 1.65, -1.65);
+      s.lineTo(-1.65, -1.65);
+
+      if (includeIntakeHole) {
+        const intake = new THREE.Path();
+        intake.absarc(0, 0, 1.12, 0, Math.PI * 2, true);
+        s.holes.push(intake);
+      }
+      return s;
+    }
+
+    const EAR_COORDS = [
+      { x: -1.78, z: -0.45, w: 0.42, d: 0.55, holes: [[-0.04, -0.12], [-0.04, 0.12]] },
+      { x: -1.85, z: 1.05, w: 0.44, d: 0.56, holes: [[-0.04, -0.13], [-0.04, 0.13]] },
+      { x: 1.88, z: -0.25, w: 0.34, d: 0.32, holes: [[0.04, 0]] },
+      { x: 1.62, z: 0.98, w: 0.46, d: 0.46, holes: [[0.06, -0.10], [0.06, 0.10]] }
+    ];
+
+    function buildMountingEars(partId, yOffset = 0, thickness = 0.05) {
+      const earGroup = new THREE.Group();
+      const mat = makeMat(0x27303f, 0.35, 0.55);
+      const silverMat = makeMat(0xe2e8f0, 0.85, 0.22);
+      const brassMat = makeMat(0xd4a346, 0.82, 0.28);
+
+      EAR_COORDS.forEach(e => {
+        const tab = new THREE.Mesh(new THREE.BoxGeometry(e.w, thickness, e.d), mat.clone());
+        tab.position.set(e.x, yOffset, e.z);
+        registerMesh(tab, partId);
+        earGroup.add(tab);
+
+        e.holes.forEach(([hx, hz], idx) => {
+          const isBrass = (e.holes.length > 1 && idx === 0);
+          const grommet = new THREE.Mesh(
+            new THREE.CylinderGeometry(isBrass ? 0.065 : 0.078, isBrass ? 0.065 : 0.078, thickness + (isBrass ? 0.04 : 0.015), 16),
+            (isBrass ? brassMat : silverMat).clone()
+          );
+          grommet.position.set(e.x + hx, yOffset + (isBrass ? 0.012 : 0), e.z + hz);
+          registerMesh(grommet, partId, false);
+          earGroup.add(grommet);
+        });
+      });
+      return earGroup;
+    }
+
+    // --- 12: Seal tape (ZIF connector insulation tape, drawing 870-32036) ---
+    function buildSealTape() {
+      const g = new THREE.Group();
+      const tapeMat = makeMat(0x94a3b8, 0.3, 0.45, { transparent: true, opacity: 0.95 });
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.24), tapeMat);
+      pad.position.set(-1.0, 0.035, -2.45);
+      pad.rotation.y = -0.12;
+      registerMesh(pad, 'seal_tape');
+      g.add(pad);
+      const fold = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.05), tapeMat.clone());
+      fold.position.set(-1.0, 0.02, -2.56);
+      fold.rotation.y = -0.12;
+      registerMesh(fold, 'seal_tape');
+      g.add(fold);
+      return g;
+    }
+
+    // --- 07: Hub tape (cosmetic tape over hub, OD 23.9 mm on hub OD 25.3 mm, Note 19) ---
+    function buildHubTape() {
+      const g = new THREE.Group();
+      const tapeMat = makeMat(0x3f4c5f, 0.45, 0.30);
+      // Solid disc covers the full hub top metal surface; leaves a small metal rim (25.3 vs 23.9 mm).
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.717, 0.717, 0.03, 64), tapeMat);
+      disc.position.y = 0.015;
+      registerMesh(disc, 'hub_tape');
+      g.add(disc);
+      return g;
+    }
+
+    // --- 06: Screw (4x M1.4 Micro Screws) ---
+    function buildScrew() {
+      const g = new THREE.Group();
+      const screwMat = makeMat(0xe2e8f0, 0.9, 0.2);
+      const pts = [
+        [-1.82, -0.57],
+        [-1.89, 1.18],
+        [1.92, -0.25],
+        [1.68, 1.08]
+      ];
+      pts.forEach(([x, z]) => {
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.035, 16), screwMat.clone());
+        head.position.set(x, 0.04, z);
+        registerMesh(head, 'screw');
+        g.add(head);
+
+        const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.11, 12), screwMat.clone());
+        shank.position.set(x, -0.02, z);
+        registerMesh(shank, 'screw');
+        g.add(shank);
+      });
+      return g;
+    }
+
+    // --- Foam helpers: 4 foam parts pasted to the cover arms (drawing items 8-11) ---
+    function buildLongFoamL(xPos, notched, partId) {
+      const g = new THREE.Group();
+      const foamMat = makeMat(0x475569, 0.02, 0.92);
+      // L profile in (z, y): long foot under the arm + upright closing the arm tip (z = 2.995).
+      const lShape = new THREE.Shape();
+      lShape.moveTo(1.72, -0.18);
+      lShape.lineTo(3.035, -0.18);
+      lShape.lineTo(3.035, 0.02);
+      lShape.lineTo(2.995, 0.02);
+      lShape.lineTo(2.995, -0.14);
+      if (notched) {
+        // Shallow notch on the top edge near the tip (FOAM,FAN,NOTCHED).
+        lShape.lineTo(2.62, -0.14);
+        lShape.lineTo(2.62, -0.155);
+        lShape.lineTo(2.50, -0.155);
+        lShape.lineTo(2.50, -0.14);
+      }
+      lShape.lineTo(1.72, -0.14);
+      lShape.lineTo(1.72, -0.18);
+      const lGeo = new THREE.ExtrudeGeometry(lShape, { depth: 0.15, bevelEnabled: false });
+      const piece = new THREE.Mesh(lGeo, foamMat);
+      piece.rotation.y = -Math.PI / 2;
+      piece.position.x = xPos + 0.075;
+      registerMesh(piece, partId);
+      g.add(piece);
+      return g;
+    }
+
+    // --- 11: FOAM,FAN,RT (long L-shaped foam under the right cover arm) ---
+    function buildFoamRt() {
+      return buildLongFoamL(1.56, false, 'foam_rt');
+    }
+
+    // --- 09: FOAM,FAN,NOTCHED (long L-shaped notched foam under the left cover arm) ---
+    function buildFoamNotched() {
+      return buildLongFoamL(-1.56, true, 'foam_notched');
+    }
+
+    // --- 08: FOAM,FAN,TC (short end block on the left cover arm tip) ---
+    function buildFoamTc() {
+      const g = new THREE.Group();
+      const foamMat = makeMat(0x475569, 0.02, 0.92);
+      const block = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.12, 0.28), foamMat);
+      block.position.set(-1.56, -0.10, 3.19);
+      registerMesh(block, 'foam_tc');
+      g.add(block);
+      return g;
+    }
+
+    // --- 10: FOAM,FAN,END-OUTR (narrow end foam on the right cover arm tip) ---
+    function buildFoamEndOuter() {
+      const g = new THREE.Group();
+      const foamMat = makeMat(0x475569, 0.02, 0.92);
+      const end = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.17, 0.10), foamMat);
+      end.position.set(1.56, -0.095, 3.095);
+      registerMesh(end, 'foam_end_outer');
+      g.add(end);
+      return g;
+    }
+
+    // --- 05: Cover (Top Volute Shroud + 2 Exhaust Guide Arms) ---
+    function buildCover() {
+      const g = new THREE.Group();
+      const shroudMat = makeMat(0x1f2733, 0.28, 0.50);
+
+      const shape = createVoluteShape(true);
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+      const mesh = new THREE.Mesh(geo, shroudMat);
+      mesh.rotation.x = -Math.PI / 2;
+      registerMesh(mesh, 'cover');
+      g.add(mesh);
+
+      // Side skirt wall
+      const wallShape = createVoluteShape(false);
+      const innerHole = new THREE.Path();
+      innerHole.moveTo(-1.55, -1.62);
+      innerHole.lineTo(-1.55, 0.0);
+      innerHole.absarc(0.05, 0.08, 1.62, Math.PI, 0, true);
+      innerHole.quadraticCurveTo(1.65, -0.95, 1.30, -1.30);
+      innerHole.quadraticCurveTo(1.52, -1.45, 1.55, -1.62);
+      innerHole.lineTo(-1.55, -1.62);
+      wallShape.holes.push(innerHole);
+
+      const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(wallShape, { depth: 0.24, bevelEnabled: false }), makeMat(0x161d27, 0.22, 0.6));
+      wall.rotation.x = -Math.PI / 2;
+      wall.position.y = -0.24;
+      registerMesh(wall, 'cover');
+      g.add(wall);
+
+      // Slotted Exhaust Guide Rails (cover arms)
+      const railMat = makeMat(0x27303f, 0.32, 0.52);
+      const slotMat = makeMat(0x0f172a, 0.1, 0.85);
+      [-1.56, 1.56].forEach(xPos => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 1.35), railMat.clone());
+        arm.position.set(xPos, -0.05, 2.32);
+        registerMesh(arm, 'cover');
+        g.add(arm);
+        [1.98, 2.58].forEach(zPos => {
+          const slot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.36), slotMat.clone());
+          slot.position.set(xPos, -0.05, zPos);
+          registerMesh(slot, 'cover', false);
+          g.add(slot);
+        });
+      });
+
+      // 12 o'clock locating pin bump
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.08, 12), makeMat(0x0f172a, 0.2, 0.6));
+      pin.position.set(-0.28, 0.09, -1.68);
+      registerMesh(pin, 'cover', false);
+      g.add(pin);
+
+      g.add(buildMountingEars('cover', 0.03, 0.05));
+      return g;
+    }
+
+    // --- 04: Impeller (shrouded wheel, outer diameter close to cover 57.3 mm; hub hole for OD 25.3 mm) ---
+    function buildImpeller() {
+      const g = new THREE.Group();
+      const ringMat = makeMat(0x1e2530, 0.25, 0.45);
+      const bladeMat = makeMat(0x2d3748, 0.22, 0.42, { side: THREE.DoubleSide });
+
+      // Inner ring leaves clearance for the hub OD 25.3 mm (radius 0.76 units).
+      const innerRingPts = [
+        new THREE.Vector2(0.78, -0.09),
+        new THREE.Vector2(0.88, -0.09),
+        new THREE.Vector2(0.88, 0.09),
+        new THREE.Vector2(0.78, 0.09),
+        new THREE.Vector2(0.78, -0.09)
+      ];
+      const innerRing = new THREE.Mesh(new THREE.LatheGeometry(innerRingPts, 48), ringMat);
+      registerMesh(innerRing, 'impeller');
+      g.add(innerRing);
+
+      // Outer flat shroud lip near the cover diameter (radius 1.56..1.66 units).
+      const outerRingPts = [
+        new THREE.Vector2(1.56, -0.09),
+        new THREE.Vector2(1.66, -0.09),
+        new THREE.Vector2(1.66, 0.09),
+        new THREE.Vector2(1.56, 0.09),
+        new THREE.Vector2(1.56, -0.09)
+      ];
+      const outerRing = new THREE.Mesh(new THREE.LatheGeometry(outerRingPts, 72), ringMat.clone());
+      registerMesh(outerRing, 'impeller');
+      g.add(outerRing);
+
+      const bladeGeo = new THREE.BoxGeometry(0.68, 0.16, 0.015);
+      for (let i = 0; i < 60; i++) {
+        const pivot = new THREE.Group();
+        pivot.rotation.y = (i / 60) * Math.PI * 2;
+        const b = new THREE.Mesh(bladeGeo, bladeMat.clone());
+        b.position.set(1.22, 0, 0);
+        b.rotation.y = 0.56;
+        registerMesh(b, 'impeller');
+        pivot.add(b);
+        g.add(pivot);
+      }
+      return g;
+    }
+
+    // --- Motor sub-part: Hub (OD 25.3 mm = 1.52 units diameter, radius 0.76) ---
+    function buildHub() {
+      const g = new THREE.Group();
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.20, 56), makeMat(0x27303f, 0.35, 0.4));
+      registerMesh(cup, 'hub');
+      g.add(cup);
+
+      const brushedCap = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.03, 56), makeMat(0xcbd5e1, 0.88, 0.22));
+      brushedCap.position.y = 0.105;
+      registerMesh(brushedCap, 'hub');
+      g.add(brushedCap);
+      return g;
+    }
+
+    // --- 08: Magnet ---
+    function buildMagnet() {
+      const g = new THREE.Group();
+      const yokePts = [
+        new THREE.Vector2(0.50, -0.08),
+        new THREE.Vector2(0.56, -0.08),
+        new THREE.Vector2(0.56, 0.08),
+        new THREE.Vector2(0.50, 0.08),
+        new THREE.Vector2(0.50, -0.08)
+      ];
+      registerMesh(new THREE.Mesh(new THREE.LatheGeometry(yokePts, 40), makeMat(0x94a3b8, 0.85, 0.25)), 'magnet');
+      g.add(g.children[0] || new THREE.Mesh(new THREE.LatheGeometry(yokePts, 40), makeMat(0x94a3b8, 0.85, 0.25)));
+
+      const yoke = new THREE.Mesh(new THREE.LatheGeometry(yokePts, 40), makeMat(0x94a3b8, 0.85, 0.25));
+      registerMesh(yoke, 'magnet');
+      g.add(yoke);
+
+      const magPts = [
+        new THREE.Vector2(0.43, -0.075),
+        new THREE.Vector2(0.50, -0.075),
+        new THREE.Vector2(0.50, 0.075),
+        new THREE.Vector2(0.43, 0.075),
+        new THREE.Vector2(0.43, -0.075)
+      ];
+      const mag = new THREE.Mesh(new THREE.LatheGeometry(magPts, 40), makeMat(0x334155, 0.35, 0.6));
+      registerMesh(mag, 'magnet');
+      g.add(mag);
+      return g;
+    }
+
+    // --- 09: Shaft ---
+    function buildShaft() {
+      const g = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.40, 24), makeMat(0xe2e8f0, 0.92, 0.15));
+      registerMesh(shaft, 'shaft');
+      g.add(shaft);
+
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.045, 24), makeMat(0x94a3b8, 0.85, 0.28));
+      flange.position.y = 0.18;
+      registerMesh(flange, 'shaft');
+      g.add(flange);
+      return g;
+    }
+
+    // --- 10: FDB Oil (Translucent Amber Hydrodynamic Film) ---
+    function buildFdbOil() {
+      const g = new THREE.Group();
+      const oilMat = makeMat(0xf59e0b, 0.1, 0.15, { transparent: true, opacity: 0.72 });
+      const pts = [
+        new THREE.Vector2(0.068, -0.12),
+        new THREE.Vector2(0.088, -0.12),
+        new THREE.Vector2(0.088, 0.12),
+        new THREE.Vector2(0.068, 0.12),
+        new THREE.Vector2(0.068, -0.12)
+      ];
+      const film = new THREE.Mesh(new THREE.LatheGeometry(pts, 32), oilMat);
+      registerMesh(film, 'fdb_oil');
+      g.add(film);
+      return g;
+    }
+
+    // --- 11: Sleeve (Herringbone Grooves) ---
+    function buildSleeve() {
+      const g = new THREE.Group();
+      const bronzeMat = makeMat(0xd97706, 0.80, 0.26);
+      const grooveMat = makeMat(0x78350f, 0.6, 0.5);
+
+      const pts = [
+        new THREE.Vector2(0.085, -0.13),
+        new THREE.Vector2(0.145, -0.13),
+        new THREE.Vector2(0.145, 0.13),
+        new THREE.Vector2(0.085, 0.13),
+        new THREE.Vector2(0.085, -0.13)
+      ];
+      const sleeve = new THREE.Mesh(new THREE.LatheGeometry(pts, 36), bronzeMat);
+      registerMesh(sleeve, 'sleeve');
+      g.add(sleeve);
+
+      const gGeo = new THREE.BoxGeometry(0.014, 0.075, 0.01);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const r = 0.147;
+        const l1 = new THREE.Mesh(gGeo, grooveMat.clone());
+        l1.position.set(Math.cos(ang) * r, 0.045, Math.sin(ang) * r);
+        l1.rotation.y = -ang + Math.PI / 2;
+        l1.rotation.z = 0.45;
+        registerMesh(l1, 'sleeve', false);
+        g.add(l1);
+
+        const l2 = new THREE.Mesh(gGeo, grooveMat.clone());
+        l2.position.set(Math.cos(ang) * r, -0.045, Math.sin(ang) * r);
+        l2.rotation.y = -ang + Math.PI / 2;
+        l2.rotation.z = -0.45;
+        registerMesh(l2, 'sleeve', false);
+        g.add(l2);
+      }
+      return g;
+    }
+
+    // --- 12: Cap (Rear Thrust / End Cap + Crescent Clip) ---
+    function buildCap() {
+      const g = new THREE.Group();
+      const steelMat = makeMat(0xcbd5e1, 0.88, 0.22);
+      const sealMat = makeMat(0x0284c7, 0.15, 0.6);
+
+      const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.035, 32), sealMat);
+      registerMesh(seal, 'cap');
+      g.add(seal);
+
+      const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.045, 24), steelMat);
+      registerMesh(centerCap, 'cap');
+      g.add(centerCap);
+
+      const sector = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.38, 0.022, 24, 1, false, 0, Math.PI * 0.95),
+        steelMat.clone()
+      );
+      sector.position.y = -0.01;
+      registerMesh(sector, 'cap');
+      g.add(sector);
+      return g;
+    }
+
+    // --- 13: Stator coil assembly (9-Pole Copper Windings) ---
+    function buildStatorCoil() {
+      const g = new THREE.Group();
+      const ironMat = makeMat(0x64748b, 0.72, 0.42);
+      const copperMat = makeMat(0xd97706, 0.85, 0.22);
+
+      const corePts = [
+        new THREE.Vector2(0.19, -0.055),
+        new THREE.Vector2(0.23, -0.055),
+        new THREE.Vector2(0.23, 0.055),
+        new THREE.Vector2(0.19, 0.055),
+        new THREE.Vector2(0.19, -0.055)
+      ];
+      const core = new THREE.Mesh(new THREE.LatheGeometry(corePts, 36), ironMat);
+      registerMesh(core, 'stator_coil');
+      g.add(core);
+
+      for (let i = 0; i < 9; i++) {
+        const pole = new THREE.Group();
+        pole.rotation.y = (i / 9) * Math.PI * 2;
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.065), ironMat.clone());
+        arm.position.set(0.28, 0, 0);
+        registerMesh(arm, 'stator_coil');
+        pole.add(arm);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.11, 0.145), ironMat.clone());
+        shoe.position.set(0.36, 0, 0);
+        registerMesh(shoe, 'stator_coil');
+        pole.add(shoe);
+
+        const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.095, 14), copperMat.clone());
+        coil.rotation.z = Math.PI / 2;
+        coil.position.set(0.28, 0, 0);
+        registerMesh(coil, 'stator_coil');
+        pole.add(coil);
+
+        g.add(pole);
+      }
+
+      // Crescent coil-termination solder ring (visible in 1000039290.jpg)
+      const solderArc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 0.02, 24, 1, false, Math.PI * 0.65, Math.PI * 0.85),
+        makeMat(0x94a3b8, 0.4, 0.45)
+      );
+      solderArc.position.y = -0.05;
+      registerMesh(solderArc, 'stator_coil');
+      g.add(solderArc);
+
+      return g;
+    }
+
+    // --- 14: Bush (bushing assembly: flanged sleeve that seats in the pillow center hole) ---
+    function buildBush() {
+      const g = new THREE.Group();
+      const steelMat = makeMat(0xcbd5e1, 0.88, 0.2);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.18, 36, 1, true), steelMat);
+      sleeve.material.side = THREE.DoubleSide;
+      registerMesh(sleeve, 'bush');
+      g.add(sleeve);
+      const flange = new THREE.Mesh(new THREE.LatheGeometry([
+        new THREE.Vector2(0.195, 0.085),
+        new THREE.Vector2(0.30, 0.085),
+        new THREE.Vector2(0.30, 0.125),
+        new THREE.Vector2(0.195, 0.125),
+        new THREE.Vector2(0.195, 0.085)
+      ], 36), makeMat(0x94a3b8, 0.82, 0.28));
+      registerMesh(flange, 'bush');
+      g.add(flange);
+      return g;
+    }
+
+    // --- 15: FPC Flex ---
+    function buildFpcFlex() {
+      const g = new THREE.Group();
+      const fpcMat = makeMat(0xb45309, 0.25, 0.45);
+      const icMat = makeMat(0x0f172a, 0.25, 0.35);
+      const goldMat = makeMat(0xfbbf24, 0.9, 0.2);
+
+      const innerTrace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.015, 1.65), fpcMat.clone());
+      innerTrace.position.set(-0.62, 0, -0.78);
+      innerTrace.rotation.y = 0.62;
+      registerMesh(innerTrace, 'fpc_flex');
+      g.add(innerTrace);
+
+      const icPad = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.36), fpcMat.clone());
+      icPad.position.set(-1.18, 0.01, -1.55);
+      icPad.rotation.y = 0.62;
+      registerMesh(icPad, 'fpc_flex');
+      g.add(icPad);
+
+      const qfnChip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.18), icMat);
+      qfnChip.position.set(-1.18, 0.03, -1.55);
+      qfnChip.rotation.y = 0.62;
+      registerMesh(qfnChip, 'fpc_flex');
+      g.add(qfnChip);
+
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.015, 0.85), fpcMat.clone());
+      tail.position.set(-1.05, 0.01, -2.05);
+      tail.rotation.y = -0.12;
+      registerMesh(tail, 'fpc_flex');
+      g.add(tail);
+
+      const zif = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.10), goldMat);
+      zif.position.set(-1.00, 0.012, -2.45);
+      zif.rotation.y = -0.12;
+      registerMesh(zif, 'fpc_flex');
+      g.add(zif);
+      return g;
+    }
+
+    // --- 16: Pillow (Base plate with internal volute cutwater & QR/label, from 1000039537.jpg & 1000036945.jpg) ---
+    function buildPillow() {
+      const g = new THREE.Group();
+      const plateMat = makeMat(0x18202c, 0.30, 0.55);
+      const shape = createVoluteShape(false);
+      // Center hole for the bushing assembly.
+      const centerHole = new THREE.Path();
+      centerHole.absarc(0, 0, 0.21, 0, Math.PI * 2, true);
+      shape.holes.push(centerHole);
+      const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false }), plateMat);
+      plate.rotation.x = -Math.PI / 2;
+      registerMesh(plate, 'pillow');
+      g.add(plate);
+
+      // Raised bushing seat ring around the center hole.
+      const seatRing = new THREE.Mesh(new THREE.LatheGeometry([
+        new THREE.Vector2(0.21, 0.05),
+        new THREE.Vector2(0.33, 0.05),
+        new THREE.Vector2(0.33, 0.11),
+        new THREE.Vector2(0.21, 0.11),
+        new THREE.Vector2(0.21, 0.05)
+      ], 48), makeMat(0x334155, 0.55, 0.4));
+      registerMesh(seatRing, 'pillow');
+      g.add(seatRing);
+
+      // Internal spiral impeller recess ring (1000039537.jpg)
+      const recessPts = [
+        new THREE.Vector2(1.14, 0.06),
+        new THREE.Vector2(1.22, 0.06),
+        new THREE.Vector2(1.22, 0.09),
+        new THREE.Vector2(1.14, 0.09),
+        new THREE.Vector2(1.14, 0.06)
+      ];
+      const recessRing = new THREE.Mesh(new THREE.LatheGeometry(recessPts, 48), makeMat(0x27303f, 0.3, 0.5));
+      registerMesh(recessRing, 'pillow', false);
+      g.add(recessRing);
+
+      // Volute cutwater tongue on right exhaust throat (1000039537.jpg)
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.32), makeMat(0x27303f, 0.3, 0.5));
+      tongue.position.set(1.36, 0.08, 1.18);
+      tongue.rotation.y = 0.45;
+      registerMesh(tongue, 'pillow', false);
+      g.add(tongue);
+
+      // 2D DataMatrix QR & underside spec label (1000036945.jpg)
+      const qr = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.01, 0.22), makeMat(0xe2e8f0, 0.1, 0.8));
+      qr.position.set(1.05, 0.065, 1.10);
+      registerMesh(qr, 'pillow', false);
+      g.add(qr);
+
+      const label = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.01, 0.26), makeMat(0x94a3b8, 0.2, 0.7));
+      label.position.set(0.15, -0.006, 1.15);
+      registerMesh(label, 'pillow', false);
+      g.add(label);
+
+      g.add(buildMountingEars('pillow', 0.03, 0.05));
+      return g;
+    }
+
+    // --- 03: Motor assembly (drawing shows ONE compact unit: rotor hub, magnet, shaft, FDB sleeve/oil, cap, stator coil, bush) ---
+    function buildMotor() {
+      const g = new THREE.Group();
+      [
+        [buildHub, 0.08],
+        [buildMagnet, 0.04],
+        [buildShaft, 0.00],
+        [buildFdbOil, -0.02],
+        [buildSleeve, -0.03],
+        [buildCap, -0.18],
+        [buildStatorCoil, -0.04],
+        [buildBush, -0.06]
+      ].forEach(([build, yOffset]) => {
+        const sub = build();
+        sub.position.y = yOffset;
+        g.add(sub);
+      });
+      return g;
+    }
+
+    const builders = {
+      pillow: buildPillow,
+      fpc_flex: buildFpcFlex,
+      motor: buildMotor,
+      impeller: buildImpeller,
+      cover: buildCover,
+      screw: buildScrew,
+      hub_tape: buildHubTape,
+      foam_tc: buildFoamTc,
+      foam_notched: buildFoamNotched,
+      foam_end_outer: buildFoamEndOuter,
+      foam_rt: buildFoamRt,
+      seal_tape: buildSealTape
+    };
+
+    PARTS_DATA.forEach(p => {
+      const grp = builders[p.id]();
+      partGroups[p.id] = grp;
+      assemblyGroup.add(grp);
+    });
+
+    // Explode Axis Dashed Centerlines
+    const axisLinesGroup = new THREE.Group();
+    const axisLineMat = new THREE.LineDashedMaterial({
+      color: 0x38bdf8,
+      dashSize: 0.16,
+      gapSize: 0.11,
+      transparent: true,
+      opacity: 0.55
+    });
+
+    function createAxisLine(x, z, yTop, yBot) {
+      const geo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(x, yTop, z),
+        new THREE.Vector3(x, yBot, z)
+      ]);
+      const line = new THREE.Line(geo, axisLineMat);
+      line.computeLineDistances();
+      return line;
+    }
+    axisLinesGroup.add(createAxisLine(0, 0, 3.75, -3.0));
+    [[-1.82, -0.57], [-1.89, 1.18], [1.92, -0.25], [1.68, 1.08]].forEach(([x, z]) => {
+      axisLinesGroup.add(createAxisLine(x, z, 3.7, -2.95));
+    });
+    assemblyGroup.add(axisLinesGroup);
+
+    // =========================================================================
+    // 4. APPLICATION STATE & RENDER MODES
+    // =========================================================================
+    const state = {
+      explode: 0.82,
+      animating: false,
+      animDir: 1,
+      spinning: true,
+      rpm: 1200,
+      mode: 'shaded',
+      activeGroup: 'all', // 'all' | 'final' | 'rotor' | 'stator_pillow'
+      showCallouts: true,
+      showAxes: true,
+      selectedPartId: null,
+      isolatedPartId: null
+    };
+
+    function applyPositions() {
+      const t = state.explode;
+      PARTS_DATA.forEach(p => {
+        const grp = partGroups[p.id];
+        if (!grp) return;
+        grp.position.y = p.baseY + (p.explodeY - p.baseY) * t;
+        grp.position.x = (p.explodeX || 0) * t;
+        grp.position.z = (p.explodeZ || 0) * t;
+      });
+      axisLinesGroup.visible = state.showAxes && t > 0.03;
+    }
+    applyPositions();
+
+    function isPartDimmed(partId) {
+      if (state.isolatedPartId) return state.isolatedPartId !== partId;
+      if (state.activeGroup !== 'all') {
+        const p = PARTS_DATA.find(x => x.id === partId);
+        return p && p.group !== state.activeGroup;
+      }
+      return false;
+    }
+
+    function applyRenderMode() {
+      const mode = state.mode;
+      const hudLabel = document.getElementById('hud-mode-label');
+      if (mode === 'dwg') {
+        scene.background = new THREE.Color(0x061021);
+        hudLabel.textContent = 'DWG WIREFRAME';
+      } else if (mode === 'xray') {
+        scene.background = new THREE.Color(0x0b1120);
+        hudLabel.textContent = 'X-RAY CUTAWAY';
+      } else {
+        scene.background = new THREE.Color(0x0b1120);
+        hudLabel.textContent = '3D SHADED';
+      }
+
+      partMaterials.forEach(item => {
+        const isSelected = state.selectedPartId === item.partId;
+        const dimmed = isPartDimmed(item.partId);
+
+        if (mode === 'dwg') {
+          item.mat.color.setHex(0x091a32);
+          item.mat.transparent = true;
+          item.mat.opacity = dimmed ? 0.06 : 0.40;
+          item.mat.emissive.setHex(isSelected ? 0x0284c7 : 0x000000);
+        } else if (mode === 'xray') {
+          item.mat.color.copy(item.origColor);
+          item.mat.transparent = true;
+          const isOuter = (item.partId === 'cover' || item.partId === 'pillow' || item.partId === 'impeller');
+          item.mat.opacity = dimmed ? 0.06 : (isOuter ? 0.28 : 0.94);
+          item.mat.emissive.setHex(isSelected ? 0x0369a1 : 0x000000);
+        } else {
+          item.mat.color.copy(item.origColor);
+          item.mat.transparent = dimmed || item.origTransparent;
+          item.mat.opacity = dimmed ? 0.10 : item.origOpacity;
+          item.mat.emissive.setHex(isSelected ? 0x0284c7 : item.origEmissive.getHex());
+        }
+        item.mat.needsUpdate = true;
+      });
+
+      partEdgeLines.forEach(e => {
+        const isSelected = state.selectedPartId === e.partId;
+        const dimmed = isPartDimmed(e.partId);
+        if (mode === 'dwg') {
+          e.mat.color.setHex(isSelected ? 0xfbbf24 : 0x38bdf8);
+          e.mat.opacity = dimmed ? 0.06 : (isSelected ? 1.0 : 0.88);
+        } else if (mode === 'xray') {
+          e.mat.color.setHex(isSelected ? 0xfbbf24 : 0x7dd3fc);
+          e.mat.opacity = dimmed ? 0.05 : (isSelected ? 0.9 : 0.35);
+        } else {
+          e.mat.color.setHex(0x38bdf8);
+          e.mat.opacity = isSelected ? 0.85 : 0.0;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. CALLOUT BALLOONS & GROUPED BOM UI
+    // =========================================================================
+    const calloutsLayer = document.getElementById('callouts-layer');
+    const leaderLayer = document.getElementById('leader-layer');
+    const calloutEls = {};
+    const leaderEls = {};
+
+    PARTS_DATA.forEach(p => {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('stroke-linecap', 'round');
+      line.style.display = 'none';
+      leaderLayer.appendChild(line);
+      leaderEls[p.id] = line;
+
+      const btn = document.createElement('button');
+      btn.className = 'callout-balloon w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-900/90 border border-sky-400/70 text-sky-300 font-mono-tech text-[10px] font-bold flex items-center justify-center shadow-lg';
+      btn.textContent = p.num;
+      btn.title = `${p.num} — ${p.name}`;
+      btn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        selectPart(p.id);
+      });
+      calloutsLayer.appendChild(btn);
+      calloutEls[p.id] = btn;
+    });
+
+    function updateCalloutPositions() {
+      calloutsLayer.style.display = state.showCallouts ? 'block' : 'none';
+      leaderLayer.style.display = state.showCallouts ? 'block' : 'none';
+      if (!state.showCallouts) return;
+
+      const w = viewportWrap.clientWidth;
+      const h = viewportWrap.clientHeight;
+      const vec = new THREE.Vector3();
+      const anchor = new THREE.Vector3();
+
+      PARTS_DATA.forEach((p, idx) => {
+        const el = calloutEls[p.id];
+        const line = leaderEls[p.id];
+        const grp = partGroups[p.id];
+        if (!grp) return;
+
+        const ox = Number.isFinite(p.calloutX) ? p.calloutX : (idx % 2 === 0 ? 1.25 : -1.25);
+        const oz = Number.isFinite(p.calloutZ) ? p.calloutZ : 0;
+
+        vec.set(grp.position.x + ox, grp.position.y, grp.position.z + oz);
+        vec.project(camera);
+
+        // Leader line stops on the part edge that faces the balloon.
+        anchor.set(grp.position.x + ox * 0.55, grp.position.y, grp.position.z + oz * 0.55);
+        anchor.project(camera);
+
+        if (vec.z > 1) {
+          el.style.opacity = '0';
+          line.style.display = 'none';
+          return;
+        }
+        const bx = (vec.x * 0.5 + 0.5) * w;
+        const by = (-vec.y * 0.5 + 0.5) * h;
+        el.style.left = `${bx}px`;
+        el.style.top = `${by}px`;
+        const dimmed = isPartDimmed(p.id);
+        const isSelected = state.selectedPartId === p.id;
+        el.style.opacity = dimmed ? '0.18' : '1';
+
+        line.style.display = '';
+        line.setAttribute('x1', bx.toFixed(1));
+        line.setAttribute('y1', by.toFixed(1));
+        line.setAttribute('x2', ((anchor.x * 0.5 + 0.5) * w).toFixed(1));
+        line.setAttribute('y2', ((-anchor.y * 0.5 + 0.5) * h).toFixed(1));
+        line.setAttribute('stroke', isSelected ? '#ffffff' : '#38bdf8');
+        line.setAttribute('stroke-width', isSelected ? '1.8' : '1.2');
+        line.setAttribute('stroke-opacity', dimmed ? '0.12' : (isSelected ? '1' : '0.55'));
+        line.setAttribute('stroke-dasharray', isSelected ? '4 3' : 'none');
+
+        if (isSelected) {
+          el.classList.add('bg-sky-500', 'text-slate-950', 'border-white');
+          el.classList.remove('bg-slate-900/90', 'text-sky-300');
+        } else {
+          el.classList.remove('bg-sky-500', 'text-slate-950', 'border-white');
+          el.classList.add('bg-slate-900/90', 'text-sky-300');
+        }
+      });
+    }
+
+    const bomList = document.getElementById('bom-list');
+    function renderBomList() {
+      bomList.innerHTML = '';
+      const groupOrder = ['final', 'rotor', 'stator_pillow'];
+      groupOrder.forEach(gKey => {
+        if (state.activeGroup !== 'all' && state.activeGroup !== gKey) return;
+        const gMeta = SUB_GROUPS[gKey];
+        const items = PARTS_DATA.filter(p => p.group === gKey);
+
+        const sec = document.createElement('div');
+        sec.className = 'space-y-1';
+        sec.innerHTML = `<div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>${gMeta.label}</span>
+          <span class="font-mono-tech text-slate-500">${items.length}</span>
+        </div>`;
+
+        items.forEach(p => {
+          const isSel = state.selectedPartId === p.id;
+          const row = document.createElement('button');
+          row.className = `w-full text-left px-2.5 py-1.5 rounded-lg border transition flex items-start gap-2.5 ${
+            isSel
+              ? 'bg-sky-500/15 border-sky-400/60 text-white'
+              : 'bg-slate-900/50 border-slate-800/70 hover:bg-slate-800/70 text-slate-300'
+          }`;
+          row.innerHTML = `
+            <span class="font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+              isSel ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 text-sky-400'
+            }">${p.num}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium leading-snug break-words">${p.name}</div>
+              <div class="text-[10px] text-slate-400 font-mono-tech truncate mt-0.5">${p.partNumber} · Qty ${p.qty}</div>
+            </div>
+          `;
+          row.addEventListener('click', () => selectPart(p.id));
+          sec.appendChild(row);
+        });
+
+        bomList.appendChild(sec);
+      });
+    }
+    renderBomList();
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    function handleCanvasClick(e) {
+      const rect = canvas.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(partMeshes, false);
+      if (hits.length > 0) {
+        const pid = hits[0].object.userData.partId;
+        if (pid) selectPart(pid);
+      } else {
+        selectPart(null);
+      }
+    }
+
+    const bomDrawer = document.getElementById('bom-drawer');
+    function openBomDrawer() {
+      bomDrawer.classList.remove('hidden');
+      bomDrawer.classList.add('flex', 'absolute', 'right-0', 'top-0', 'bottom-0', 'md:static');
+      setTimeout(onResize, 50);
+    }
+    function closeBomDrawer() {
+      bomDrawer.classList.add('hidden');
+      bomDrawer.classList.remove('flex');
+      setTimeout(onResize, 50);
+    }
+
+    function selectPart(partId) {
+      if (partId !== state.selectedPartId) {
+        state.isolatedPartId = null;
+        document.getElementById('btn-isolate-part').textContent = 'Isolate Part';
+      }
+      state.selectedPartId = partId;
+      const insp = document.getElementById('part-inspector');
+      if (!partId) {
+        insp.classList.add('hidden');
+      } else {
+        const p = PARTS_DATA.find(x => x.id === partId);
+        if (p) {
+          document.getElementById('insp-num').textContent = p.num;
+          document.getElementById('insp-name').textContent = p.name;
+          document.getElementById('insp-group').textContent = SUB_GROUPS[p.group].label;
+          document.getElementById('insp-mat').textContent = `${p.partNumber} · ${p.material}`;
+          document.getElementById('insp-qty').textContent = `Qty: ${p.qty}`;
+          document.getElementById('insp-desc').textContent = p.desc;
+          insp.classList.remove('hidden');
+          // On phone widths the BOM drawer is hidden by default; open it so the
+          // part details above the list are visible.
+          if (window.innerWidth < 768) openBomDrawer();
+        }
+      }
+      renderBomList();
+      applyRenderMode();
+    }
+
+    // =========================================================================
+    // 6. UI EVENT LISTENERS
+    // =========================================================================
+    const sliderExplode = document.getElementById('slider-explode');
+    const explodeReadout = document.getElementById('explode-readout');
+    const explodeReadoutMobile = document.getElementById('explode-readout-mobile');
+    const hudExplodePct = document.getElementById('hud-explode-pct');
+
+    function setExplode(val) {
+      state.explode = Math.max(0, Math.min(1, val));
+      const pct = Math.round(state.explode * 100);
+      sliderExplode.value = pct;
+      explodeReadout.textContent = `${pct}%`;
+      explodeReadoutMobile.textContent = `${pct}%`;
+      hudExplodePct.textContent = `${pct}%`;
+      applyPositions();
+    }
+
+    sliderExplode.addEventListener('input', e => {
+      state.animating = false;
+      updatePlayButton();
+      setExplode(Number(e.target.value) / 100);
+    });
+
+    document.getElementById('btn-collapse').addEventListener('click', () => {
+      state.animating = false;
+      updatePlayButton();
+      setExplode(0);
+    });
+
+    document.getElementById('btn-full-explode').addEventListener('click', () => {
+      state.animating = false;
+      updatePlayButton();
+      setExplode(1);
+    });
+
+    function updatePlayButton() {
+      const lbl = document.getElementById('label-play');
+      const icon = document.getElementById('icon-play');
+      lbl.textContent = state.animating ? 'Pause' : 'Animate';
+      icon.setAttribute('data-lucide', state.animating ? 'pause' : 'play');
+      lucide.createIcons();
+    }
+
+    document.getElementById('btn-play-explode').addEventListener('click', () => {
+      state.animating = !state.animating;
+      updatePlayButton();
+    });
+
+    const btnSpin = document.getElementById('btn-spin-rotor');
+    btnSpin.addEventListener('click', () => {
+      state.spinning = !state.spinning;
+      btnSpin.classList.toggle('bg-emerald-500/15', state.spinning);
+      btnSpin.classList.toggle('text-emerald-300', state.spinning);
+      btnSpin.classList.toggle('border-emerald-500/40', state.spinning);
+      btnSpin.classList.toggle('bg-slate-800', !state.spinning);
+      btnSpin.classList.toggle('text-slate-400', !state.spinning);
+      btnSpin.classList.toggle('border-slate-700', !state.spinning);
+      document.getElementById('hud-rpm').textContent = state.spinning ? `${state.rpm} RPM` : '0 RPM';
+    });
+
+    document.getElementById('slider-rpm').addEventListener('input', e => {
+      state.rpm = Number(e.target.value);
+      document.getElementById('rpm-readout').textContent = state.rpm;
+      document.getElementById('hud-rpm').textContent = state.spinning ? `${state.rpm} RPM` : '0 RPM';
+    });
+
+    document.querySelectorAll('.group-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeGroup = btn.dataset.group;
+        state.isolatedPartId = null;
+        document.querySelectorAll('.group-btn').forEach(b => {
+          const active = b.dataset.group === state.activeGroup;
+          b.classList.toggle('bg-sky-500', active);
+          b.classList.toggle('text-slate-950', active);
+          b.classList.toggle('bg-slate-800', !active);
+          b.classList.toggle('text-slate-300', !active);
+        });
+        document.getElementById('hud-subassy').textContent = state.activeGroup.toUpperCase();
+        renderBomList();
+        applyRenderMode();
+      });
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          const active = b.dataset.mode === state.mode;
+          b.classList.toggle('bg-sky-500', active);
+          b.classList.toggle('text-slate-950', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-slate-300', !active);
+        });
+        applyRenderMode();
+      });
+    });
+
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.view;
+        camState.target.set(0, 0.10, 0.15);
+        if (v === 'iso') { camState.theta = Math.PI * 0.68; camState.phi = Math.PI / 2.7; camState.radius = 13.6; }
+        if (v === 'front') { camState.theta = Math.PI / 2; camState.phi = Math.PI / 2; camState.radius = 13.6; }
+        if (v === 'side') { camState.theta = 0; camState.phi = Math.PI / 2; camState.radius = 13.6; }
+        if (v === 'top') { camState.theta = Math.PI / 2; camState.phi = 0.14; camState.radius = 12.4; }
+        document.querySelectorAll('.view-btn').forEach(b => {
+          const active = b.dataset.view === v;
+          b.classList.toggle('text-sky-300', active);
+          b.classList.toggle('bg-sky-500/15', active);
+          b.classList.toggle('text-slate-300', !active);
+        });
+        updateCameraFromState();
+      });
+    });
+
+    document.getElementById('btn-callouts').addEventListener('click', e => {
+      state.showCallouts = !state.showCallouts;
+      e.currentTarget.classList.toggle('border-sky-500/40', state.showCallouts);
+      e.currentTarget.classList.toggle('text-sky-300', state.showCallouts);
+      e.currentTarget.classList.toggle('text-slate-400', !state.showCallouts);
+    });
+
+    document.getElementById('btn-axes').addEventListener('click', e => {
+      state.showAxes = !state.showAxes;
+      e.currentTarget.classList.toggle('border-sky-500/40', state.showAxes);
+      e.currentTarget.classList.toggle('text-sky-300', state.showAxes);
+      e.currentTarget.classList.toggle('text-slate-400', !state.showAxes);
+      applyPositions();
+    });
+
+    document.getElementById('btn-orbit').addEventListener('click', e => {
+      camState.autoOrbit = !camState.autoOrbit;
+      e.currentTarget.classList.toggle('border-sky-500/40', camState.autoOrbit);
+      e.currentTarget.classList.toggle('text-sky-300', camState.autoOrbit);
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => zoomBy(-1.4));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => zoomBy(1.4));
+
+    document.getElementById('btn-close-insp').addEventListener('click', () => selectPart(null));
+    document.getElementById('btn-isolate-part').addEventListener('click', () => {
+      if (!state.selectedPartId) return;
+      state.isolatedPartId = (state.isolatedPartId === state.selectedPartId) ? null : state.selectedPartId;
+      document.getElementById('btn-isolate-part').textContent = state.isolatedPartId ? 'Show All Parts' : 'Isolate Part';
+      applyRenderMode();
+    });
+    document.getElementById('btn-focus-part').addEventListener('click', () => selectPart(null));
+
+    document.getElementById('btn-toggle-bom').addEventListener('click', () => {
+      if (bomDrawer.classList.contains('hidden')) openBomDrawer();
+      else closeBomDrawer();
+    });
+    document.getElementById('btn-close-bom').addEventListener('click', closeBomDrawer);
+
+    // =========================================================================
+    // 7. ANIMATION LOOP & RESIZE
+    // =========================================================================
+    function onResize() {
+      const w = viewportWrap.clientWidth;
+      const h = viewportWrap.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.animating) {
+        let next = state.explode + state.animDir * dt * 0.30;
+        if (next >= 1) { next = 1; state.animDir = -1; }
+        if (next <= 0) { next = 0; state.animDir = 1; }
+        setExplode(next);
+      }
+
+      if (state.spinning && state.rpm > 0) {
+        // Rotor speed reaches 7000 RPM; scale the visible spin with the slider.
+        const omega = (state.rpm / 1200) * 3.8 * dt;
+        PARTS_DATA.forEach(p => {
+          if (p.spin && partGroups[p.id]) {
+            partGroups[p.id].rotation.y -= omega;
+          }
+        });
+      }
+
+      if (camState.autoOrbit && !isDragging) {
+        camState.theta += dt * 0.35;
+        updateCameraFromState();
+      }
+
+      updateCalloutPositions();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', () => {
+      lucide.createIcons();
+      onResize();
+      applyRenderMode();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>

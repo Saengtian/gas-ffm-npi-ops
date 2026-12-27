@@ -9188,6 +9188,10 @@ function SettingsView({
   }, [settings]);
   const enabledKpiCardCount = APP_KPI_CARDS.filter((card) => !disabledKpiCards.includes(card.id)).length;
   const enabledModuleCount = APP_MODULES.filter((module) => !disabledModules.includes(module.id)).length;
+  const startPage = (settings && settings.defaultView) || APP_SETTINGS_DEFAULTS.defaultView;
+  const startPageOptions = APP_MODULES.filter(
+    (module) => !disabledModules.includes(module.id) || module.id === startPage
+  );
   const scopeFields = [
     { key: 'family', labelKey: 'filter.family' },
     { key: 'model', labelKey: 'filter.model' },
@@ -9394,6 +9398,33 @@ function SettingsView({
 
       <section className={cardClass}>
         <div className={headClass}>
+          <h3 className={titleClass}>{t('settings.startPageTitle')}</h3>
+          <p className={`mt-0.5 ${noteClass}`}>{t('settings.startPageNote')}</p>
+        </div>
+        <div className="px-4 py-3">
+          <label className="block max-w-xs">
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t('settings.startPageLabel')}
+            </span>
+            <select
+              value={startPage}
+              disabled={!canEdit}
+              onChange={(event) => onChange({ defaultView: event.target.value })}
+              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+              {startPageOptions.map((module) => (
+                <option key={module.id} value={module.id}>
+                  {t(module.labelKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className={`mt-2 ${noteClass}`}>{t('settings.scopeApplied')}</p>
+        </div>
+      </section>
+
+      <section className={cardClass}>
+        <div className={headClass}>
           <h3 className={titleClass}>{t('settings.modulesTitle')}</h3>
           <p className={`mt-0.5 ${noteClass}`}>{t('settings.modulesNote')}</p>
         </div>
@@ -9438,7 +9469,8 @@ function SettingsView({
                   >
                     {module.features.map((feature) => {
                       const featureOn = moduleOn && !offFeatures.includes(feature.id);
-                      const featureLocked = moduleOn && featureOn && onFeatureCount <= 1;
+                      // Home's single feature is an optional section, so it can be switched off on its own.
+                      const featureLocked = moduleOn && featureOn && onFeatureCount <= 1 && module.id !== 'home';
                       return (
                         <button
                           key={feature.id}

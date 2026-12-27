@@ -1423,6 +1423,7 @@ function ownedModelNames_(member) {
 /** Settings named the way the refusal names them. */
 const SETTINGS_LABELS = {
   defaultPortfolio: 'the default portfolio',
+  defaultView: 'the opening page',
   defaultScope: 'the default scope',
   gateApprovers: 'the gate approval matrix',
   disabledModules: 'the module visibility',
@@ -1439,6 +1440,7 @@ const SETTINGS_LABELS = {
  */
 const SETTINGS_DEFAULTS = {
   defaultPortfolio: 'ALL',
+  defaultView: 'overview',
   defaultScope: { family: 'ALL', model: 'ALL', phase: 'ALL', side: 'ALL', process: 'ALL' },
   disabledModules: [],
   disabledFeatures: {},

@@ -8,6 +8,12 @@
 // helper so the minifier cannot fold it back into a literal `//`.
 const schemeSlashes = (first, second) => String.fromCharCode(first, second);
 const DOCS_URL = 'https:' + schemeSlashes(47, 47) + 'github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/';
+const GOOGLE_DOCS_URL = 'https:' + schemeSlashes(47, 47) + 'docs.google.com/document/d/';
+const DOC_LINKS = [
+  { label: 'README', href: GOOGLE_DOCS_URL + '1eZm578n9GrkNsdhAQNRnKK8W8LsBcaAYh9rFfG8J0YU/edit' },
+  { label: 'User guide', href: GOOGLE_DOCS_URL + '1c9Q8rdNKuaE_oQufgC7Y24b53bTsP5cnY17ahlzkJZY/edit' },
+  { label: 'SOP', href: GOOGLE_DOCS_URL + '1Ypm3fyqo0hQmLMg8R9i2lwZwWOX0L3mSKqPs7vnO4y8/edit' }
+];
 
 /**
  * Debounced save scheduling with an explicit flush path. Without flush(), a
@@ -1163,7 +1169,11 @@ function App() {
   // stay open on screen after the next save or reload.
   useEffect(() => {
     if (isModuleEnabled(activeView)) return;
-    const fallback = APP_MODULES.map((module) => module.id).find((id) => isModuleEnabled(id));
+    // Prefer a working module over Home, so disabling the open view still lands on a data screen.
+    const ids = APP_MODULES.map((module) => module.id);
+    const fallback =
+      ids.find((id) => id !== 'home' && isModuleEnabled(id)) ||
+      ids.find((id) => isModuleEnabled(id));
     if (fallback && fallback !== activeView) setActiveView(fallback);
   }, [activeView, appSettings, canEditWorkspace]);
   const hasLoadedCloudRef = useRef(false);
@@ -1208,6 +1218,7 @@ function App() {
 
   // The stored default portfolio is applied once per session, not on every Sync.
   const defaultScopeAppliedRef = useRef(false);
+  const defaultViewAppliedRef = useRef(false);
 
   const buildWorkspacePayload = () => ({
     projects,
@@ -1275,6 +1286,15 @@ function App() {
           setGlobalPhase(loadedSettings.defaultScope.phase);
           setGlobalSide(loadedSettings.defaultScope.side);
           setGlobalProcess(loadedSettings.defaultScope.process);
+        }
+        // The opening page is applied once, on first load; a later reload keeps the reader's screen.
+        if (!defaultViewAppliedRef.current) {
+          defaultViewAppliedRef.current = true;
+          const startView = loadedSettings.defaultView;
+          const startEnabled =
+            APP_MODULES.some((module) => module.id === startView) &&
+            !(loadedSettings.disabledModules || []).includes(startView);
+          if (startEnabled) setActiveView(startView);
         }
       }
       if (Array.isArray(data.projects)) setProjects(data.projects.map(withCanonicalProgramPhase));
@@ -5956,6 +5976,7 @@ function App() {
   );
 
   const navItems = [
+    { id: 'home', label: t('nav.home'), icon: Home },
     { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'projects', label: t('nav.projects'), icon: FolderKanban },
     { id: 'setup', label: t('nav.setup'), icon: SlidersHorizontal },
@@ -6013,6 +6034,7 @@ function App() {
   // The page heading is the navigation label, never a separate longer title:
   // one vocabulary for the rail and the header.
   const viewTitles = {
+    home: t('nav.home'),
     overview: t('nav.overview'),
     projects: t('nav.projects'),
     setup: t('nav.setup'),
@@ -6026,6 +6048,43 @@ function App() {
     team: t('nav.team'),
     reports: t('nav.reports'),
     settings: t('nav.settings')
+  };
+
+  // One sidebar button for every entry: Home and the grouped views.
+  const renderNavItem = (item) => {
+    const Icon = item.icon;
+    const active = activeView === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => {
+          setActiveView(item.id);
+          setMobileMenuOpen(false);
+        }}
+        title={item.help || (sidebarCollapsed ? item.label : undefined)}
+        style={{ minHeight: 44 }}
+        className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors ${
+          active
+            ? 'bg-blue-600 text-white shadow-xs'
+            : 'text-slate-300 dark:text-slate-300 hover:bg-slate-900 dark:hover:bg-slate-700 hover:text-white'
+        }`}
+      >
+        <span className="flex items-center gap-3 min-w-0">
+          <Icon className="w-4 h-4 shrink-0" />
+          {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+        </span>
+        {!sidebarCollapsed && typeof item.badge === 'number' && (
+          <span
+            className={`px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums ${
+              active ? 'bg-blue-500 text-white' : 'bg-slate-800 dark:bg-slate-600 text-slate-300 dark:text-slate-300'
+            }`}
+          >
+            {item.badge}
+          </span>
+        )}
+      </button>
+    );
   };
 
   // One definition of the scope controls: the header renders them, and the
@@ -6425,6 +6484,9 @@ function App() {
 
         {/* Primary Navigation */}
         <nav className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto">
+          {navItems
+            .filter((item) => item.id === 'home' && isModuleEnabled(item.id))
+            .map(renderNavItem)}
           {navGroups.map((group, groupIndex) => {
             const items = navItems.filter(
               (item) => group.ids.includes(item.id) && isModuleEnabled(item.id)
@@ -6438,41 +6500,7 @@ function App() {
                 {!sidebarCollapsed && (
                   <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">{group.label}</div>
                 )}
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeView === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveView(item.id);
-                        setMobileMenuOpen(false);
-                      }}
-                      title={item.help || (sidebarCollapsed ? item.label : undefined)}
-                      style={{ minHeight: 44 }}
-                      className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors ${
-                        active
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'text-slate-300 dark:text-slate-300 hover:bg-slate-900 dark:hover:bg-slate-700 hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!sidebarCollapsed && typeof item.badge === 'number' && (
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums ${
-                            active ? 'bg-blue-500 text-white' : 'bg-slate-800 dark:bg-slate-600 text-slate-300 dark:text-slate-300'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                {items.map(renderNavItem)}
               </div>
             );
           })}
@@ -6880,25 +6908,21 @@ function App() {
                   </div>
                 ))}
               </dl>
-              <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">
+              <p className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
                 Full documentation:{' '}
-                <a
-                  href={DOCS_URL + 'README.md'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-blue-700 dark:text-blue-300 underline"
-                >
-                  README &amp; manual
-                </a>
-                {' · '}
-                <a
-                  href={DOCS_URL + 'docs/SOP.md'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-blue-700 dark:text-blue-300 underline"
-                >
-                  SOP
-                </a>
+                {DOC_LINKS.map((doc, index) => (
+                  <React.Fragment key={doc.href}>
+                    {index > 0 && <span aria-hidden="true">·</span>}
+                    <a
+                      href={doc.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-blue-700 dark:text-blue-300 underline"
+                    >
+                      {doc.label}
+                    </a>
+                  </React.Fragment>
+                ))}
               </p>
             </div>
           )}
@@ -6925,6 +6949,15 @@ function App() {
         <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto space-y-6">
           {(() => {
             switch (activeView) {
+              case 'home':
+                return (
+                  <HomeView
+                    onSwitchView={switchView}
+                    navItems={navItems.filter((item) => isModuleEnabled(item.id))}
+                    showFanViewer={isFeatureEnabled('home', 'fanViewer')}
+                  />
+                );
+
               case 'overview':
                 return (
                   <OverviewView

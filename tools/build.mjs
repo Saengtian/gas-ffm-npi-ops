@@ -45,10 +45,30 @@ async function loadEsbuild() {
   }
 }
 
+/**
+ * The fan assembly 3D viewer is a standalone HTML document. It is embedded in
+ * the bundle and mounted in an iframe on the Home page. Every "/" is stored as
+ * "~" (which the viewer never uses) while embedded, so the long minified bundle
+ * line carries no "//" for Apps Script's HTML pipeline to cut at; the real
+ * slashes return at runtime.
+ */
+export const FAN_VIEWER_FILE = "fdb_fan_motor_assembly_3d_exploded_dwg_viewer.html";
+
+/** Reader for the embedded viewer: drops HTML comments, leading indentation and
+ * blank lines to keep the bundle small. Indentation is not significant in the
+ * viewer's HTML, CSS or script, so the rendered page is unchanged. */
+function fanViewerHtml() {
+  return readSource(FAN_VIEWER_FILE)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^[ \t]+/gm, "")
+    .replace(/^\n/gm, "");
+}
+
 /** React/ReactDOM come from node_modules, so nothing is fetched at runtime. */
 export const PRELUDE = `import React from 'react';
 import ReactDOM from 'react-dom';
 const { useState, useMemo, useEffect, useRef, useCallback } = React;
+const FAN_VIEWER_HTML = ${JSON.stringify(fanViewerHtml().replaceAll("/", "~"))}.split("~").join("/");
 `;
 
 /** Mounting used to be a second <script type="text/babel"> at the end of Index. */
@@ -62,6 +82,7 @@ if (ReactDOM.createRoot) {
 `;
 
 export const SERVED_FILES = ["Code.js", "Index.html", ...PARTS.map((name) => `${name}.html`)];
+const DIGEST_FILES = [...SERVED_FILES, FAN_VIEWER_FILE];
 const STAMP_LINE = /const APP_BUILD = \{ version: 0, digest: 'unbuilt', files: 0 \};/;
 
 /**
@@ -87,7 +108,7 @@ function readSource(name) {
  */
 export function digestForSources(read) {
   const hash = createHash("sha256");
-  for (const name of SERVED_FILES) {
+  for (const name of DIGEST_FILES) {
     hash.update(name);
     hash.update("\0");
     hash.update(String(read(name)).replace(/\r\n/g, "\n"), "utf8");

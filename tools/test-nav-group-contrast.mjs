@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(ROOT, 'Part2_App.html'), 'utf8');
 const start = html.indexOf('{navGroups.map');
-const end = html.indexOf('{items.map((item) => {', start);
+const end = html.indexOf('{items.map(renderNavItem)}', start);
 assert.ok(start >= 0 && end > start, 'navGroups renderer block was not found');
 
 const block = html.slice(start, end).replace(/\s+/g, ' ');
@@ -34,6 +34,14 @@ test('nav group labels are always-visible static text separated by lines', () =>
   assert.ok(!html.includes('groupOpen'), 'no collapsible group state may remain');
 });
 
+
+test('Home and the grouped views share one sidebar button renderer', () => {
+  assert.ok(
+    /\{navItems\s*\.filter\(\(item\) => item\.id === 'home' && isModuleEnabled\(item\.id\)\)\s*\.map\(renderNavItem\)\}/.test(html),
+    'Home must use the shared nav button renderer'
+  );
+  assert.ok(html.includes('{items.map(renderNavItem)}'), 'group entries must use the shared nav button renderer');
+});
 
 test('active nav item styling remains blue with white text', () => {
   assert.ok(

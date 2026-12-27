@@ -1,3 +1,4 @@
+// test-timeout: 300000  (each case builds a throwaway git project and runs the real deploy.sh; slower under 4-worker load)
 /**
  * tools/deploy.sh doc sync and mismatch checks.
  *
@@ -120,8 +121,20 @@ function docText({ id, version, build }) {
 `;
 }
 
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.invalid',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.invalid'
+};
+
 function git(cwd, ...args) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const result = spawnSync(
+    'git',
+    ['-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args],
+    { cwd, env: GIT_ENV, encoding: 'utf8' }
+  );
   assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
 }
 
@@ -177,9 +190,6 @@ function makeProject(options = {}) {
   writeFileSync(curlPath, FAKE_CURL);
   chmodSync(curlPath, 0o755);
   git(repo, 'init', '-q');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'Test');
-  git(repo, 'config', 'core.autocrlf', 'false');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'init');
   return { container, repo, binDir, stateDir, curlMode };

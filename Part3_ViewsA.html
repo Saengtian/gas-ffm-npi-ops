@@ -12,6 +12,155 @@ const HTTPS_PREFIX = "https:" + "/".repeat(2);
 // element first and uses this value only as a fallback.
 const GANTT_CHART_LEFT_PX = 520;
 
+// Home / landing page inside the app: a short guide to the workspace with one
+// card per main view. Overview stays the screen the app opens on. The cards
+// take their view id, label and icon from the sidebar list; only the short
+// description under each title lives here.
+const HOME_CARD_TEXT = {
+  overview: 'home.cardOverview',
+  projects: 'home.cardProjects',
+  cpk: 'home.cardCpk',
+  production: 'home.cardProduction',
+  tasks: 'home.cardTasks',
+  reports: 'home.cardReports'
+};
+
+function HomeView({ onSwitchView, navItems = [], showFanViewer = true }) {
+  const t = useTranslate();
+  const cards = navItems.filter((item) => HOME_CARD_TEXT[item.id]);
+  const steps = [
+    { titleKey: 'home.step1Title', textKey: 'home.step1Text' },
+    { titleKey: 'home.step2Title', textKey: 'home.step2Text' },
+    { titleKey: 'home.step3Title', textKey: 'home.step3Text' }
+  ];
+  const openView = (view) => {
+    if (onSwitchView) onSwitchView(view);
+  };
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 lg:p-8">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+          <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400" aria-hidden="true" />
+          {t('home.eyebrow')}
+        </span>
+        <h2 className="mt-3 text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 max-w-[26ch]">
+          {t('home.title')}
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          {t('home.lead')}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => openView('overview')}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors"
+          >
+            {t('home.openOverview')}
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openView('projects')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+          >
+            {t('nav.projects')}
+          </button>
+        </div>
+      </section>
+
+      {showFanViewer && (
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 lg:p-5">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('home.fanViewerHeading')}</h2>
+          <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">{t('home.fanViewerNote')}</p>
+          <iframe
+            title={t('home.fanViewerHeading')}
+            srcDoc={FAN_VIEWER_HTML}
+            className="mt-3 block h-[560px] w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950"
+          />
+        </section>
+      )}
+
+      <section>
+        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('home.featuresHeading')}</h2>
+        <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">{t('home.featuresSub')}</p>
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {cards.map((item) => {
+            const Icon = item.icon;
+            const openCard = () => openView(item.id);
+            return (
+              <article
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                aria-label={item.label}
+                onClick={openCard}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openCard();
+                  }
+                }}
+                className="flex cursor-pointer flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:hover:border-blue-700 dark:focus-visible:ring-offset-slate-900 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
+                    aria-hidden="true"
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{item.label}</h3>
+                </div>
+                <p className="mt-2 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {t(HOME_CARD_TEXT[item.id])}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('home.howHeading')}</h2>
+        <ol className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+          {steps.map((step, index) => (
+            <li
+              key={step.titleKey}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3"
+            >
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">
+                {index + 1}
+              </span>
+              <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-slate-100">{t(step.titleKey)}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{t(step.textKey)}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('home.docsHeading')}</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('home.docsNote')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {DOC_LINKS.map((doc) => (
+            <a
+              key={doc.href}
+              href={doc.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
+            >
+              {doc.label}
+            </a>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 // One complete accessible name for a KPI card: the visual card already shows
 // label, value, change, target and tone, so the name repeats all of it plus the
 // trend direction instead of leaving the card with only its action label.
@@ -9068,7 +9217,7 @@ function CpkMasterSpecsView({
                             colSpan={1 + cpkColumns.length}
                             className="py-1.5 px-3.5 bg-slate-100/80 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-y border-slate-200 dark:border-slate-800"
                           >
-                            {stationLabel(group.station)}
+                            <span className="sticky left-3.5 inline-block">{stationLabel(group.station)}</span>
                           </td>
                         </tr>
                         {group.specs.map((spec) => (
