@@ -55,7 +55,7 @@ const KPI_PROBE = `(async () => {
   });
   await sleep(400);
 
-  const points = () => [...document.querySelectorAll('svg g[role="button"]')];
+  const points = () => [...document.querySelectorAll('svg[data-chart="trend"] g[role="button"]')];
   const variantRows = () => [...document.querySelectorAll('button[title^="Scope the deep dive to"]')];
   const scopeLine = () => {
     const label = [...document.querySelectorAll('p')].find((p) => /^Active scope /.test(p.textContent.trim()));

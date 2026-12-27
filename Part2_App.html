@@ -964,6 +964,12 @@ function App() {
   }, [teamMembers]);
   const [products, setProducts] = useState(INITIAL_PRODUCTS);
   const [appSettings, setAppSettings] = useState(() => normalizeAppSettings(null));
+  // A KPI view link (?layout=split …) overrides the saved Overview layout for this
+  // session; saving settings clears it so an explicit choice wins.
+  const [overviewLayoutFromLink, setOverviewLayoutFromLink] = useState(() => {
+    const layout = readKpiViewLink().layout;
+    return APP_OVERVIEW_LAYOUTS.some((option) => option.id === layout) ? layout : null;
+  });
   const [selectedProjectId, setSelectedProjectId] = useState('PRJ-X4151');
   const [selectedGateId, setSelectedGateId] = useState('mbo');
   const [selectedLineKey, setSelectedLineKey] = useState('ME11-RHS');
@@ -1051,6 +1057,14 @@ function App() {
     } else if (isModuleEnabled(view)) {
       setActiveView(view);
     }
+  };
+  // Deep-dive jump: open Production Records with the same model and date scope.
+  // An empty model keeps the current global Model; empty from/to clears Period.
+  const openProductionRecords = ({ model = null, from = '', to = '' } = {}) => {
+    if (typeof model === 'string') setGlobalModel(model || 'ALL');
+    setGlobalPeriodFrom(from || '');
+    setGlobalPeriodTo(to || '');
+    switchView('production');
   };
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
   // A matrix cell being entered or edited by hand: { record } to edit one,
@@ -1290,11 +1304,15 @@ function App() {
         // The opening page is applied once, on first load; a later reload keeps the reader's screen.
         if (!defaultViewAppliedRef.current) {
           defaultViewAppliedRef.current = true;
-          const startView = loadedSettings.defaultView;
-          const startEnabled =
-            APP_MODULES.some((module) => module.id === startView) &&
-            !(loadedSettings.disabledModules || []).includes(startView);
-          if (startEnabled) setActiveView(startView);
+          if (hasKpiViewLink()) {
+            setActiveView('overview');
+          } else {
+            const startView = loadedSettings.defaultView;
+            const startEnabled =
+              APP_MODULES.some((module) => module.id === startView) &&
+              !(loadedSettings.disabledModules || []).includes(startView);
+            if (startEnabled) setActiveView(startView);
+          }
         }
       }
       if (Array.isArray(data.projects)) setProjects(data.projects.map(withCanonicalProgramPhase));
@@ -2528,6 +2546,20 @@ function App() {
       });
   }, [productionRecords, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide, globalProcess, globalPeriodFrom, globalPeriodTo]);
 
+  // Same scope filters as scopedProductionRecords, but without the Period bounds:
+  // the KPI trend compare mode needs rows before the current range.
+  const scopeProductionRecordsAllDates = useMemo(() => {
+    return productionRecords.filter((r) => {
+      if (!modelInPortfolio(r.model, globalPortfolio)) return false;
+      if (globalFamily !== 'ALL' && getFamilyGroup(r) !== globalFamily) return false;
+      if (globalModel !== 'ALL' && r.model !== globalModel) return false;
+      if (!phaseInScope(r.phase, globalPhase)) return false;
+      if (globalSide !== 'ALL' && !getSideList(r.side).includes(globalSide)) return false;
+      if (globalProcess !== 'ALL' && getProcessStep(r) !== globalProcess) return false;
+      return true;
+    });
+  }, [productionRecords, globalPortfolio, globalFamily, globalModel, globalPhase, globalSide, globalProcess]);
+
   const scopedTasks = useMemo(() => {
     const allowedIds = new Set(scopedProjects.map((p) => p.id));
     return tasks.filter(
@@ -2730,6 +2762,7 @@ function App() {
     }
     const next = normalizeAppSettings({ ...appSettings, ...patch });
     setAppSettings(next);
+    if ('overviewLayout' in patch) setOverviewLayoutFromLink(null);
     if (patch.gateApprovers) {
       // A gate keeps the signatures it already carries; only unsigned slots follow
       // the new matrix, so nobody's approval is rewritten by a settings change.
@@ -5117,15 +5150,17 @@ function App() {
       lastSeen: record.date || todayIso()
     });
 
-  const handleLogInternalFacaFromDefect = ({ model, failure }) =>
+  const handleLogInternalFacaFromDefect = ({ model, failure, date }) => {
+    const opened = date || todayIso();
     openInternalFacaForFailure({
       model,
       failure,
-      dateOpened: todayIso(),
+      dateOpened: opened,
       sourceRecordIds: [],
-      firstSeen: todayIso(),
-      lastSeen: todayIso()
+      firstSeen: opened,
+      lastSeen: opened
     });
+  };
 
   // Records view handlers call this with a defect seed, while record buttons pass
   // (record, defect). Accept both so one prop serves both callers.
@@ -6966,6 +7001,7 @@ function App() {
                   <OverviewView
                     projects={scopedProjects}
                     records={scopedProductionRecords}
+                    recordsWithoutPeriod={scopeProductionRecordsAllDates}
                     tasks={scopedTasks}
                     gateRecords={scopedGateRecords}
                     scheduleOverrides={scheduleOverrides}
@@ -6986,9 +7022,12 @@ function App() {
                     dataQualityCount={dataQuality.summary.total}
                     onLogFaca={handleOpenFeedbackPrefill}
                     onLogInternalFaca={handleLogInternalFacaFromDefect}
+                    onOpenProductionRecords={openProductionRecords}
                     showKpiCards={appSettings.showKpiCards !== false}
                     disabledKpiCards={appSettings.disabledKpiCards || []}
-                    overviewLayout={appSettings.overviewLayout || APP_SETTINGS_DEFAULTS.overviewLayout}
+                    overviewLayout={
+                      overviewLayoutFromLink || appSettings.overviewLayout || APP_SETTINGS_DEFAULTS.overviewLayout
+                    }
                     kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                   />
                 );
@@ -7181,6 +7220,7 @@ function App() {
                 return (
                   <ProductionRecordsView
                     records={scopedProductionRecords}
+                    recordsWithoutPeriod={scopeProductionRecordsAllDates}
                     masterProcesses={masterProcesses}
                     kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                     disabledFeatures={(appSettings.disabledFeatures || {}).production || []}
@@ -7194,6 +7234,7 @@ function App() {
                     onImportFile={handleImportProductionRecords}
                     onLogFaca={handleOpenFeedbackPrefill}
                     onLogInternalFaca={handleLogInternalFacaFromRecordOrDefect}
+                    onOpenProductionRecords={openProductionRecords}
                   />
                 );
               case 'forecast':

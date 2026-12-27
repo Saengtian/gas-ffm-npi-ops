@@ -4671,6 +4671,12 @@ const KPI_TREND_GRAINS = [
   { id: 'run', label: 'deepDive.grain.run' }
 ];
 
+const KPI_COMPARE_MODES = [
+  { id: 'off', label: 'kpi.compareOff' },
+  { id: 'previous', label: 'kpi.comparePrevious' },
+  { id: 'band', label: 'kpi.compareBand' }
+];
+
 /** Bucket key (sortable) and short label for one dated value at the chosen grain. */
 function kpiTrendBucket(iso, grain) {
   const parts = isoDateParts(iso);
@@ -4700,13 +4706,26 @@ function kpiTrendGroups(items, isoOf, grain) {
   const buckets = new Map();
   items.forEach((item) => {
     const bucket = kpiTrendBucket(isoOf(item), grain);
-    const slot = buckets.get(bucket.key) || { label: bucket.label, items: [] };
+    const slot = buckets.get(bucket.key) || { key: bucket.key, label: bucket.label, items: [] };
     slot.items.push(item);
     buckets.set(bucket.key, slot);
   });
   return [...buckets.entries()]
     .sort(([a], [b]) => String(a).localeCompare(String(b)))
     .map(([, slot]) => slot);
+}
+
+/** First and last date covered by one trend bucket. */
+function kpiGrainRange(key, grain) {
+  const iso = String(key || '');
+  if (grain === 'month') {
+    const [year, month] = iso.split('-').map(Number);
+    if (!year || !month) return { from: iso, to: iso };
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return { from: `${iso}-01`, to: `${iso}-${String(lastDay).padStart(2, '0')}` };
+  }
+  if (grain === 'week') return { from: iso, to: addDaysIso(iso, 6) };
+  return { from: iso, to: iso };
 }
 
 // The rows behind one trend point: the production runs the point was averaged from,
@@ -4751,11 +4770,13 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
           meta: tr('deepDive.meta.runPoint', { date: formatShortDate(rec.date), input: acc.input.toLocaleString() }),
           metaEn: `${formatShortDate(rec.date)} · ${acc.input.toLocaleString()} pcs`,
           thin: acc.input < 500,
+          range: { from: rec.date, to: rec.date },
+          models: rec.model ? [rec.model] : [],
           detail: kpiRunDetail([rec], kpiKey, meta)
         };
       });
   }
-  return kpiTrendGroups(records, (rec) => rec.date, grain).map(({ label, items: runs }) => {
+  return kpiTrendGroups(records, (rec) => rec.date, grain).map(({ key, label, items: runs }) => {
     const acc = runs.reduce((sum, rec) => accumulate(rec, sum), null);
     return {
       label,
@@ -4763,6 +4784,8 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
       meta: tr(acc.runs === 1 ? 'deepDive.meta.runsOne' : 'deepDive.meta.runs', { input: acc.input.toLocaleString(), runs: acc.runs }),
       metaEn: `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`,
       thin: acc.input < 500 || acc.runs <= 1,
+      range: kpiGrainRange(key, grain),
+      models: [...new Set(runs.map((rec) => rec.model).filter(Boolean))],
       detail: kpiRunDetail(runs, kpiKey, meta)
     };
   });
@@ -5361,7 +5384,9 @@ const TARGET_LABEL_WIDEST = { trend: 25.95, deck: 26.5 };
 const targetLabelGutter = (widestLineWidth) =>
   Math.ceil(widestLineWidth + TARGET_LABEL_INSET + TARGET_LABEL_AIR);
 
-function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fillClass, thinNote, onSelect, selectedIndex, height = 190 }) {
+const KPI_TARGET_BAND_FRACTION = 0.02;
+
+function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fillClass, thinNote, onSelect, selectedIndex, height = 190, previousValues = null, targetBand = false }) {
   // A count of one takes the singular unit where a meta offers one, so the axis and
   // the point label say "1 line" instead of "1 lines".
   const unitFor = (value) => (unitOne && Math.abs(value) === 1 ? unitOne : unit);
@@ -5405,7 +5430,13 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
   const padB = 26;
 
   const values = points.map((p) => p.value);
-  const candidates = hasTarget ? values.concat(target) : values;
+  const previous = targetBand ? null : previousValues;
+  const bandLow = hasTarget ? target * (1 - KPI_TARGET_BAND_FRACTION) : null;
+  const bandHigh = hasTarget ? target * (1 + KPI_TARGET_BAND_FRACTION) : null;
+  const candidates = values
+    .concat(hasTarget ? [target] : [])
+    .concat(previous ? previous.filter((v) => typeof v === 'number' && Number.isFinite(v)) : [])
+    .concat(targetBand && hasTarget ? [bandLow, bandHigh] : []);
   let minV = Math.min(...candidates);
   let maxV = Math.max(...candidates);
   if (maxV - minV < 1) {
@@ -5420,6 +5451,11 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
   const yOf = (v) => padT + (1 - (v - minV) / span) * (H - padT - padB);
 
   const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(p.value).toFixed(1)}`).join(' ');
+  let previousLine = '';
+  (previous || []).forEach((v, i) => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return;
+    previousLine += `${previousLine ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)} `;
+  });
   const area = `${line} L${xOf(points.length - 1).toFixed(1)},${H - padB} L${xOf(0).toFixed(1)},${H - padB} Z`;
   const yTicks = [minV, minV + span / 2, maxV];
   const xTickIdx = points.length <= 4 ? points.map((_, i) => i) : [0, Math.floor((points.length - 1) / 2), points.length - 1];
@@ -5434,6 +5470,7 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
   return (
     <div ref={wrapRef}>
     <svg
+      data-chart="trend"
       viewBox={`0 0 ${W} ${H}`}
       className="w-full"
       style={{ display: 'block', height: 'auto' }}
@@ -5453,7 +5490,28 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
         </g>
       ))}
 
+      {targetBand && hasTarget && (
+        <rect
+          x={padL}
+          y={yOf(bandHigh)}
+          width={Math.max(1, W - padL - padR)}
+          height={Math.max(1, yOf(bandLow) - yOf(bandHigh))}
+          className="fill-rose-500/10"
+          aria-hidden="true"
+        />
+      )}
       <path d={area} className={fillClass || 'fill-blue-500/10'} />
+      {previousLine && (
+        <path
+          d={previousLine.trim()}
+          fill="none"
+          className="stroke-slate-400 dark:stroke-slate-500"
+          strokeWidth="1.5"
+          strokeDasharray="4 3"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      )}
       <path d={line} fill="none" className={colorClass || 'stroke-blue-600 dark:stroke-blue-400'} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
       {hasTarget && (
@@ -5478,7 +5536,12 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
 
       {points.map((p, i) => {
         const isActive = activeIdx === i || selectedIndex === i;
-        const label = `${p.label}: ${p.value.toFixed(digits)}${unitFor(p.value)}${p.meta ? ` · ${p.meta}` : ''}${p.thin ? tr('deepDive.pointLabelThin') : ''}`;
+        const prevValue = previous ? previous[i] : null;
+        const prevText =
+          typeof prevValue === 'number' && Number.isFinite(prevValue)
+            ? ` · ${tr('kpi.previousValue', { value: `${prevValue.toFixed(digits)}${unitFor(prevValue)}` })}`
+            : '';
+        const label = `${p.label}: ${p.value.toFixed(digits)}${unitFor(p.value)}${prevText}${p.meta ? ` · ${p.meta}` : ''}${p.thin ? tr('deepDive.pointLabelThin') : ''}`;
         return (
           <g
             key={`p${i}`}
@@ -5553,9 +5616,11 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
  * The rows behind one trend point. Clicking a point opens this, so a dip can be read
  * down to the records that produced it instead of being guessed at.
  */
-function KpiTrendPointDetail({ point, onClose }) {
+function KpiTrendPointDetail({ point, onClose, onOpenRecords, onLogInternalFaca }) {
   if (!point || !point.detail) return null;
   const { columns, rows } = point.detail;
+  const canOpen = typeof onOpenRecords === 'function' && point.range && point.range.from;
+  const canLogInternal = typeof onLogInternalFaca === 'function';
   return (
     <div className="no-print mt-2 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
@@ -5567,14 +5632,38 @@ function KpiTrendPointDetail({ point, onClose }) {
             <div className="text-[11px] text-slate-500 dark:text-slate-400">{point.meta}</div>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={tr('kpi.closeRows')}
-          className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {canLogInternal && (
+            <button
+              type="button"
+              onClick={onLogInternalFaca}
+              title={tr('deepDive.logInternalFaca')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors"
+            >
+              <AlertTriangle className="w-3 h-3" />
+              {tr('deepDive.logInternalFaca')}
+            </button>
+          )}
+          {canOpen && (
+            <button
+              type="button"
+              onClick={() => onOpenRecords(point.range)}
+              title={tr('deepDive.openRecordsTitle')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
+            >
+              <ExternalLink className="w-3 h-3" />
+              {tr('deepDive.openRecords')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={tr('kpi.closeRows')}
+            className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
       <div className="max-h-64 overflow-auto">
         <table className="w-full text-[11px]">
@@ -5605,6 +5694,233 @@ function KpiTrendPointDetail({ point, onClose }) {
             ))}
           </tbody>
         </table>
+      </div>
+    </div>
+  );
+}
+
+// Fixed line colours for the per-variant loss trend. Literal class strings so the
+// stylesheet build keeps them.
+const KPI_VARIANT_TREND_PALETTE = [
+  { line: 'stroke-blue-600 dark:stroke-blue-400', dot: 'fill-blue-500', swatch: 'bg-blue-500' },
+  { line: 'stroke-amber-500 dark:stroke-amber-400', dot: 'fill-amber-500', swatch: 'bg-amber-500' },
+  { line: 'stroke-emerald-600 dark:stroke-emerald-400', dot: 'fill-emerald-500', swatch: 'bg-emerald-500' },
+  { line: 'stroke-violet-600 dark:stroke-violet-400', dot: 'fill-violet-500', swatch: 'bg-violet-500' },
+  { line: 'stroke-rose-500 dark:stroke-rose-400', dot: 'fill-rose-500', swatch: 'bg-rose-500' }
+];
+
+/**
+ * % loss (NG ÷ input) over time for the worst variants, on one shared time axis.
+ * Runs are bucketed at the chosen grain; run order falls back to daily buckets
+ * because a line per variant cannot share a run index. The scoped variant is
+ * always kept as a series, even when it is outside the top loss makers.
+ */
+function buildKpiVariantLossTrend({ records, cutoffIso, endIso, trendGrain = 'run', activeVariant = 'ALL', maxSeries = 5 }) {
+  const ranged = (records || []).filter((r) => r.date && kpiInRange(r.date, cutoffIso, endIso));
+  if (ranged.length === 0) return null;
+  const grain = trendGrain === 'run' ? 'day' : trendGrain;
+  const bucketLabels = new Map();
+  const bucketsByVariant = new Map();
+  const totals = new Map();
+  ranged.forEach((rec) => {
+    const key = kpiVariantKey(rec);
+    const bucket = kpiTrendBucket(rec.date, grain);
+    bucketLabels.set(bucket.key, bucket.label);
+    const metrics = computeProductionMetrics(rec);
+    let byBucket = bucketsByVariant.get(key);
+    if (!byBucket) {
+      byBucket = new Map();
+      bucketsByVariant.set(key, byBucket);
+    }
+    const cell = byBucket.get(bucket.key) || { input: 0, fallout: 0 };
+    cell.input += metrics.input;
+    cell.fallout += metrics.fallout;
+    byBucket.set(bucket.key, cell);
+    const total = totals.get(key) || { input: 0, fallout: 0 };
+    total.input += metrics.input;
+    total.fallout += metrics.fallout;
+    totals.set(key, total);
+  });
+  const orderedKeys = [...totals.entries()].sort((a, b) => b[1].fallout - a[1].fallout).map(([key]) => key);
+  const keys = [];
+  if (activeVariant !== 'ALL' && totals.has(activeVariant)) keys.push(activeVariant);
+  orderedKeys.forEach((key) => {
+    if (keys.length < maxSeries && !keys.includes(key)) keys.push(key);
+  });
+  if (keys.length < 2) return null;
+  const buckets = [...bucketLabels.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([key, label]) => ({ key, label }));
+  const series = keys.map((key) => ({
+    key,
+    label: key,
+    active: key === activeVariant,
+    points: buckets.map((bucket) => {
+      const cell = bucketsByVariant.get(key)?.get(bucket.key);
+      return cell && cell.input > 0 ? { value: (cell.fallout / cell.input) * 100 } : null;
+    })
+  }));
+  return { buckets, series };
+}
+
+function KpiVariantLossChart({ data, activeKey, onSelectVariant, digits = 1 }) {
+  const wrapRef = useRef(null);
+  const [chartW, setChartW] = useState(640);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const width = Math.round(el.getBoundingClientRect().width);
+      if (width > 0) setChartW(Math.max(240, Math.min(1680, width)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  if (!data || !data.buckets || data.buckets.length === 0 || !data.series || data.series.length === 0) return null;
+  const values = [];
+  data.series.forEach((s) => s.points.forEach((p) => {
+    if (p && Number.isFinite(p.value)) values.push(p.value);
+  }));
+  if (values.length === 0) return null;
+  const W = chartW;
+  const H = Math.max(140, Math.min(220, Math.round(W * 0.22)));
+  const padL = 40;
+  const padR = 14;
+  const padT = 12;
+  const padB = 26;
+  const maxV = Math.max(1, Math.max(...values) * 1.15);
+  const minV = 0;
+  const span = maxV - minV;
+  const count = data.buckets.length;
+  const xOf = (i) => (count === 1 ? padL + (W - padL - padR) / 2 : padL + (i / (count - 1)) * (W - padL - padR));
+  const yOf = (v) => padT + (1 - (v - minV) / span) * (H - padT - padB);
+  const yTicks = [minV, minV + span / 2, maxV];
+  const xTickIdx = count <= 4 ? data.buckets.map((_, i) => i) : [0, Math.floor((count - 1) / 2), count - 1];
+  const hasActive = activeKey && activeKey !== 'ALL' && data.series.some((s) => s.key === activeKey);
+  const latestOf = (series) => {
+    for (let i = series.points.length - 1; i >= 0; i -= 1) {
+      const p = series.points[i];
+      if (p && Number.isFinite(p.value)) return p.value;
+    }
+    return null;
+  };
+  const latestText = (series) => {
+    const latest = latestOf(series);
+    return latest === null ? '—' : `${latest.toFixed(digits)}%`;
+  };
+  const selectSeries = (key) => {
+    if (typeof onSelectVariant === 'function') onSelectVariant(key);
+  };
+  return (
+    <div ref={wrapRef}>
+      <svg
+        data-chart="variant-loss"
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full"
+        style={{ display: 'block', height: 'auto' }}
+        role="group"
+        aria-label={`${tr('deepDive.variantTrendHeading')}. ${tr('deepDive.variantTrendHint')}`}
+      >
+        {yTicks.map((v, i) => (
+          <g key={`y${i}`}>
+            <line x1={padL} x2={W - padR} y1={yOf(v)} y2={yOf(v)} className="stroke-slate-200 dark:stroke-slate-700" strokeWidth="1" />
+            <text x={padL - 6} y={yOf(v) + 3} textAnchor="end" aria-hidden="true" className="fill-slate-400 dark:fill-slate-500" style={{ fontSize: '11px' }}>
+              {v.toFixed(digits)}%
+            </text>
+          </g>
+        ))}
+        {xTickIdx.map((i) => (
+          <text
+            key={`x${i}`}
+            x={xOf(i)}
+            y={H - 7}
+            textAnchor={i === 0 ? 'start' : i === count - 1 ? 'end' : 'middle'}
+            aria-hidden="true"
+            className="fill-slate-400 dark:fill-slate-500"
+            style={{ fontSize: '11px' }}
+          >
+            {data.buckets[i].label}
+          </text>
+        ))}
+        {data.series.map((series, seriesIndex) => {
+          const palette = KPI_VARIANT_TREND_PALETTE[seriesIndex % KPI_VARIANT_TREND_PALETTE.length];
+          const isActive = series.key === activeKey;
+          const dimmed = hasActive && !isActive;
+          let d = '';
+          let pen = false;
+          series.points.forEach((p, i) => {
+            if (!p || !Number.isFinite(p.value)) {
+              pen = false;
+              return;
+            }
+            d += `${pen ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(p.value).toFixed(1)} `;
+            pen = true;
+          });
+          const path = d.trim();
+          return (
+            <g
+              key={series.key}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              aria-label={`${series.label}: ${latestText(series)}`}
+              className={`cursor-pointer focus:outline-none ${dimmed ? 'opacity-35' : ''}`}
+              onClick={() => selectSeries(series.key)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  selectSeries(series.key);
+                }
+              }}
+            >
+              <title>{`${series.label} · ${tr('deepDive.variantTrendLatest', { value: latestText(series) })}`}</title>
+              {path && <path d={path} fill="none" stroke="transparent" strokeWidth="12" strokeLinejoin="round" strokeLinecap="round" />}
+              {path && (
+                <path
+                  d={path}
+                  fill="none"
+                  className={palette.line}
+                  strokeWidth={isActive ? 2.6 : 1.6}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              )}
+              {series.points.map((p, i) =>
+                p && Number.isFinite(p.value) && (isActive || count <= 12) ? (
+                  <circle key={i} cx={xOf(i)} cy={yOf(p.value)} r={isActive ? 3 : 2} className={palette.dot} />
+                ) : null
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="no-print mt-1 flex flex-wrap items-center gap-1.5">
+        {data.series.map((series, seriesIndex) => {
+          const palette = KPI_VARIANT_TREND_PALETTE[seriesIndex % KPI_VARIANT_TREND_PALETTE.length];
+          const isActive = series.key === activeKey;
+          return (
+            <button
+              key={series.key}
+              type="button"
+              onClick={() => selectSeries(series.key)}
+              aria-pressed={isActive}
+              title={series.label}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                isActive
+                  ? 'border-blue-400 dark:border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 font-semibold'
+                  : hasActive
+                  ? 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span className={`h-1.5 w-3 rounded-full ${palette.swatch}`} aria-hidden="true" />
+              <span className="max-w-[18ch] truncate">{series.label}</span>
+              <span className="tabular-nums">{latestText(series)}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -5643,28 +5959,33 @@ function selectParetoRows(rows, maxRows = 8, contextRows = 2, threshold = 0.8) {
   };
 }
 
-function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
+function KpiBarRows({ rows, emptyText, activeKey, onSelect, onOpenRecords, onLogInternalFaca }) {
   if (!rows || rows.length === 0) {
     return <div className="p-4 text-xs text-slate-500 dark:text-slate-400">{emptyText || tr('deepDive.noRows')}</div>;
   }
   const interactive = typeof onSelect === 'function';
+  const openRecords = typeof onOpenRecords === 'function';
+  const logInternal = typeof onLogInternalFaca === 'function';
   return (
     <div className="space-y-1">
       {rows.map((row) => {
         const active = activeKey === row.key;
         const Row = interactive ? 'button' : 'div';
-        return (
+        const hasOpen = openRecords && !row.placeholder;
+        const hasLog = logInternal && !row.placeholder;
+        const withExtra = hasOpen || hasLog;
+        const rowNode = (
           <Row
-            key={row.key}
+            key={withExtra ? undefined : row.key}
             type={interactive ? 'button' : undefined}
             onClick={interactive ? () => onSelect(row.key) : undefined}
             aria-pressed={interactive ? active : undefined}
             title={interactive ? (active ? tr('deepDive.clearVariant') : tr('deepDive.scopeToVariant', { label: row.label })) : undefined}
             className={`w-full flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2 text-[11px] text-left rounded-md break-inside-avoid ${
               active
-                ? 'bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-0.5 -mx-1.5'
+                ? `bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-300 dark:ring-blue-800 px-1.5 py-0.5 ${withExtra ? '' : '-mx-1.5'}`
                 : interactive
-                ? 'px-1.5 py-0.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                ? `px-1.5 py-0.5 ${withExtra ? '' : '-mx-1.5'} hover:bg-slate-50 dark:hover:bg-slate-800/60`
                 : ''
             }`}
           >
@@ -5699,6 +6020,34 @@ function KpiBarRows({ rows, emptyText, activeKey, onSelect }) {
               <span className="w-14 sm:w-20 shrink-0 text-right font-semibold tabular-nums text-slate-700 dark:text-slate-300">{row.valueText}</span>
             </span>
           </Row>
+        );
+        if (!withExtra) return rowNode;
+        return (
+          <div key={row.key} className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">{rowNode}</div>
+            {hasLog && (
+              <button
+                type="button"
+                onClick={() => onLogInternalFaca(row)}
+                aria-label={tr('deepDive.logInternalFacaFor', { label: row.label })}
+                title={tr('deepDive.logInternalFacaFor', { label: row.label })}
+                className="no-print shrink-0 p-1 rounded-md text-slate-400 dark:text-slate-500 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors"
+              >
+                <AlertTriangle className="w-3 h-3" />
+              </button>
+            )}
+            {hasOpen && (
+              <button
+                type="button"
+                onClick={() => onOpenRecords(row)}
+                aria-label={tr('deepDive.openRecordsFor', { label: row.label })}
+                title={tr('deepDive.openRecordsFor', { label: row.label })}
+                className="no-print shrink-0 p-1 rounded-md text-slate-400 dark:text-slate-500 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors"
+              >
+                <ExternalLink className="w-3 h-3" />
+              </button>
+            )}
+          </div>
         );
       })}
     </div>
@@ -6027,7 +6376,7 @@ function buildKpiDeepDiveView({
   // Keep a chosen variant as the scope even when the current range has no rows for
   // it — switching 90D → 7D should widen the data, not silently drop the filter.
   if (variantFilter !== 'ALL' && !variants.some((v) => v.key === variantFilter)) {
-    variants.push({ key: variantFilter, label: variantFilter, value: 0, pct: 0, valueText: '—' });
+    variants.push({ key: variantFilter, label: variantFilter, value: 0, pct: 0, valueText: '—', placeholder: true });
   }
   return {
     view: variantFilter === 'ALL' ? all : build(variantFilter),
@@ -6065,9 +6414,41 @@ const PRODUCTION_KPI_TABS = [
  * is behind the loss" without leaving the Overview. It is the only deep dive, so
  * the Overview and Production Records must always tell the same story through it.
  */
+/** Last open KPI deep-dive view, kept per browser so the same tab, variant and
+ * grain come back the next time the Program Overview opens. */
+const KPI_DEEP_DIVE_STORE_KEY = 'ffm-kpi-deep-dive';
+const KPI_DEEP_DIVE_DEFAULTS = { kpiKey: 'fpy', variantFilter: 'ALL', trendGrain: 'run', compareMode: 'off' };
+
+/**
+ * Tab, variant and grain from a view link first, then from the last visit. Unknown
+ * or missing values fall back to defaults.
+ */
+function readKpiDeepDivePrefs(tabs) {
+  const link = readKpiViewLink();
+  let stored = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(KPI_DEEP_DIVE_STORE_KEY) || '{}') || {};
+  } catch (e) {}
+  const source = {
+    kpiKey: link.kpiKey || stored.kpiKey,
+    variantFilter: link.variantFilter || stored.variantFilter,
+    trendGrain: link.trendGrain || stored.trendGrain,
+    compareMode: stored.compareMode
+  };
+  const { kpiKey, variantFilter, trendGrain, compareMode } = KPI_DEEP_DIVE_DEFAULTS;
+  return {
+    kpiKey: (tabs || []).some((tab) => tab.key === source.kpiKey) ? source.kpiKey : kpiKey,
+    variantFilter:
+      typeof source.variantFilter === 'string' && source.variantFilter ? source.variantFilter : variantFilter,
+    trendGrain: KPI_TREND_GRAINS.some((option) => option.id === source.trendGrain) ? source.trendGrain : trendGrain,
+    compareMode: KPI_COMPARE_MODES.some((option) => option.id === source.compareMode) ? source.compareMode : compareMode
+  };
+}
+
 function KpiDeepDiveSection({
   projects,
   records,
+  recordsWithoutPeriod,
   gateRecords,
   globalSide,
   costProjects,
@@ -6081,13 +6462,25 @@ function KpiDeepDiveSection({
   sectionRef,
   embedded = false,
   kpiTargets = KPI_TARGETS,
+  overviewLayout = 'classic',
+  onOpenProductionRecords,
   onLogFaca = () => {},
   onLogInternalFaca = () => {}
 }) {
   const targets = useMemo(() => normalizeKpiTargets(kpiTargets), [kpiTargets]);
-  const [kpiKey, setKpiKey] = useState('fpy');
-  const [variantFilter, setVariantFilter] = useState('ALL');
-  const [trendGrain, setTrendGrain] = useState('run');
+  const [initialPrefs] = useState(() => readKpiDeepDivePrefs(kpiTabs));
+  const [kpiKey, setKpiKey] = useState(initialPrefs.kpiKey);
+  const [variantFilter, setVariantFilter] = useState(initialPrefs.variantFilter);
+  const [trendGrain, setTrendGrain] = useState(initialPrefs.trendGrain);
+  const [compareMode, setCompareMode] = useState(initialPrefs.compareMode);
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        KPI_DEEP_DIVE_STORE_KEY,
+        JSON.stringify({ kpiKey, variantFilter, trendGrain, compareMode })
+      );
+    } catch (e) {}
+  }, [kpiKey, variantFilter, trendGrain, compareMode]);
   // The open point belongs to one tab, range, variant and grain. None of those carry
   // across a change, so the panel closes with them instead of showing other rows.
   const [trendPointIdx, setTrendPointIdx] = useState(null);
@@ -6151,6 +6544,65 @@ function KpiDeepDiveSection({
     [meta, kpiKey, records, claims, savingItems, scopedLines, gateRecords, cutoffIso, endIso, rangeLabel, trendGrain, variantFilter, targets]
   );
 
+  // Compare mode: the previous period is the equal-length window right before
+  // the current Period range. Without a Period there is no window to compare.
+  const previousWindow = useMemo(() => {
+    if (!cutoffIso || !endIso) return null;
+    const spanDays = Math.max(
+      1,
+      Math.round((parseIsoDate(endIso) - parseIsoDate(cutoffIso)) / 86400000) + 1
+    );
+    return { from: addDaysIso(cutoffIso, -spanDays), to: addDaysIso(cutoffIso, -1) };
+  }, [cutoffIso, endIso]);
+  const previousValues = useMemo(() => {
+    if (compareMode !== 'previous' || !previousWindow || view.trend.length === 0) return null;
+    const { view: previousView } = buildKpiDeepDiveView({
+      meta,
+      kpiKey,
+      // Rows before the current Period are only available from the scope-filtered
+      // list that skips the Period bounds; without it there is nothing to compare.
+      records: recordsWithoutPeriod || records,
+      claims,
+      savingItems,
+      scopedLines,
+      gateRecords,
+      rangeLabel,
+      cutoffIso: previousWindow.from,
+      endIso: previousWindow.to,
+      trendGrain,
+      variantFilter,
+      targets
+    });
+    const earlier = (previousView.trend || []).map((point) => point.value);
+    if (earlier.length === 0) return null;
+    // Line up the previous period on the newest points of the current axis.
+    const tail = earlier.slice(-view.trend.length);
+    return tail.length < view.trend.length
+      ? new Array(view.trend.length - tail.length).fill(null).concat(tail)
+      : tail;
+  }, [compareMode, previousWindow, meta, kpiKey, recordsWithoutPeriod, records, claims, savingItems, scopedLines, gateRecords, rangeLabel, trendGrain, variantFilter, targets, view.trend]);
+
+  // % loss (NG ÷ input) trend by variant: every variant in the range, not only the
+  // scoped one, so the scoped variant can be compared against the rest.
+  const variantLossTrend = useMemo(
+    () =>
+      meta.family === 'quality'
+        ? buildKpiVariantLossTrend({ records, cutoffIso, endIso, trendGrain, activeVariant: variantFilter })
+        : null,
+    [meta.family, records, cutoffIso, endIso, trendGrain, variantFilter]
+  );
+
+  // A restored variant belongs to one KPI: drop it once on first load when no
+  // real row matches (only the synthetic placeholder row). Later choices stay,
+  // even when another range has no rows for them.
+  useEffect(() => {
+    if (variantFilter !== 'ALL' && !variants.some((v) => v.key === variantFilter && !v.placeholder)) {
+      setVariantFilter('ALL');
+    }
+    // Mount only: read the restored value, not later scope changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Same interaction as the modal: clicking the active variant clears the
   // scope; selecting a different one narrows the whole view.
   const handleVariantSelect = (key) => {
@@ -6160,6 +6612,104 @@ function KpiDeepDiveSection({
 
   const variantLabel = variants.find((v) => v.key === activeVariant)?.label;
   const scopeLabel = activeVariant === 'ALL' ? view.scopeLabel : `${view.scopeLabel} · ${variantLabel}`;
+
+  // Jump to Production Records with the same model and date scope. Only KPIs whose
+  // rows come from production runs (quality) or whose variant is a model (claims)
+  // have matching records to open.
+  const canOpenProduction = typeof onOpenProductionRecords === 'function' && meta.family === 'quality';
+  const canOpenProductionVariant =
+    typeof onOpenProductionRecords === 'function' && (meta.family === 'quality' || meta.family === 'claims');
+  const openProductionFor = ({ model = null, from = '', to = '' }) => {
+    if (typeof onOpenProductionRecords !== 'function') return;
+    onOpenProductionRecords({ model, from, to });
+  };
+  // Quality variant keys are "model · config side" and claim variant keys are the
+  // model; the Production page filters by model, so take the model part only.
+  const variantModelOf = (key) => String(key || '').split(' · ')[0].trim();
+  const openProductionForVariant = (row) => {
+    if (!canOpenProductionVariant || !row || row.placeholder) return;
+    openProductionFor({ model: variantModelOf(row.key), from: cutoffIso || '', to: endIso || '' });
+  };
+  const openProductionForRange = (range) => {
+    if (!canOpenProduction || !range) return;
+    openProductionFor({
+      model: variantFilter !== 'ALL' ? variantModelOf(variantFilter) : null,
+      from: range.from || '',
+      to: range.to || ''
+    });
+  };
+
+  // Log Internal FACA from a variant row or trend point: the model comes from the
+  // row or the scoped variant, the failure is the selected Pareto defect or the
+  // top loss driver of the current view.
+  const canLogInternalFaca = typeof onLogInternalFaca === 'function' && meta.family === 'quality';
+  const activeFailureLabel = facaDefect
+    ? view.pareto.find((row) => row.key === facaDefect)?.label || facaDefect
+    : view.pareto[0]?.label || metaTitle;
+  const logInternalFacaFor = ({ model, date = '' }) => {
+    if (!canLogInternalFaca || !model) return;
+    onLogInternalFaca({ model, failure: activeFailureLabel, date });
+  };
+  const logInternalForVariant = (row) => {
+    if (!canLogInternalFaca || !row || row.placeholder) return;
+    logInternalFacaFor({ model: variantModelOf(row.key), date: endIso || '' });
+  };
+  const trendPointModel = (point) => {
+    if (!point) return '';
+    if (variantFilter !== 'ALL') return variantModelOf(variantFilter);
+    const models = point.models || [];
+    return models.length === 1 ? models[0] : '';
+  };
+  const selectedTrendPoint = trendPointIdx === null ? null : view.trend[trendPointIdx] || null;
+  const selectedTrendModel = trendPointModel(selectedTrendPoint);
+  const logInternalForPoint = () => {
+    if (!selectedTrendModel) return;
+    logInternalFacaFor({ model: selectedTrendModel, date: selectedTrendPoint?.range?.from || '' });
+  };
+
+  // Copy a link to this deep-dive view: tab, variant, grain and Overview layout.
+  const [linkCopied, setLinkCopied] = useState(false);
+  const handleCopyViewLink = () => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'overview');
+    url.searchParams.set('kpi', kpiKey);
+    url.searchParams.set('grain', trendGrain);
+    if (variantFilter !== 'ALL') url.searchParams.set('variant', variantFilter);
+    else url.searchParams.delete('variant');
+    if (overviewLayout) url.searchParams.set('layout', overviewLayout);
+    else url.searchParams.delete('layout');
+    url.hash = '';
+    const link = url.toString();
+    try {
+      window.history.replaceState(null, '', link);
+    } catch (e) {}
+    const markCopied = () => {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    };
+    const copyFallback = () => {
+      try {
+        const area = document.createElement('textarea');
+        area.value = link;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+        markCopied();
+      } catch (e) {}
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(markCopied, copyFallback);
+        return;
+      }
+    } catch (e) {}
+    copyFallback();
+  };
 
   const handleExportCsv = () =>
     downloadKpiDeepDiveCsv(meta, view, { id: 'period', label: rangeLabel });
@@ -6198,28 +6748,49 @@ function KpiDeepDiveSection({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <h3 className={chartHeading}>{tr(meta.trendHeadingKey || 'deepDive.trendHeading.default')}</h3>
             {meta.hasTrend !== false && (
-              <div
-                className="no-print inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800"
-                role="group"
-                aria-label={tr('kpi.trendGrain')}
-              >
-                {KPI_TREND_GRAINS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => {
-                      setTrendGrain(option.id);
-                    }}
-                    aria-pressed={trendGrain === option.id}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                      trendGrain === option.id
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {tr(option.label)}
-                  </button>
-                ))}
+              <div className="no-print flex flex-wrap items-center gap-1.5">
+                <div
+                  className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800"
+                  role="group"
+                  aria-label={tr('kpi.trendGrain')}
+                >
+                  {KPI_TREND_GRAINS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setTrendGrain(option.id)}
+                      aria-pressed={trendGrain === option.id}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        trendGrain === option.id
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tr(option.label)}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800"
+                  role="group"
+                  aria-label={tr('kpi.compare')}
+                >
+                  {KPI_COMPARE_MODES.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setCompareMode(option.id)}
+                      aria-pressed={compareMode === option.id}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        compareMode === option.id
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tr(option.label)}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -6239,12 +6810,49 @@ function KpiDeepDiveSection({
                 fillClass={meta.fillClass}
                 height="auto"
                 thinNote={meta.thinNoteKey ? tr(meta.thinNoteKey) : ''}
+                previousValues={previousValues}
+                targetBand={compareMode === 'band'}
                 onSelect={(index) => setTrendPointIdx((prev) => (prev === index ? null : index))}
                 selectedIndex={trendPointIdx}
               />
+              {compareMode === 'previous' && !previousWindow && (
+                <p className="no-print mt-1 text-[11px] text-amber-700 dark:text-amber-300">{tr('kpi.compareNeedsPeriod')}</p>
+              )}
+              {compareMode === 'band' && !meta.targetLine && (
+                <p className="no-print mt-1 text-[11px] text-amber-700 dark:text-amber-300">{tr('kpi.compareNeedsTarget')}</p>
+              )}
+              {compareMode !== 'off' &&
+                (compareMode === 'previous' ? previousValues : meta.targetLine) && (
+                  <div className="no-print mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="inline-block h-0.5 w-4 bg-blue-500" aria-hidden="true" />
+                      {tr('kpi.legendCurrent')}
+                    </span>
+                    {compareMode === 'previous' && previousValues && (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="inline-block w-4 border-t border-dashed border-slate-400" aria-hidden="true" />
+                        {tr('kpi.legendPrevious')}
+                      </span>
+                    )}
+                    {meta.targetLine && compareMode === 'band' && (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="inline-block h-2 w-4 rounded-sm bg-rose-500/15" aria-hidden="true" />
+                        {tr('kpi.legendBand')}
+                      </span>
+                    )}
+                    {meta.targetLine && (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="inline-block w-4 border-t border-dashed border-rose-400" aria-hidden="true" />
+                        {tr('kpi.legendTarget')}
+                      </span>
+                    )}
+                  </div>
+                )}
               <KpiTrendPointDetail
                 point={trendPointIdx === null ? null : view.trend[trendPointIdx] || null}
                 onClose={() => setTrendPointIdx(null)}
+                onOpenRecords={canOpenProduction ? openProductionForRange : undefined}
+                onLogInternalFaca={canLogInternalFaca && selectedTrendModel ? logInternalForPoint : undefined}
               />
               {view.trend.length === 1 && (
                 <p className="no-print mt-1 text-[11px] text-slate-500 dark:text-slate-400">{tr('deepDive.singleRun')}</p>
@@ -6256,6 +6864,22 @@ function KpiDeepDiveSection({
             </div>
           )}
         </section>
+
+        {variantLossTrend && (
+          <section className={chartCard}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <h3 className={chartHeading}>{tr('deepDive.variantTrendHeading')}</h3>
+              <span className="no-print text-[11px] text-slate-500 dark:text-slate-400">
+                {tr('deepDive.variantTrendHint')}
+              </span>
+            </div>
+            <KpiVariantLossChart
+              data={variantLossTrend}
+              activeKey={variantFilter}
+              onSelectVariant={handleVariantSelect}
+            />
+          </section>
+        )}
 
         {/* grid-cols-1 keeps the implicit track shrinkable: without it the auto
             track sized to the rows' min-content and pushed 58px past the card.
@@ -6275,6 +6899,8 @@ function KpiDeepDiveSection({
               emptyText={tr('deepDive.noRecords')}
               activeKey={activeVariant === 'ALL' ? undefined : activeVariant}
               onSelect={handleVariantSelect}
+              onOpenRecords={canOpenProductionVariant ? openProductionForVariant : undefined}
+              onLogInternalFaca={canLogInternalFaca ? logInternalForVariant : undefined}
             />
           </section>
           <section className={chartCard}>
@@ -6322,7 +6948,15 @@ function KpiDeepDiveSection({
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
             {tr('deepDive.subtitle', { title: metaTitle })}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{scopeLabel}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+            <span>{scopeLabel}</span>
+            {activeVariant !== 'ALL' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300 ring-1 ring-blue-300 dark:ring-blue-800">
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-500" aria-hidden="true" />
+                {tr('deepDive.activeScopeChip', { variant: variantLabel })}
+              </span>
+            )}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="text-right">
@@ -6341,6 +6975,19 @@ function KpiDeepDiveSection({
               <div className="text-[11px] text-slate-500 dark:text-slate-400">{view.headlineNote}</div>
             )}
           </div>
+          <button
+            type="button"
+            onClick={handleCopyViewLink}
+            title={linkCopied ? tr('deepDive.linkCopied') : tr('deepDive.copyViewLink')}
+            aria-label={linkCopied ? tr('deepDive.linkCopied') : tr('deepDive.copyViewLink')}
+            className={`p-1.5 rounded-lg border transition-colors ${
+              linkCopied
+                ? 'border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60'
+                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
+          >
+            {linkCopied ? <ClipboardCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}

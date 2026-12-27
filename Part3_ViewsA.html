@@ -286,6 +286,7 @@ function KpiMicroTrend({ points, tileKey, target, tone, height = 22 }) {
 function OverviewView({
   projects,
   records,
+  recordsWithoutPeriod,
   tasks,
   gateRecords,
   costProjects,
@@ -304,6 +305,7 @@ function OverviewView({
   onOpenGate,
   onSelectTask,
   onSwitchView,
+  onOpenProductionRecords,
   onLogFaca,
   onLogInternalFaca,
   showKpiCards = true,
@@ -324,7 +326,8 @@ function OverviewView({
   // inline card select the matching tab even when the same tile is clicked twice.
   const [deepDiveFocus, setDeepDiveFocus] = useState({ key: null, token: 0 });
   const [showAllKpis, setShowAllKpis] = useState(true);
-  const [showDeepDive, setShowDeepDive] = useState(false);
+  // A view link in the URL opens the deep dive straight away.
+  const [showDeepDive, setShowDeepDive] = useState(() => hasKpiViewLink());
   const deepDiveRef = useRef(null);
   // Combined layouts keep the interactive trend inside the KPI block. The
   // layout falls back to classic when the KPI cards are switched off in Settings,
@@ -346,6 +349,7 @@ function OverviewView({
   const deepDiveProps = {
     projects,
     records,
+    recordsWithoutPeriod,
     gateRecords,
     globalSide,
     scheduleOverrides,
@@ -356,6 +360,8 @@ function OverviewView({
     focusKpiKey: deepDiveFocus.key,
     focusToken: deepDiveFocus.token,
     kpiTargets: targets,
+    overviewLayout: kpiLayout,
+    onOpenProductionRecords,
     onLogFaca,
     onLogInternalFaca
   };
@@ -7656,6 +7662,7 @@ function ThroughputView({ records, onLogInternalFaca, masterProcesses = INITIAL_
 
 function ProductionRecordsView({
   records,
+  recordsWithoutPeriod,
   masterProcesses = INITIAL_MASTER_PROCESSES,
   periodFrom = '',
   periodTo = '',
@@ -7667,6 +7674,7 @@ function ProductionRecordsView({
   onImportFile,
   onLogFaca,
   onLogInternalFaca,
+  onOpenProductionRecords,
   kpiTargets = KPI_TARGETS,
   disabledFeatures = []
 }) {
@@ -7815,12 +7823,14 @@ function ProductionRecordsView({
           same deep dive the Overview shows: trend, worst variants and the loss drivers. */}
       <KpiDeepDiveSection
         records={filteredRecords}
+        recordsWithoutPeriod={recordsWithoutPeriod}
         periodFrom={periodFrom}
         periodTo={periodTo}
         kpiTabs={PRODUCTION_KPI_TABS}
         kpiTargets={targets}
         onLogFaca={onLogFaca}
         onLogInternalFaca={onLogInternalFaca}
+        onOpenProductionRecords={onOpenProductionRecords}
       />
 
       {/* Main Production Records Ledger */}

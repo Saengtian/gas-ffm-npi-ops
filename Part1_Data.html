@@ -8902,6 +8902,31 @@ const APP_OVERVIEW_LAYOUTS = [
   { id: 'stacked', labelKey: 'settings.overviewLayoutStacked' }
 ];
 
+/** KPI deep-dive view link: ?view=overview&kpi=<tab>&variant=<variant key>&grain=<grain>&layout=<layout> */
+function readKpiViewLink(search) {
+  let query = search;
+  if (query === undefined) {
+    query = typeof window !== 'undefined' && window.location ? window.location.search : '';
+  }
+  try {
+    const params = new URLSearchParams(query || '');
+    return {
+      kpiKey: params.get('kpi') || '',
+      variantFilter: params.get('variant') || '',
+      trendGrain: params.get('grain') || '',
+      layout: params.get('layout') || ''
+    };
+  } catch (e) {
+    return { kpiKey: '', variantFilter: '', trendGrain: '', layout: '' };
+  }
+}
+
+/** True when the URL carries any KPI deep-dive view parameter. */
+function hasKpiViewLink() {
+  const link = readKpiViewLink();
+  return Boolean(link.kpiKey || link.variantFilter || link.trendGrain || link.layout);
+}
+
 /** The setting each Overview KPI card measures against, keyed by card id. */
 const KPI_CARD_TARGETS = {
   fpy: { key: 'fpy', unitKey: 'settings.kpiTargetUnitPercent', min: 0.1, max: 100, step: '0.1' },
@@ -14183,6 +14208,17 @@ const LANGUAGE_MESSAGES = {
     'kpi.cumulativeShare': 'cumulative share',
     'kpi.efficiencyHeading': 'UPH, Cycle Time & Line Balance',
     'kpi.trendGrain': 'Trend grain',
+    'kpi.compare': 'Compare trend',
+    'kpi.compareOff': 'Off',
+    'kpi.comparePrevious': 'Previous period',
+    'kpi.compareBand': 'Target band',
+    'kpi.compareNeedsPeriod': 'Set a Period in the scope bar to compare with the previous period.',
+    'kpi.compareNeedsTarget': 'This KPI has no target to band.',
+    'kpi.legendCurrent': 'Current',
+    'kpi.legendPrevious': 'Previous period',
+    'kpi.legendTarget': 'Target',
+    'kpi.legendBand': 'Target band (±2%)',
+    'kpi.previousValue': 'previous {value}',
     'kpi.fyRange': 'FY{year} {start} to {end}',
     'kpi.hcSaved': '{count} HC saved',
     'kpi.lossRateTip': 'loss rate = {formula}',
@@ -14289,6 +14325,17 @@ const LANGUAGE_MESSAGES = {
     'deepDive.chartAriaHint': ' Enter opens the rows behind a point.',
     'deepDive.pointLabelThin': ' (thin sample)',
     'deepDive.rowsBehind': '{label} · {count} rows',
+    'deepDive.openRecords': 'Open in Production',
+    'deepDive.openRecordsTitle': 'Open these rows in Production Records',
+    'deepDive.openRecordsFor': 'Open {label} rows in Production Records',
+    'deepDive.copyViewLink': 'Copy view link',
+    'deepDive.linkCopied': 'View link copied',
+    'deepDive.logInternalFaca': 'Log Internal FACA',
+    'deepDive.logInternalFacaFor': 'Log Internal FACA for {label}',
+    'deepDive.variantTrendHeading': 'Loss trend by variant — % NG of input',
+    'deepDive.variantTrendHint': 'Select a line or label to scope the deep dive',
+    'deepDive.variantTrendLatest': 'latest {value}',
+    'deepDive.activeScopeChip': 'Active scope: {variant}',
     'deepDive.rowsBehindOne': '{label} · 1 row',
     'deepDive.unclassified': 'Unclassified',
     'deepDive.notStarted': 'Not started',
@@ -15771,6 +15818,17 @@ const LANGUAGE_MESSAGES = {
     'kpi.cumulativeShare': 'ส่วนแบ่งสะสม',
     'kpi.efficiencyHeading': 'UPH เวลารอบ และความสมดุลไลน์',
     'kpi.trendGrain': 'ความละเอียดแนวโน้ม',
+    'kpi.compare': 'เปรียบเทียบแนวโน้ม',
+    'kpi.compareOff': 'ปิด',
+    'kpi.comparePrevious': 'งวดก่อนหน้า',
+    'kpi.compareBand': 'แถบเป้าหมาย',
+    'kpi.compareNeedsPeriod': 'ตั้งค่า Period ในแถบขอบเขตก่อน จึงจะเปรียบเทียบกับงวดก่อนหน้าได้',
+    'kpi.compareNeedsTarget': 'KPI นี้ไม่มีเป้าหมายสำหรับแสดงแถบ',
+    'kpi.legendCurrent': 'งวดนี้',
+    'kpi.legendPrevious': 'งวดก่อนหน้า',
+    'kpi.legendTarget': 'เป้าหมาย',
+    'kpi.legendBand': 'แถบเป้าหมาย (±2%)',
+    'kpi.previousValue': 'งวดก่อน {value}',
     'kpi.fyRange': 'ปีงบ {year} {start} ถึง {end}',
     'kpi.hcSaved': 'ลด HC ได้ {count}',
     'kpi.lossRateTip': 'อัตราการสูญเสีย = {formula}',
@@ -15877,6 +15935,17 @@ const LANGUAGE_MESSAGES = {
     'deepDive.chartAriaHint': ' กด Enter เพื่อเปิดแถวเบื้องหลังจุด',
     'deepDive.pointLabelThin': ' (ตัวอย่างบางส่วน)',
     'deepDive.rowsBehind': '{label} · {count} แถว',
+    'deepDive.openRecords': 'เปิดใน Production',
+    'deepDive.openRecordsTitle': 'เปิดแถวเหล่านี้ใน Production Records',
+    'deepDive.openRecordsFor': 'เปิดแถว {label} ใน Production Records',
+    'deepDive.copyViewLink': 'คัดลอกลิงก์มุมมอง',
+    'deepDive.linkCopied': 'คัดลอกลิงก์มุมมองแล้ว',
+    'deepDive.logInternalFaca': 'บันทึก FACA ภายใน',
+    'deepDive.logInternalFacaFor': 'บันทึก FACA ภายในสำหรับ {label}',
+    'deepDive.variantTrendHeading': 'แนวโน้มการสูญเสียตาม variant — %NG ของ input',
+    'deepDive.variantTrendHint': 'เลือกเส้นหรือป้ายเพื่อกำหนดขอบเขตของ deep dive',
+    'deepDive.variantTrendLatest': 'ล่าสุด {value}',
+    'deepDive.activeScopeChip': 'ขอบเขตที่ใช้งาน: {variant}',
     'deepDive.rowsBehindOne': '{label} · 1 แถว',
     'deepDive.unclassified': 'ไม่จำแนก',
     'deepDive.notStarted': 'ยังไม่เริ่ม',
@@ -17359,6 +17428,17 @@ const LANGUAGE_MESSAGES = {
     'kpi.cumulativeShare': '累積シェア',
     'kpi.efficiencyHeading': 'UPH・サイクルタイム・ライン編成',
     'kpi.trendGrain': 'トレンドの集計単位',
+    'kpi.compare': 'トレンド比較',
+    'kpi.compareOff': 'オフ',
+    'kpi.comparePrevious': '前期間',
+    'kpi.compareBand': '目標帯',
+    'kpi.compareNeedsPeriod': '前期間と比較するにはスコープバーの期間を設定してください。',
+    'kpi.compareNeedsTarget': 'このKPIには目標帯を表示する目標がありません。',
+    'kpi.legendCurrent': '今回',
+    'kpi.legendPrevious': '前期間',
+    'kpi.legendTarget': '目標',
+    'kpi.legendBand': '目標帯 (±2%)',
+    'kpi.previousValue': '前期間 {value}',
     'kpi.fyRange': 'FY{year} {start} ～ {end}',
     'kpi.hcSaved': 'HC {count} 名削減',
     'kpi.lossRateTip': 'ロス率 = {formula}',
@@ -17465,6 +17545,17 @@ const LANGUAGE_MESSAGES = {
     'deepDive.chartAriaHint': ' Enter でポイントの内訳行を開けます。',
     'deepDive.pointLabelThin': '（サンプル少）',
     'deepDive.rowsBehind': '{label} · {count} 行',
+    'deepDive.openRecords': 'Productionで開く',
+    'deepDive.openRecordsTitle': 'この行をProduction Recordsで開く',
+    'deepDive.openRecordsFor': '{label}の行をProduction Recordsで開く',
+    'deepDive.copyViewLink': 'ビューのリンクをコピー',
+    'deepDive.linkCopied': 'ビューのリンクをコピーしました',
+    'deepDive.logInternalFaca': '社内FACAを記録',
+    'deepDive.logInternalFacaFor': '{label} の社内FACAを記録',
+    'deepDive.variantTrendHeading': 'バリアント別のロス傾向 — 投入に対する%NG',
+    'deepDive.variantTrendHint': '線またはラベルを選択するとディープダイブのスコープを設定します',
+    'deepDive.variantTrendLatest': '最新 {value}',
+    'deepDive.activeScopeChip': '適用中のスコープ: {variant}',
     'deepDive.rowsBehindOne': '{label} · 1 行',
     'deepDive.unclassified': '未分類',
     'deepDive.notStarted': '未着手',
