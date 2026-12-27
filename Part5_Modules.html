@@ -6463,6 +6463,7 @@ function KpiDeepDiveSection({
   embedded = false,
   kpiTargets = KPI_TARGETS,
   overviewLayout = 'classic',
+  scopeLinkParams,
   onOpenProductionRecords,
   onLogFaca = () => {},
   onLogInternalFaca = () => {}
@@ -6679,6 +6680,11 @@ function KpiDeepDiveSection({
     else url.searchParams.delete('variant');
     if (overviewLayout) url.searchParams.set('layout', overviewLayout);
     else url.searchParams.delete('layout');
+    // Scope bar filters: the reader sees the same rows as this view.
+    Object.entries(scopeLinkParams || {}).forEach(([key, value]) => {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    });
     url.hash = '';
     const link = url.toString();
     try {

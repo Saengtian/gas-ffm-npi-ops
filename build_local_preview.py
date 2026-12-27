@@ -41,6 +41,10 @@ sheetjs_source = m.group(1) if m else ""
 styles = read("Styles.html")
 bundle = read("Bundle.html")
 
+# Reuse the favicon link from Index.html so the preview tab shows the same icon.
+favicon_match = re.search(r'<link rel="icon"[^>]*>', read("Index.html"))
+favicon_link = favicon_match.group(0) if favicon_match else ""
+
 # The preview records what it was built from, so the drift test can prove it is
 # current without reimplementing this template. The builder hashes itself too, so
 # editing this script without regenerating the preview is caught.
@@ -61,6 +65,7 @@ html = f"""{stamp}
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FFM NPI Ops — LOCAL PREVIEW (not cloud)</title>
+  {favicon_link}
   <script>
     (function () {{
       var dark = false;

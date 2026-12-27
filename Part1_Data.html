@@ -8902,29 +8902,67 @@ const APP_OVERVIEW_LAYOUTS = [
   { id: 'stacked', labelKey: 'settings.overviewLayoutStacked' }
 ];
 
-/** KPI deep-dive view link: ?view=overview&kpi=<tab>&variant=<variant key>&grain=<grain>&layout=<layout> */
+/**
+ * KPI deep-dive view link: ?view=overview&kpi=<tab>&variant=<variant key>&grain=<grain>
+ * &layout=<layout> plus the scope bar: portfolio, family, model, phase, side, process, from, to.
+ */
 function readKpiViewLink(search) {
+  const empty = {
+    kpiKey: '',
+    variantFilter: '',
+    trendGrain: '',
+    layout: '',
+    portfolio: '',
+    family: '',
+    model: '',
+    phase: '',
+    side: '',
+    process: '',
+    from: '',
+    to: '',
+    hasPeriod: false
+  };
   let query = search;
   if (query === undefined) {
     query = typeof window !== 'undefined' && window.location ? window.location.search : '';
   }
   try {
     const params = new URLSearchParams(query || '');
+    const filter = (name) => {
+      const value = params.get(name) || '';
+      return value && value !== 'ALL' ? value : '';
+    };
+    const isoDate = (name) => {
+      const value = params.get(name) || '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+    };
+    const portfolio = params.get('portfolio') || '';
+    let from = isoDate('from');
+    let to = isoDate('to');
+    if (from && to && from > to) from = to = '';
     return {
       kpiKey: params.get('kpi') || '',
       variantFilter: params.get('variant') || '',
       trendGrain: params.get('grain') || '',
-      layout: params.get('layout') || ''
+      layout: params.get('layout') || '',
+      portfolio: ['NPI', 'MP'].includes(portfolio) ? portfolio : '',
+      family: filter('family'),
+      model: filter('model'),
+      phase: filter('phase'),
+      side: filter('side'),
+      process: filter('process'),
+      from,
+      to,
+      hasPeriod: params.has('from') || params.has('to')
     };
   } catch (e) {
-    return { kpiKey: '', variantFilter: '', trendGrain: '', layout: '' };
+    return empty;
   }
 }
 
-/** True when the URL carries any KPI deep-dive view parameter. */
+/** True when the URL carries any KPI deep-dive view or scope parameter. */
 function hasKpiViewLink() {
-  const link = readKpiViewLink();
-  return Boolean(link.kpiKey || link.variantFilter || link.trendGrain || link.layout);
+  return Object.values(readKpiViewLink()).some(Boolean);
 }
 
 /** The setting each Overview KPI card measures against, keyed by card id. */

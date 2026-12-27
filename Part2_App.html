@@ -977,16 +977,22 @@ function App() {
 
   // Global Top-Header Dependency Filter Scope (Portfolio <->{tr('ui.family')}<->{tr('ui.model')}<->{tr('ui.phase')}<-> Side)
   // 'ALL' keeps both portfolios in view; NPI is the active NPI products, MP the rest.
-  const [globalPortfolio, setGlobalPortfolio] = useState('ALL');
-  const [globalFamily, setGlobalFamily] = useState('ALL');
-  const [globalModel, setGlobalModel] = useState('ALL');
-  const [globalPhase, setGlobalPhase] = useState('ALL');
-  const [globalProcess, setGlobalProcess] = useState('ALL');
-  const [globalSide, setGlobalSide] = useState('ALL');
-  const [globalPeriodFrom, setGlobalPeriodFrom] = useState('');
-  const [globalPeriodTo, setGlobalPeriodTo] = useState('');
+  // A view link's scope bar filters open on first load; unknown values drop to
+  // ALL after the data catalog is available.
+  const [scopeLinkOnLoad] = useState(() => readKpiViewLink());
+  const [globalPortfolio, setGlobalPortfolio] = useState(() => scopeLinkOnLoad.portfolio || 'ALL');
+  const [globalFamily, setGlobalFamily] = useState(() => scopeLinkOnLoad.family || 'ALL');
+  const [globalModel, setGlobalModel] = useState(() => scopeLinkOnLoad.model || 'ALL');
+  const [globalPhase, setGlobalPhase] = useState(() => scopeLinkOnLoad.phase || 'ALL');
+  const [globalProcess, setGlobalProcess] = useState(() => scopeLinkOnLoad.process || 'ALL');
+  const [globalSide, setGlobalSide] = useState(() => scopeLinkOnLoad.side || 'ALL');
+  const [globalPeriodFrom, setGlobalPeriodFrom] = useState(() => (scopeLinkOnLoad.hasPeriod ? scopeLinkOnLoad.from : ''));
+  const [globalPeriodTo, setGlobalPeriodTo] = useState(() => (scopeLinkOnLoad.hasPeriod ? scopeLinkOnLoad.to : ''));
 
   const [activeTaskDrawerId, setActiveTaskDrawerId] = useState(null);
+  // Bumped when the KPI deep dive jumps to Production Records, so that page
+  // clears its search text and station filter before showing the rows.
+  const [productionJumpToken, setProductionJumpToken] = useState(0);
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
   const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
@@ -1064,7 +1070,19 @@ function App() {
     if (typeof model === 'string') setGlobalModel(model || 'ALL');
     setGlobalPeriodFrom(from || '');
     setGlobalPeriodTo(to || '');
+    setProductionJumpToken((count) => count + 1);
     switchView('production');
+  };
+  // Active scope bar filters carried by the KPI view link; empty means default.
+  const scopeLinkParams = {
+    portfolio: globalPortfolio !== 'ALL' ? globalPortfolio : '',
+    family: globalFamily !== 'ALL' ? globalFamily : '',
+    model: globalModel !== 'ALL' ? globalModel : '',
+    phase: globalPhase !== 'ALL' ? globalPhase : '',
+    side: globalSide !== 'ALL' ? globalSide : '',
+    process: globalProcess !== 'ALL' ? globalProcess : '',
+    from: globalPeriodFrom || '',
+    to: globalPeriodTo || ''
   };
   const [activeCpkChartRecord, setActiveCpkChartRecord] = useState(null);
   // A matrix cell being entered or edited by hand: { record } to edit one,
@@ -1294,12 +1312,18 @@ function App() {
         // A later Sync must not yank the scope filter out from under the reader.
         if (!defaultScopeAppliedRef.current) {
           defaultScopeAppliedRef.current = true;
-          setGlobalPortfolio(loadedSettings.defaultPortfolio);
-          setGlobalFamily(loadedSettings.defaultScope.family);
-          setGlobalModel(loadedSettings.defaultScope.model);
-          setGlobalPhase(loadedSettings.defaultScope.phase);
-          setGlobalSide(loadedSettings.defaultScope.side);
-          setGlobalProcess(loadedSettings.defaultScope.process);
+          // A view link's scope bar filters win over the saved default scope.
+          const link = scopeLinkOnLoad;
+          setGlobalPortfolio(link.portfolio || loadedSettings.defaultPortfolio);
+          setGlobalFamily(link.family || loadedSettings.defaultScope.family);
+          setGlobalModel(link.model || loadedSettings.defaultScope.model);
+          setGlobalPhase(link.phase || loadedSettings.defaultScope.phase);
+          setGlobalSide(link.side || loadedSettings.defaultScope.side);
+          setGlobalProcess(link.process || loadedSettings.defaultScope.process);
+          if (link.hasPeriod) {
+            setGlobalPeriodFrom(link.from);
+            setGlobalPeriodTo(link.to);
+          }
         }
         // The opening page is applied once, on first load; a later reload keeps the reader's screen.
         if (!defaultViewAppliedRef.current) {
@@ -2465,6 +2489,15 @@ function App() {
   useEffect(() => {
     if (globalModel !== 'ALL' && !availableModels.includes(globalModel)) setGlobalModel('ALL');
   }, [availableModels, globalModel]);
+
+  // Family, Phase and Side from a view link or saved defaults must exist in the
+  // loaded data; anything unknown drops to ALL once the catalog is available.
+  useEffect(() => {
+    if (scopeCatalog.length === 0) return;
+    if (globalFamily !== 'ALL' && !availableFamilies.includes(globalFamily)) setGlobalFamily('ALL');
+    if (globalPhase !== 'ALL' && !phaseFilterHasMatch(new Set(availablePhases), globalPhase)) setGlobalPhase('ALL');
+    if (globalSide !== 'ALL' && !availableSides.includes(globalSide)) setGlobalSide('ALL');
+  }, [scopeCatalog.length, availableFamilies, availablePhases, availableSides, globalFamily, globalPhase, globalSide]);
 
   const handleResetGlobalFilters = () => {
     setGlobalPortfolio('ALL');
@@ -6497,12 +6530,12 @@ function App() {
               <Menu className="w-5 h-5" />
             </button>
             {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <div className="text-xs font-bold tracking-wider uppercase text-white truncate">
-                  FFM NPI Ops
-                </div>
-                <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate">FDB Fan Assembly · BPI</div>
-              </div>
+              <img
+                src={APP_LOGO_URI}
+                alt="FFM NPI Ops — FFM Engineering Center. FDB Fan Assembly · BPI"
+                draggable="false"
+                className="h-10 w-auto rounded-md"
+              />
             )}
           </div>
           {mobileMenuOpen && (
@@ -7023,6 +7056,7 @@ function App() {
                     onLogFaca={handleOpenFeedbackPrefill}
                     onLogInternalFaca={handleLogInternalFacaFromDefect}
                     onOpenProductionRecords={openProductionRecords}
+                    scopeLinkParams={scopeLinkParams}
                     showKpiCards={appSettings.showKpiCards !== false}
                     disabledKpiCards={appSettings.disabledKpiCards || []}
                     overviewLayout={
@@ -7235,6 +7269,8 @@ function App() {
                     onLogFaca={handleOpenFeedbackPrefill}
                     onLogInternalFaca={handleLogInternalFacaFromRecordOrDefect}
                     onOpenProductionRecords={openProductionRecords}
+                    resetFiltersToken={productionJumpToken}
+                    scopeLinkParams={scopeLinkParams}
                   />
                 );
               case 'forecast':

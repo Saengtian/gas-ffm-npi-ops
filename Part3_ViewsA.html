@@ -306,6 +306,7 @@ function OverviewView({
   onSelectTask,
   onSwitchView,
   onOpenProductionRecords,
+  scopeLinkParams,
   onLogFaca,
   onLogInternalFaca,
   showKpiCards = true,
@@ -362,6 +363,7 @@ function OverviewView({
     kpiTargets: targets,
     overviewLayout: kpiLayout,
     onOpenProductionRecords,
+    scopeLinkParams,
     onLogFaca,
     onLogInternalFaca
   };
@@ -7675,12 +7677,20 @@ function ProductionRecordsView({
   onLogFaca,
   onLogInternalFaca,
   onOpenProductionRecords,
+  resetFiltersToken,
+  scopeLinkParams,
   kpiTargets = KPI_TARGETS,
   disabledFeatures = []
 }) {
   const targets = kpiTargets || KPI_TARGETS;
   const [searchQuery, setSearchQuery] = useState('');
   const [stationFilter, setStationFilter] = useState('ALL');
+  // A jump from the KPI deep dive clears the local ledger filters so the rows
+  // it opens are not hidden by an old search or station choice.
+  useEffect(() => {
+    setSearchQuery('');
+    setStationFilter('ALL');
+  }, [resetFiltersToken]);
   const [expandedIds, setExpandedIds] = useState({});
   const [tab, setTab] = useState('records');
   // Tabs switched off in Settings are hidden; an active off tab falls back.
@@ -7831,6 +7841,7 @@ function ProductionRecordsView({
         onLogFaca={onLogFaca}
         onLogInternalFaca={onLogInternalFaca}
         onOpenProductionRecords={onOpenProductionRecords}
+        scopeLinkParams={scopeLinkParams}
       />
 
       {/* Main Production Records Ledger */}
