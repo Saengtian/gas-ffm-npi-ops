@@ -5392,7 +5392,8 @@ function KpiTrendChart({ points, target, unit, unitOne, digits, colorClass, fill
   const hasThin = points.some((p) => p.thin);
   const W = chartW;
   // The viewBox width is the rendered width, so this is also the chart's height.
-  const H = height;
+  // `height="auto"` scales with the panel: shorter when narrow, taller when wide.
+  const H = height === 'auto' ? Math.max(140, Math.min(240, Math.round(W * 0.24))) : height;
   const padL = 38;
   // The target label takes a right gutter so it never prints over the newest point
   // or the dashed line; targetLabelGutter (above) resolves it to the 43 units this
@@ -6184,15 +6185,16 @@ function KpiDeepDiveSection({
   const emptyRange = tr(activeVariant === 'ALL' ? 'deepDive.empty.range' : 'deepDive.empty.rangeVariant');
 
   const chartHeading = 'text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300';
+  const chartCard = 'min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-2.5';
 
   const pane = (
 
-      <div className={`${embedded ? 'pt-3' : 'p-4'} space-y-3`}>
+      <div className={`${embedded ? 'pt-2.5' : 'p-3'} space-y-2.5`}>
         <div className="hidden print:block">
           <div className="text-sm font-bold text-slate-900">{tr('deepDive.printTitle', { title: metaTitle })}</div>
           <div className="text-[11px] text-slate-500">{scopeLabel}</div>
         </div>
-        <section>
+        <section className={chartCard}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <h3 className={chartHeading}>{tr(meta.trendHeadingKey || 'deepDive.trendHeading.default')}</h3>
             {meta.hasTrend !== false && (
@@ -6235,7 +6237,7 @@ function KpiDeepDiveSection({
                 digits={meta.trendDigits !== undefined ? meta.trendDigits : meta.digits}
                 colorClass={meta.lineClass}
                 fillClass={meta.fillClass}
-                height={embedded ? 220 : 160}
+                height="auto"
                 thinNote={meta.thinNoteKey ? tr(meta.thinNoteKey) : ''}
                 onSelect={(index) => setTrendPointIdx((prev) => (prev === index ? null : index))}
                 selectedIndex={trendPointIdx}
@@ -6261,11 +6263,11 @@ function KpiDeepDiveSection({
             one: stacked below the two lists it added 388px, which is what pushed
             the Efficiency tab past a 1080px screen. */}
         <div
-          className={`grid grid-cols-1 gap-4 ${
+          className={`grid grid-cols-1 gap-2.5 ${
             view.effAnalysis ? 'xl:grid-cols-3' : 'xl:grid-cols-2'
           }`}
         >
-          <section>
+          <section className={chartCard}>
             <h3 className={chartHeading}>{tr(meta.variantHeadingKey)}</h3>
             <p className="mb-1.5 mt-0.5 text-[11px] font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">{tr('deepDive.scopeHint')}</p>
             <KpiBarRows
@@ -6275,7 +6277,7 @@ function KpiDeepDiveSection({
               onSelect={handleVariantSelect}
             />
           </section>
-          <section>
+          <section className={chartCard}>
             <h3 className={`${chartHeading} mb-1.5`}>
               {tr(meta.paretoHeadingKey)}
             </h3>
@@ -6290,7 +6292,7 @@ function KpiDeepDiveSection({
             />
           </section>
           {view.effAnalysis && (
-            <div className="min-w-0">
+            <div className={chartCard}>
               <KpiEfficiencyDiagnostics
                 analysis={view.effAnalysis}
                 headingClass={chartHeading}
@@ -6311,10 +6313,10 @@ function KpiDeepDiveSection({
       id="overview-kpi-deep-dive"
       ref={sectionRef}
       className={embedded
-        ? 'flex min-w-0 flex-col'
+        ? 'min-w-0'
         : 'bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden'}
     >
-      <div className={`${embedded ? 'pb-2.5' : 'px-5 py-2.5'} border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3`}>
+      <div className={`${embedded ? 'pb-2' : 'px-4 py-2'} border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3`}>
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.kpiDeepDive')}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
@@ -6360,7 +6362,7 @@ function KpiDeepDiveSection({
         </div>
       </div>
 
-      <div className={`${embedded ? '' : 'px-5 '}py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2`}>
+      <div className={`${embedded ? '' : 'px-4 '}py-1.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2`}>
         <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px]">
           {kpiTabs.map((tab) => (
             <button
