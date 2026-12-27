@@ -8894,6 +8894,14 @@ const APP_KPI_CARDS = [
   { id: 'mih', labelKey: 'overview.kpi.mih' }
 ];
 
+/** Program Overview KPI area layouts. `split` and `stacked` combine the KPI cards
+ * with the interactive trend in one block; the trend gets more than 60% of it. */
+const APP_OVERVIEW_LAYOUTS = [
+  { id: 'classic', labelKey: 'settings.overviewLayoutClassic' },
+  { id: 'split', labelKey: 'settings.overviewLayoutSplit' },
+  { id: 'stacked', labelKey: 'settings.overviewLayoutStacked' }
+];
+
 /** The setting each Overview KPI card measures against, keyed by card id. */
 const KPI_CARD_TARGETS = {
   fpy: { key: 'fpy', unitKey: 'settings.kpiTargetUnitPercent', min: 0.1, max: 100, step: '0.1' },
@@ -8940,6 +8948,7 @@ const APP_SETTINGS_DEFAULTS = {
   disabledFeatures: {},
   showKpiCards: true,
   disabledKpiCards: [],
+  overviewLayout: 'classic',
   kpiTargets: { ...KPI_TARGETS }
 };
 
@@ -9039,6 +9048,7 @@ function normalizeAppSettings(raw) {
   const portfolio = String(source.defaultPortfolio || '').toUpperCase();
   const startView = String(source.defaultView || '').trim();
   const knownViews = APP_MODULES.map((module) => module.id);
+  const overviewLayout = String(source.overviewLayout || '').trim();
   return {
     defaultPortfolio: ['ALL', 'NPI', 'MP'].includes(portfolio)
       ? portfolio
@@ -9064,6 +9074,9 @@ function normalizeAppSettings(raw) {
     disabledKpiCards: normalizeDisabledKpiCards(
       source.disabledKpiCards === undefined ? APP_SETTINGS_DEFAULTS.disabledKpiCards : source.disabledKpiCards
     ),
+    overviewLayout: APP_OVERVIEW_LAYOUTS.some((layout) => layout.id === overviewLayout)
+      ? overviewLayout
+      : APP_SETTINGS_DEFAULTS.overviewLayout,
     kpiTargets: normalizeKpiTargets(
       source.kpiTargets === undefined ? APP_SETTINGS_DEFAULTS.kpiTargets : source.kpiTargets
     )
@@ -13257,6 +13270,8 @@ const LANGUAGE_MESSAGES = {
     'home.step3Text': 'Gate board, Cpk matrix, production ledger, cost, feedback and reports read that same state.',
     'home.fanViewerHeading': 'FDB fan motor assembly — 3D exploded view',
     'home.fanViewerNote': 'Drag to orbit, scroll to zoom, and move the slider to explode the fan assembly part by part.',
+    'home.fanViewerExpand': 'Expand',
+    'home.fanViewerClose': 'Close',
     'home.docsHeading': 'Guides and procedures',
     'home.docsNote': 'Full details for every screen, gate and report.',
     'nav.overview': 'Program Overview',
@@ -13358,6 +13373,12 @@ const LANGUAGE_MESSAGES = {
     'settings.kpiCardsTitle': 'KPI cards',
     'settings.kpiCardsNote': 'Show or hide the KPI Results Summary cards on the Overview page, and turn each card on or off. At least one KPI card stays on.',
     'settings.kpiCardsShow': 'Show KPI cards',
+    'settings.overviewLayoutTitle': 'Program Overview layout',
+    'settings.overviewLayoutNote': 'How the KPI Results Summary cards and the interactive KPI trend share space on the Program Overview page. The combined layouts put the trend in the same block as the cards, with the trend taking more than 60% of the block.',
+    'settings.overviewLayoutLabel': 'Layout',
+    'settings.overviewLayoutClassic': 'Classic — separate trend section',
+    'settings.overviewLayoutSplit': 'Combine — cards beside trend (trend > 60%)',
+    'settings.overviewLayoutStacked': 'Combine — cards above trend (trend > 60%)',
     'settings.kpiTargetsTitle': 'KPI targets',
     'settings.kpiTargetsNote': 'Set the target each KPI card measures against. Changes apply to the KPI cards, the deep dive and reports.',
     'settings.kpiTargetAria': 'Target for {label}',
@@ -14837,6 +14858,8 @@ const LANGUAGE_MESSAGES = {
     'home.step3Text': 'กระดานเกต เมทริกซ์ Cpk บัญชีการผลิต ต้นทุน ความคิดเห็นลูกค้า และรายงานอ่านข้อมูลชุดเดียวกัน',
     'home.fanViewerHeading': 'ชุดมอเตอร์พัดลม FDB — มุมมองแยกชิ้นส่วน 3D',
     'home.fanViewerNote': 'ลากเพื่อหมุน เลื่อนเพื่อซูม และเลื่อนแถบเพื่อแยกชิ้นส่วนพัดลมทีละชิ้น',
+    'home.fanViewerExpand': 'ขยาย',
+    'home.fanViewerClose': 'ปิด',
     'home.docsHeading': 'คู่มือและขั้นตอน',
     'home.docsNote': 'รายละเอียดครบสำหรับทุกหน้าจอ เกต และรายงาน',
     'nav.overview': 'ภาพรวมโปรแกรม',
@@ -14938,6 +14961,12 @@ const LANGUAGE_MESSAGES = {
     'settings.kpiCardsTitle': 'การ์ด KPI',
     'settings.kpiCardsNote': 'แสดงหรือซ่อนการ์ดสรุปผล KPI ในหน้า Overview และเปิดหรือปิดการ์ดแต่ละใบได้ อย่างน้อยต้องเปิดการ์ด KPI ไว้หนึ่งใบ',
     'settings.kpiCardsShow': 'แสดงการ์ด KPI',
+    'settings.overviewLayoutTitle': 'เลย์เอาต์หน้า Program Overview',
+    'settings.overviewLayoutNote': 'กำหนดว่าการ์ดสรุปผล KPI และแนวโน้ม KPI แบบโต้ตอบใช้พื้นที่ร่วมกันอย่างไรในหน้า Program Overview แบบรวมจะวางแนวโน้มไว้ในบล็อกเดียวกับการ์ด โดยแนวโน้มใช้พื้นที่มากกว่า 60% ของบล็อก',
+    'settings.overviewLayoutLabel': 'เลย์เอาต์',
+    'settings.overviewLayoutClassic': 'คลาสสิก — แนวโน้มแยกส่วน',
+    'settings.overviewLayoutSplit': 'รวม — การ์ดคู่กับแนวโน้ม (แนวโน้ม > 60%)',
+    'settings.overviewLayoutStacked': 'รวม — การ์ดเหนือแนวโน้ม (แนวโน้ม > 60%)',
     'settings.kpiTargetsTitle': 'เป้าหมาย KPI',
     'settings.kpiTargetsNote': 'กำหนดเป้าหมายที่การ์ด KPI แต่ละใบใช้วัดผล การเปลี่ยนแปลงมีผลกับการ์ด KPI, deep dive และรายงาน',
     'settings.kpiTargetAria': 'เป้าหมายสำหรับ {label}',
@@ -16417,6 +16446,8 @@ const LANGUAGE_MESSAGES = {
     'home.step3Text': 'ゲートボード、Cpk マトリクス、生産台帳、コスト、フィードバック、レポートが同じ状態を読みます。',
     'home.fanViewerHeading': 'FDB ファンモーター組立 — 3D 分解図',
     'home.fanViewerNote': 'ドラッグで回転、スクロールでズーム、スライダーでファン組立を部品ごとに分解できます。',
+    'home.fanViewerExpand': '拡大',
+    'home.fanViewerClose': '閉じる',
     'home.docsHeading': 'ガイドと手順',
     'home.docsNote': 'すべての画面、ゲート、レポートの詳細。',
     'nav.overview': 'プログラム概要',
@@ -16518,6 +16549,12 @@ const LANGUAGE_MESSAGES = {
     'settings.kpiCardsTitle': 'KPIカード',
     'settings.kpiCardsNote': '概要ページのKPI結果サマリーカードの表示を切り替え、カードごとにオンまたはオフにします。KPIカードは少なくとも1枚オンになります。',
     'settings.kpiCardsShow': 'KPIカードを表示',
+    'settings.overviewLayoutTitle': 'Program Overview のレイアウト',
+    'settings.overviewLayoutNote': 'Program Overview ページで KPI 結果サマリーカードと対話型 KPI トレンドのスペース配分を選びます。統合レイアウトではトレンドをカードと同じブロックに置き、ブロックの 60% 超をトレンドに使います。',
+    'settings.overviewLayoutLabel': 'レイアウト',
+    'settings.overviewLayoutClassic': 'クラシック — トレンドは別セクション',
+    'settings.overviewLayoutSplit': '統合 — カードとトレンドを横並び (トレンド > 60%)',
+    'settings.overviewLayoutStacked': '統合 — カードの上にトレンド (トレンド > 60%)',
     'settings.kpiTargetsTitle': 'KPI目標',
     'settings.kpiTargetsNote': '各KPIカードが比較する目標を設定します。変更はKPIカード、詳細分析、レポートに反映されます。',
     'settings.kpiTargetAria': '{label}の目標',

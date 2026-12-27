@@ -1430,6 +1430,7 @@ const SETTINGS_LABELS = {
   disabledFeatures: 'the feature visibility',
   showKpiCards: 'the KPI card visibility',
   disabledKpiCards: 'the individual KPI card visibility',
+  overviewLayout: 'the Program Overview layout',
   kpiTargets: 'the KPI targets'
 };
 
@@ -1446,6 +1447,7 @@ const SETTINGS_DEFAULTS = {
   disabledFeatures: {},
   showKpiCards: true,
   disabledKpiCards: [],
+  overviewLayout: 'classic',
   kpiTargets: { fpy: 98, fy: 99.5, efficiency: 90, customerClaims: 5, annualSavingThb: 10000000, mihAchievement: 100 }
 };
 

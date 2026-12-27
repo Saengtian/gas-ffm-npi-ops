@@ -6320,7 +6320,7 @@ function App() {
   // Keep the scope bar to one row: measure every control, keep the ones that
   // fit, and move the rest into the More... menu.
   useEffect(() => {
-    if (!scopeFiltersOpen) return undefined;
+    if (!scopeFiltersOpen || activeView === 'home') return undefined;
     const row = scopeRowRef.current;
     if (!row) return undefined;
     const breakpoint = window.innerWidth >= 640 ? 'sm' : 'xs';
@@ -6360,7 +6360,7 @@ function App() {
     });
     observer.observe(row);
     return () => observer.disconnect();
-  }, [scopeFiltersOpen, scopeContentSignature, scopeLayout]);
+  }, [scopeFiltersOpen, scopeContentSignature, scopeLayout, activeView]);
 
   // Gate Sign-Off is a Build Plan & Status tab now, so the dossier workspace is
   // built here once and handed to the tab. The empty-scope guard stays with it.
@@ -6755,7 +6755,9 @@ function App() {
             </div>
           </div>
 
-          {/* Global Dependency Filter Bar: Portfolio -> Family -> Model -> Phase -> Side -> Process */}
+          {/* Global Dependency Filter Bar: Portfolio -> Family -> Model -> Phase -> Side -> Process.
+              The Home page shows no scoped data, so it hides the bar there. */}
+          {activeView !== 'home' && (
           <div className="px-4 lg:px-6 py-1.5 bg-slate-50/90 dark:bg-slate-800/90 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
             {/* One collapsed Scope control on small screens; all filters remain on sm+. */}
             <div className="sm:hidden flex items-center gap-2">
@@ -6862,6 +6864,7 @@ function App() {
               )}
             </div>
           </div>
+          )}
 
           {helpOpen && (
             <div
@@ -6985,6 +6988,7 @@ function App() {
                     onLogInternalFaca={handleLogInternalFacaFromDefect}
                     showKpiCards={appSettings.showKpiCards !== false}
                     disabledKpiCards={appSettings.disabledKpiCards || []}
+                    overviewLayout={appSettings.overviewLayout || APP_SETTINGS_DEFAULTS.overviewLayout}
                     kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
                   />
                 );

@@ -6078,6 +6078,7 @@ function KpiDeepDiveSection({
   focusKpiKey,
   focusToken,
   sectionRef,
+  embedded = false,
   kpiTargets = KPI_TARGETS,
   onLogFaca = () => {},
   onLogInternalFaca = () => {}
@@ -6186,7 +6187,7 @@ function KpiDeepDiveSection({
 
   const pane = (
 
-      <div className="p-4 space-y-3">
+      <div className={`${embedded ? 'pt-3' : 'p-4'} space-y-3`}>
         <div className="hidden print:block">
           <div className="text-sm font-bold text-slate-900">{tr('deepDive.printTitle', { title: metaTitle })}</div>
           <div className="text-[11px] text-slate-500">{scopeLabel}</div>
@@ -6234,7 +6235,7 @@ function KpiDeepDiveSection({
                 digits={meta.trendDigits !== undefined ? meta.trendDigits : meta.digits}
                 colorClass={meta.lineClass}
                 fillClass={meta.fillClass}
-                height={160}
+                height={embedded ? 220 : 160}
                 thinNote={meta.thinNoteKey ? tr(meta.thinNoteKey) : ''}
                 onSelect={(index) => setTrendPointIdx((prev) => (prev === index ? null : index))}
                 selectedIndex={trendPointIdx}
@@ -6309,9 +6310,11 @@ function KpiDeepDiveSection({
     <section
       id="overview-kpi-deep-dive"
       ref={sectionRef}
-      className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+      className={embedded
+        ? 'flex min-w-0 flex-col'
+        : 'bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden'}
     >
-      <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
+      <div className={`${embedded ? 'pb-2.5' : 'px-5 py-2.5'} border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3`}>
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{tr('view.kpiDeepDive')}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[75ch]">
@@ -6357,7 +6360,7 @@ function KpiDeepDiveSection({
         </div>
       </div>
 
-      <div className="px-5 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className={`${embedded ? '' : 'px-5 '}py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2`}>
         <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px]">
           {kpiTabs.map((tab) => (
             <button
@@ -9189,6 +9192,7 @@ function SettingsView({
   const enabledKpiCardCount = APP_KPI_CARDS.filter((card) => !disabledKpiCards.includes(card.id)).length;
   const enabledModuleCount = APP_MODULES.filter((module) => !disabledModules.includes(module.id)).length;
   const startPage = (settings && settings.defaultView) || APP_SETTINGS_DEFAULTS.defaultView;
+  const overviewLayout = (settings && settings.overviewLayout) || APP_SETTINGS_DEFAULTS.overviewLayout;
   const startPageOptions = APP_MODULES.filter(
     (module) => !disabledModules.includes(module.id) || module.id === startPage
   );
@@ -9497,6 +9501,33 @@ function SettingsView({
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className={cardClass}>
+        <div className={headClass}>
+          <h3 className={titleClass}>{t('settings.overviewLayoutTitle')}</h3>
+          <p className={`mt-0.5 ${noteClass}`}>{t('settings.overviewLayoutNote')}</p>
+        </div>
+        <div className="px-4 py-3">
+          <label className="block max-w-md">
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t('settings.overviewLayoutLabel')}
+            </span>
+            <select
+              value={overviewLayout}
+              disabled={!canEdit}
+              onChange={(event) => onChange({ overviewLayout: event.target.value })}
+              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+              {APP_OVERVIEW_LAYOUTS.map((layout) => (
+                <option key={layout.id} value={layout.id}>
+                  {t(layout.labelKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className={`mt-2 ${noteClass}`}>{t('settings.scopeApplied')}</p>
         </div>
       </section>
 
