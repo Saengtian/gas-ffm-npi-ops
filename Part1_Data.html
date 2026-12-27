@@ -1961,6 +1961,227 @@ function masterProcessNames(list) {
   return normalizeMasterProcesses(list).map((p) => p.name);
 }
 
+// Limits for defect pictures. The browser resizes and compresses each picture
+// before it reaches the workspace payload, so the Sheet state save stays small.
+const DEFECT_PICTURE_LIMITS = {
+  maxCount: 5,
+  maxSide: 1024,
+  maxBytes: 200 * 1024,
+  maxTotalBytes: 1024 * 1024,
+  // Workspace-wide cap across all defect modes. Keeps the whole payload under
+  // the 4 MB Drive restore snapshot limit with room for the other slices.
+  maxWorkspaceBytes: 2 * 1024 * 1024,
+  quality: 0.72
+};
+
+// Editable master list behind the Defect Mode dropdown in production records.
+// Each entry has a code and depends on one process or station; an empty station
+// stays valid for legacy rows and is treated as applying to every station.
+function masterDefectModeId(station, name) {
+  const slug = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const stationPart = slug(station) || 'all';
+  const namePart = slug(name) || 'mode';
+  return `defect-${stationPart}-${namePart}`;
+}
+
+function normalizeMasterDefectModes(list) {
+  const seenKeys = new Set();
+  const seenCodes = new Set();
+  const seenIds = new Set();
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((item) => {
+    const name = String((typeof item === 'string' ? item : item && item.name) || '').trim();
+    const station = String((item && typeof item === 'object' && item.station) || '').trim();
+    const pictures = (item && typeof item === 'object' && Array.isArray(item.pictures) ? item.pictures : [])
+      .filter((picture) => typeof picture === 'string' && picture);
+    const nameKey = `${station.toLowerCase()}\u0000${name.toLowerCase()}`;
+    if (!name || seenKeys.has(nameKey)) return;
+    seenKeys.add(nameKey);
+    let code = String((item && typeof item === 'object' && item.code) || '').trim();
+    if (!code) {
+      let n = out.length + 1;
+      do {
+        code = `DM-${String(n).padStart(3, '0')}`;
+        n += 1;
+      } while (seenCodes.has(code.toLowerCase()));
+    }
+    const baseCode = code;
+    let c = 1;
+    while (seenCodes.has(code.toLowerCase())) {
+      c += 1;
+      code = `${baseCode}-${c}`;
+    }
+    seenCodes.add(code.toLowerCase());
+    const rawId = item && typeof item === 'object' ? String(item.id || '').trim() : '';
+    const baseId = rawId || masterDefectModeId(station, name);
+    let id = baseId;
+    let n = 1;
+    while (seenIds.has(id)) {
+      n += 1;
+      id = `${baseId}-${n}`;
+    }
+    seenIds.add(id);
+    out.push({ id, code, name, station, pictures });
+  });
+  return out.length
+    ? out
+    : INITIAL_DEFECT_MODES.map((item) => ({
+        id: masterDefectModeId(item.station, item.name),
+        code: item.code,
+        name: item.name,
+        station: item.station,
+        pictures: []
+      }));
+}
+
+// The single place for add/edit validation. It returns a label key and params,
+// or null when the form is valid. Duplicate codes and duplicate names in the
+// same process/station are refused.
+function defectModeValidationError(list, form, existingId = null) {
+  const code = String((form && form.code) || '').trim();
+  const name = String((form && form.name) || '').trim();
+  const station = String((form && form.station) || '').trim();
+  if (!code) return { key: 'production.masterDefectModesCodeRequired' };
+  if (!name) return { key: 'production.masterDefectModesNameRequired' };
+  if (!station) return { key: 'production.masterDefectModesStationRequired' };
+  const modes = Array.isArray(list) && list.length > 0 ? list : normalizeMasterDefectModes(list);
+  const skipId = existingId || null;
+  if (modes.some((item) => item.id !== skipId && item.code.toLowerCase() === code.toLowerCase())) {
+    return { key: 'production.masterDefectModesDuplicateCode', params: { code } };
+  }
+  if (modes.some((item) => item.id !== skipId && item.station === station && item.name.toLowerCase() === name.toLowerCase())) {
+    return { key: 'production.masterDefectModesDuplicate', params: { name } };
+  }
+  return defectPictureWorkspaceError(modes, form, skipId);
+}
+
+// A defect mode rename carries the production defect rows at the same station
+// with it, so no row points at a defect mode that is no longer in that station.
+function defectModeOptionLabel(item) {
+  return item && item.code ? `${item.code} · ${item.name}` : (item && item.name) || '';
+}
+
+// Next free default code for the add-new modal, e.g. DM-040.
+function nextDefectModeCode(list) {
+  const modes = normalizeMasterDefectModes(list);
+  const codes = new Set(modes.map((item) => item.code.toLowerCase()));
+  let max = modes.reduce((top, item) => {
+    const match = /^DM-(\d+)$/i.exec(item.code || '');
+    return match ? Math.max(top, Number(match[1])) : top;
+  }, 0);
+  let n = Math.max(max, modes.length) + 1;
+  let code = `DM-${String(n).padStart(3, '0')}`;
+  while (codes.has(code.toLowerCase())) {
+    n += 1;
+    code = `DM-${String(n).padStart(3, '0')}`;
+  }
+  return code;
+}
+
+function defectModeUsageCount(records, name, station = '') {
+  return (Array.isArray(records) ? records : []).filter((record) =>
+    record &&
+    Array.isArray(record.defectItems) &&
+    (!station || record.station === station) &&
+    record.defectItems.some((item) => item && item.mode === name)
+  ).length;
+}
+
+function defectPictureBytesTotal(modes, skipId = null) {
+  return (Array.isArray(modes) ? modes : []).reduce((total, mode) => {
+    if (!mode || (skipId && mode.id === skipId)) return total;
+    const pictures = Array.isArray(mode.pictures) ? mode.pictures : [];
+    return total + pictures.reduce((sum, picture) =>
+      sum + (typeof picture === 'string' ? picture.length : 0), 0);
+  }, 0);
+}
+
+function defectPictureWorkspaceError(modes, form, existingId = null) {
+  const pictures = form && Array.isArray(form.pictures) ? form.pictures : [];
+  const modeBytes = pictures.reduce((sum, picture) =>
+    sum + (typeof picture === 'string' ? picture.length : 0), 0);
+  return defectPictureBytesTotal(modes, existingId) + modeBytes > DEFECT_PICTURE_LIMITS.maxWorkspaceBytes
+    ? { key: 'production.defectPicturesWorkspace' }
+    : null;
+}
+
+function defectModeStationOptions(stations, modes = [], current = '') {
+  const names = [
+    ...(Array.isArray(stations) ? stations : []),
+    ...(Array.isArray(modes) ? modes.map((mode) => mode && mode.station) : []),
+    current
+  ].map((name) => String(name || '').trim()).filter(Boolean);
+  return Array.from(new Set(names));
+}
+
+// Read, resize and compress one picture to a small JPEG data URL.
+function compressDefectPicture(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        try {
+          const sourceW = image.naturalWidth || image.width;
+          const sourceH = image.naturalHeight || image.height;
+          if (!sourceW || !sourceH) throw new Error('empty image');
+          const sizes = [DEFECT_PICTURE_LIMITS.maxSide, 800, 640, 480];
+          const qualities = [DEFECT_PICTURE_LIMITS.quality, 0.6, 0.5, 0.4];
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('no canvas context');
+          for (const side of sizes) {
+            const scale = Math.min(1, side / Math.max(sourceW, sourceH));
+            const width = Math.max(1, Math.round(sourceW * scale));
+            const height = Math.max(1, Math.round(sourceH * scale));
+            canvas.width = width;
+            canvas.height = height;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(image, 0, 0, width, height);
+            for (const quality of qualities) {
+              const output = canvas.toDataURL('image/jpeg', quality);
+              if (output.length <= DEFECT_PICTURE_LIMITS.maxBytes) {
+                resolve(output);
+                return;
+              }
+            }
+          }
+          const error = new Error('picture too large');
+          error.key = 'production.defectPicturesTooLarge';
+          error.params = { name: file.name || 'image' };
+          reject(error);
+        } catch (error) {
+          reject(error);
+        }
+      };
+      image.onerror = () => reject(new Error('image load failed'));
+      image.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(reader.error || new Error('read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function renameMasterDefectMode(records, oldName, newName, station = '') {
+  if (!Array.isArray(records) || !oldName || oldName === newName) return records;
+  let changed = false;
+  const next = records.map((record) => {
+    if (!record || !Array.isArray(record.defectItems)) return record;
+    if (station && record.station !== station) return record;
+    let rowChanged = false;
+    const defectItems = record.defectItems.map((item) => {
+      if (!item || item.mode !== oldName) return item;
+      rowChanged = true;
+      return { ...item, mode: newName };
+    });
+    if (!rowChanged) return record;
+    changed = true;
+    return { ...record, defectItems };
+  });
+  return changed ? next : records;
+}
+
 // A process rename carries both production records and master specs with it, so
 // no row points at a station name that is no longer in the master list.
 function renameMasterProcessStation(list, oldName, newName) {
@@ -2761,6 +2982,24 @@ const INITIAL_PRODUCTION_RECORDS = [
     ]
   }
 ];
+
+// The seeded defect modes become the default master list, one entry for each
+// process/station and defect mode pair. Codes are stable defaults the user can edit.
+const INITIAL_DEFECT_MODES = (() => {
+  const seen = new Set();
+  const out = [];
+  INITIAL_PRODUCTION_RECORDS.forEach((record) => {
+    const station = String(record.station || '').trim();
+    (record.defectItems || []).forEach((item) => {
+      const name = String((item && item.mode) || '').trim();
+      const key = `${station.toLowerCase()}\u0000${name.toLowerCase()}`;
+      if (!name || seen.has(key)) return;
+      seen.add(key);
+      out.push({ code: `DM-${String(out.length + 1).padStart(3, '0')}`, name, station });
+    });
+  });
+  return out;
+})();
 
 function computeProductionMetrics(rec) {
   const input = Math.max(0, Number(rec.input) || 0);
@@ -10201,6 +10440,7 @@ const PAYLOAD_SLICE_LABELS = {
   gateRecords: 'Gate records',
   productionRecords: 'Production records',
   masterProcesses: 'Master processes',
+  masterDefectModes: 'Defect master list',
   masterSpecs: 'Master specs',
   cpkRecords: 'Cpk measurements',
   costProjects: 'Cost initiatives',
@@ -10311,7 +10551,7 @@ function summarizeWorkspaceForRestore(payload) {
 // Record types kept by the server's per-record change history. The order is the
 // same as RECORD_HISTORY_SLICES in Code.js.
 const RECORD_HISTORY_TYPES = [
-  'projects', 'tasks', 'products', 'masterProcesses', 'masterSpecs',
+  'projects', 'tasks', 'products', 'masterProcesses', 'masterDefectModes', 'masterSpecs',
   'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'internalFaca'
 ];
 
@@ -13996,6 +14236,8 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesInUse': 'Cannot delete {name}: it is used in {count} production record(s).',
     'production.masterProcessesInUseSpecs': 'Cannot delete {name}: it is used in {count} master spec(s).',
     'production.masterProcessesUsedSpecs': 'Used in {count} spec(s)',
+    'production.masterProcessesUsedDefectModes': 'Defect modes: {modes}',
+    'production.masterProcessesInUseDefectModes': 'Cannot delete {name}: used by defect mode(s): {modes}.',
     'production.masterProcessesDuplicate': 'A process named {name} already exists.',
     'production.masterProcessesNameRequired': 'Enter a process name.',
     'production.masterProcessesLast': 'At least one process is required.',
@@ -14003,6 +14245,40 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesAdded': 'Added process {name}.',
     'production.masterProcessesUpdated': 'Updated process {name}.',
     'production.masterProcessesDeleted': 'Deleted process {name}.',
+    'production.masterDefectModes': 'Defect master list',
+    'production.masterDefectModesTitle': 'Defect Master List',
+    'production.masterDefectModesHint': 'Manage the defect modes used by production records. Each mode has a code and belongs to a process or station. The Defect Mode dropdown shows the modes for that process.',
+    'production.defectCode': 'ID',
+    'production.defectModeAddNew': '+ Add new defect mode…',
+    'production.defectModeNewTitle': 'Add Defect Mode',
+    'production.defectPictures': 'Pictures',
+    'production.defectPicturesAdd': 'Add pictures',
+    'production.defectPicturesHint': 'Up to 5 pictures per defect mode. Each is resized to 1024 px and saved as JPEG under 200 KB. Total under 1 MB per defect mode and 2 MB across all defect modes.',
+    'production.defectPicturesRemove': 'Remove picture {number}',
+    'production.defectPicturesCount': '{count} picture(s)',
+    'production.defectPicturesReadError': 'Could not read one or more pictures.',
+    'production.defectPicturesMax': 'You can add up to {count} pictures.',
+    'production.defectPicturesTotal': 'Pictures for one defect mode must stay under 1 MB in total.',
+    'production.defectPicturesWorkspace': 'Pictures across all defect modes must stay under 2 MB in total.',
+    'production.defectPicturesTooLarge': 'Could not compress {name} under 200 KB. Try a smaller picture.',
+    'production.masterDefectModesAdd': 'Add',
+    'production.masterDefectModesSave': 'Save',
+    'production.masterDefectModesCancel': 'Cancel',
+    'production.masterDefectModesEditAria': 'Edit {name}',
+    'production.masterDefectModesDeleteAria': 'Delete {name}',
+    'production.masterDefectModesUsed': 'Used in {count} record(s)',
+    'production.masterDefectModesUnused': 'Not used',
+    'production.masterDefectModesInUse': 'Cannot delete {name}: it is used in {count} production record(s).',
+    'production.masterDefectModesDuplicate': 'A defect mode named {name} already exists for this process or station.',
+    'production.masterDefectModesNameRequired': 'Enter a defect mode name.',
+    'production.masterDefectModesCodeRequired': 'Enter a defect mode code.',
+    'production.masterDefectModesDuplicateCode': 'A defect mode code {code} already exists.',
+    'production.masterDefectModesStationRequired': 'Select a process or station.',
+    'production.masterDefectModesLast': 'At least one defect mode is required.',
+    'production.masterDefectModesAdded': 'Added defect mode {name}.',
+    'production.masterDefectModesUpdated': 'Updated defect mode {name}.',
+    'production.masterDefectModesDeleted': 'Deleted defect mode {name}.',
+    'production.defectModeSelect': 'Select defect mode',
     'production.processTabsLabel': 'Process tabs',
     'production.processCountOne': '1 process',
     'production.processCount': '{count} processes',
@@ -14700,6 +14976,7 @@ const LANGUAGE_MESSAGES = {
     'history.slice.tasks': 'Tasks',
     'history.slice.products': 'Products',
     'history.slice.masterProcesses': 'Master processes',
+    'history.slice.masterDefectModes': 'Defect master list',
     'history.slice.masterSpecs': 'Master specs',
     'history.slice.productionRecords': 'Production records',
     'history.slice.cpkRecords': 'Cpk records',
@@ -15607,6 +15884,8 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesInUse': 'ลบ {name} ไม่ได้: ถูกใช้ในบันทึกการผลิต {count} รายการ',
     'production.masterProcessesInUseSpecs': 'ลบ {name} ไม่ได้: ถูกใช้ใน Master Spec {count} รายการ',
     'production.masterProcessesUsedSpecs': 'ใช้ใน Spec {count} รายการ',
+    'production.masterProcessesUsedDefectModes': 'โหมดข้อบกพร่อง: {modes}',
+    'production.masterProcessesInUseDefectModes': 'ลบ {name} ไม่ได้: ใช้โดยโหมดข้อบกพร่อง: {modes}',
     'production.masterProcessesDuplicate': 'มีกระบวนการชื่อ {name} อยู่แล้ว',
     'production.masterProcessesNameRequired': 'ระบุชื่อกระบวนการ',
     'production.masterProcessesLast': 'ต้องมีอย่างน้อยหนึ่งกระบวนการ',
@@ -15614,6 +15893,40 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesAdded': 'เพิ่มกระบวนการ {name} แล้ว',
     'production.masterProcessesUpdated': 'อัปเดตกระบวนการ {name} แล้ว',
     'production.masterProcessesDeleted': 'ลบกระบวนการ {name} แล้ว',
+    'production.masterDefectModes': 'รายการหลักข้อบกพร่อง',
+    'production.masterDefectModesTitle': 'รายการหลักข้อบกพร่อง',
+    'production.masterDefectModesHint': 'จัดการโหมดข้อบกพร่องที่ใช้ในบันทึกการผลิต แต่ละโหมดมีรหัสและขึ้นกับกระบวนการหรือสถานี เมนูเลือกโหมดข้อบกพร่องจะแสดงโหมดของกระบวนการนั้น',
+    'production.defectCode': 'ID',
+    'production.defectModeAddNew': '+ เพิ่มโหมดข้อบกพร่องใหม่…',
+    'production.defectModeNewTitle': 'เพิ่มโหมดข้อบกพร่อง',
+    'production.defectPictures': 'รูปภาพ',
+    'production.defectPicturesAdd': 'เพิ่มรูปภาพ',
+    'production.defectPicturesHint': 'สูงสุด 5 รูปต่อโหมดข้อบกพร่อง แต่ละรูปย่อขนาดไม่เกิน 1024 px และบันทึกเป็น JPEG ไม่เกิน 200 KB รวมกันไม่เกิน 1 MB ต่อโหมด และไม่เกิน 2 MB รวมทุกโหมดข้อบกพร่อง',
+    'production.defectPicturesRemove': 'ลบรูปภาพ {number}',
+    'production.defectPicturesCount': '{count} รูป',
+    'production.defectPicturesReadError': 'อ่านรูปภาพบางรูปไม่ได้',
+    'production.defectPicturesMax': 'เพิ่มได้สูงสุด {count} รูป',
+    'production.defectPicturesTotal': 'รูปภาพของหนึ่งโหมดข้อบกพร่องต้องมีขนาดรวมไม่เกิน 1 MB',
+    'production.defectPicturesWorkspace': 'รูปภาพของทุกโหมดข้อบกพร่องต้องมีขนาดรวมไม่เกิน 2 MB',
+    'production.defectPicturesTooLarge': 'ไม่สามารถบีบอัด {name} ให้ต่ำกว่า 200 KB ได้ ลองใช้รูปที่เล็กลง',
+    'production.masterDefectModesAdd': 'เพิ่ม',
+    'production.masterDefectModesSave': 'บันทึก',
+    'production.masterDefectModesCancel': 'ยกเลิก',
+    'production.masterDefectModesEditAria': 'แก้ไข {name}',
+    'production.masterDefectModesDeleteAria': 'ลบ {name}',
+    'production.masterDefectModesUsed': 'ใช้ใน {count} บันทึก',
+    'production.masterDefectModesUnused': 'ยังไม่ถูกใช้',
+    'production.masterDefectModesInUse': 'ลบ {name} ไม่ได้: ถูกใช้ในบันทึกการผลิต {count} รายการ',
+    'production.masterDefectModesDuplicate': 'มีโหมดข้อบกพร่องชื่อ {name} อยู่แล้วสำหรับกระบวนการหรือสถานีนี้',
+    'production.masterDefectModesNameRequired': 'ระบุชื่อโหมดข้อบกพร่อง',
+    'production.masterDefectModesCodeRequired': 'ระบุรหัสโหมดข้อบกพร่อง',
+    'production.masterDefectModesDuplicateCode': 'มีรหัสโหมดข้อบกพร่อง {code} อยู่แล้ว',
+    'production.masterDefectModesStationRequired': 'เลือกกระบวนการหรือสถานี',
+    'production.masterDefectModesLast': 'ต้องมีอย่างน้อยหนึ่งโหมดข้อบกพร่อง',
+    'production.masterDefectModesAdded': 'เพิ่มโหมดข้อบกพร่อง {name} แล้ว',
+    'production.masterDefectModesUpdated': 'อัปเดตโหมดข้อบกพร่อง {name} แล้ว',
+    'production.masterDefectModesDeleted': 'ลบโหมดข้อบกพร่อง {name} แล้ว',
+    'production.defectModeSelect': 'เลือกโหมดข้อบกพร่อง',
     'production.processTabsLabel': 'แท็บกระบวนการ',
     'production.processCountOne': '1 กระบวนการ',
     'production.processCount': '{count} กระบวนการ',
@@ -16311,6 +16624,7 @@ const LANGUAGE_MESSAGES = {
     'history.slice.tasks': 'งาน',
     'history.slice.products': 'ผลิตภัณฑ์',
     'history.slice.masterProcesses': 'กระบวนการหลัก',
+    'history.slice.masterDefectModes': 'รายการหลักข้อบกพร่อง',
     'history.slice.masterSpecs': 'ข้อกำหนดหลัก',
     'history.slice.productionRecords': 'บันทึกการผลิต',
     'history.slice.cpkRecords': 'บันทึก Cpk',
@@ -17218,6 +17532,8 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesInUse': '{name} は生産記録 {count} 件で使用中のため削除できません。',
     'production.masterProcessesInUseSpecs': '{name} はマスタ仕様 {count} 件で使用中のため削除できません。',
     'production.masterProcessesUsedSpecs': '仕様 {count} 件で使用',
+    'production.masterProcessesUsedDefectModes': '不具合モード: {modes}',
+    'production.masterProcessesInUseDefectModes': '{name} は不具合モードで使用中のため削除できません: {modes}。',
     'production.masterProcessesDuplicate': '工程名 {name} はすでに存在します。',
     'production.masterProcessesNameRequired': '工程名を入力してください。',
     'production.masterProcessesLast': '工程は少なくとも 1 件必要です。',
@@ -17225,6 +17541,40 @@ const LANGUAGE_MESSAGES = {
     'production.masterProcessesAdded': '工程 {name} を追加しました。',
     'production.masterProcessesUpdated': '工程 {name} を更新しました。',
     'production.masterProcessesDeleted': '工程 {name} を削除しました。',
+    'production.masterDefectModes': '不具合マスターリスト',
+    'production.masterDefectModesTitle': '不具合マスターリスト',
+    'production.masterDefectModesHint': '生産記録で使う不具合モード一覧を管理します。各モードにはコードがあり、工程またはステーションに関連します。不具合モード選択にはその工程のモードが表示されます。',
+    'production.defectCode': 'ID',
+    'production.defectModeAddNew': '+ 不具合モードを新規追加…',
+    'production.defectModeNewTitle': '不具合モードを追加',
+    'production.defectPictures': '画像',
+    'production.defectPicturesAdd': '画像を追加',
+    'production.defectPicturesHint': '1 不具合モードあたり最大 5 枚。各画像は 1024 px 以内に縮小し、200 KB 以下の JPEG で保存します。1 不具合モードあたり合計 1 MB 未満、全不具合モードの合計は 2 MB 未満です。',
+    'production.defectPicturesRemove': '画像 {number} を削除',
+    'production.defectPicturesCount': '{count} 枚',
+    'production.defectPicturesReadError': '一部の画像を読み込めませんでした。',
+    'production.defectPicturesMax': '追加できる画像は最大 {count} 枚です。',
+    'production.defectPicturesTotal': '1 つの不具合モードの画像は合計 1 MB 未満にしてください。',
+    'production.defectPicturesWorkspace': 'すべての不具合モードの画像は合計 2 MB 未満にしてください。',
+    'production.defectPicturesTooLarge': '{name} を 200 KB 以下に圧縮できませんでした。より小さい画像を使用してください。',
+    'production.masterDefectModesAdd': '追加',
+    'production.masterDefectModesSave': '保存',
+    'production.masterDefectModesCancel': 'キャンセル',
+    'production.masterDefectModesEditAria': '{name} を編集',
+    'production.masterDefectModesDeleteAria': '{name} を削除',
+    'production.masterDefectModesUsed': '{count} 件の記録で使用',
+    'production.masterDefectModesUnused': '未使用',
+    'production.masterDefectModesInUse': '{name} は生産記録 {count} 件で使用中のため削除できません。',
+    'production.masterDefectModesDuplicate': '不具合モード名 {name} はこの工程またはステーションにすでに存在します。',
+    'production.masterDefectModesNameRequired': '不具合モード名を入力してください。',
+    'production.masterDefectModesCodeRequired': '不具合モードコードを入力してください。',
+    'production.masterDefectModesDuplicateCode': '不具合モードコード {code} はすでに存在します。',
+    'production.masterDefectModesStationRequired': '工程またはステーションを選択してください。',
+    'production.masterDefectModesLast': '不具合モードは少なくとも 1 件必要です。',
+    'production.masterDefectModesAdded': '不具合モード {name} を追加しました。',
+    'production.masterDefectModesUpdated': '不具合モード {name} を更新しました。',
+    'production.masterDefectModesDeleted': '不具合モード {name} を削除しました。',
+    'production.defectModeSelect': '不具合モードを選択',
     'production.processTabsLabel': '工程タブ',
     'production.processCountOne': '1 工程',
     'production.processCount': '{count} 工程',
@@ -17922,6 +18272,7 @@ const LANGUAGE_MESSAGES = {
     'history.slice.tasks': 'タスク',
     'history.slice.products': '製品',
     'history.slice.masterProcesses': 'マスタープロセス',
+    'history.slice.masterDefectModes': '不具合マスターリスト',
     'history.slice.masterSpecs': 'マスター仕様',
     'history.slice.productionRecords': '生産記録',
     'history.slice.cpkRecords': 'Cpk記録',

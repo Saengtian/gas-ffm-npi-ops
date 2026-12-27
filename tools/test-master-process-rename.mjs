@@ -1,6 +1,6 @@
 /**
- * Renaming a master process carries both production records and master specs
- * with it, so no row keeps the old station name.
+ * Renaming a master process carries production records, master specs and
+ * defect mode stations with it, so no row keeps the old station name.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,12 +44,23 @@ assert.equal(renameMasterProcessStation(records, 'Not A Process', 'X'), records,
 assert.equal(renameMasterProcessStation(records, 'Fan Assembly', 'Fan Assembly'), records, 'same name keeps the same array');
 assert.deepEqual(renameMasterProcessStation([{ id: 'S3', model: 'X1' }], 'Fan Assembly', 'Fan Sub-Assy'), [{ id: 'S3', model: 'X1' }], 'rows without a matching station stay intact');
 
+const modes = [
+  { id: 'm1', code: 'DM-001', name: 'Scratch', station: 'Fan Assembly', pictures: ['pic'] },
+  { id: 'm2', code: 'DM-002', name: 'Dent', station: 'Bearing Assy (FDB)', pictures: [] }
+];
+const renamedModes = renameMasterProcessStation(modes, 'Fan Assembly', 'Fan Sub-Assy');
+assert.deepEqual(renamedModes, [
+  { id: 'm1', code: 'DM-001', name: 'Scratch', station: 'Fan Sub-Assy', pictures: ['pic'] },
+  { id: 'm2', code: 'DM-002', name: 'Dent', station: 'Bearing Assy (FDB)', pictures: [] }
+], 'defect modes with the old station name get the new station name');
+
 const handlerStart = app.indexOf('const handleSaveMasterProcess =');
 const handlerEnd = app.indexOf('const handleDeleteMasterProcess =', handlerStart);
 assert.ok(handlerStart !== -1 && handlerEnd !== -1, 'handleSaveMasterProcess not found');
 const handler = app.slice(handlerStart, handlerEnd);
 assert.match(handler, /setProductionRecords\(\(prev\) => renameMasterProcessStation\(prev, old\.name, clean\)\)/, 'rename updates production records');
 assert.match(handler, /setMasterSpecs\(\(prev\) => renameMasterProcessStation\(prev, old\.name, clean\)\)/, 'rename updates master specs');
+assert.match(handler, /setMasterDefectModes\(\(prev\) => renameMasterProcessStation\(prev, old\.name, clean\)\)/, 'rename updates defect mode stations');
 
 const deleteStart = app.indexOf('const handleDeleteMasterProcess =');
 const deleteEnd = app.indexOf('const handleSaveMasterSpec =', deleteStart);
@@ -58,5 +69,6 @@ const deleteHandler = app.slice(deleteStart, deleteEnd);
 assert.match(deleteHandler, /masterSpecs\.filter\(\(s\) => s && s\.station === target\.name\)/, 'delete counts master specs that use the process');
 assert.match(deleteHandler, /production\.masterProcessesInUseSpecs/, 'delete refuses a process used by a master spec');
 assert.match(app, /<MasterProcessesModal[\s\S]{0,200}specs=\{masterSpecs\}/, 'modal receives master specs');
+assert.match(app, /<MasterProcessesModal[\s\S]{0,300}defectModes=\{masterDefectModes\}/, 'modal receives defect modes');
 
-console.log('PASS master process rename updates production records and master specs');
+console.log('PASS master process rename updates production records, master specs and defect modes');

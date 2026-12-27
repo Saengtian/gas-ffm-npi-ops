@@ -907,6 +907,7 @@ function App() {
   );
   const [masterSpecs, setMasterSpecs] = useState(INITIAL_MASTER_SPECS);
   const [masterProcesses, setMasterProcesses] = useState(() => normalizeMasterProcesses(null));
+  const [masterDefectModes, setMasterDefectModes] = useState(() => normalizeMasterDefectModes(null));
   const [holidays, setHolidays] = useState(INITIAL_HOLIDAYS);
   const [cpkRecords, setCpkRecords] = useState(() =>
     migrateCpkRecords(demoWorkspace ? demoWorkspace.cpkRecords : INITIAL_CPK_RECORDS, INITIAL_MASTER_SPECS).map(
@@ -1000,6 +1001,7 @@ function App() {
   const [editingProdRecord, setEditingProdRecord] = useState(null);
   const [deletingProdRecord, setDeletingProdRecord] = useState(null);
   const [masterProcessesModalOpen, setMasterProcessesModalOpen] = useState(false);
+  const [masterDefectModesModalOpen, setMasterDefectModesModalOpen] = useState(false);
   const [matrixModalState, setMatrixModalState] = useState(null);
   const [scheduleOverrides, setScheduleOverrides] = useState({});
   const [ganttTaskMeta, setGanttTaskMeta] = useState({});
@@ -1261,6 +1263,7 @@ function App() {
     gateRecords,
     productionRecords,
     masterProcesses,
+    masterDefectModes,
     masterSpecs,
     cpkRecords,
     costProjects,
@@ -1363,6 +1366,9 @@ function App() {
       }
       if (data.masterProcesses !== undefined) {
         setMasterProcesses(normalizeMasterProcesses(data.masterProcesses));
+      }
+      if (data.masterDefectModes !== undefined) {
+        setMasterDefectModes(normalizeMasterDefectModes(data.masterDefectModes));
       }
       const loadedSpecs = Array.isArray(data.masterSpecs)
         ? applyProvisionalLimitDefaults(data.masterSpecs)
@@ -1911,7 +1917,7 @@ function App() {
   useEffect(() => {
     if (!isGasEnv || !hasLoadedCloudRef.current || isHydratingRef.current) return;
     saveSchedulerRef.current.schedule(['Auto-sync from FFM NPI Ops']);
-  }, [projects, tasks, gateRecords, productionRecords, masterProcesses, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttBaseline, ganttTaskMeta]);
+  }, [projects, tasks, gateRecords, productionRecords, masterProcesses, masterDefectModes, masterSpecs, cpkRecords, costProjects, customerFeedback, teamMembers, products, appSettings, scheduleOverrides, parallelTasks, holidays, ganttBaseline, ganttTaskMeta]);
 
   // A pending debounced save must not be lost when the page is closed or hidden
   useEffect(() => {
@@ -4346,11 +4352,12 @@ function App() {
       const old = current.find((p) => p.id === existingId);
       if (!old) return;
       setMasterProcesses(current.map((p) => (p.id === existingId ? { ...p, name: clean } : p)));
-      // A rename carries production records and master specs with it, so no row
-      // points at an off-line station.
+      // A rename carries production records, master specs and defect modes with
+      // it, so no row or mode points at an off-line station.
       if (old.name !== clean) {
         setProductionRecords((prev) => renameMasterProcessStation(prev, old.name, clean));
         setMasterSpecs((prev) => renameMasterProcessStation(prev, old.name, clean));
+        setMasterDefectModes((prev) => renameMasterProcessStation(prev, old.name, clean));
       }
       showToast(toastText('production.masterProcessesUpdated', { name: clean }));
       return;
@@ -4374,6 +4381,13 @@ function App() {
       showToast(toastText('production.masterProcessesLast'), 'error');
       return;
     }
+    const usedDefectModes = normalizeMasterDefectModes(masterDefectModes)
+      .filter((mode) => mode.station === target.name);
+    if (usedDefectModes.length > 0) {
+      const modes = usedDefectModes.map(defectModeOptionLabel).join(', ');
+      showToast(toastText('production.masterProcessesInUseDefectModes', { name: target.name, modes }), 'error');
+      return;
+    }
     const usedCount = productionRecords.filter((r) => r.station === target.name).length;
     if (usedCount > 0) {
       showToast(toastText('production.masterProcessesInUse', { name: target.name, count: usedCount }), 'error');
@@ -4386,6 +4400,76 @@ function App() {
     }
     setMasterProcesses(current.filter((p) => p.id !== id));
     showToast(toastText('production.masterProcessesDeleted', { name: target.name }), 'warning');
+  };
+
+  const handleSaveMasterDefectMode = (form, existingId = null) => {
+    const source = form && typeof form === 'object' ? form : { name: form };
+    const code = String(source.code || '').trim();
+    const clean = String(source.name || '').trim();
+    const station = String(source.station || '').trim();
+    const current = normalizeMasterDefectModes(masterDefectModes);
+    const previous = existingId ? current.find((item) => item.id === existingId) : null;
+    if (existingId && !previous) return null;
+    const validation = defectModeValidationError(current, { code, name: clean, station }, existingId);
+    if (validation) {
+      showToast(toastText(validation.key, validation.params), 'error');
+      return null;
+    }
+    const rawPictures = Array.isArray(source.pictures)
+      ? source.pictures.filter((picture) => typeof picture === 'string' && picture)
+      : previous && Array.isArray(previous.pictures) ? previous.pictures.slice() : [];
+    // Safety net for saves: keep only pictures within the count, size and total
+    // limits, so a huge legacy image cannot make the Sheet workspace save fail.
+    const otherPictureTotal = defectPictureBytesTotal(current, existingId);
+    const workspaceBudget = Math.max(0, DEFECT_PICTURE_LIMITS.maxWorkspaceBytes - otherPictureTotal);
+    const pictures = [];
+    let pictureTotal = 0;
+    rawPictures.slice(0, DEFECT_PICTURE_LIMITS.maxCount).forEach((picture) => {
+      if (picture.length > DEFECT_PICTURE_LIMITS.maxBytes) return;
+      if (pictureTotal + picture.length > DEFECT_PICTURE_LIMITS.maxTotalBytes) return;
+      if (pictureTotal + picture.length > workspaceBudget) return;
+      pictures.push(picture);
+      pictureTotal += picture.length;
+    });
+    if (existingId) {
+      const saved = { ...previous, code, name: clean, station, pictures };
+      setMasterDefectModes(current.map((item) => (item.id === existingId ? saved : item)));
+      // A rename carries the production defect rows at the same station with it,
+      // so no row points at a defect mode that is no longer in that station.
+      if (previous.station === station && previous.name !== clean) {
+        setProductionRecords((prev) => renameMasterDefectMode(prev, previous.name, clean, previous.station));
+      }
+      showToast(toastText('production.masterDefectModesUpdated', { name: clean }));
+      return saved;
+    }
+    const baseId = masterDefectModeId(station, clean);
+    let id = baseId;
+    let n = 1;
+    while (current.some((item) => item.id === id)) {
+      n += 1;
+      id = `${baseId}-${n}`;
+    }
+    const saved = { id, code, name: clean, station, pictures };
+    setMasterDefectModes([...current, saved]);
+    showToast(toastText('production.masterDefectModesAdded', { name: clean }));
+    return saved;
+  };
+
+  const handleDeleteMasterDefectMode = (id) => {
+    const current = normalizeMasterDefectModes(masterDefectModes);
+    const target = current.find((item) => item.id === id);
+    if (!target) return;
+    if (current.length <= 1) {
+      showToast(toastText('production.masterDefectModesLast'), 'error');
+      return;
+    }
+    const usedCount = defectModeUsageCount(productionRecords, target.name, target.station);
+    if (usedCount > 0) {
+      showToast(toastText('production.masterDefectModesInUse', { name: target.name, count: usedCount }), 'error');
+      return;
+    }
+    setMasterDefectModes(current.filter((item) => item.id !== id));
+    showToast(toastText('production.masterDefectModesDeleted', { name: target.name }), 'warning');
   };
 
   const handleSaveMasterSpec = (form, existingId = null) => {
@@ -7324,6 +7408,7 @@ function App() {
                     periodTo={globalPeriodTo}
                     onOpenNewRecord={() => setNewProdRecordModalOpen(true)}
                     onManageProcesses={() => setMasterProcessesModalOpen(true)}
+                    onManageDefectModes={() => setMasterDefectModesModalOpen(true)}
                     onEditRecord={(rec) => setEditingProdRecord(rec)}
                     onDeleteRecord={(rec) => setDeletingProdRecord(rec)}
                     onHistory={(rec) => openRecordHistory('productionRecords', rec.id)}
@@ -7556,6 +7641,8 @@ function App() {
           initialRecord={editingProdRecord}
           existingRecords={productionRecords}
           masterProcesses={masterProcesses}
+          masterDefectModes={masterDefectModes}
+          onCreateDefectMode={handleSaveMasterDefectMode}
           onClose={() => {
             setNewProdRecordModalOpen(false);
             setEditingProdRecord(null);
@@ -7576,12 +7663,29 @@ function App() {
           processes={masterProcesses}
           records={productionRecords}
           specs={masterSpecs}
+          defectModes={masterDefectModes}
           onClose={() => setMasterProcessesModalOpen(false)}
           onSave={handleSaveMasterProcess}
           onDelete={handleDeleteMasterProcess}
           onHistory={(proc) => {
             setMasterProcessesModalOpen(false);
             openRecordHistory('masterProcesses', proc.id);
+          }}
+        />
+      )}
+
+      {/* Master Defect Modes Modal */}
+      {masterDefectModesModalOpen && (
+        <MasterDefectModesModal
+          modes={masterDefectModes}
+          records={productionRecords}
+          stations={masterProcessNames(masterProcesses)}
+          onClose={() => setMasterDefectModesModalOpen(false)}
+          onSave={handleSaveMasterDefectMode}
+          onDelete={handleDeleteMasterDefectMode}
+          onHistory={(mode) => {
+            setMasterDefectModesModalOpen(false);
+            openRecordHistory('masterDefectModes', mode.id);
           }}
         />
       )}

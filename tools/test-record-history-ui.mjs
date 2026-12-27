@@ -41,7 +41,7 @@ const table = new Function(`return ${part1.slice(langStart + 'const LANGUAGE_MES
 
 check('client and server cover the same record types in the same order', () => {
   assert.deepEqual(ui.RECORD_HISTORY_TYPES, serverSlices);
-  assert.equal(serverSlices.length, 10);
+  assert.equal(serverSlices.length, 11);
 });
 
 check('every covered record type has a label in all three languages', () => {

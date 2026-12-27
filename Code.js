@@ -105,6 +105,7 @@ const PERSISTED_SLICES = [
   'gateRecords',
   'productionRecords',
   'masterProcesses',
+  'masterDefectModes',
   'masterSpecs',
   'holidays',
   'cpkRecords',
@@ -124,7 +125,7 @@ const PERSISTED_SLICES = [
 // append-only (SignOffLog), settings are owner-only, team members control access,
 // and support data stays covered by whole-state history and backups.
 const RECORD_HISTORY_SLICES = [
-  'projects', 'tasks', 'products', 'masterProcesses', 'masterSpecs',
+  'projects', 'tasks', 'products', 'masterProcesses', 'masterDefectModes', 'masterSpecs',
   'productionRecords', 'cpkRecords', 'costProjects', 'customerFeedback', 'internalFaca'
 ];
 
@@ -2691,6 +2692,8 @@ function recordHistoryLabel_(slice, record) {
   } else if (slice === 'products') {
     parts.push(first(['model', 'name', 'id']));
   } else if (slice === 'masterProcesses') {
+    parts.push(first(['name', 'id']));
+  } else if (slice === 'masterDefectModes') {
     parts.push(first(['name', 'id']));
   } else if (slice === 'masterSpecs') {
     parts.push(first(['name', 'code', 'id']));
