@@ -224,7 +224,11 @@ function storeUnsavedEditDraft(payloadJson, baseRevision) {
   try {
     localStorage.setItem(
       UNSAVED_EDIT_DRAFT_KEY,
-      JSON.stringify({ baseRevision: Number(baseRevision) || 0, payload: JSON.parse(payloadJson) })
+      JSON.stringify({
+        savedAt: new Date().toISOString(),
+        baseRevision: Number(baseRevision) || 0,
+        payload: JSON.parse(payloadJson)
+      })
     );
     return true;
   } catch (e) {
@@ -237,7 +241,11 @@ function readUnsavedEditDraft() {
     const stored = JSON.parse(localStorage.getItem(UNSAVED_EDIT_DRAFT_KEY) || 'null');
     const payload = stored && stored.payload;
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
-    return { baseRevision: Number(stored.baseRevision) || 0, payload };
+    return {
+      savedAt: typeof stored.savedAt === 'string' ? stored.savedAt : '',
+      baseRevision: Number(stored.baseRevision) || 0,
+      payload
+    };
   } catch (e) {
     return null;
   }
@@ -1135,6 +1143,8 @@ function App() {
     userEmail: 'local-preview@minebea.co.th'
   };
 
+  // Time text of the draft restored on load; non-null shows the banner.
+  const [restoredDraft, setRestoredDraft] = useState(null);
   const [cloudSync, setCloudSync] = useState({
     status: isGasEnv ? 'loading' : 'local', // loading | synced | saving | error | local
     revision: 0,
@@ -1386,6 +1396,7 @@ function App() {
         }
         revisionRef.current = outcome.revision;
         clearUnsavedEditDraft();
+        setRestoredDraft(null);
         setCloudSync((prev) => ({
           ...prev,
           status: 'synced',
@@ -1715,11 +1726,9 @@ function App() {
           if (conflictDraft) {
             hydrateFromPayload(prepareCpkPayload(conflictDraft.payload));
             revisionRef.current = conflictDraft.baseRevision;
-            showToast(
-              'Restored your unsaved edits from the refused save. Nothing was saved. Reload latest data from Google Sheet to drop them.',
-              'warning',
-              { durationMs: 20000 }
-            );
+            setRestoredDraft(conflictDraft.savedAt ? new Date(conflictDraft.savedAt).toLocaleString() : '—');
+          } else {
+            setRestoredDraft(null);
           }
           setCloudSync((prev) => ({
             ...prev,
@@ -6894,6 +6903,23 @@ function App() {
             </div>
           )}
         </header>
+
+        {restoredDraft && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 px-4 lg:px-6 py-1.5 text-xs bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200"
+          >
+            <span className="min-w-0">{t('shell.draftRestored', { time: restoredDraft })}</span>
+            <button
+              type="button"
+              onClick={() => loadFromGoogleSheet(true)}
+              disabled={cloudSync.status === 'saving' || cloudSync.status === 'loading'}
+              className="shrink-0 px-2 py-1 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900 disabled:opacity-50"
+            >
+              {t('shell.draftDiscard')}
+            </button>
+          </div>
+        )}
 
         {/* Main Scroll Surface */}
         <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto space-y-6">

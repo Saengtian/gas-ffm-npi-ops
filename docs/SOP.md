@@ -284,9 +284,12 @@ writes a new revision and keeps the old ones.
 - If another user saved first, the save is refused and a message names the
   newer revision and who saved it. Nothing is overwritten.
 - The refused edits stay as one draft in this browser. After a reload, the
-  draft comes back on screen. Its old revision stays in place, so the next
-  save is refused again and never overwrites the newer copy.
-- A successful save clears the draft.
+  draft comes back on screen with a banner that shows when it was kept. Its
+  old revision stays in place, so the next save is refused again and never
+  overwrites the newer copy.
+- **Discard draft and reload latest data** on that banner drops the draft and
+  loads the latest data.
+- A successful save clears the draft and hides the banner.
 - **Reload latest data from Google Sheet** drops the draft and the unsaved
   edits in this browser. Save first, then reload; apply your edits again.
 - If you suspect a conflict, check **State history** before editing further.

@@ -50,10 +50,9 @@ test('a refused save stores edits and the next read returns them', () => {
   assert.equal(api.storeUnsavedEditDraft(payloadJson, 4), true);
   assert.equal(storage.map.size, 1, 'only one localStorage entry is written');
   const draft = api.readUnsavedEditDraft();
-  assert.deepEqual(draft, {
-    baseRevision: 4,
-    payload: { tasks: [{ id: 'T1', title: 'kept edit' }] }
-  });
+  assert.ok(draft.savedAt && !Number.isNaN(Date.parse(draft.savedAt)), 'the draft stores the time it was kept');
+  assert.equal(draft.baseRevision, 4);
+  assert.deepEqual(draft.payload, { tasks: [{ id: 'T1', title: 'kept edit' }] });
   api.clearUnsavedEditDraft();
   assert.equal(api.readUnsavedEditDraft(), null);
   assert.equal(storage.map.size, 0);
@@ -110,6 +109,7 @@ test('a successful save clears the draft', () => {
     success.indexOf('clearUnsavedEditDraft();') < success.indexOf("status: 'synced'"),
     'the draft is cleared only on the success path'
   );
+  assert.match(success, /setRestoredDraft\(null\);/, 'the restored-draft banner hides after a save');
 });
 
 test('a reload restores the draft with its old base revision', () => {
@@ -126,4 +126,17 @@ test('a reload restores the draft with its old base revision', () => {
     'an explicit reload drops the draft'
   );
   assert.match(load, /backfillNotes\.length > 0 && !conflictDraft/, 'no backfill save runs over the newer copy');
+  assert.match(load, /setRestoredDraft\([\s\S]{0,160}new Date\(conflictDraft\.savedAt\)\.toLocaleString\(\)/, 'the banner state follows the restored draft');
+});
+
+test('a restored draft shows a banner with its time and a discard button', () => {
+  assert.match(src, /const \[restoredDraft, setRestoredDraft\] = useState\(null\);/);
+  const bannerStart = src.indexOf('{restoredDraft && (');
+  assert.ok(bannerStart > -1, 'the restored-draft banner is rendered');
+  const banner = src.slice(bannerStart, src.indexOf('Main Scroll Surface', bannerStart));
+  assert.ok(bannerStart > src.indexOf('</header>', src.indexOf('Top Action Bar')), 'the banner sits below the header');
+  assert.match(banner, /role="status"/, 'the banner is announced as a status');
+  assert.match(banner, /t\('shell\.draftRestored', \{ time: restoredDraft \}\)/, 'the banner shows the draft time');
+  assert.match(banner, /onClick=\{\(\) => loadFromGoogleSheet\(true\)\}/, 'discard reloads the latest data');
+  assert.match(banner, /t\('shell\.draftDiscard'\)/, 'the discard button is labelled');
 });

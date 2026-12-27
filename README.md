@@ -64,8 +64,10 @@ it the filter groups wrap onto multiple lines rather than scrolling sideways.
   refused with a message naming the newer revision, so it never overwrites the
   other user's change. The refused edits stay as one draft in this browser and
   come back on screen after a reload, with the old revision still in place so
-  the next save is refused again. **Reload latest data** drops the draft; apply
-  your edits again, then save. A successful save clears the draft.
+  the next save is refused again. A banner shows when the draft was kept and
+  has **Discard draft and reload latest data**; **Reload latest data** also
+  drops the draft. Apply your edits again, then save. A successful save clears
+  the draft.
 - **State history** keeps five prior revisions; restoring writes a new revision
   and keeps the old ones.
 - **Backup / Copy / Restore** (sidebar) downloads or copies a JSON snapshot, or
