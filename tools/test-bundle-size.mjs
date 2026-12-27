@@ -17,8 +17,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(ROOT, 'Bundle.html');
 
-// Absolute ceiling (~1.9 MiB): well above today's ~1.27 MiB, but below the
-// 10 MiB Apps Script asset limit with room for several more features.
+// Absolute ceiling (~1.9 MiB): below the 10 MiB Apps Script file limit with room
+// for features. To stay under it, the animated logo lives in its own served
+// file (Logo.html, inlined by Index.html) and the embedded 3D viewer is
+// minified at build time. If the bundle reaches this ceiling again, move the
+// 3D viewer to its own served HTML file then.
 const MAX_BYTES = 2_000_000;
 
 // Relative growth ceiling versus the committed Bundle.html: 5%.

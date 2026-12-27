@@ -16,10 +16,11 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-export const PARTS = ["Icons", "Logo", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
+export const PARTS = ["Icons", "Part1_Data", "Part2_App", "Part3_ViewsA", "Part4_ViewsB", "Part5_Modules", "Part6_Reports"];
 const BUNDLE = join(ROOT, "Bundle.html");
 
 const LOCAL_DEPS = join(ROOT, "node_modules");
@@ -55,13 +56,39 @@ async function loadEsbuild() {
 export const FAN_VIEWER_FILE = "fdb_fan_motor_assembly_3d_exploded_dwg_viewer.html";
 
 /** Reader for the embedded viewer: drops HTML comments, leading indentation and
- * blank lines to keep the bundle small. Indentation is not significant in the
- * viewer's HTML, CSS or script, so the rendered page is unchanged. */
+ * blank lines, then minifies the inline style and script with esbuild to keep
+ * the bundle small. Only the bytes change; the rendered page is the same. */
+function minifyViewerParts(html) {
+  let esbuild = null;
+  try {
+    esbuild = createRequire(import.meta.url)("esbuild");
+  } catch (e) {
+    return html;
+  }
+  return html
+    .replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/g, (all, open, body, close) => {
+      if (!body.trim() || /\bsrc=/.test(open)) return all;
+      try {
+        return open + esbuild.transformSync(body, { minify: true, target: ["es2019"], legalComments: "none" }).code + close;
+      } catch (e) {
+        return all;
+      }
+    })
+    .replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/g, (all, open, body, close) => {
+      try {
+        return open + esbuild.transformSync(body, { loader: "css", minify: true }).code + close;
+      } catch (e) {
+        return all;
+      }
+    });
+}
+
 function fanViewerHtml() {
-  return readSource(FAN_VIEWER_FILE)
+  const stripped = readSource(FAN_VIEWER_FILE)
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^[ \t]+/gm, "")
     .replace(/^\n/gm, "");
+  return minifyViewerParts(stripped);
 }
 
 /** React/ReactDOM come from node_modules, so nothing is fetched at runtime. */
@@ -81,7 +108,10 @@ if (ReactDOM.createRoot) {
 }
 `;
 
-export const SERVED_FILES = ["Code.js", "Index.html", ...PARTS.map((name) => `${name}.html`)];
+// Logo.html is served on its own and inlined by Index.html (and the local
+// preview), keeping its ~32 KB out of Bundle.html. It stays in the digest so a
+// logo change still forces a rebuild of the bundle stamp.
+export const SERVED_FILES = ["Code.js", "Index.html", "Logo.html", ...PARTS.map((name) => `${name}.html`)];
 const DIGEST_FILES = [...SERVED_FILES, FAN_VIEWER_FILE];
 const STAMP_LINE = /const APP_BUILD = \{ version: 0, digest: 'unbuilt', files: 0 \};/;
 

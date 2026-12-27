@@ -47,6 +47,7 @@ const recorded = Object.fromEntries(stamp[1].trim().split(/\s+/).map((pair) => p
 for (const [key, file] of [
   ['styles', 'Styles.html'],
   ['sheetjs', 'SheetJs.html'],
+  ['logo', 'Logo.html'],
   ['bundle', 'Bundle.html'],
   ['template', 'build_local_preview.py']
 ]) {
@@ -62,7 +63,8 @@ for (const [key, file] of [
 for (const [label, text] of [
   ['Bundle.html', read('Bundle.html')],
   ['Styles.html', read('Styles.html')],
-  ['SheetJs.html script body', scriptBody('SheetJs.html')]
+  ['SheetJs.html script body', scriptBody('SheetJs.html')],
+  ['Logo.html script body', scriptBody('Logo.html')]
 ]) {
   assert.ok(
     preview.includes(text),

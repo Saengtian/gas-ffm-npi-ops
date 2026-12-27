@@ -41,6 +41,7 @@ const PREVIEW_INPUTS = new Set([
   'Bundle.html',
   'Styles.html',
   'SheetJs.html',
+  'Logo.html',
   'build_local_preview.py'
 ]);
 
@@ -135,6 +136,7 @@ function checkPreview() {
   const sources = [
     ['styles', 'Styles.html'],
     ['sheetjs', 'SheetJs.html'],
+    ['logo', 'Logo.html'],
     ['bundle', 'Bundle.html'],
     ['template', 'build_local_preview.py']
   ];

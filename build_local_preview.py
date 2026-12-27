@@ -41,6 +41,12 @@ sheetjs_source = m.group(1) if m else ""
 styles = read("Styles.html")
 bundle = read("Bundle.html")
 
+# Logo.html is inlined by Index.html on its own; do the same here so the preview
+# defines APP_LOGO_URI before the bundle runs.
+logo_html = read("Logo.html")
+logo_match = re.search(r"<script[^>]*>([\s\S]*)</script>", logo_html, flags=re.IGNORECASE | re.DOTALL)
+logo_source = logo_match.group(1) if logo_match else ""
+
 # Reuse the favicon link from Index.html so the preview tab shows the same icon.
 favicon_match = re.search(r'<link rel="icon"[^>]*>', read("Index.html"))
 favicon_link = favicon_match.group(0) if favicon_match else ""
@@ -52,6 +58,7 @@ stamp = (
     "<!-- local-preview sources:"
     f" styles={digest('Styles.html')}"
     f" sheetjs={digest('SheetJs.html')}"
+    f" logo={digest('Logo.html')}"
     f" bundle={digest('Bundle.html')}"
     f" template={digest(SELF)}"
     " -->"
@@ -91,6 +98,9 @@ html = f"""{stamp}
   </script>
   <script>
     {sheetjs_source}
+  </script>
+  <script>
+    {logo_source}
   </script>
   {styles}
   <style>

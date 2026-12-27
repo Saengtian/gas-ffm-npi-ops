@@ -2479,20 +2479,28 @@ function App() {
     }
   };
 
+  // Scope values from a view link or saved defaults are checked against the
+  // loaded data, never the built-in sample rows: in the Sheet build the list
+  // options change when the workspace arrives, and those new arrays re-run
+  // these effects. Until then a live-only value stays as given instead of
+  // being reset to ALL.
   // Keep Process valid when another scope filter removes it from the option list.
   useEffect(() => {
+    if (isGasEnv && !hasLoadedCloudRef.current) return;
     if (globalProcess !== 'ALL' && !availableProcesses.includes(globalProcess)) setGlobalProcess('ALL');
   }, [availableProcesses, globalProcess]);
 
   // A deleted product (or a scope change that hides it) must not leave the Model
   // filter pointing at a code the registry no longer offers.
   useEffect(() => {
+    if (isGasEnv && !hasLoadedCloudRef.current) return;
     if (globalModel !== 'ALL' && !availableModels.includes(globalModel)) setGlobalModel('ALL');
   }, [availableModels, globalModel]);
 
   // Family, Phase and Side from a view link or saved defaults must exist in the
   // loaded data; anything unknown drops to ALL once the catalog is available.
   useEffect(() => {
+    if (isGasEnv && !hasLoadedCloudRef.current) return;
     if (scopeCatalog.length === 0) return;
     if (globalFamily !== 'ALL' && !availableFamilies.includes(globalFamily)) setGlobalFamily('ALL');
     if (globalPhase !== 'ALL' && !phaseFilterHasMatch(new Set(availablePhases), globalPhase)) setGlobalPhase('ALL');

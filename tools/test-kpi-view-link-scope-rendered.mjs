@@ -172,6 +172,9 @@ ${HELPERS}
   const rowCount = () => document.querySelectorAll('table tbody tr').length;
 
   if (!searchInput() || !stationSelect()) return { error: 'the Production search or station filter was not rendered' };
+  const openButtons = () => [...document.querySelectorAll('button[aria-label$="rows in Production Records"]')];
+  const deepButtonsUnfiltered = openButtons().length;
+  if (deepButtonsUnfiltered === 0) return { error: 'the deep dive on Production Records showed no Open rows button' };
   let station = '';
   for (const option of [...stationSelect().options].map((item) => item.value).filter((value) => value !== 'ALL')) {
     setNative(stationSelect(), option);
@@ -182,17 +185,24 @@ ${HELPERS}
     }
   }
   if (!station) return { error: 'no station option showed any rows' };
+  // A local search with no matches empties the ledger, but the deep dive must
+  // keep the scope-filtered rows and its Open rows buttons.
+  setNative(searchInput(), 'zzzz-no-match');
+  await sleep(500);
+  const noMatch = { rows: rowCount(), deepButtons: openButtons().length };
   setNative(searchInput(), 'X4151');
   await sleep(500);
   const before = { search: searchInput().value, station: stationSelect().value, rows: rowCount() };
 
-  const openButton = [...document.querySelectorAll('button[aria-label$="rows in Production Records"]')][0];
-  if (!openButton) return { error: 'the deep dive on Production Records showed no Open rows button', before };
+  const openButton = openButtons()[0];
+  if (!openButton) return { error: 'the deep dive on Production Records showed no Open rows button', before, noMatch };
   const openLabel = openButton.getAttribute('aria-label');
   openButton.click();
   await sleep(1300);
   return {
     before,
+    noMatch,
+    deepButtonsUnfiltered,
     openLabel,
     after: { search: searchInput().value, station: stationSelect().value, rows: rowCount() }
   };
@@ -332,6 +342,16 @@ try {
 
       const jump = await browser.evaluate(JUMP_PROBE);
       if (jump?.error) throw new Error(jump.error);
+
+      test('the deep dive ignores the Production search and station filter', () => {
+        assert.equal(jump.noMatch.rows, 0, `a no-match search left ${jump.noMatch.rows} ledger rows`);
+        assert.equal(
+          jump.noMatch.deepButtons,
+          jump.deepButtonsUnfiltered,
+          `the deep dive changed from ${jump.deepButtonsUnfiltered} to ${jump.noMatch.deepButtons} Open rows buttons under a no-match search`
+        );
+        assert.ok(jump.openLabel, 'the local filter removed the deep-dive Open rows button');
+      });
 
       test('a deep-dive jump clears the Production search and station filter', () => {
         assert.ok(jump.before.search && jump.before.station !== 'ALL', `the probe did not set the local filters: ${JSON.stringify(jump.before)}`);

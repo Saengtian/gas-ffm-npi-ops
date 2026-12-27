@@ -7701,8 +7701,9 @@ function ProductionRecordsView({
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // The ledger and the deep dive it opens share one filter rule (see
-  // filterProductionRecords), so neither can show rows the other has dropped.
+  // The ledger uses the local search and station filter (see
+  // filterProductionRecords). The deep dive above it follows only the global
+  // scope bar, so an old local search cannot empty or narrow the deep dive.
   const filteredRecords = useMemo(
     () => filterProductionRecords(records, { station: stationFilter, search: searchQuery }),
     [records, stationFilter, searchQuery]
@@ -7830,9 +7831,10 @@ function ProductionRecordsView({
       </div>
 
       {/* The four numbers this view exists for — FPY, FY, UPH and efficiency — as the
-          same deep dive the Overview shows: trend, worst variants and the loss drivers. */}
+          same deep dive the Overview shows: trend, worst variants and the loss drivers.
+          It reads the scope-filtered records, not the ledger's local search/station rows. */}
       <KpiDeepDiveSection
-        records={filteredRecords}
+        records={records}
         recordsWithoutPeriod={recordsWithoutPeriod}
         periodFrom={periodFrom}
         periodTo={periodTo}

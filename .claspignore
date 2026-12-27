@@ -6,6 +6,7 @@
 # script, and must never ship: a stray tracked .js would execute in the Apps
 # Script runtime on load, and a stray .html would become a template.
 #
+# Logo.html is included by Index.html as its own file (kept out of Bundle.html);
 # Icons.html and Part*.html are the readable sources that tools/build.mjs
 # concatenates into Bundle.html; LocalPreview.html is the local preview
 # artifact; SLIDES.html is documentation; update_master_specs.js is a completed
@@ -14,6 +15,7 @@
 !appsscript.json
 !Code.js
 !Index.html
+!Logo.html
 !Styles.html
 !Bundle.html
 !SheetJs.html

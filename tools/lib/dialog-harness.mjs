@@ -97,7 +97,9 @@ window.__FFM = {
 /** Compiles the harness page: app styles, the app bundle, and the mount API. */
 export async function buildHarness(names) {
   const esbuild = await import('esbuild');
-  const source = `${PRELUDE}${PARTS.map((part) => `\n// ===== ${part} =====\n${scriptBody(part)}`).join('\n')}${HARNESS_EPILOGUE(names)}`;
+  // Logo.html is included separately by Index.html, not compiled into the
+  // bundle, so the harness defines APP_LOGO_URI the same way.
+  const source = `${scriptBody('Logo')}${PRELUDE}${PARTS.map((part) => `\n// ===== ${part} =====\n${scriptBody(part)}`).join('\n')}${HARNESS_EPILOGUE(names)}`;
   const result = await esbuild.build({
     stdin: { contents: source, resolveDir: ROOT, sourcefile: 'dialog-harness.jsx', loader: 'jsx' },
     bundle: true,
