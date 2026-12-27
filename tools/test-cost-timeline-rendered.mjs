@@ -109,9 +109,7 @@ const browser = await startBrowser(VIEWPORT).catch((error) => {
 });
 
 try {
-  if (!browser) {
-    if (!process.exitCode) console.log('SKIP rendered cost timeline: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     const harness = await buildHarness(['CostSavingView']);
     const server = createServer((request, response) => {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

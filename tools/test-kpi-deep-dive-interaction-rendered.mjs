@@ -206,9 +206,7 @@ const browser = await startBrowser(VIEWPORT).catch((error) => {
 });
 
 try {
-  if (!browser) {
-    if (!process.exitCode) console.log('SKIP rendered deep-dive interaction: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     const harness = await buildHarness(['KpiDeepDiveSection', 'BuildMatrixRowModal']);
     const server = createServer((request, response) => {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

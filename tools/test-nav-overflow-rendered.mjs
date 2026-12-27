@@ -406,9 +406,7 @@ try {
     return null;
   });
 
-  if (!browser) {
-    console.log('SKIP rendered nav overflow: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     const harness = await buildHarness(['App']);
     const server = createServer((request, response) => {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

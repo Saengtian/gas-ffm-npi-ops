@@ -276,9 +276,7 @@ try {
     return null;
   });
 
-  if (!browser) {
-    if (!process.exitCode) console.log('SKIP rendered view link scope: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const BASE = `http://127.0.0.1:${server.address().port}/`;
     let copiedLink = '';

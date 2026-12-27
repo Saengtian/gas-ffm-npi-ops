@@ -30,7 +30,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DEPLOY_SRC = readFileSync(join(ROOT, 'tools/deploy.sh'), 'utf8');
 const DEPLOY_ID = DEPLOY_SRC.match(/^DEPLOY_ID="([^"]+)"/m)[1];
 const HEAD_ID = DEPLOY_SRC.match(/^HEAD_DEPLOY_ID="([^"]+)"/m)[1];
-const CHECK_SCRIPTS = [...DEPLOY_SRC.matchAll(/"[^|"]+\|(tools\/test-[\w-]+\.mjs)"/g)].map(
+const CHECK_SCRIPTS = [...DEPLOY_SRC.matchAll(/"[^|"]+\|(tools\/[\w./-]+\.mjs)"/g)].map(
   (match) => match[1]
 );
 const DIGEST = 'a1b2c3d';

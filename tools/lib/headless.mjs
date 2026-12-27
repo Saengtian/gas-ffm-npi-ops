@@ -78,11 +78,13 @@ class Cdp {
 
 const BROWSER_ATTEMPTS = 3;
 const DEVTOOLS_PORT_WAIT_MS = 20000;
+const NO_BROWSER_MESSAGE =
+  'no Chrome or Edge found on this machine; install Chrome or Edge, or set FFM_CHROME, to run rendered tests';
 
 /** One launch attempt. The caller retries transient DevTools startup failures. */
 async function launchBrowser({ width = 1280, height = 360 }) {
   const executable = findBrowser();
-  if (!executable) return null;
+  if (!executable) throw new Error(NO_BROWSER_MESSAGE);
 
   const profile = mkdtempSync(join(tmpdir(), 'ffm-dialog-'));
   const child = spawn(
@@ -202,17 +204,11 @@ async function launchBrowser({ width = 1280, height = 360 }) {
  * A transient DevTools port or WebSocket failure is retried on a fresh profile.
  */
 export async function startBrowser(options = {}) {
-  if (!findBrowser()) {
-    throw new Error(
-      'no Chrome or Edge found on this machine; install Chrome or Edge, or set FFM_CHROME, to run rendered tests'
-    );
-  }
+  if (!findBrowser()) throw new Error(NO_BROWSER_MESSAGE);
   let lastError = null;
   for (let attempt = 1; attempt <= BROWSER_ATTEMPTS; attempt += 1) {
     try {
-      const browser = await launchBrowser(options);
-      if (browser) return browser;
-      lastError = new Error('browser launch returned no window');
+      return await launchBrowser(options);
     } catch (error) {
       lastError = error;
     }

@@ -239,9 +239,7 @@ try {
     return null;
   });
 
-  if (!browser) {
-    if (!process.exitCode) console.log('SKIP rendered dark mode: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     await browser.setColorScheme('dark');
 
     const harness = await buildHarness(['App']);

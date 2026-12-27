@@ -570,6 +570,10 @@ Pinned in:
 - `tools/deploy.sh:24` — `DEPLOY_ID`.
 
 Update this deployment in place (`clasp update-deployment --versionNumber N <id>`).
+Before any live release, including a manual `clasp deploy`, run `npm run predeploy`
+(`tools/predeploy-check.mjs`). It stops unless `.clasp.json` targets the project
+above and `clasp deployments` lists only `@HEAD` and the live deployment at the
+version and build in this file. `tools/deploy.sh` runs it before push.
 Never `clasp deploy` a second web app: a new deployment means a new URL, and both
 of the pins above would go stale.
 

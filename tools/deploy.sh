@@ -212,6 +212,7 @@ fi
 # 1.1. Fast pre-deploy checks: bundle and preview drift, language tables,
 # hardcoded English and the deployment IDs. A failure stops before any clasp call.
 CHECK_FILES=(
+  "clasp target and deployment version|tools/predeploy-check.mjs"
   "bundle drift|tools/test-bundle-drift.mjs"
   "preview drift|tools/test-local-preview-drift.mjs"
   "language tables|tools/test-language-tables.mjs"

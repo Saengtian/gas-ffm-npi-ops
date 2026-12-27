@@ -108,9 +108,7 @@ const browser = await startBrowser({ width: 1280, height: 900 }).catch((error) =
 });
 
 try {
-  if (!browser) {
-    if (!process.exitCode) console.log('SKIP rendered deep-dive language: no Chrome or Edge found');
-  } else {
+  if (browser) {
     const harness = await buildHarness(['KpiDeepDiveSection']);
     const pageHtml = harness.replace('<body>', '<body><script>try{localStorage.setItem("ffm-language","ja")}catch(e){}</script>');
     const server = createServer((request, response) => {

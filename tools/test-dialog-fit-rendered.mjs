@@ -208,9 +208,7 @@ const browser = await startBrowser(VIEWPORT).catch((error) => {
 });
 
 try {
-  if (!browser) {
-    if (!process.exitCode) console.log('SKIP rendered dialog fit: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     await browser.navigate(url);
     const mounted = await browser.evaluate('window.__FFM ? window.__FFM.names.length : -1');
     if (mounted !== inventory.length) {

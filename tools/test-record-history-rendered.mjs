@@ -204,9 +204,7 @@ const browser = await startBrowser(VIEWPORT).catch((error) => {
 });
 
 try {
-  if (!browser) {
-    console.log('SKIP rendered change history: no Chrome or Edge found on this machine');
-  } else {
+  if (browser) {
     await browser.navigate(url);
     const result = await browser.evaluate(PROBE);
     assert.ok(!result.error, result.error || 'probe failed');
