@@ -7,9 +7,11 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA` |
-| Version | `@190` (as of 2026-12-24, build `f7775b6`) |
+| Version | `@196` (as of 2026-12-28, build `819538a`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@196` is release @196: **GitHub Pages documentation**. The rich HTML docs (`README.html`, `USER_GUIDE.html`, `docs/SOP.html`) are hosted on GitHub Pages at `https://saengtian.github.io/gas-ffm-npi-ops/`. The in-app Help and Home documentation links open those pages instead of Google Docs. The inlined Apps Script doc pages and the `?doc=` route are removed, so the Apps Script project is small enough to push again. Deployed from commit `31d1021` (clasp created version 196 and updated the live deployment to 196; the deployment serves build `819538a`).
 
 `@188` is release @188: **Change history comparison and owner clear**. The Change history panel now compares the selected old copy with the current record field by field, marks deleted records, and notes that Gantt data and Thai/Japanese text are not covered. Owners can clear a record's history from the panel after confirmation. Deployed from commit `10d3ff3` (clasp created version 187, then the deployment was updated to 188 from the same pushed code; the deployment serves 188, build `32a0746`, and the pulled-back bundle matches local).
 
