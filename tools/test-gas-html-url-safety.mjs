@@ -55,7 +55,7 @@ check('source has no literal https:// in an href attribute', () => {
 
 check('source does not spell out the docs URL', () => {
   assert.ok(
-    !/https:\/\/github\.com\/Saengtian/.test(appSrc),
+    !/https:\/\/saengtian\.github\.io/.test(appSrc),
     'the docs URL must be assembled, not written literally'
   );
 });
@@ -66,9 +66,15 @@ check('source builds the scheme separator through a helper', () => {
     'a non-foldable helper must build the // separator'
   );
   assert.ok(
-    /const\s+DOCS_URL\s*=\s*'https:'\s*\+\s*schemeSlashes\(47,\s*47\)/.test(appSrc),
-    'DOCS_URL must call the helper'
+    /const\s+DOCS_PAGES_URL\s*=\s*'https:'\s*\+\s*schemeSlashes\(47,\s*47\)\s*\+\s*'saengtian\.github\.io\/gas-ffm-npi-ops\/'/.test(appSrc),
+    'DOCS_PAGES_URL must call the helper and point at the GitHub Pages site'
   );
+});
+
+check('in-app doc links use the three hosted Pages paths', () => {
+  for (const path of ['README.html', 'USER_GUIDE.html', 'docs/SOP.html']) {
+    assert.ok(appSrc.includes(`path: '${path}'`), `DOC_LINKS is missing ${path}`);
+  }
 });
 
 check('bundle has no href:"https://', () => {
@@ -80,7 +86,7 @@ check('bundle has no href:"https://', () => {
 
 check('bundle has no literal docs URL', () => {
   assert.ok(
-    !/https:\/\/github\.com\/Saengtian/.test(bundle),
+    !/https:\/\/saengtian\.github\.io/.test(bundle),
     'the minifier folded the computed separator back into a literal https://'
   );
 });

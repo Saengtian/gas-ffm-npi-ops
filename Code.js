@@ -140,12 +140,6 @@ const STATE_STORE_HEADERS = ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt'
 // Written into row 1 of every derived mirror tab on each rebuild.
 const MIRROR_WARNING_TEXT = 'DERIVED VIEW — edits here are not saved back to the web app. Source of truth: _FFM_STATE_STORE. Refresh with the web app Sync button, or FFM NPI Ops → Refresh Mirror Tabs…';
 
-const DOC_PAGE_FILES = {
-  readme: 'DocReadme',
-  'user-guide': 'DocUserGuide',
-  sop: 'DocSop'
-};
-
 /**
  * Web App Entry Point
  */
@@ -168,13 +162,6 @@ function doGet(e) {
       '<a href="' + CONFIG.WEB_APP_URL + '" style="display:inline-block;padding:8px 14px;background:#0f172a;color:#fff;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">Reload FFM NPI Ops</a>' +
       '</div></body></html>'
     ).setTitle(CONFIG.APP_TITLE);
-  }
-
-  const docKey = e && e.parameter && typeof e.parameter.doc === 'string' ? e.parameter.doc : '';
-  if (docKey && Object.prototype.hasOwnProperty.call(DOC_PAGE_FILES, docKey)) {
-    return HtmlService.createHtmlOutputFromFile(DOC_PAGE_FILES[docKey])
-      .setTitle('FFM NPI Ops Documentation')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
   }
 
   const template = HtmlService.createTemplateFromFile('Index');

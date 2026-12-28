@@ -29,11 +29,11 @@ Live deployment ID and the never-create-a-new-deployment rule: `docs/deployment.
   gates, master specs, Cpk, production, reports, backup and recovery.
 - `README.html`, `USER_GUIDE.html`, `docs/SOP.html` — rich HTML pages with
   built-in real-video VDO training chapters and a transcript fallback. Run `npm run docs` after editing any
-  Markdown source. Shared assets live in `docs/assets/`.
-- `DocReadme.html`, `DocUserGuide.html`, `DocSop.html` — the same rich pages for
-  Apps Script, with styles, scripts and clips inlined. `tools/build-docs.mjs`
-  writes them for `doGet` (`?doc=readme`, `?doc=user-guide`, `?doc=sop`).
+  Markdown source. Shared assets live in `docs/assets/`. GitHub Pages serves
+  them from the `integration` branch root at
+  `https://saengtian.github.io/gas-ffm-npi-ops/`. The empty `.nojekyll` file
+  keeps Jekyll from touching the HTML and assets.
 
 The in-app **Help and glossary** panel and the Home documentation links open the
-rich HTML pages served by the web app at `?doc=readme`, `?doc=user-guide` and
-`?doc=sop`. In local preview they open the static HTML files instead.
+GitHub Pages pages in Apps Script mode, and the local static HTML files in local
+preview.

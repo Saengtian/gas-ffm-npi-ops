@@ -14,15 +14,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const todayBuilt = () =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date());
-const DOCS_REPO_URL = 'https://github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/';
-const GAS_DOC_OUTPUTS = {
-  readme: 'DocReadme.html',
-  'user-guide': 'DocUserGuide.html',
-  sop: 'DocSop.html'
-};
-const VIDEO_CHUNK_SIZE = 4000;
-const DOCS_CSS = readFileSync(join(ROOT, 'docs/assets/docs.css'), 'utf8').replace(/<\/style/gi, '<\\/style');
-const DOCS_JS = readFileSync(join(ROOT, 'docs/assets/docs.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
 
 const UI = {
   en: {
@@ -328,17 +319,6 @@ function outputForSource(resolved) {
         : resolved;
 }
 
-function docKeyForOutput(output) {
-  const clean = String(output).replace(/^\.\.\//, '');
-  const found = DOCS.find((item) => item.output === clean);
-  return found ? found.key : '';
-}
-
-function gasDocHref(href) {
-  const key = docKeyForOutput(href);
-  return key ? `?doc=${key}` : href;
-}
-
 function mapHref(href, doc) {
   if (/^(https?:|mailto:|tel:|#|data:)/i.test(href)) return href;
   const [rawPath, hash] = href.split('#');
@@ -346,10 +326,6 @@ function mapHref(href, doc) {
   const resolved = resolveDocPath(fromSourceDir, rawPath);
   const mapped = outputForSource(resolved);
   const suffix = hash ? `#${hash}` : '';
-  if (doc.gas) {
-    const key = docKeyForOutput(mapped);
-    return key ? `?doc=${key}${suffix}` : DOCS_REPO_URL + resolved + suffix;
-  }
   return relativeOut(mapped, doc) + suffix;
 }
 
@@ -563,7 +539,7 @@ function renderVdo(doc, ui) {
   const durationOf = (chapter, index) =>
     Number(seconds[index]) > 0 ? Number(seconds[index]) : chapter.duration;
   const total = vdo.chapters.reduce((sum, chapter, index) => sum + durationOf(chapter, index), 0);
-  const srcFor = (index) => (doc.gas ? files[index] : relativeOut(`docs/assets/videos/${files[index]}`, doc));
+  const srcFor = (index) => relativeOut(`docs/assets/videos/${files[index]}`, doc);
   const firstSrc = srcFor(0);
   const chapterButtons = vdo.chapters
     .map((chapter, index) => {
@@ -605,7 +581,7 @@ function renderVdo(doc, ui) {
   <div class="vdo-card has-video" data-vdo>
     <div class="vdo-video-wrap">
       <video class="vdo-real-video" id="vdo-video" controls playsinline preload="metadata" width="1280" height="720" aria-label="${escapeAttr(first.title)} · ${escapeAttr(ui.vdoVideoType)}">
-        <source${doc.gas ? '' : ` src="${escapeAttr(firstSrc)}"`} type="video/mp4">
+        <source src="${escapeAttr(firstSrc)}" type="video/mp4">
         <p>${escapeHtml(ui.vdoFallbackNote)}</p>
       </video>
     </div>
@@ -673,38 +649,7 @@ function renderHero(doc, stats) {
 </header>`;
 }
 
-const videoFileChunksCache = new Map();
-function videoFileChunks(file) {
-  if (!videoFileChunksCache.has(file)) {
-    const base64 = readFileSync(join(ROOT, 'docs/assets/videos', file)).toString('base64');
-    const chunks = [];
-    for (let offset = 0; offset < base64.length; offset += VIDEO_CHUNK_SIZE) {
-      const prefix = offset === 0 ? 'data:video/mp4;base64,' : '';
-      chunks.push(prefix + base64.slice(offset, offset + VIDEO_CHUNK_SIZE));
-    }
-    videoFileChunksCache.set(file, chunks);
-  }
-  return videoFileChunksCache.get(file);
-}
-
-function renderVideoMap(doc) {
-  const files = VDO_VIDEO_FILES[doc.key] || [];
-  const entries = files.map((file) => {
-    const chunks = videoFileChunks(file).map((chunk) => `    ${JSON.stringify(chunk)}`);
-    return `  ${JSON.stringify(file)}: [\n${chunks.join(',\n')}\n  ]`;
-  });
-  return `{\n${entries.join(',\n')}\n}`;
-}
-
-function buildPage(doc, gas, built) {
-  if (gas) {
-    doc = {
-      ...doc,
-      gas: true,
-      secondaryAction: { ...doc.secondaryAction, href: gasDocHref(doc.secondaryAction.href) },
-      sourceLink: { ...doc.sourceLink, href: DOCS_REPO_URL + doc.source }
-    };
-  }
+function buildPage(doc, built) {
   const ui = UI[doc.lang] || UI.en;
   const source = readFileSync(join(ROOT, doc.source), 'utf8');
   const rendered = renderMarkdown(source, doc, ui);
@@ -714,7 +659,7 @@ function buildPage(doc, gas, built) {
   const strings = { ...ui, searchPlaceholder: ui.searchPlaceholder };
   const i18nJson = JSON.stringify(strings).replace(/</g, '\\u003c');
   const docLinks = DOCS.map((item) => {
-    const href = gas ? `?doc=${item.key}` : relativeOut(item.output, doc);
+    const href = relativeOut(item.output, doc);
     const active = item.key === doc.key;
     return `<a class="doc-tab${active ? ' is-active' : ''}" href="${escapeAttr(href)}"${
       active ? ' aria-current="page"' : ''
@@ -729,7 +674,7 @@ function buildPage(doc, gas, built) {
 <meta name="color-scheme" content="light dark">
 <title>${escapeHtml(title)} · FFM NPI Ops Documentation</title>
 <meta name="description" content="${escapeAttr(doc.lead)}">
-${gas ? `<style>\n${DOCS_CSS}\n</style>` : `<link rel="stylesheet" href="${assetPrefix}/docs.css">`}
+<link rel="stylesheet" href="${assetPrefix}/docs.css">
 <script>
 (function () {
   try {
@@ -744,7 +689,7 @@ ${gas ? `<style>\n${DOCS_CSS}\n</style>` : `<link rel="stylesheet" href="${asset
 <a class="skip-link" href="#doc-content">${escapeHtml(ui.skip)}</a>
 <div class="reading-progress" aria-hidden="true"><span id="reading-progress-fill"></span></div>
 <header class="topbar">
-  <a class="brand" href="${escapeAttr(gas ? '?doc=readme' : relativeOut('README.html', doc))}">
+  <a class="brand" href="${escapeAttr(relativeOut('README.html', doc))}">
     <span class="brand-mark" aria-hidden="true">FF</span>
     <span class="brand-text"><strong>FFM NPI Ops</strong><small>Documentation</small></span>
   </a>
@@ -789,9 +734,9 @@ ${rendered.html}
       </div>
       <footer class="doc-footer">
         <div>${escapeHtml(ui.footerNote)}</div>
-        <div class="footer-links"><a href="${escapeAttr(gas ? '?doc=readme' : relativeOut('README.html', doc))}">README</a><a href="${escapeAttr(
-          gas ? '?doc=user-guide' : relativeOut('USER_GUIDE.html', doc)
-        )}">User guide</a><a href="${escapeAttr(gas ? '?doc=sop' : relativeOut('docs/SOP.html', doc))}">SOP</a></div>
+        <div class="footer-links"><a href="${escapeAttr(relativeOut('README.html', doc))}">README</a><a href="${escapeAttr(
+          relativeOut('USER_GUIDE.html', doc)
+        )}">User guide</a><a href="${escapeAttr(relativeOut('docs/SOP.html', doc))}">SOP</a></div>
       </footer>
     </article>
   </main>
@@ -800,7 +745,7 @@ ${rendered.html}
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
 </button>
 <script type="application/json" id="doc-i18n">${i18nJson}</script>
-${gas ? `<script type="application/json" id="doc-video-map">\n${renderVideoMap(doc)}\n</script>\n<script>\n${DOCS_JS}\n</script>` : `<script src="${assetPrefix}/docs.js"></script>`}
+<script src="${assetPrefix}/docs.js"></script>
 </body>
 </html>
 `;
@@ -814,10 +759,7 @@ ${gas ? `<script type="application/json" id="doc-video-map">\n${renderVideoMap(d
  * footer date; tests reuse the date already in the generated pages.
  */
 export function buildDocs({ built = todayBuilt() } = {}) {
-  return DOCS.flatMap((doc) => [
-    { output: doc.output, html: buildPage(doc, false, built) },
-    { output: GAS_DOC_OUTPUTS[doc.key], html: buildPage(doc, true, built) }
-  ]);
+  return DOCS.map((doc) => ({ output: doc.output, html: buildPage(doc, built) }));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -829,5 +771,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     writeFileSync(outputPath, page.html, 'utf8');
     console.log(`Built ${page.output} (${(Buffer.byteLength(page.html) / 1024).toFixed(1)} KB)`);
   }
-  console.log(`Documentation built ${built} — ${DOCS.length} rich HTML pages + ${DOCS.length} Apps Script doc pages`);
+  console.log(`Documentation built ${built} — ${DOCS.length} rich HTML pages`);
 }
