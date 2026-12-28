@@ -5717,15 +5717,16 @@ function App() {
   const handleAddApprover = (projectId, gateId, lineKeysInput, approverName, approverRole, approverEmail, decision = 'Pending', remark = '') => {
     setGateRecords((prev) => {
       const projLines = prev[projectId] || {};
-      // If any selected line's gate is Approved, refuse the change.
-      for (const k of Array.isArray(lineKeysInput) ? lineKeysInput : [lineKeysInput]) {
-        const gate = projLines[k]?.[gateId];
-        if (!gate || gate.status === 'Approved') return prev;
-      }
       const targetKeys = Array.isArray(lineKeysInput) ? lineKeysInput : [lineKeysInput];
+      const targetGates = targetKeys.map((k) => projLines[k]?.[gateId]);
+      // Refuse a missing or Approved gate, and never add a third signer row.
+      if (!targetGates.length || targetGates.some((gate) => !gate || gate.status === 'Approved')) return prev;
+      if (targetGates.some((gate) => (gate.approvers || []).length >= GATE_APPROVER_SLOTS)) {
+        showToast(`A gate has at most ${GATE_APPROVER_SLOTS} signers.`, 'warning');
+        return prev;
+      }
       const primaryKey = targetKeys[0];
-      const primaryGate = projLines[primaryKey]?.[gateId];
-      if (!primaryGate) return prev;
+      const primaryGate = targetGates[0];
 
       const existingCount = (primaryGate.approvers || []).length;
       const newApprover = {
@@ -5995,10 +5996,9 @@ function App() {
       if (!gate || gate.status === 'Approved') return false;
       const allCriteriaDone = gate.criteria.every((c) => c.checked);
       const hasRejection = gate.approvers.some((a) => a.decision === 'Rejected');
-      const allSigned = gate.approvers.every(
-        (a) => a.decision === 'Approved' || a.decision === 'Conditional'
-      );
-      return allCriteriaDone && !hasRejection && allSigned;
+      // Two signatures clear the gate; legacy extra rows do not add a third requirement.
+      return allCriteriaDone && !hasRejection &&
+        gateSignedApproverCount(gate.approvers) >= GATE_APPROVER_SLOTS;
     });
 
     if (eligibleKeys.length === 0) {

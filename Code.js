@@ -195,6 +195,7 @@ function onOpen() {
       .addItem('Refresh Mirror Tabs…', 'refreshMirrorSheetsFromMenu_')
       .addItem('Verify / Setup Database Tabs', 'ensureAllTabs_')
       .addItem('Protect Managed Tabs (owner)', 'protectManagedTabsFromMenu_')
+      .addItem('Reset Gate Sign-offs to Pending (owner)…', 'resetGateSignoffsFromMenu_')
       .addSubMenu(
         SpreadsheetApp.getUi()
           .createMenu('Daily State Backup')
@@ -757,6 +758,323 @@ function exportRestoreSnapshot(payloadJson, sourceName) {
  * the library in its own HTML file means Index.html does not download or parse
  * the ~486 KB parser at startup; CSV imports never call this.
  */
+
+/**
+ * Rebuilds gateRecords for a fresh approval cycle: every dossier returns to
+ * Pending, every signature slot returns to Pending, each dossier keeps at most
+ * two signers, and each program starts again at G1. Criteria, evidence, audit
+ * logs and the append-only SignOffLog are not touched.
+ */
+function gateSignoffResetData_(data, settings, members) {
+  const source = data && typeof data === 'object' ? data : {};
+  const matrix = settings && typeof settings === 'object' ? settings.gateApprovers : null;
+  const memberById = {};
+  (Array.isArray(members) ? members : []).forEach(function(member) {
+    const id = identityKey_(member && member.id);
+    if (id) memberById[id] = member;
+  });
+
+  const slotsFor = function(gateId, approvers) {
+    const slots = [];
+    const seen = {};
+    const addSlot = function(role, name, options, prior) {
+      const label = String(name == null ? '' : name).trim();
+      const key = identityKey_(label);
+      if (!label || !key || seen[key] || slots.length >= 2) return;
+      seen[key] = true;
+      const base = prior && typeof prior === 'object' ? prior : {};
+      const next = {};
+      Object.keys(base).forEach(function(prop) {
+        if (['role', 'name', 'options', 'decision', 'remark', 'updatedAt', 'signedAt', 'signedBy'].indexOf(prop) !== -1) return;
+        next[prop] = base[prop];
+      });
+      next.role = role;
+      next.name = label;
+      next.options = Array.isArray(options) && options.length ? options : [label];
+      next.decision = 'Pending';
+      next.remark = '';
+      next.updatedAt = '';
+      if ('signedAt' in base) next.signedAt = null;
+      if ('signedBy' in base) next.signedBy = null;
+      slots.push(next);
+    };
+
+    const existing = (Array.isArray(approvers) ? approvers : []).filter(Boolean);
+    const ids = matrix && Array.isArray(matrix[gateId]) ? matrix[gateId] : [];
+    ids.forEach(function(memberId) {
+      const member = memberById[identityKey_(memberId)];
+      if (!member) return;
+      const name = String(member.name || '').trim();
+      const prior = existing.find(function(approver) {
+        return identityKey_(approver.name) === identityKey_(name);
+      });
+      addSlot(String(member.role || '').trim(), name, [name], prior);
+    });
+    existing.forEach(function(approver) {
+      addSlot(String(approver.role || '').trim(), approver.name, approver.options, approver);
+    });
+    return slots;
+  };
+
+  const stats = {
+    gates: 0,
+    statusesReset: 0,
+    signaturesCleared: 0,
+    approversRemoved: 0,
+    signerSlotsChanged: 0,
+    currentGatesReset: 0
+  };
+  const warnings = [];
+  const next = {};
+  Object.keys(source).forEach(function(slice) { next[slice] = source[slice]; });
+
+  if (Array.isArray(source.projects)) {
+    next.projects = source.projects.map(function(project) {
+      if (!project || typeof project !== 'object') return project;
+      if (project.currentGateId === 'prep') return project;
+      stats.currentGatesReset += 1;
+      return Object.assign({}, project, { currentGateId: 'prep' });
+    });
+  }
+
+  if (source.gateRecords && typeof source.gateRecords === 'object') {
+    const records = {};
+    Object.keys(source.gateRecords).forEach(function(projectId) {
+      const lines = source.gateRecords[projectId];
+      if (!lines || typeof lines !== 'object') {
+        records[projectId] = lines;
+        return;
+      }
+      records[projectId] = {};
+      Object.keys(lines).forEach(function(lineKey) {
+        const gates = lines[lineKey];
+        if (!gates || typeof gates !== 'object') {
+          records[projectId][lineKey] = gates;
+          return;
+        }
+        records[projectId][lineKey] = {};
+        Object.keys(gates).forEach(function(gateId) {
+          const dossier = gates[gateId];
+          if (!dossier || typeof dossier !== 'object') {
+            records[projectId][lineKey][gateId] = dossier;
+            return;
+          }
+          stats.gates += 1;
+          const beforeApprovers = (Array.isArray(dossier.approvers) ? dossier.approvers : []).filter(Boolean);
+          if (dossier.status !== 'Pending') stats.statusesReset += 1;
+          stats.signaturesCleared += beforeApprovers.filter(function(approver) {
+            return ['Approved', 'Conditional', 'Rejected'].indexOf(String(approver.decision || '')) !== -1;
+          }).length;
+          const approvers = slotsFor(gateId, beforeApprovers);
+          if (beforeApprovers.length > approvers.length) {
+            stats.approversRemoved += beforeApprovers.length - approvers.length;
+          }
+          for (let slotIdx = 0; slotIdx < approvers.length; slotIdx++) {
+            const beforeSlot = beforeApprovers[slotIdx] || {};
+            const afterSlot = approvers[slotIdx];
+            const beforeName = identityKey_(beforeSlot.name);
+            const afterName = identityKey_(afterSlot.name);
+            const beforeRole = String(beforeSlot.role == null ? '' : beforeSlot.role).trim();
+            const afterRole = String(afterSlot.role == null ? '' : afterSlot.role).trim();
+            if (beforeName !== afterName || beforeRole !== afterRole) {
+              stats.signerSlotsChanged += 1;
+            }
+          }
+          if (approvers.length < 2) {
+            warnings.push(projectId + ' · ' + lineKey + ' · ' + gateId + ' has ' + approvers.length + ' signer(s)');
+          }
+          records[projectId][lineKey][gateId] = Object.assign({}, dossier, {
+            status: 'Pending',
+            approvers: approvers
+          });
+        });
+      });
+    });
+    next.gateRecords = records;
+  }
+  const changed = (stats.statusesReset + stats.signaturesCleared + stats.approversRemoved +
+    stats.currentGatesReset + stats.signerSlotsChanged) > 0;
+  return { data: next, stats: stats, changed: changed, warnings: warnings.slice(0, 20) };
+}
+
+/**
+ * Owner-only reset of every gate on every program to Pending for a fresh
+ * two-signature cycle. Saves a Drive snapshot first, archives the previous
+ * revision, appends one AuditLog entry, and leaves SignOffLog append-only.
+ */
+function resetGateSignoffsToPending() {
+  try {
+    const userEmail = requireSaveActorEmail_(getActiveUserEmail_());
+    const ss = getSpreadsheet_();
+    if (!isSpreadsheetOwner_(ss, userEmail)) {
+      return { ok: false, error: 'Only the spreadsheet owner can reset gate sign-offs to Pending.' };
+    }
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
+      return { ok: false, error: 'Another user is currently saving to the Google Sheet. Please retry in a few seconds.' };
+    }
+    try {
+      ensureAllTabs_();
+      const state = loadWorkspaceState();
+      if (!state.initialized || !state.data) {
+        return { ok: false, error: (state && state.error) || 'The state store has not been seeded yet.' };
+      }
+      const reset = gateSignoffResetData_(state.data, state.data.settings, state.data.teamMembers);
+      const s = reset.stats;
+      if (!reset.changed) {
+        return {
+          ok: true,
+          revision: state.revision,
+          unchanged: true,
+          stats: s,
+          warnings: reset.warnings,
+          snapshotFileName: ''
+        };
+      }
+
+      const stateSheet = getOrCreateSheet_(ss, CONFIG.STATE_SHEET);
+      const previousRows = stateSheet.getDataRange().getValues().slice(1).filter(function(row) {
+        return String(row[0] || '').trim();
+      });
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const prevRevision = state.revision;
+      const nextRevision = prevRevision + 1;
+
+      // Keep a full Drive snapshot before the state store is rewritten.
+      const snapshotPayload = buildStateBackup_({
+        meta: { revision: prevRevision, lastSavedAt: state.lastSavedAt, lastSavedBy: state.lastSavedBy },
+        data: state.data
+      }, nowIso);
+      snapshotPayload.reason = 'Before resetting gate sign-offs to Pending';
+      const folder = backupFolder_();
+      const snapshotFileName = restoreSnapshotFileName_(now);
+      folder.createFile(snapshotFileName, JSON.stringify(snapshotPayload, null, 2), MimeType.PLAIN_TEXT);
+      pruneSnapshotFiles_(folder, CONFIG.RESTORE_SNAPSHOT_PREFIX, CONFIG.RESTORE_SNAPSHOT_KEEP);
+
+      const nextData = reset.data;
+      const metaObj = {
+        revision: nextRevision,
+        lastSavedAt: nowIso,
+        lastSavedBy: userEmail,
+        appVersion: 'v2.1.0-GAS',
+        slices: PERSISTED_SLICES.filter(function(slice) { return nextData[slice] !== undefined; })
+      };
+      const rows = [];
+      const appendChunked = function(key, obj) {
+        const str = JSON.stringify(obj === undefined ? null : obj);
+        const totalChunks = Math.max(1, Math.ceil(str.length / CONFIG.CHUNK_SIZE));
+        for (let c = 0; c < totalChunks; c++) {
+          rows.push([key, c, totalChunks, nowIso, str.substring(c * CONFIG.CHUNK_SIZE, (c + 1) * CONFIG.CHUNK_SIZE)]);
+        }
+      };
+      appendChunked('__META__', metaObj);
+      PERSISTED_SLICES.forEach(function(slice) {
+        if (nextData[slice] !== undefined) appendChunked(slice, nextData[slice]);
+      });
+
+      if (prevRevision > 0 && previousRows.length > 0) {
+        archiveStateRevision_(ss, prevRevision, previousRows);
+      }
+      const writeStateRows = function(dataRows) {
+        const values = [STATE_STORE_HEADERS].concat(dataRows);
+        stateSheet.clearContents();
+        stateSheet.getRange(1, 1, values.length, STATE_STORE_HEADERS.length).setValues(values);
+      };
+      try {
+        writeStateRows(rows);
+      } catch (err) {
+        try {
+          writeStateRows(previousRows);
+        } catch (restoreErr) {
+          throw new Error(
+            'Reset failed while writing _FFM_STATE_STORE (' + errorMessage_(err) + '). ' +
+            'The previous revision could not be restored automatically (' + errorMessage_(restoreErr) + ').'
+          );
+        }
+        throw new Error(
+          'Reset failed while writing _FFM_STATE_STORE (' + errorMessage_(err) + '). ' +
+          'The previous revision was restored; nothing was changed.'
+        );
+      }
+
+      const warnings = reset.warnings.slice();
+      try {
+        syncMirrorSheets_(ss, nextData);
+        markMirrorsRefreshed_(nextRevision, nowIso);
+      } catch (err) {
+        warnings.push('Mirror tabs were not refreshed (' + errorMessage_(err) + ').');
+      }
+      try {
+        const auditSheet = getOrCreateSheet_(ss, CONFIG.AUDIT_SHEET);
+        auditSheet.appendRow(safeSheetRow_([
+          nowIso,
+          userEmail,
+          nextRevision,
+          'GATE_SIGNOFF_RESET',
+          'Reset gate sign-offs to Pending for a 2-signature cycle: ' +
+            s.gates + ' gate(s), ' + s.statusesReset + ' status reset, ' +
+            s.signaturesCleared + ' signature(s) cleared, ' + s.approversRemoved + ' extra signer(s) removed, ' +
+            s.signerSlotsChanged + ' signer slot(s) updated',
+          getExecutorEmail_()
+        ]));
+      } catch (err) {
+        warnings.push('The AuditLog entry could not be written (' + errorMessage_(err) + ').');
+      }
+
+      return {
+        ok: true,
+        revision: nextRevision,
+        stats: s,
+        warnings: warnings,
+        snapshotFileName: snapshotFileName
+      };
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return { ok: false, error: errorMessage_(err) };
+  }
+}
+
+function resetGateSignoffsFromMenu_() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const prompt =
+      'This sets every gate on every program to Pending, clears every signature to Pending, ' +
+      'and keeps two signer slots per gate. Criteria, evidence, audit logs and SignOffLog are unchanged.\n\n' +
+      'Continue?';
+    if (ui.alert('Reset Gate Sign-offs', prompt, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+    const result = resetGateSignoffsToPending();
+    if (!result.ok) {
+      ui.alert('Reset Gate Sign-offs', 'Reset failed: ' + result.error, ui.ButtonSet.OK);
+      return;
+    }
+    if (result.unchanged) {
+      ui.alert(
+        'Reset Gate Sign-offs',
+        'Every gate already has Pending status, Pending signatures and signer slots that match the approval matrix. Nothing changed.',
+        ui.ButtonSet.OK
+      );
+      return;
+    }
+    const s = result.stats;
+    ui.alert(
+      'Reset Gate Sign-offs',
+      'Reset complete (Rev #' + result.revision + ').\n' +
+      'Gates: ' + s.gates + ' · Statuses reset: ' + s.statusesReset +
+      ' · Signatures cleared: ' + s.signaturesCleared +
+      ' · Extra signers removed: ' + s.approversRemoved +
+      ' · Signer slots updated: ' + s.signerSlotsChanged + '\n' +
+      'Backup: ' + result.snapshotFileName +
+      (result.warnings && result.warnings.length ? '\nWarnings:\n' + result.warnings.join('\n') : ''),
+      ui.ButtonSet.OK
+    );
+  } catch (err) {
+    ui.alert('Reset Gate Sign-offs', 'Reset failed: ' + errorMessage_(err), ui.ButtonSet.OK);
+  }
+}
+
 function getSheetJsSource() {
   try {
     return { ok: true, source: HtmlService.createHtmlOutputFromFile('SheetJs').getContent() };

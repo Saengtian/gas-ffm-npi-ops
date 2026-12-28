@@ -6342,9 +6342,7 @@ function GateSignOffView({
       if (open > 0) reasons.push(tr('gate.reasonCriteriaOpen', { count: open }));
       const rejected = (dossier.approvers || []).some((a) => a.decision === 'Rejected');
       if (rejected) reasons.push(tr('gate.reasonSignatureRejected'));
-      const missing = (dossier.approvers || []).filter(
-        (a) => a.decision !== 'Approved' && a.decision !== 'Conditional'
-      ).length;
+      const missing = gateMissingSignatureCount(dossier.approvers);
       if (missing > 0) reasons.push(tr('gate.reasonSignaturesMissing', { count: missing }));
     }
     return { key, status: dossier?.status || 'Pending', reasons, ready: reasons.length === 0 };
@@ -6354,6 +6352,9 @@ function GateSignOffView({
   const scopeLocked = validKeys.every(
     (k) => projectLineGates[k]?.[selectedGateId]?.status === 'Approved'
   );
+  const signerSlotsFull = validKeys.some(
+    (k) => ((projectLineGates[k]?.[selectedGateId]?.approvers) || []).length >= GATE_APPROVER_SLOTS
+  );
   const criteriaDone = validKeys.reduce((n, k) => {
     const dossier = projectLineGates[k]?.[selectedGateId];
     return n + (dossier ? dossier.criteria.filter((c) => c.checked).length : 0);
@@ -6362,20 +6363,11 @@ function GateSignOffView({
     const dossier = projectLineGates[k]?.[selectedGateId];
     return n + (dossier ? dossier.criteria.length : 0);
   }, 0);
-  const signaturesDone = validKeys.reduce((n, k) => {
-    const dossier = projectLineGates[k]?.[selectedGateId];
-    return (
-      n +
-      (dossier
-        ? dossier.approvers.filter((a) => a.decision === 'Approved' || a.decision === 'Conditional')
-            .length
-        : 0)
-    );
-  }, 0);
-  const signaturesTotal = validKeys.reduce((n, k) => {
-    const dossier = projectLineGates[k]?.[selectedGateId];
-    return n + (dossier ? dossier.approvers.length : 0);
-  }, 0);
+  const signaturesDone = validKeys.reduce(
+    (n, k) => n + gateSignedApproverCount(projectLineGates[k]?.[selectedGateId]?.approvers),
+    0
+  );
+  const signaturesTotal = validKeys.length * GATE_APPROVER_SLOTS;
   const blockerSummary = lineReadiness
     .filter((r) => !r.ready)
     .slice(0, 2)
@@ -6823,8 +6815,9 @@ function GateSignOffView({
               <button
                 type="button"
                 onClick={() => onAddApprover(selectedProject.id, selectedGateId, validKeys, 'New Role', 'New Signer', '', 'Pending', '')}
+                title={signerSlotsFull ? tr('gate.signoff.row.max', { n: GATE_APPROVER_SLOTS }) : undefined}
                 className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40 transition-colors"
-                disabled={scopeLocked}
+                disabled={scopeLocked || signerSlotsFull}
               >
                 {t('gate.signoff.row.add')}
               </button>

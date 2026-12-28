@@ -12905,6 +12905,22 @@ function isDecidedApproverDecision(decision) {
   return value === 'Approved' || value === 'Conditional' || value === 'Rejected';
 }
 
+/** Signatures that count toward the two-signature approval rule, capped at two. */
+function gateSignedApproverCount(approvers) {
+  return Math.min(
+    GATE_APPROVER_SLOTS,
+    (Array.isArray(approvers) ? approvers : []).filter(
+      (approver) =>
+        approver && (approver.decision === 'Approved' || approver.decision === 'Conditional')
+    ).length
+  );
+}
+
+/** How many more signatures a gate needs before Approve & Lock can run. */
+function gateMissingSignatureCount(approvers) {
+  return Math.max(0, GATE_APPROVER_SLOTS - gateSignedApproverCount(approvers));
+}
+
 /**
  * How far one stage gate has been signed off, as a whole percent: decided
  * approver slots ÷ all approver slots. Pending slots count in the denominator,
@@ -14714,6 +14730,7 @@ const LANGUAGE_MESSAGES = {
     'gate.approvers.deleteConfirm': 'Delete Sign-Off Row',
     'gate.signoff.row.add': 'Add Sign-Off Row',
     'gate.signoff.row.delete': 'Delete Sign-Off Row',
+    'gate.signoff.row.max': 'Maximum {n} signers per gate',
     'gate.opensAfter': 'Opens after {gate} ({short}) is approved on every selected line',
     'gatePrefix.rejected': 'Rej.',
     'gatePrefix.conditional': 'Cond.',
@@ -16362,6 +16379,7 @@ const LANGUAGE_MESSAGES = {
     'gate.approvers.deleteConfirm': 'ลบแถวลงชื่อ',
     'gate.signoff.row.add': 'เพิ่มแถวลงชื่อ',
     'gate.signoff.row.delete': 'ลบแถวลงชื่อ',
+    'gate.signoff.row.max': 'ลงชื่อได้สูงสุด {n} รายต่อเกต',
     'gate.opensAfter': 'เปิดหลัง {gate} ({short}) ได้รับอนุมัติในทุกไลน์ที่เลือก',
     'gatePrefix.rejected': 'ปฏิเสธ',
     'gatePrefix.conditional': 'มีเงื่อนไข',
@@ -18010,6 +18028,7 @@ const LANGUAGE_MESSAGES = {
     'gate.approvers.deleteConfirm': '署名行を削除',
     'gate.signoff.row.add': '署名行を追加',
     'gate.signoff.row.delete': '署名行を削除',
+    'gate.signoff.row.max': '{n} 名まで署名できます',
     'gate.opensAfter': '{gate}（{short}）が選択全ラインで承認されると開きます',
     'gatePrefix.rejected': '却下',
     'gatePrefix.conditional': '条件付',
