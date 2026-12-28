@@ -11,6 +11,7 @@ by a Google Sheet whose `_FFM_STATE_STORE` holds the authoritative state. The
 `CostProjects`, `CustomerFeedback` and `InternalFACA` tabs are derived "mirror" reports, not the
 source of truth.
 
+- Rich HTML with VDO training: [`README.html`](README.html) · [`USER_GUIDE.html`](USER_GUIDE.html) · [`docs/SOP.html`](docs/SOP.html)
 - Thai reference guide: [`USER_GUIDE.md`](USER_GUIDE.md)
 - Step-by-step procedures: [`docs/SOP.md`](docs/SOP.md)
 - Live deployment record: [`docs/deployment.md`](docs/deployment.md)

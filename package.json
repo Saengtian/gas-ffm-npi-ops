@@ -7,6 +7,7 @@
     "build": "node tools/build.mjs && node tools/build-css.mjs",
     "build:css": "node tools/build-css.mjs",
     "preview": "python build_local_preview.py",
+    "docs": "node tools/build-docs.mjs",
     "predeploy": "node tools/predeploy-check.mjs",
     "test": "node tools/run-tests.mjs",
     "test:sheet-copy": "node tools/sheet-copy-test.mjs",

@@ -8,12 +8,18 @@
 // helper so the minifier cannot fold it back into a literal `//`.
 const schemeSlashes = (first, second) => String.fromCharCode(first, second);
 const DOCS_URL = 'https:' + schemeSlashes(47, 47) + 'github.com/Saengtian/gas-ffm-npi-ops/blob/HEAD/';
-const GOOGLE_DOCS_URL = 'https:' + schemeSlashes(47, 47) + 'docs.google.com/document/d/';
 const DOC_LINKS = [
-  { label: 'README', href: GOOGLE_DOCS_URL + '1eZm578n9GrkNsdhAQNRnKK8W8LsBcaAYh9rFfG8J0YU/edit' },
-  { label: 'User guide', href: GOOGLE_DOCS_URL + '1c9Q8rdNKuaE_oQufgC7Y24b53bTsP5cnY17ahlzkJZY/edit' },
-  { label: 'SOP', href: GOOGLE_DOCS_URL + '1Ypm3fyqo0hQmLMg8R9i2lwZwWOX0L3mSKqPs7vnO4y8/edit' }
-];
+  { label: 'README', doc: 'readme', localHref: 'README.html' },
+  { label: 'User guide', doc: 'user-guide', localHref: 'USER_GUIDE.html' },
+  { label: 'SOP', doc: 'sop', localHref: 'docs/SOP.html' }
+].map((item) => {
+  const webAppUrl =
+    (typeof window !== 'undefined' && window.__FFM_GAS_CONFIG__ && window.__FFM_GAS_CONFIG__.webAppUrl) || '';
+  const href = webAppUrl
+    ? `${webAppUrl}${webAppUrl.indexOf('?') === -1 ? '?' : '&'}doc=${item.doc}`
+    : item.localHref;
+  return { label: item.label, href };
+});
 
 /**
  * Debounced save scheduling with an explicit flush path. Without flush(), a
@@ -588,7 +594,7 @@ function NotificationBell({ tasks, today, onSelectTask, onNewTask, onOpenTasks, 
 const LanguageContext = React.createContext('en');
 
 // Hover snapshot: a transparent button pinned to the top-right of whichever
-// section/card the pointer is over; clicking downloads that section as a PNG.
+// section the pointer is over; clicking downloads that section as a PNG.
 // The clone carries inlined computed styles (so dark mode and Tailwind layout
 // survive), with sticky/fixed positioning normalized and form values/canvas
 // pixels carried over, then rasterizes through an SVG foreignObject.
@@ -709,10 +715,7 @@ function SectionSnapshotOverlay({ notify }) {
       if (!boundary) return null;
       let el = node;
       while (el && el !== boundary) {
-        if (el.nodeType === 1) {
-          if (el.tagName === 'SECTION') return el;
-          if (typeof el.className === 'string' && snapshotIsCardClass(el.className)) return el;
-        }
+        if (el.nodeType === 1 && el.tagName === 'SECTION') return el;
         el = el.parentElement;
       }
       return null;
@@ -1279,6 +1282,13 @@ function App() {
     holidays
   });
 
+  // Older workspaces can carry more than 2 MB of defect pictures. Trim the whole
+  // list before any save so saving one mode also trims the rest of the workspace.
+  const withDefectPictureCap = (payload) => {
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.masterDefectModes)) return payload;
+    return { ...payload, masterDefectModes: trimDefectPictureWorkspace(payload.masterDefectModes) };
+  };
+
   // Restored payloads can come from before Cpk ids were unique. Clean the
   // readings the same way a load does, so the saved payload matches the screen
   // and passes the server's duplicate-id check.
@@ -1436,7 +1446,7 @@ function App() {
       return;
     }
     setCloudSync((prev) => ({ ...prev, status: 'saving', errorMsg: null }));
-    const payloadObject = payload || buildWorkspacePayload();
+    const payloadObject = withDefectPictureCap(payload || buildWorkspacePayload());
     const payloadJson = JSON.stringify(payloadObject);
     const expectedRevision = expectedRevisionOption !== undefined ? expectedRevisionOption : revisionRef.current;
     const saveAttemptKey = `${expectedRevision}\u0000${payloadJson}`;
@@ -1769,6 +1779,17 @@ function App() {
             errorMsg: res.error || 'Stored workspace data is invalid.'
           }));
           showToast(res.error || 'Stored workspace data is invalid. Sync paused.', 'error');
+          return;
+        }
+        if (res && res.error) {
+          hasLoadedCloudRef.current = true;
+          setCloudSync((prev) => ({
+            ...prev,
+            status: 'error',
+            revision: res.revision || 0,
+            errorMsg: res.error
+          }));
+          showToast(`Failed to load from Google Sheet: ${res.error}`, 'error');
           return;
         }
         if (res && res.initialized && res.data) {
@@ -7205,6 +7226,9 @@ function App() {
                     scopeLinkParams={scopeLinkParams}
                     showKpiCards={appSettings.showKpiCards !== false}
                     disabledKpiCards={appSettings.disabledKpiCards || []}
+                    kpiCardOrder={
+                      appSettings.kpiCardOrder || APP_SETTINGS_DEFAULTS.kpiCardOrder
+                    }
                     overviewLayout={
                       overviewLayoutFromLink || appSettings.overviewLayout || APP_SETTINGS_DEFAULTS.overviewLayout
                     }

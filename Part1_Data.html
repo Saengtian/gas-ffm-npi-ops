@@ -1974,6 +1974,29 @@ const DEFECT_PICTURE_LIMITS = {
   quality: 0.72
 };
 
+// Keep every mode's pictures within the per-mode limits and keep all modes
+// together under the workspace cap. Older saved workspaces can exceed the cap;
+// this drops excess pictures in list order so the next save is valid.
+function trimDefectPictureWorkspace(modes) {
+  let workspaceBytes = 0;
+  return (Array.isArray(modes) ? modes : []).map((mode) => {
+    if (!mode || typeof mode !== 'object') return mode;
+    const pictures = [];
+    let modeBytes = 0;
+    (Array.isArray(mode.pictures) ? mode.pictures : []).forEach((picture) => {
+      if (typeof picture !== 'string' || !picture) return;
+      if (pictures.length >= DEFECT_PICTURE_LIMITS.maxCount) return;
+      if (picture.length > DEFECT_PICTURE_LIMITS.maxBytes) return;
+      if (modeBytes + picture.length > DEFECT_PICTURE_LIMITS.maxTotalBytes) return;
+      if (workspaceBytes + picture.length > DEFECT_PICTURE_LIMITS.maxWorkspaceBytes) return;
+      pictures.push(picture);
+      modeBytes += picture.length;
+      workspaceBytes += picture.length;
+    });
+    return { ...mode, pictures };
+  });
+}
+
 // Editable master list behind the Defect Mode dropdown in production records.
 // Each entry has a code and depends on one process or station; an empty station
 // stays valid for legacy rows and is treated as applying to every station.
@@ -1992,8 +2015,7 @@ function normalizeMasterDefectModes(list) {
   (Array.isArray(list) ? list : []).forEach((item) => {
     const name = String((typeof item === 'string' ? item : item && item.name) || '').trim();
     const station = String((item && typeof item === 'object' && item.station) || '').trim();
-    const pictures = (item && typeof item === 'object' && Array.isArray(item.pictures) ? item.pictures : [])
-      .filter((picture) => typeof picture === 'string' && picture);
+    const pictures = item && typeof item === 'object' && Array.isArray(item.pictures) ? item.pictures : [];
     const nameKey = `${station.toLowerCase()}\u0000${name.toLowerCase()}`;
     if (!name || seenKeys.has(nameKey)) return;
     seenKeys.add(nameKey);
@@ -2023,7 +2045,7 @@ function normalizeMasterDefectModes(list) {
     seenIds.add(id);
     out.push({ id, code, name, station, pictures });
   });
-  return out.length
+  const normalized = out.length
     ? out
     : INITIAL_DEFECT_MODES.map((item) => ({
         id: masterDefectModeId(item.station, item.name),
@@ -2032,6 +2054,7 @@ function normalizeMasterDefectModes(list) {
         station: item.station,
         pictures: []
       }));
+  return trimDefectPictureWorkspace(normalized);
 }
 
 // The single place for add/edit validation. It returns a label key and params,
@@ -6587,23 +6610,9 @@ function taskDependencyLinks(rows) {
 }
 
 /**
- * Hover snapshot support. A snapshot target is the nearest <section> or the
- * nearest element carrying the app's card recipe (rounded + border + solid
- * background); the Part2 overlay walks up to one of these. The card test is a
- * pure string check so it can be unit-tested without a DOM.
+ * Hover snapshot support. The Part2 overlay walks up to the nearest <section>
+ * inside the active main area or dialog. Cards are not snapshot targets.
  */
-function snapshotIsCardClass(className) {
-  const tokens = String(className || '')
-    .split(/\s+/)
-    .filter(Boolean);
-  const hasRounded = tokens.some((t) => /^rounded(-(sm|md|lg|xl|2xl|3xl))?$/.test(t));
-  const hasBorder = tokens.some((t) => t === 'border' || t.startsWith('border-'));
-  const hasBg = tokens.some((t) =>
-    /^(dark:)?bg-(white|slate-\d+|indigo-\d+|amber-\d+|emerald-\d+|rose-\d+|sky-\d+|violet-\d+)(\/\d+)?$/.test(t)
-  );
-  return hasRounded && hasBorder && hasBg;
-}
-
 function snapshotFileName(title, stamp) {
   const slug = String(title || '')
     .toLowerCase()
@@ -9128,9 +9137,9 @@ const APP_KPI_CARDS = [
   { id: 'fpy', labelKey: 'overview.kpi.fpy' },
   { id: 'fy', labelKey: 'overview.kpi.fy' },
   { id: 'eff', labelKey: 'overview.kpi.eff' },
+  { id: 'mih', labelKey: 'overview.kpi.mih' },
   { id: 'claims', labelKey: 'overview.kpi.claims' },
-  { id: 'saving', labelKey: 'overview.kpi.saving' },
-  { id: 'mih', labelKey: 'overview.kpi.mih' }
+  { id: 'saving', labelKey: 'overview.kpi.saving' }
 ];
 
 /** Program Overview KPI area layouts. `split` and `stacked` combine the KPI cards
@@ -9250,6 +9259,7 @@ const APP_SETTINGS_DEFAULTS = {
   disabledFeatures: {},
   showKpiCards: true,
   disabledKpiCards: [],
+  kpiCardOrder: APP_KPI_CARDS.map((card) => card.id),
   overviewLayout: 'classic',
   kpiTargets: { ...KPI_TARGETS }
 };
@@ -9330,6 +9340,14 @@ function normalizeDisabledKpiCards(raw) {
   return disabled;
 }
 
+/** KPI card order from Settings; unknown or duplicate ids drop, missing cards append in default order. */
+function normalizeKpiCardOrder(raw) {
+  const known = APP_KPI_CARDS.map((card) => card.id);
+  const listed = Array.isArray(raw) ? raw.map((id) => String(id == null ? '' : id)) : [];
+  const picked = listed.filter((id, index) => known.includes(id) && listed.indexOf(id) === index);
+  return picked.concat(known.filter((id) => !picked.includes(id)));
+}
+
 /** Feature ids a module keeps after Settings switches; matches the normalizer fallback. */
 function enabledFeatureIds(moduleId, disabledFeatures) {
   const moduleDef = APP_MODULES.find((module) => module.id === moduleId);
@@ -9375,6 +9393,9 @@ function normalizeAppSettings(raw) {
     showKpiCards: source.showKpiCards !== false,
     disabledKpiCards: normalizeDisabledKpiCards(
       source.disabledKpiCards === undefined ? APP_SETTINGS_DEFAULTS.disabledKpiCards : source.disabledKpiCards
+    ),
+    kpiCardOrder: normalizeKpiCardOrder(
+      source.kpiCardOrder === undefined ? APP_SETTINGS_DEFAULTS.kpiCardOrder : source.kpiCardOrder
     ),
     overviewLayout: APP_OVERVIEW_LAYOUTS.some((layout) => layout.id === overviewLayout)
       ? overviewLayout
@@ -13694,8 +13715,9 @@ const LANGUAGE_MESSAGES = {
     'settings.enabled': 'Enabled',
     'settings.disabled': 'Disabled',
     'settings.kpiCardsTitle': 'KPI cards',
-    'settings.kpiCardsNote': 'Show or hide the KPI Results Summary cards on the Overview page, and turn each card on or off. At least one KPI card stays on.',
+    'settings.kpiCardsNote': 'Show or hide the KPI Results Summary cards on the Overview page, turn each card on or off, and drag to set the card order. At least one KPI card stays on.',
     'settings.kpiCardsShow': 'Show KPI cards',
+    'settings.kpiCardsOrderLabel': 'Card order (drag to arrange)',
     'settings.overviewLayoutTitle': 'Program Overview layout',
     'settings.overviewLayoutNote': 'How the KPI Results Summary cards and the interactive KPI trend share space on the Program Overview page. The combined layouts put the trend in the same block as the cards, with the trend taking more than 60% of the block.',
     'settings.overviewLayoutLabel': 'Layout',
@@ -15343,8 +15365,9 @@ const LANGUAGE_MESSAGES = {
     'settings.enabled': 'เปิดใช้งาน',
     'settings.disabled': 'ปิดใช้งาน',
     'settings.kpiCardsTitle': 'การ์ด KPI',
-    'settings.kpiCardsNote': 'แสดงหรือซ่อนการ์ดสรุปผล KPI ในหน้า Overview และเปิดหรือปิดการ์ดแต่ละใบได้ อย่างน้อยต้องเปิดการ์ด KPI ไว้หนึ่งใบ',
+    'settings.kpiCardsNote': 'แสดงหรือซ่อนการ์ดสรุปผล KPI ในหน้า Overview เปิดหรือปิดการ์ดแต่ละใบ และลากเพื่อกำหนดลำดับการ์ด อย่างน้อยต้องเปิดการ์ด KPI ไว้หนึ่งใบ',
     'settings.kpiCardsShow': 'แสดงการ์ด KPI',
+    'settings.kpiCardsOrderLabel': 'ลำดับการ์ด (ลากเพื่อจัดเรียง)',
     'settings.overviewLayoutTitle': 'เลย์เอาต์หน้า Program Overview',
     'settings.overviewLayoutNote': 'กำหนดว่าการ์ดสรุปผล KPI และแนวโน้ม KPI แบบโต้ตอบใช้พื้นที่ร่วมกันอย่างไรในหน้า Program Overview แบบรวมจะวางแนวโน้มไว้ในบล็อกเดียวกับการ์ด โดยแนวโน้มใช้พื้นที่มากกว่า 60% ของบล็อก',
     'settings.overviewLayoutLabel': 'เลย์เอาต์',
@@ -16992,8 +17015,9 @@ const LANGUAGE_MESSAGES = {
     'settings.enabled': '有効',
     'settings.disabled': '無効',
     'settings.kpiCardsTitle': 'KPIカード',
-    'settings.kpiCardsNote': '概要ページのKPI結果サマリーカードの表示を切り替え、カードごとにオンまたはオフにします。KPIカードは少なくとも1枚オンになります。',
+    'settings.kpiCardsNote': '概要ページのKPI結果サマリーカードの表示を切り替え、カードごとにオンまたはオフにし、ドラッグでカードの順序を設定します。KPIカードは少なくとも1枚オンになります。',
     'settings.kpiCardsShow': 'KPIカードを表示',
+    'settings.kpiCardsOrderLabel': 'カードの順序（ドラッグで並べ替え）',
     'settings.overviewLayoutTitle': 'Program Overview のレイアウト',
     'settings.overviewLayoutNote': 'Program Overview ページで KPI 結果サマリーカードと対話型 KPI トレンドのスペース配分を選びます。統合レイアウトではトレンドをカードと同じブロックに置き、ブロックの 60% 超をトレンドに使います。',
     'settings.overviewLayoutLabel': 'レイアウト',

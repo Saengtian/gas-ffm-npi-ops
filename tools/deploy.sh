@@ -209,12 +209,13 @@ if [ -n "$ROLLBACK_VERSION" ]; then
   exit 0
 fi
 
-# 1.1. Fast pre-deploy checks: bundle and preview drift, language tables,
+# 1.1. Fast pre-deploy checks: bundle, preview and docs drift, language tables,
 # hardcoded English and the deployment IDs. A failure stops before any clasp call.
 CHECK_FILES=(
   "clasp target and deployment version|tools/predeploy-check.mjs"
   "bundle drift|tools/test-bundle-drift.mjs"
   "preview drift|tools/test-local-preview-drift.mjs"
+  "docs drift|tools/test-docs-drift.mjs"
   "language tables|tools/test-language-tables.mjs"
   "hardcoded English scan|tools/test-hardcoded-english.mjs"
   "retired deployment ID|tools/test-no-retired-deployment-id.mjs"

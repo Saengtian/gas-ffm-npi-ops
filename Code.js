@@ -49,6 +49,7 @@ const CONFIG = {
   // Named limits (avoid magic numbers scattered through the code).
   LOCK_TIMEOUT_MS: 15000,
   RESTORE_SNAPSHOT_MAX_BYTES: 4 * 1024 * 1024,
+  DEFECT_PICTURE_MAX_WORKSPACE_BYTES: 2 * 1024 * 1024,
   SAVE_ATTEMPT_ID_MAX_LENGTH: 80,
   MIRROR_REVISION_PROP: 'FFM_MIRROR_REVISION',
   MIRROR_REFRESHED_PROP: 'FFM_MIRROR_REFRESHED_AT',
@@ -139,6 +140,12 @@ const STATE_STORE_HEADERS = ['SliceKey', 'ChunkIndex', 'ChunkCount', 'UpdatedAt'
 // Written into row 1 of every derived mirror tab on each rebuild.
 const MIRROR_WARNING_TEXT = 'DERIVED VIEW — edits here are not saved back to the web app. Source of truth: _FFM_STATE_STORE. Refresh with the web app Sync button, or FFM NPI Ops → Refresh Mirror Tabs…';
 
+const DOC_PAGE_FILES = {
+  readme: 'DocReadme',
+  'user-guide': 'DocUserGuide',
+  sop: 'DocSop'
+};
+
 /**
  * Web App Entry Point
  */
@@ -161,6 +168,13 @@ function doGet(e) {
       '<a href="' + CONFIG.WEB_APP_URL + '" style="display:inline-block;padding:8px 14px;background:#0f172a;color:#fff;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">Reload FFM NPI Ops</a>' +
       '</div></body></html>'
     ).setTitle(CONFIG.APP_TITLE);
+  }
+
+  const docKey = e && e.parameter && typeof e.parameter.doc === 'string' ? e.parameter.doc : '';
+  if (docKey && Object.prototype.hasOwnProperty.call(DOC_PAGE_FILES, docKey)) {
+    return HtmlService.createHtmlOutputFromFile(DOC_PAGE_FILES[docKey])
+      .setTitle('FFM NPI Ops Documentation')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
   }
 
   const template = HtmlService.createTemplateFromFile('Index');
@@ -1749,6 +1763,7 @@ const SETTINGS_LABELS = {
   disabledFeatures: 'the feature visibility',
   showKpiCards: 'the KPI card visibility',
   disabledKpiCards: 'the individual KPI card visibility',
+  kpiCardOrder: 'the KPI card order',
   overviewLayout: 'the Program Overview layout',
   kpiTargets: 'the KPI targets'
 };
@@ -1766,6 +1781,7 @@ const SETTINGS_DEFAULTS = {
   disabledFeatures: {},
   showKpiCards: true,
   disabledKpiCards: [],
+  kpiCardOrder: ['fpy', 'fy', 'eff', 'mih', 'claims', 'saving'],
   overviewLayout: 'classic',
   kpiTargets: { fpy: 98, fy: 99.5, efficiency: 90, customerClaims: 5, annualSavingThb: 10000000, mihAchievement: 100 }
 };
@@ -2112,6 +2128,20 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
     );
   }
 
+  const defectPictureBytes = (Array.isArray(payload.masterDefectModes) ? payload.masterDefectModes : [])
+    .reduce(function(total, mode) {
+      const pictures = mode && Array.isArray(mode.pictures) ? mode.pictures : [];
+      return total + pictures.reduce(function(sum, picture) {
+        return sum + (typeof picture === 'string' ? picture.length : 0);
+      }, 0);
+    }, 0);
+  if (defectPictureBytes > CONFIG.DEFECT_PICTURE_MAX_WORKSPACE_BYTES) {
+    throw new Error(
+      'Save refused: defect pictures across all modes exceed the 2 MB workspace limit. ' +
+      'Remove some pictures before saving. No workspace change was saved.'
+    );
+  }
+
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
     throw new Error('Another user is currently saving to the Google Sheet. Please retry in a few seconds.');
@@ -2359,11 +2389,13 @@ function saveWorkspaceState(payloadJson, summary, expectedRevision, refreshMirro
     }
 
     // Mirror tabs are derived reports: rebuild them only on an explicit save.
-    try {
-      syncMirrorSheets_(ss, payload);
-      markMirrorsRefreshed_(nextRevision, nowIso);
-    } catch (err) {
-      console.error('Mirror refresh failed: ' + errorMessage_(err));
+    if (refreshMirrors) {
+      try {
+        syncMirrorSheets_(ss, payload);
+        markMirrorsRefreshed_(nextRevision, nowIso);
+      } catch (err) {
+        console.error('Mirror refresh failed: ' + errorMessage_(err));
+      }
     }
 
     // Append AuditLog entry. Sanitize the whole row against formula injection,

@@ -4092,7 +4092,7 @@ function AddDefectModeModal({ initialCode = '', initialStation = '', stations = 
                       type="button"
                       aria-label={tr('production.defectPicturesRemove', { number: index + 1 })}
                       onClick={() => setPictures((prev) => prev.filter((_, i) => i !== index))}
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] leading-none"
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[11px] leading-none"
                     >×</button>
                   </div>
                 ))}
@@ -4326,7 +4326,7 @@ function MasterDefectModesModal({ modes = [], records = [], stations = [], onClo
                       </>
                     ) : (
                       <>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-mono-tech shrink-0">{mode.code}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-mono shrink-0">{mode.code}</span>
                         <span className="flex-1 min-w-[140px] font-semibold text-slate-900 dark:text-slate-100">
                           <span>{mode.name}</span>
                           <span className="ml-2 text-[11px] font-normal text-slate-500 dark:text-slate-400">

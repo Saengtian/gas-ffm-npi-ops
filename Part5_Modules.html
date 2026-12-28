@@ -9586,7 +9586,13 @@ function SettingsView({
   const showKpiCards = !settings || settings.showKpiCards !== false;
   const disabledKpiCards = (settings && Array.isArray(settings.disabledKpiCards)) ? settings.disabledKpiCards : [];
   const kpiTargets = normalizeKpiTargets(settings && settings.kpiTargets);
+  const kpiCardOrder = normalizeKpiCardOrder(settings && settings.kpiCardOrder);
+  const orderedKpiCards = kpiCardOrder
+    .map((id) => APP_KPI_CARDS.find((card) => card.id === id))
+    .filter(Boolean);
   const [targetDrafts, setTargetDrafts] = useState(() => kpiTargetDrafts(kpiTargets));
+  const [draggedKpiCardId, setDraggedKpiCardId] = useState(null);
+  const [dragOverKpiCardId, setDragOverKpiCardId] = useState(null);
   useEffect(() => {
     setTargetDrafts(kpiTargetDrafts(kpiTargets));
   }, [settings]);
@@ -9622,6 +9628,20 @@ function SettingsView({
       ? disabledKpiCards.filter((id) => id !== cardId)
       : [...disabledKpiCards, cardId];
     onChange({ disabledKpiCards: next });
+  };
+  const moveKpiCard = (fromId, toId) => {
+    if (!canEdit || !fromId || !toId || fromId === toId) return;
+    const next = [...kpiCardOrder];
+    const fromIndex = next.indexOf(fromId);
+    const toIndex = next.indexOf(toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+    next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, fromId);
+    onChange({ kpiCardOrder: next });
+  };
+  const endKpiCardDrag = () => {
+    setDraggedKpiCardId(null);
+    setDragOverKpiCardId(null);
   };
   const commitKpiTarget = (cardId) => {
     const field = KPI_CARD_TARGETS[cardId];
@@ -9955,37 +9975,86 @@ function SettingsView({
             {showKpiCards ? t('settings.enabled') : t('settings.disabled')}
           </button>
         </div>
-        <div
-          className="flex flex-wrap gap-2 px-4 pb-3"
-          role="group"
-          aria-label={t('settings.kpiCardsTitle')}
-        >
-          {APP_KPI_CARDS.map((card) => {
-            const label = t(card.labelKey, { fy: currentFiscalYear() });
-            const cardOn = showKpiCards && !disabledKpiCards.includes(card.id);
-            const cardLocked = showKpiCards && cardOn && enabledKpiCardCount <= 1;
-            return (
-              <button
-                key={card.id}
-                type="button"
-                role="switch"
-                aria-checked={cardOn}
-                aria-label={`${label} — ${cardOn ? t('settings.enabled') : t('settings.disabled')}`}
-                disabled={!canEdit || !showKpiCards || cardLocked}
-                onClick={() => toggleKpiCard(card.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  cardOn
-                    ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200'
-                    : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
-                }`}
-              >
-                <span>{label}</span>
-                <span className="font-normal">
-                  {cardOn ? t('settings.enabled') : t('settings.disabled')}
-                </span>
-              </button>
-            );
-          })}
+        <div className="px-4 pb-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {t('settings.kpiCardsOrderLabel')}
+          </div>
+          <ul className="mt-2 space-y-1.5" aria-label={t('settings.kpiCardsOrderLabel')}>
+            {orderedKpiCards.map((card, index) => {
+              const label = t(card.labelKey, { fy: currentFiscalYear() });
+              const cardOn = showKpiCards && !disabledKpiCards.includes(card.id);
+              const cardLocked = showKpiCards && cardOn && enabledKpiCardCount <= 1;
+              const dragging = draggedKpiCardId === card.id;
+              const dropTarget = dragOverKpiCardId === card.id && draggedKpiCardId !== card.id;
+              return (
+                <li
+                  key={card.id}
+                  data-kpi-card-id={card.id}
+                  draggable={canEdit}
+                  onDragStart={(event) => {
+                    if (!canEdit) return;
+                    setDraggedKpiCardId(card.id);
+                    if (event.dataTransfer) {
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', card.id);
+                    }
+                  }}
+                  onDragOver={(event) => {
+                    if (!canEdit || !draggedKpiCardId) return;
+                    event.preventDefault();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                    if (dragOverKpiCardId !== card.id) setDragOverKpiCardId(card.id);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const fromId =
+                      draggedKpiCardId ||
+                      (event.dataTransfer ? event.dataTransfer.getData('text/plain') : '');
+                    moveKpiCard(fromId, card.id);
+                    endKpiCardDrag();
+                  }}
+                  onDragEnd={endKpiCardDrag}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                    dropTarget
+                      ? 'border-blue-400 bg-blue-50/70 dark:border-blue-600 dark:bg-blue-950/40'
+                      : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'
+                  } ${dragging ? 'opacity-50' : ''} ${
+                    canEdit ? 'cursor-grab active:cursor-grabbing' : ''
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <GripVertical
+                      className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                      aria-hidden="true"
+                    />
+                    <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                      {index + 1}
+                    </span>
+                    <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      {label}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={cardOn}
+                    aria-label={`${label} — ${cardOn ? t('settings.enabled') : t('settings.disabled')}`}
+                    disabled={!canEdit || !showKpiCards || cardLocked}
+                    onClick={() => toggleKpiCard(card.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      cardOn
+                        ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200'
+                        : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                    }`}
+                  >
+                    <span className="font-normal">
+                      {cardOn ? t('settings.enabled') : t('settings.disabled')}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
         <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">

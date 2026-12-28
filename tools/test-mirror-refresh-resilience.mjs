@@ -270,7 +270,7 @@ function save(options) {
     payload,
     'test save',
     undefined,
-    true,
+    options.refreshMirrors !== false,
     undefined
   );
 
@@ -279,6 +279,7 @@ function save(options) {
     stateWrites: stateSheet.writes,
     auditRows: auditSheet.calls.length,
     mirrorStamps: mirrorStamps,
+    mirrorSyncs: mirrorCalls.filter(function(call) { return call.kind === 'sync'; }).length,
     ledgerExpectationCalls: ledgerExpectationCalls
   };
 }
@@ -292,6 +293,14 @@ assert.equal(mirrorFailure.auditRows, 1, 'mirror failure: the AuditLog row is st
 assert.equal(mirrorFailure.mirrorStamps, 0, 'mirror failure: freshness is not stamped for a failed rebuild');
 assert.equal(mirrorFailure.ledgerExpectationCalls, 1, 'mirror failure: the count update still runs after the commit');
 assert.deepEqual(mirrorFailure.result.warnings, [], 'mirror failure: no warnings');
+
+// Autosave does not rebuild mirror tabs.
+const autosave = save({ refreshMirrors: false });
+assert.equal(autosave.result.ok, true, 'autosave: save still ok');
+assert.equal(autosave.stateWrites, 1, 'autosave: the state write still happened');
+assert.equal(autosave.mirrorSyncs, 0, 'autosave: mirror tabs are not rebuilt');
+assert.equal(autosave.mirrorStamps, 0, 'autosave: mirror freshness is not stamped');
+assert.deepEqual(autosave.result.warnings, [], 'autosave: no warnings');
 
 // Audit append throws after the store commits.
 const auditFailure = save({ auditThrows: true });

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en" data-doc="sop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Standard Operating Procedure · FFM NPI Ops Documentation</title>
+<meta name="description" content="Who does what, the step-by-step procedure for every part of the app, and how to recover when something goes wrong. Screen labels are given in English, as the app displays them.">
+<link rel="stylesheet" href="../docs/assets/docs.css">
+<script>
+(function () {
+  try {
+    var saved = localStorage.getItem('ffm-theme');
+    var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.classList.add('dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip-link" href="#doc-content">Skip to content</a>
+<div class="reading-progress" aria-hidden="true"><span id="reading-progress-fill"></span></div>
+<header class="topbar">
+  <a class="brand" href="../README.html">
+    <span class="brand-mark" aria-hidden="true">FF</span>
+    <span class="brand-text"><strong>FFM NPI Ops</strong><small>Documentation</small></span>
+  </a>
+  <nav class="doc-tabs" aria-label="Documents"><a class="doc-tab" href="../README.html">README</a><a class="doc-tab" href="../USER_GUIDE.html">User guide</a><a class="doc-tab is-active" href="SOP.html" aria-current="page">SOP</a></nav>
+  <div class="topbar-actions">
+    <label class="doc-search">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+      <input id="doc-search" type="search" autocomplete="off" placeholder="Search this document…" aria-label="Search this document…">
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch light or dark theme" title="Switch light or dark theme">
+      <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+    </button>
+    <button type="button" class="icon-btn" id="print-doc" aria-label="Print this document" title="Print this document">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7" rx="1"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>
+    </button>
+    <button type="button" class="icon-btn menu-btn" id="toc-toggle" aria-controls="toc" aria-expanded="false" aria-label="Contents" title="Contents">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="toc">
+    <div class="sidebar-head"><span>On this page</span><span class="toc-count">19</span></div>
+    <nav class="toc" aria-label="On this page">
+      <a class="toc-link toc-level-2" href="#1-scope-and-principles">1. Scope and principles</a>
+<a class="toc-link toc-level-2" href="#2-roles-and-responsibilities">2. Roles and responsibilities</a>
+<a class="toc-link toc-level-2" href="#3-daily-start-of-shift-procedure">3. Daily start-of-shift procedure</a>
+<a class="toc-link toc-level-2" href="#4-program-setup-and-product-master">4. Program setup and product master</a>
+<a class="toc-link toc-level-2" href="#5-build-matrix-and-timeline">5. Build matrix and timeline</a>
+<a class="toc-link toc-level-2" href="#6-tasks-and-ail">6. Tasks and AIL</a>
+<a class="toc-link toc-level-2" href="#7-gate-sign-off-procedure">7. Gate sign-off procedure</a>
+<a class="toc-link toc-level-2" href="#8-master-specification-procedure">8. Master specification procedure</a>
+<a class="toc-link toc-level-3" href="#81-add-or-edit-a-specification">8.1 Add or edit a specification</a>
+<a class="toc-link toc-level-3" href="#82-import-a-specification-file">8.2 Import a specification file</a>
+<a class="toc-link toc-level-3" href="#83-revision-rules">8.3 Revision rules</a>
+<a class="toc-link toc-level-2" href="#9-cpk-data-upload-procedure">9. Cpk data upload procedure</a>
+<a class="toc-link toc-level-2" href="#10-production-record-procedure">10. Production record procedure</a>
+<a class="toc-link toc-level-3" href="#101-master-processes">10.1 Master processes</a>
+<a class="toc-link toc-level-3" href="#102-log-or-edit-a-record">10.2 Log or edit a record</a>
+<a class="toc-link toc-level-2" href="#11-cost-saving-procedure">11. Cost-saving procedure</a>
+<a class="toc-link toc-level-2" href="#12-quality-faca-procedure">12. Quality FACA procedure</a>
+<a class="toc-link toc-level-2" href="#13-data-quality-procedure">13. Data quality procedure</a>
+<a class="toc-link toc-level-2" href="#14-reports-procedure">14. Reports procedure</a>
+<a class="toc-link toc-level-2" href="#15-team-and-workload-procedure">15. Team and workload procedure</a>
+<a class="toc-link toc-level-2" href="#16-backup-restore-and-history">16. Backup, restore and history</a>
+<a class="toc-link toc-level-3" href="#161-routine">16.1 Routine</a>
+<a class="toc-link toc-level-3" href="#162-manual-backup">16.2 Manual backup</a>
+<a class="toc-link toc-level-3" href="#163-restore-procedure">16.3 Restore procedure</a>
+<a class="toc-link toc-level-3" href="#164-history">16.4 History</a>
+<a class="toc-link toc-level-2" href="#17-save-conflicts-and-reload">17. Save conflicts and reload</a>
+<a class="toc-link toc-level-2" href="#18-troubleshooting">18. Troubleshooting</a>
+<a class="toc-link toc-level-2" href="#19-glossary">19. Glossary</a>
+    </nav>
+    <p class="toc-empty-msg" id="toc-empty" hidden>No matching headings</p>
+    <div class="sidebar-foot">
+      <a href="../docs/SOP.md">Markdown source · docs/SOP.md</a>
+      <span>Generated 28 Dec 2026</span>
+    </div>
+  </aside>
+  <main class="main" id="doc-content">
+    <article class="doc">
+      <header class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">SOP · ROLE-BASED PROCEDURES</p>
+    <h1>Standard Operating Procedure</h1>
+    <p class="hero-lead">Who does what, the step-by-step procedure for every part of the app, and how to recover when something goes wrong. Screen labels are given in English, as the app displays them.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#vdo-training"><span aria-hidden="true">▶</span> Play VDO training</a>
+      <a class="btn btn-ghost" href="../README.html">Open README</a>
+    </div>
+    <ul class="hero-badges" aria-label="Summary"><li>English</li><li>Role-based</li><li>Recovery-ready</li><li>19 sections</li></ul>
+  </div>
+  <div class="hero-visual" aria-hidden="true">
+    <div class="mock-window">
+      <div class="mock-bar"><span></span><span></span><span></span><em>FFM NPI Ops</em></div>
+      <div class="mock-body">
+        <div class="mock-nav"><i></i><i></i><i></i><i class="active"></i><i></i><i></i></div>
+        <div class="mock-main">
+          <div class="mock-head"><b>KPI Results Summary</b><span>FY2026</span></div>
+          <div class="mock-kpis">
+            <div class="mock-kpi"><small>FPY</small><strong>98.4%</strong><span class="ok">On target</span></div>
+            <div class="mock-kpi"><small>FY</small><strong>99.2%</strong><span class="warn">Watch</span></div>
+            <div class="mock-kpi"><small>Efficiency</small><strong>92.1%</strong><span class="ok">On target</span></div>
+          </div>
+          <div class="mock-chart"><span style="height:35%"></span><span style="height:58%"></span><span style="height:46%"></span><span style="height:76%"></span><span style="height:68%"></span><span style="height:88%"></span><span style="height:80%"></span></div>
+          <div class="mock-gates"><i>G1</i><i>G2</i><i>G3</i><i class="on">G4</i><i>G5</i><i>G6</i><i>G7</i><i>G8</i><i>G9</i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+      <section class="vdo-panel" id="vdo-training" aria-labelledby="vdo-title">
+  <div class="vdo-intro">
+    <div>
+      <p class="eyebrow"><span class="rec-dot" aria-hidden="true"></span>VDO TRAINING</p>
+      <h2 id="vdo-title">Follow the SOP step by step</h2>
+      <p class="vdo-lead">Five short chapters walk through the daily start of shift, gate sign-off, Cpk data rules, reporting and recovery. Pick a chapter to play its screen recording.</p>
+    </div>
+    <div class="vdo-meta">
+      <span class="vdo-pill">▶ 5 chapters</span>
+      <span class="vdo-pill">0:49</span>
+      <span class="vdo-pill">Screen recordings</span>
+    </div>
+  </div>
+  <div class="vdo-card has-video" data-vdo>
+    <div class="vdo-video-wrap">
+      <video class="vdo-real-video" id="vdo-video" controls playsinline preload="metadata" width="1280" height="720" aria-label="Daily start of shift · Screen recordings">
+        <source src="assets/videos/training-daily-actions.mp4" type="video/mp4">
+        <p>If a video cannot play, read the transcript below.</p>
+      </video>
+    </div>
+    <div class="vdo-controls">
+      <button type="button" class="vdo-btn" data-vdo-prev aria-label="Previous chapter" title="Previous chapter" disabled>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16Z"/><path d="M5 19V5"/></svg>
+      </button>
+      <button type="button" class="vdo-btn" data-vdo-next aria-label="Next chapter" title="Next chapter">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/></svg>
+      </button>
+      <div class="vdo-now">
+        <span class="vdo-step" data-vdo-step>01 / 05</span>
+        <strong data-vdo-title>Daily start of shift</strong>
+        <span data-vdo-caption>Check Settings → Signed in as if you are unsure which account is active.</span>
+      </div>
+    </div>
+    <div class="vdo-chapter-list" role="tablist" aria-label="Training chapters"><button type="button" class="vdo-chapter" role="tab" aria-selected="true" data-vdo-chapter="0" data-video-src="assets/videos/training-daily-actions.mp4" data-vdo-title="Daily start of shift" data-vdo-caption="Check Settings → Signed in as if you are unsure which account is active."><span class="vdo-chapter-num">01</span><span class="vdo-chapter-title">Daily start of shift</span><span class="vdo-chapter-dur">0:08</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="1" data-video-src="assets/videos/training-gate-signoff.mp4" data-vdo-title="Gate sign-off procedure" data-vdo-caption="A Rejected or open Conditional decision blocks the lock."><span class="vdo-chapter-num">02</span><span class="vdo-chapter-title">Gate sign-off procedure</span><span class="vdo-chapter-dur">0:08</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="2" data-video-src="assets/videos/training-cpk-specs.mp4" data-vdo-title="Master specs and Cpk data" data-vdo-caption="Import a spec file with Merge or Replace all; measured Cpk records are never deleted."><span class="vdo-chapter-num">03</span><span class="vdo-chapter-title">Master specs and Cpk data</span><span class="vdo-chapter-dur">0:08</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="3" data-video-src="assets/videos/training-production-quality.mp4" data-vdo-title="Production and quality records" data-vdo-caption="Fix data at the source, then confirm the item clears in Data Quality and My Actions."><span class="vdo-chapter-num">04</span><span class="vdo-chapter-title">Production and quality records</span><span class="vdo-chapter-dur">0:11</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="4" data-video-src="assets/videos/training-reports-recovery.mp4" data-vdo-title="Reports, backup and recovery" data-vdo-caption="State history keeps five prior revisions; restoring writes a new revision."><span class="vdo-chapter-num">05</span><span class="vdo-chapter-title">Reports, backup and recovery</span><span class="vdo-chapter-dur">0:14</span></button></div>
+  </div>
+  <p class="vdo-fallback-note">If a video cannot play, read the transcript below.</p>
+  <details class="vdo-transcript" id="vdo-transcript">
+    <summary>Transcript fallback and chapter notes</summary>
+    <ol class="transcript-list"><li><div class="transcript-head"><strong>01 · Daily start of shift</strong><span>0:08</span></div><p>Sign in as yourself, set the scope bar, open My Actions and clear Blocked gate, Owed signature, Overdue task, Stale case and Data gap in that order.</p><p class="transcript-caption">Check Settings → Signed in as if you are unsure which account is active.</p></li><li><div class="transcript-head"><strong>02 · Gate sign-off procedure</strong><span>0:08</span></div><p>Select program, gate and line. Tick exit criteria, link tasks, attach Drive evidence and record each approver decision. Lock only when every role has signed.</p><p class="transcript-caption">A Rejected or open Conditional decision blocks the lock.</p></li><li><div class="transcript-head"><strong>03 · Master specs and Cpk data</strong><span>0:08</span></div><p>A measurement uses the latest spec effective on its date and freezes those limits. Provisional limits are shown but excluded from the Cpk ≥ 1.33 share.</p><p class="transcript-caption">Import a spec file with Merge or Replace all; measured Cpk records are never deleted.</p></li><li><div class="transcript-head"><strong>04 · Production and quality records</strong><span>0:11</span></div><p>Log each process with input, planned hours, defect rows and downtime. Defect modes auto-register in Internal FACA and stay separate from customer claims.</p><p class="transcript-caption">Fix data at the source, then confirm the item clears in Data Quality and My Actions.</p></li><li><div class="transcript-head"><strong>05 · Reports, backup and recovery</strong><span>0:14</span></div><p>Build the FY YTD report in Reports &amp; Snapshots, take a manual backup before a restore, and verify the new Sheet revision after recovery.</p><p class="transcript-caption">State history keeps five prior revisions; restoring writes a new revision.</p></li></ol>
+  </details>
+</section>
+      <p class="search-empty" id="search-empty" role="status" hidden></p>
+      <div class="doc-body">
+<p>This SOP is the step-by-step companion to <a href="../README.html"><code>README.md</code></a>. It covers who does what, the procedures for each part of the app, and how to recover when something goes wrong. Screen labels are given in English, as the app displays them.</p>
+<ul><li>Product overview, structure and glossary: <a href="../README.html"><code>README.md</code></a></li><li>Live deployment and update rule: <a href="deployment.md"><code>deployment.md</code></a></li><li>Thai reference guide: <a href="../USER_GUIDE.html"><code>USER_GUIDE.md</code></a></li></ul>
+<section class="doc-section" data-section="1-scope-and-principles">
+<h2 id="1-scope-and-principles">1. Scope and principles</h2>
+<ol><li><strong>One source of truth.</strong> Programs, tasks, production, gates, cost and feedback all live in the same state; fix data at its source, not in a mirror tab.</li><li><strong>Identity is evidence.</strong> Saves and gate decisions are attributed to the signed-in <code>@minebea.co.th</code> account. Never sign or save on someone else's behalf.</li><li><strong>History is append-only.</strong> Audit and sign-off records are evidence; they are not edited or deleted.</li><li><strong>Ownership gates change.</strong> Model owners control programs, products and the roster; approvers control their own signatures.</li><li><strong>Recovery is planned.</strong> Revisions, state history and daily backups exist; use them deliberately.</li></ol>
+</section>
+<section class="doc-section" data-section="2-roles-and-responsibilities">
+<h2 id="2-roles-and-responsibilities">2. Roles and responsibilities</h2>
+<div class="table-scroll"><table><thead><tr><th>Role</th><th>Can do</th></tr></thead><tbody><tr><td><strong>Spreadsheet owner</strong></td><td>All settings, roster, products, programs; install/repair daily backup; protect managed tabs.</td></tr><tr><td><strong>NPI engineer (model owner)</strong></td><td>Maintain programs, build matrix, tasks and timeline for their models; attach gate evidence.</td></tr><tr><td><strong>Approver</strong></td><td>Record their own gate decision (Approved / Conditional / Rejected) with a remark.</td></tr><tr><td><strong>Production / quality staff</strong></td><td>Log production records, upload Cpk data, maintain master specs.</td></tr><tr><td><strong>Manager</strong></td><td>Read overview and reports; follow escalations.</td></tr></tbody></table></div>
+<p>A user needs a roster entry whose email matches their Google account, plus model ownership (via the roster or Product Master PL/PE), before they can change a program or product. The spreadsheet must be shared with them as <strong>Editor</strong>.</p>
+</section>
+<section class="doc-section" data-section="3-daily-start-of-shift-procedure">
+<h2 id="3-daily-start-of-shift-procedure">3. Daily start-of-shift procedure</h2>
+<ol><li>Open the Web app and confirm you are signed in as yourself (<strong>Settings → Signed in as</strong>).</li><li>Set the <strong>scope bar</strong> to the portfolio / model / phase you own.</li><li>Open <strong>My Actions</strong> and choose your owner.</li><li>Clear, in order: <strong>Blocked gate</strong> → <strong>Owed signature</strong> → <strong>Overdue task</strong> → <strong>Stale case</strong> → <strong>Data gap</strong>.</li><li>Use each action's link to open its source view and fix it there.</li><li>Return to <strong>My Actions</strong> to confirm the item is gone.</li></ol>
+</section>
+<section class="doc-section" data-section="4-program-setup-and-product-master">
+<h2 id="4-program-setup-and-product-master">4. Program setup and product master</h2>
+<ol><li>Open <strong>Program Setup &amp; Products</strong>. This page lists products only.</li><li>Use <code>Board</code> (default) or <code>Table</code> to switch the product view. The search box filters both views.</li><li>Press <code>Add Product</code> to register a new product with its family and PL/PE. Add Product has no Initialize Program form.</li><li>Use the edit (pencil) button to open <code>Edit Product</code>. For a saved product, the form includes an <strong>Initialize Program</strong> section at the bottom.</li><li>Check <code>Model Code *</code>, <code>Build Phase</code>, <code>Product Family</code>, <code>Fan Side</code>, <code>MO (SPP Range)</code>, <code>Customer / FATP</code>, <code>Program Leader</code>, <code>Lead Engineer</code>. Model and family start from the product.</li><li>Press <strong>Initialize Program</strong>. The modal closes when the program is created.</li><li>Open <strong>Build Plan &amp; Status</strong> and add the needed <strong>Config / Side</strong> rows.</li></ol>
+</section>
+<section class="doc-section" data-section="5-build-matrix-and-timeline">
+<h2 id="5-build-matrix-and-timeline">5. Build matrix and timeline</h2>
+<ol><li><strong>Build Plan &amp; Status</strong> — edit or add Config/Side rows, APN/Rev, 7E code, vendor split/DOE, shipment and FATP MIH quantities.</li><li><strong>Build Timeline</strong> — drag a bar to move a step, or drag its edge to resize (Esc cancels; conflicting ranges are refused).</li><li>Use <strong>Edit Build Timeline · …</strong> for exact dates, <code>Side Sequence</code> for build order, and <code>Expand all</code> / <code>Collapse all</code> to navigate.</li><li>Click a bar or milestone to open the gate dossier.</li></ol>
+</section>
+<section class="doc-section" data-section="6-tasks-and-ail">
+<h2 id="6-tasks-and-ail">6. Tasks and AIL</h2>
+<ol><li>Open <strong>Tasks &amp; AIL</strong>; use <code>List</code> or <code>Kanban</code>.</li><li><code>Add Task</code> for a new task, <code>Open AIL</code> for the action-item list.</li><li>Set <code>Category (AIL)</code>, status (<code>To Do</code>, <code>In Progress</code>, <code>Blocked</code>, <code>Done</code>) and the <code>Linked NPI Gate</code>.</li><li>Record progress in <strong>Engineering Activity Log</strong>; use <strong>Post</strong> for notes.</li><li>In Kanban, change status from the card dropdown.</li></ol>
+</section>
+<section class="doc-section" data-section="7-gate-sign-off-procedure">
+<h2 id="7-gate-sign-off-procedure">7. Gate sign-off procedure</h2>
+<ol><li>Open <strong>Gate Sign-Off</strong> and select the program and gate (G1–G9).</li><li>Choose the line: <code>All</code>, <code>RHS</code>, <code>LHS</code>, or a specific config.</li><li>Tick each <strong>Gate Exit Criteria</strong> and link the open tasks that satisfy it.</li><li>Attach evidence: <strong>Add Drive link</strong> → paste the link → <strong>Attach link</strong>.</li><li>Each approver records their own decision: choose <code>Approved</code>, <code>Conditional</code> or <code>Rejected</code>, add a remark, then <strong>Record Sign-Off (n)</strong>.</li><li>When every required role has signed, press <strong>Approve &amp; Lock</strong>.</li><li>Open <strong>Sign-off Ledger</strong> and confirm the decisions appear and reconciliation shows no gaps.</li></ol>
+<p>Rules:</p>
+<ul><li>The signer's name comes from the Google session; you cannot edit or delete another person's signature.</li><li>A <code>Rejected</code> or outstanding <code>Conditional</code> blocks the lock.</li><li>The ledger is the audit record; if reconciliation reports a missing decision, raise it before proceeding.</li></ul>
+</section>
+<section class="doc-section" data-section="8-master-specification-procedure">
+<h2 id="8-master-specification-procedure">8. Master specification procedure</h2>
+<h3 id="81-add-or-edit-a-specification">8.1 Add or edit a specification</h3>
+<ol><li><strong>Cpk &amp; Master Specs → Master Specifications (N)</strong>.</li><li><code>Add Spec</code> (or <code>Edit</code> on a row) and fill: <code>Param Code *</code>, <code>Parameter Name *</code>, <code>Model</code>, <code>Station / Process</code>, <code>Unit</code>, <code>Spec Type</code>, <code>LSL</code>, <code>Nominal</code>, <code>USL</code>, <code>Limits effective from *</code>, <code>Limit revisions (N)</code>, <code>Limits confirmed — count capability</code>, <code>CTQ Parameter</code>, <code>Target Cpk</code> (default 1.33), <code>Metrology / Gage</code>, <code>Control Plan Doc</code>, <code>Limit owner</code>, <code>Confirm by</code>.</li><li>Save with <code>Save Master Spec</code> / <code>Update Spec</code>.</li></ol>
+<h3 id="82-import-a-specification-file">8.2 Import a specification file</h3>
+<ol><li>In the Master Specifications tab, press <strong>Import CSV / Excel</strong>.</li><li>Choose <code>.csv</code>, <code>.tsv</code>, <code>.txt</code>, <code>.xlsx</code> or <code>.xls</code>.</li><li>Review the preview counts (added / updated / unchanged / rejected).</li><li>Choose <strong>Merge</strong> (add or update) or <strong>Replace all</strong> (removes only the specs of models present in the file). Cpk records already measured are never deleted.</li><li>Confirm.</li></ol>
+<h3 id="83-revision-rules">8.3 Revision rules</h3>
+<ul><li>A measurement uses the latest spec whose <strong>effective date ≤ measurement date</strong>.</li><li>A saved record <strong>freezes</strong> the limits it used.</li><li>A later spec edit that conflicts with an already-frozen record is rejected.</li><li>Editing metadata only does not create a new limit revision.</li><li>Two conflicting entries for the same day are rejected.</li><li><strong>Provisional limits</strong> are shown but excluded from the <code>Cpk ≥ 1.33</code> share and family rollups until released limits are confirmed.</li></ul>
+</section>
+<section class="doc-section" data-section="9-cpk-data-upload-procedure">
+<h2 id="9-cpk-data-upload-procedure">9. Cpk data upload procedure</h2>
+<ol><li><strong>Cpk &amp; Master Specs</strong> → <code>Upload Excel / CSV</code>.</li><li>Choose the file, then <code>Merge / Upsert</code> (matches Model × Phase × Side × SpecId) or <code>Replace Model × Phase</code>.</li><li>Read <strong>Pipeline Notices</strong> and <strong>Unmapped Numeric Columns Detected</strong>.</li><li>For unmapped columns, tick the ones to turn into specs, adjust code/limits/ unit, then <strong>Generate &amp; Match Selected Specs</strong> (created as provisional, target 1.33, effective today).</li><li>Review the parsed record preview (mean, σ, PPM, identified Cpk).</li><li>Press <strong>Update Cpk Dashboard (N Matched)</strong>.</li></ol>
+<p>Notes:</p>
+<ul><li><strong>Raw files</strong> are grouped by Model × Phase × Side × Config and mean/SD are computed. Rows without a date use today.</li><li><strong>Summary files</strong> need ParamCode + Mean + StdDev but show <code>needs_raw_data</code> for capability identification until raw readings exist.</li><li>Records with <code>insufficient_data</code> (raw &lt; 30) or <code>no_fit</code> are shown with the reason and excluded from capability buckets.</li></ul>
+</section>
+<section class="doc-section" data-section="10-production-record-procedure">
+<h2 id="10-production-record-procedure">10. Production record procedure</h2>
+<h3 id="101-master-processes">10.1 Master processes</h3>
+<ol><li><strong>Production Records</strong> → <code>Master processes</code>.</li><li>Type a process name in <code>Process name</code> and press <code>Add</code>.</li><li>Press the pencil icon to rename a process, then <code>Save</code> or <code>Cancel</code>. A rename also updates the process name in existing records and in master specs that use the old name.</li><li>Press the trash icon to delete an unused process. You cannot delete a process used in a production record or a master spec, or the last process.</li><li>Blank names and duplicate names are refused.</li><li>Master process order sets the tab order in the record form, the station list, and the filters.</li></ol>
+<h3 id="102-log-or-edit-a-record">10.2 Log or edit a record</h3>
+<ol><li><strong>Production Records</strong> → <code>Log Record</code> (or <code>Edit</code> on a row).</li><li>Fill the header: <code>Product *</code>, <code>Family</code>, <code>Phase</code>, <code>Date</code>, <code>Config</code>, <code>Side</code>.</li><li>The form shows one tab for each process, in master process order. Click a tab to edit that process: <code>Station / Process</code>, <code>Input Qty</code>, <code>Planned Time (hr)</code>, defect rows (<code>Defect Mode</code>, <code>Fallout</code>, <code>Salvage</code>), and downtime events (category, reason, minutes).</li><li>Watch the live FPY / FY / UPH / efficiency preview for the active tab. A red dot marks a tab with an error.</li><li>Use <code>Add process</code> to add a process to this record. Use the trash button in a tab to remove it (at least one process stays).</li><li>If the input quantity does not match the previous process output, a warning shows with a button to fill the expected quantity.</li><li>Save.</li></ol>
+<p>Validation: missing or future date, non-positive input or planned hours, impossible quantities, and duplicate date-model-config-side-station rows are refused. Negative downtime is clamped to 0.</p>
+</section>
+<section class="doc-section" data-section="11-cost-saving-procedure">
+<h2 id="11-cost-saving-procedure">11. Cost-saving procedure</h2>
+<ol><li><strong>Projects &amp; Cost Saving</strong> → <code>New Initiative</code> (or <code>Import CSV / Excel</code>).</li></ol>
+</section>
+<section class="doc-section" data-section="12-quality-faca-procedure">
+<h2 id="12-quality-faca-procedure">12. Quality FACA procedure</h2>
+<p>Customer feedback (unchanged):</p>
+<ol><li><strong>Quality FACA → Customer feedback</strong> → <code>Log Feedback</code>.</li><li>Fill <code>Location</code>, <code>Model</code>, <code>Issue Item</code> and the case type (FA / FB / Claim).</li><li>Update the <strong>8D Progress</strong> milestones by clicking them.</li><li>Save with <code>Log Feedback</code> / <code>Update Case</code>.</li><li>Close the case only when all 8D milestones are complete.</li></ol>
+<p>Internal FACA (in-plant failures):</p>
+<ol><li>Saving a production record auto-creates an internal case for each new defect mode (per model + mode). A later run with the same model + mode appends to the open case; only after the case is Closed does a new occurrence open a recurrence case linked to the old one.</li><li><strong>Quality FACA → Internal FACA</strong>: open the case and fill containment, root cause, corrective action, responsibility, due date, and the Google Drive evidence link. Search and filter by status, risk or model; export CSV for the QA meeting pack.</li><li>Move status <code>Open</code> → <code>In Progress</code> → <code>Pending Verification</code> → <code>Closed</code>. A case closes only when the effectiveness check passes; reopening clears the closed date.</li><li>Use <code>Blocked</code> when the action cannot proceed; blocked cases stay in the nav badge until resolved.</li><li>You can also start a case manually with <code>+ FACA</code> on a production defect row or the KPI deep dive; if an open case for that model + failure already exists, it opens instead of duplicating.</li><li>Internal FACA cases are tracked separately: they never count in customer claim ceilings or customer KPIs.</li></ol>
+</section>
+<section class="doc-section" data-section="13-data-quality-procedure">
+<h2 id="13-data-quality-procedure">13. Data quality procedure</h2>
+<ol><li>Open <strong>Data Quality</strong> and filter by <code>Blocker</code>, <code>Inconsistent</code>, <code>Missing</code> or <code>Stale</code>.</li><li>Read severity, area and detail.</li><li>Press <code>Open {areaLabel}</code> (or <code>Fix data</code>) to jump to the owning view.</li><li>Fix at the source, then return and confirm the item clears.</li></ol>
+</section>
+<section class="doc-section" data-section="14-reports-procedure">
+<h2 id="14-reports-procedure">14. Reports procedure</h2>
+<ol><li><strong>Reports &amp; Snapshots</strong> → <code>Report setup</code>.</li><li>Pick <code>From</code> / <code>To</code> or a preset (TODAY, WTD, MTD, YTD, FY YTD, FY, Last 90 days, Last 12 months). The fiscal year starts 1 April.</li><li>Review KPI tiles against targets: FPY 98%, Final Yield 99.5%, Line Efficiency 90%, Customer Claims 5, Annual Cost Saving 10M THB, Shipment to MIH 100%.</li><li>Read <strong>Snapshot visualization &amp; analysis</strong> and <strong>Executive summary</strong>.</li><li><code>Export report (3 pages)</code> downloads <code>FFM-KPI-Report_&lt;from&gt;_to_&lt;to&gt;.html</code>. Reports have no CSV export; CSV lives on Cpk, Cost and Feedback.</li></ol>
+</section>
+<section class="doc-section" data-section="15-team-and-workload-procedure">
+<h2 id="15-team-and-workload-procedure">15. Team and workload procedure</h2>
+<ul><li><strong>Spreadsheet owner only:</strong> <code>Add addresses</code> — enter one <code>Name, email</code> per line, then <code>Apply addresses</code>.</li><li>Assign unowned work from <strong>Unassigned work</strong> via <code>Assign to…</code>.</li><li>Click <strong>Open tasks</strong> or <strong>Signatures owed</strong> to see the detail behind a number.</li><li>Workload = open tasks + owed gate signatures.</li></ul>
+</section>
+<section class="doc-section" data-section="16-backup-restore-and-history">
+<h2 id="16-backup-restore-and-history">16. Backup, restore and history</h2>
+<h3 id="161-routine">16.1 Routine</h3>
+<ul><li>Daily backup runs at <strong>01:30</strong> into Drive folder <em>FFM NPI Ops State Backups</em> (30 daily files + 10 pre-restore snapshots).</li><li>The Spreadsheet's <strong>FFM NPI Ops</strong> menu has <code>Daily State Backup</code> → <code>Install / repair the daily trigger</code>, <code>Back up now</code>, <code>Backup status</code>.</li></ul>
+<h3 id="162-manual-backup">16.2 Manual backup</h3>
+<p><strong>Backup / Copy / Restore</strong> in the sidebar downloads <code>FFM_NPI_Ops_Backup_&lt;date&gt;.json</code>, copies a revision-tagged JSON, or restores from a file. A snapshot is written to Drive before every restore.</p>
+<h3 id="163-restore-procedure">16.3 Restore procedure</h3>
+<ol><li>Take a manual backup first.</li><li>Choose the backup file and confirm.</li><li>Verify the data in <strong>Program Overview</strong> and <strong>Settings → Sheet revision</strong>.</li><li>Announce the restore and the revision number to the team.</li></ol>
+<h3 id="164-history">16.4 History</h3>
+<p><strong>State history</strong> keeps five prior revisions. Select one to preview; restore writes a new revision and keeps the old ones.</p>
+</section>
+<section class="doc-section" data-section="17-save-conflicts-and-reload">
+<h2 id="17-save-conflicts-and-reload">17. Save conflicts and reload</h2>
+<ul><li>Autosave runs about 2.5 seconds after you stop editing.</li><li>If another user saved first, the save is refused and a message names the newer revision and who saved it. Nothing is overwritten.</li><li>The refused edits stay as one draft in this browser. After a reload, the draft comes back on screen with a banner that shows when it was kept. Its old revision stays in place, so the next save is refused again and never overwrites the newer copy.</li><li><strong>Discard draft and reload latest data</strong> on that banner drops the draft and loads the latest data.</li><li>A successful save clears the draft and hides the banner.</li><li><strong>Reload latest data from Google Sheet</strong> drops the draft and the unsaved edits in this browser. Save first, then reload; apply your edits again.</li><li>If you suspect a conflict, check <strong>State history</strong> before editing further.</li></ul>
+</section>
+<section class="doc-section" data-section="18-troubleshooting">
+<h2 id="18-troubleshooting">18. Troubleshooting</h2>
+<div class="table-scroll"><table><thead><tr><th>Symptom</th><th>Action</th></tr></thead><tbody><tr><td><strong>&quot;Sign-in required&quot;</strong></td><td>Sign in again with your <code>@minebea.co.th</code> account; press <strong>Reload FFM NPI Ops</strong>. If it persists, confirm the account is in the Minebea domain and granted email access.</td></tr><tr><td><strong>Cannot open the spreadsheet</strong></td><td>Ask the owner to share the FFM NPI Ops sheet with you as <strong>Editor</strong>, then reload.</td></tr><tr><td><strong>Settings are read-only</strong></td><td>You are not the spreadsheet owner; shared settings can only be changed by the owner.</td></tr><tr><td><strong>Cannot save / sign</strong></td><td>You have no roster entry with your email, or you do not own the model. Ask the owner to add your address in <strong>Team &amp; Workload</strong>.</td></tr><tr><td><strong>A number looks stale</strong></td><td>Check the data-freshness note on the KPI tile and the mirror refresh time; open <strong>Data Quality</strong>.</td></tr><tr><td><strong>A Cpk row shows <code>—</code></strong></td><td>It is <code>needs_raw_data</code>, <code>insufficient_data</code> or <code>no_fit</code>; open the row for the reason and upload raw readings.</td></tr><tr><td><strong>Master spec import rejects rows</strong></td><td>Read the <code>rejected</code> reasons in the preview; fix the file and re-import.</td></tr><tr><td><strong>Gate lock is disabled</strong></td><td>A required criterion, task or signature is outstanding; check the exit criteria and <strong>Sign-off Ledger</strong>.</td></tr><tr><td><strong>Mirror tabs look behind</strong></td><td>Mirrors rebuild on an explicit save or refresh only; use <strong>Save now</strong> or the sheet menu's <strong>Refresh Mirror Tabs…</strong>.</td></tr></tbody></table></div>
+</section>
+<section class="doc-section" data-section="19-glossary">
+<h2 id="19-glossary">19. Glossary</h2>
+<p>See the full glossary in <a href="../README.html#glossary"><code>README.md</code></a>. Key terms:</p>
+<div class="table-scroll"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Program</strong></td><td>One NPI program (model + phase + config/side).</td></tr><tr><td><strong>Gate</strong></td><td>One of the nine approval stages G1–G9: Preparing, BBR, BRR, MBO &amp; OK2B, Main Build, Final Insp., Shipment, FATP MIH, PBR.</td></tr><tr><td><strong>AIL</strong></td><td>Action Item List — corrective actions with an owner and due date.</td></tr><tr><td><strong>Cpk / CTQ</strong></td><td>Process capability index / critical-to-quality parameter.</td></tr><tr><td><strong>LSL / USL</strong></td><td>Lower and upper specification limits.</td></tr><tr><td><strong>FPY / FY</strong></td><td>First Pass Yield / Final Yield.</td></tr><tr><td><strong>UPH</strong></td><td>Units per hour.</td></tr><tr><td><strong>PPM</strong></td><td>Defective parts per million.</td></tr><tr><td><strong>MIH</strong></td><td>Material In-House — receipt of material from FATP.</td></tr><tr><td><strong>Mirror tab</strong></td><td>A derived sheet tab rebuilt from the authoritative state store.</td></tr></tbody></table></div>
+</section>
+      </div>
+      <footer class="doc-footer">
+        <div>FFM NPI Ops documentation · NMB-Minebea Thai Ltd.</div>
+        <div class="footer-links"><a href="../README.html">README</a><a href="../USER_GUIDE.html">User guide</a><a href="SOP.html">SOP</a></div>
+      </footer>
+    </article>
+  </main>
+</div>
+<button type="button" class="back-to-top" id="back-to-top" aria-label="Back to top" title="Back to top">
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+</button>
+<script type="application/json" id="doc-i18n">{"skip":"Skip to content","searchPlaceholder":"Search this document…","searchHint":"Press / to search","searchStatus":"{n} section(s) match","noResults":"No sections match “{q}”. Try a shorter word.","clearSearch":"Clear search","themeLabel":"Switch light or dark theme","printLabel":"Print this document","menuLabel":"Contents","docsLabel":"Documents","onThisPage":"On this page","markdownSource":"Markdown source","generated":"Generated {date}","vdoEyebrow":"VDO TRAINING","vdoChapters":"chapters","vdoVideoType":"Screen recordings","vdoTranscript":"Transcript fallback and chapter notes","vdoFallbackNote":"If a video cannot play, read the transcript below.","vdoPrev":"Previous chapter","vdoNext":"Next chapter","vdoChapterList":"Training chapters","copy":"Copy","copied":"Copied","tocToggle":"Open or close contents","tocEmpty":"No matching headings","backToTop":"Back to top","footerNote":"FFM NPI Ops documentation · NMB-Minebea Thai Ltd."}</script>
+<script src="../docs/assets/docs.js"></script>
+</body>
+</html>

@@ -33,6 +33,7 @@ const helpers = new Function(`
   ${extractFunction('masterProcessId')}
   ${extractFunction('normalizeMasterProcesses')}
   ${extractFunction('masterDefectModeId')}
+  ${extractFunction('trimDefectPictureWorkspace')}
   ${extractFunction('normalizeMasterDefectModes')}
   ${extractFunction('defectPictureBytesTotal')}
   ${extractFunction('defectPictureWorkspaceError')}
@@ -45,6 +46,7 @@ const helpers = new Function(`
     masterProcessId,
     normalizeMasterProcesses,
     masterDefectModeId,
+    trimDefectPictureWorkspace,
     normalizeMasterDefectModes,
     defectPictureBytesTotal,
     defectPictureWorkspaceError,
@@ -320,6 +322,88 @@ assert.deepEqual(trimmed.pictures, [smallPicture], 'save keeps only pictures tha
 assert.ok(
   helpers.defectPictureBytesTotal(pictureState.masterDefectModes) <= limits.maxWorkspaceBytes,
   'total picture data across all modes stays under the workspace cap after save'
+);
+
+// Legacy over-cap workspace: saving one mode trims the whole workspace.
+const overCapModes = [
+  { id: 'over-1', code: 'DM-101', name: 'Over One', station: 'Fan Assembly', pictures: Array.from({ length: 5 }, () => bigPicture) },
+  { id: 'over-2', code: 'DM-102', name: 'Over Two', station: 'Fan Assembly', pictures: Array.from({ length: 5 }, () => bigPicture) },
+  { id: 'over-3', code: 'DM-103', name: 'Over Three', station: 'Fan Assembly', pictures: Array.from({ length: 5 }, () => bigPicture) }
+];
+assert.ok(helpers.defectPictureBytesTotal(overCapModes) > limits.maxWorkspaceBytes, 'legacy workspace starts over the picture cap');
+const trimmedWorkspace = helpers.trimDefectPictureWorkspace(overCapModes);
+assert.ok(
+  helpers.defectPictureBytesTotal(trimmedWorkspace) <= limits.maxWorkspaceBytes,
+  'workspace-wide trim brings every mode under the cap'
+);
+assert.ok(
+  trimmedWorkspace.every((mode) => mode.pictures.length <= limits.maxCount),
+  'workspace-wide trim keeps the per-mode count cap'
+);
+const normalizedOverCap = helpers.normalizeMasterDefectModes(overCapModes);
+assert.ok(
+  helpers.defectPictureBytesTotal(normalizedOverCap) <= limits.maxWorkspaceBytes,
+  'normalizing restored data trims over-cap pictures'
+);
+assert.ok(
+  normalizedOverCap[2].pictures.length < overCapModes[2].pictures.length,
+  'other over-cap modes lose excess pictures too'
+);
+
+const legacyState = {
+  masterProcesses: [{ id: 'p-fan', name: 'Fan Assembly' }],
+  masterDefectModes: overCapModes,
+  productionRecords: [],
+  masterSpecs: [],
+  toasts: []
+};
+const legacyApp = makeAppHandlers(legacyState);
+legacyApp.handleSaveMasterDefectMode(
+  { code: 'DM-102', name: 'Over Two', station: 'Fan Assembly', pictures: [] },
+  'over-2'
+);
+assert.ok(
+  helpers.defectPictureBytesTotal(legacyState.masterDefectModes) <= limits.maxWorkspaceBytes,
+  'saving one mode trims the whole workspace'
+);
+assert.ok(
+  legacyState.masterDefectModes[2].pictures.length < overCapModes[2].pictures.length,
+  'saving one mode also trims older over-cap modes'
+);
+assert.ok(
+  app.includes('withDefectPictureCap(payload || buildWorkspacePayload())'),
+  'every saved payload gets the workspace-wide picture trim'
+);
+
+// Server save guard blocks any over-cap payload that reaches the backend.
+const codeSource = readFileSync(join(ROOT, 'Code.js'), 'utf8');
+const saveStart = codeSource.indexOf('function saveWorkspaceState(');
+const saveEndMatch = saveStart >= 0 ? /\r?\n}\r?\n/.exec(codeSource.slice(saveStart)) : null;
+assert.ok(saveStart >= 0 && saveEndMatch, 'saveWorkspaceState not found');
+const saveSource = codeSource.slice(saveStart, saveStart + saveEndMatch.index + saveEndMatch[0].length);
+const saveWorkspaceState = new Function(
+  'payloadJson', 'summary', 'expectedRevision', 'refreshMirrors', 'saveAttemptId',
+  'getActiveUserEmail_', 'requireSaveActorEmail_', 'duplicateCpkRecordIds_',
+  'LockService', 'ensureAllTabs_', 'getSpreadsheet_', 'getOrCreateSheet_',
+  'getExecutorEmail_', 'previousSlice_', 'CONFIG',
+  saveSource + '\nreturn saveWorkspaceState;'
+)(
+  undefined, undefined, undefined, undefined, undefined,
+  () => 'owner@minebea.co.th',
+  (email) => String(email || '').trim(),
+  () => [],
+  { getScriptLock: () => ({ tryLock: () => { throw new Error('lock should not be reached'); }, releaseLock: () => {} }) },
+  () => {},
+  () => ({}),
+  () => ({}),
+  () => '',
+  () => null,
+  { STATE_SHEET: '_FFM_STATE_STORE', LOCK_TIMEOUT_MS: 15000, DEFECT_PICTURE_MAX_WORKSPACE_BYTES: limits.maxWorkspaceBytes }
+);
+assert.throws(
+  () => saveWorkspaceState(JSON.stringify({ masterDefectModes: overCapModes }), 'test save', 1, false, 'SA-1'),
+  /Save refused: defect pictures across all modes exceed the 2 MB workspace limit/,
+  'server save refuses over-cap defect pictures'
 );
 
 console.log('PASS master defect mode and process dependency behavior');

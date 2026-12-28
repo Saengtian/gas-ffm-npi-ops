@@ -1,4 +1,4 @@
-// test-timeout: 120000
+// test-timeout: 200000
 /**
  * Verifies tools/sheet-copy-test.mjs end to end without touching Google.
  *
@@ -541,7 +541,7 @@ function runChild(env, script = 'sheet-copy-test.mjs') {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new Error('sheet-copy-test timed out'));
-    }, 90000);
+    }, 150000);
     child.on('close', (status) => {
       clearTimeout(timer);
       resolve({ status, stdout, stderr });

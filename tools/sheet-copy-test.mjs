@@ -211,7 +211,7 @@ async function run() {
       JSON.stringify(payload1),
       'Sheet copy test: save',
       startRevision,
-      false,
+      true,
       `SHEETCOPY-1-${stamp}`
     );
     assert.ok(save1 && save1.ok, `First save failed: ${JSON.stringify(save1)}`);
@@ -267,7 +267,7 @@ async function run() {
       JSON.stringify(payload2),
       'Sheet copy test: history',
       state1.revision,
-      false,
+      true,
       `SHEETCOPY-2-${stamp}`
     );
     assert.ok(save2 && save2.ok, `History save failed: ${JSON.stringify(save2)}`);
@@ -368,7 +368,7 @@ async function run() {
       JSON.stringify(uploadPayload),
       'Sheet copy test: upload Cpk',
       state2.revision,
-      false,
+      true,
       `SHEETCOPY-3-${stamp}`
     );
     assert.ok(save3 && save3.ok, `Cpk upload save failed: ${JSON.stringify(save3)}`);

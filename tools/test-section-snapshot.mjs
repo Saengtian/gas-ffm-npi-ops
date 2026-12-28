@@ -21,10 +21,9 @@ assert.ok(propsMatch, 'SNAPSHOT_STYLE_PROPS not found in source');
 const api = new Function(
   [
     propsMatch[0],
-    extractFunction(dataSrc, 'snapshotIsCardClass'),
     extractFunction(dataSrc, 'snapshotFileName'),
     extractFunction(dataSrc, 'snapshotStamp'),
-    'return { SNAPSHOT_STYLE_PROPS, snapshotIsCardClass, snapshotFileName, snapshotStamp };'
+    'return { SNAPSHOT_STYLE_PROPS, snapshotFileName, snapshotStamp };'
   ].join('\n')
 )();
 
@@ -35,28 +34,14 @@ function check(label, fn) {
   console.log(`  ok ${passed}. ${label}`);
 }
 
-check('the app card recipe counts as a snapshot section', () => {
-  assert.equal(
-    api.snapshotIsCardClass(
-      'bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden'
-    ),
-    true
-  );
-  assert.equal(
-    api.snapshotIsCardClass(
-      'rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 text-amber-900'
-    ),
-    true
-  );
-  assert.equal(api.snapshotIsCardClass('overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'), true);
-});
-
-check('layout helpers are not snapshot sections', () => {
-  assert.equal(api.snapshotIsCardClass('p-4 space-y-3'), false);
-  assert.equal(api.snapshotIsCardClass('grid grid-cols-2 gap-3'), false);
-  assert.equal(api.snapshotIsCardClass('rounded-xl border'), false, 'border without bg must not match');
-  assert.equal(api.snapshotIsCardClass('bg-white rounded-xl'), false, 'bg without border must not match');
-  assert.equal(api.snapshotIsCardClass(''), false);
+check('only section elements are snapshot targets', () => {
+  assert.equal(dataSrc.includes('snapshotIsCardClass'), false, 'card snapshot helper must be removed');
+  assert.equal(appSrc.includes('snapshotIsCardClass'), false, 'overlay must not target cards');
+  const start = appSrc.indexOf('const findTarget =');
+  assert.ok(start !== -1, 'findTarget not found');
+  const body = appSrc.slice(start, appSrc.indexOf('const onOver =', start));
+  assert.ok(body.includes("el.tagName === 'SECTION'"), 'section target is missing');
+  assert.equal(body.includes('className'), false, 'card class check must be removed');
 });
 
 check('filenames slugify the heading and carry the stamp', () => {

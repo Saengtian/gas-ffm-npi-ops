@@ -18,9 +18,13 @@ function declaration(source, name) {
   return match[0];
 }
 
+const kpiCards = part1.match(/^const APP_KPI_CARDS = \[[\s\S]*?\n\];/m);
+assert.ok(kpiCards, 'APP_KPI_CARDS is missing');
+
 const clientDefaults = new Function(
   'SEEDED_GATE_APPROVERS',
   [
+    kpiCards[0],
     declaration(part1, 'KPI_TARGETS'),
     declaration(part1, 'APP_SCOPE_DEFAULTS'),
     declaration(part1, 'APP_SETTINGS_DEFAULTS'),

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="th" data-doc="user-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>คู่มือการใช้งาน FFM NPI Ops · FFM NPI Ops Documentation</title>
+<meta name="description" content="คู่มือทีละหน้าสำหรับ NPI engineer และผู้เกี่ยวข้อง ตั้งแต่เริ่มตั้งขอบเขต ไปจนถึงการเซ็น gate การอ่าน KPI และการกู้คืนข้อมูล">
+<link rel="stylesheet" href="docs/assets/docs.css">
+<script>
+(function () {
+  try {
+    var saved = localStorage.getItem('ffm-theme');
+    var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.classList.add('dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip-link" href="#doc-content">ข้ามไปเนื้อหา</a>
+<div class="reading-progress" aria-hidden="true"><span id="reading-progress-fill"></span></div>
+<header class="topbar">
+  <a class="brand" href="README.html">
+    <span class="brand-mark" aria-hidden="true">FF</span>
+    <span class="brand-text"><strong>FFM NPI Ops</strong><small>Documentation</small></span>
+  </a>
+  <nav class="doc-tabs" aria-label="เอกสาร"><a class="doc-tab" href="README.html">README</a><a class="doc-tab is-active" href="USER_GUIDE.html" aria-current="page">User guide</a><a class="doc-tab" href="docs/SOP.html">SOP</a></nav>
+  <div class="topbar-actions">
+    <label class="doc-search">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+      <input id="doc-search" type="search" autocomplete="off" placeholder="ค้นหาในเอกสารนี้…" aria-label="ค้นหาในเอกสารนี้…">
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <button type="button" class="icon-btn" id="theme-toggle" aria-label="สลับโหมดสว่างและมืด" title="สลับโหมดสว่างและมืด">
+      <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+    </button>
+    <button type="button" class="icon-btn" id="print-doc" aria-label="พิมพ์เอกสารนี้" title="พิมพ์เอกสารนี้">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7" rx="1"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>
+    </button>
+    <button type="button" class="icon-btn menu-btn" id="toc-toggle" aria-controls="toc" aria-expanded="false" aria-label="สารบัญ" title="สารบัญ">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="toc">
+    <div class="sidebar-head"><span>ในหน้านี้</span><span class="toc-count">10</span></div>
+    <nav class="toc" aria-label="ในหน้านี้">
+      <a class="toc-link toc-level-2" href="#1-แอปนี้ทําอะไร">1. แอปนี้ทำอะไร</a>
+<a class="toc-link toc-level-2" href="#2-เริ่มต้นใช้งาน">2. เริ่มต้นใช้งาน</a>
+<a class="toc-link toc-level-2" href="#3-หน้าตาและตัวควบคุมทั่วไป">3. หน้าตาและตัวควบคุมทั่วไป</a>
+<a class="toc-link toc-level-3" href="#แถบด้านซ้าย-sidebar">แถบด้านซ้าย (Sidebar)</a>
+<a class="toc-link toc-level-3" href="#แถบด้านบน-header">แถบด้านบน (Header)</a>
+<a class="toc-link toc-level-3" href="#ตัวกรองขอบเขต-scope-filters">ตัวกรองขอบเขต (Scope filters)</a>
+<a class="toc-link toc-level-2" href="#4-การบันทึกและความปลอดภัยของข้อมูล">4. การบันทึกและความปลอดภัยของข้อมูล</a>
+<a class="toc-link toc-level-2" href="#5-คู่มือแต่ละหน้า">5. คู่มือแต่ละหน้า</a>
+<a class="toc-link toc-level-3" href="#51-program-overview">5.1 Program Overview</a>
+<a class="toc-link toc-level-3" href="#52-my-actions">5.2 My Actions</a>
+<a class="toc-link toc-level-3" href="#53-build-plan-status">5.3 Build Plan &amp; Status</a>
+<a class="toc-link toc-level-3" href="#54-program-setup-products">5.4 Program Setup &amp; Products</a>
+<a class="toc-link toc-level-3" href="#55-build-timeline-gantt">5.5 Build Timeline (Gantt)</a>
+<a class="toc-link toc-level-3" href="#56-tasks-ail">5.6 Tasks &amp; AIL</a>
+<a class="toc-link toc-level-3" href="#57-gate-sign-off">5.7 Gate Sign-Off</a>
+<a class="toc-link toc-level-3" href="#58-sign-off-ledger">5.8 Sign-off Ledger</a>
+<a class="toc-link toc-level-3" href="#59-cpk-master-specs">5.9 Cpk &amp; Master Specs</a>
+<a class="toc-link toc-level-3" href="#510-projects-cost-saving">5.10 Projects &amp; Cost Saving</a>
+<a class="toc-link toc-level-3" href="#511-customer-feedback">5.11 Customer Feedback</a>
+<a class="toc-link toc-level-3" href="#512-production-records">5.12 Production Records</a>
+<a class="toc-link toc-level-3" href="#513-data-quality">5.13 Data Quality</a>
+<a class="toc-link toc-level-3" href="#514-mih-risk-capacity">5.14 MIH Risk &amp; Capacity</a>
+<a class="toc-link toc-level-3" href="#515-team-workload">5.15 Team &amp; Workload</a>
+<a class="toc-link toc-level-3" href="#516-reports-snapshots">5.16 Reports &amp; Snapshots</a>
+<a class="toc-link toc-level-3" href="#517-settings">5.17 Settings</a>
+<a class="toc-link toc-level-2" href="#6-เวิร์กโฟลว์แนะนํา">6. เวิร์กโฟลว์แนะนำ</a>
+<a class="toc-link toc-level-2" href="#7-สิทธิ์และความรับผิดชอบ">7. สิทธิ์และความรับผิดชอบ</a>
+<a class="toc-link toc-level-2" href="#8-เมนูใน-google-sheet-เมื่อเปิดสเปรดชีตโดยตรง">8. เมนูใน Google Sheet (เมื่อเปิดสเปรดชีตโดยตรง)</a>
+<a class="toc-link toc-level-2" href="#9-คําศัพท์">9. คำศัพท์</a>
+<a class="toc-link toc-level-2" href="#10-แก้ปัญหาที่พบบ่อย">10. แก้ปัญหาที่พบบ่อย</a>
+    </nav>
+    <p class="toc-empty-msg" id="toc-empty" hidden>ไม่พบหัวข้อที่ตรงกัน</p>
+    <div class="sidebar-foot">
+      <a href="USER_GUIDE.md">ไฟล์ Markdown ต้นฉบับ · USER_GUIDE.md</a>
+      <span>สร้างเมื่อ 28 Dec 2026</span>
+    </div>
+  </aside>
+  <main class="main" id="doc-content">
+    <article class="doc">
+      <header class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">คู่มืออ้างอิงฉบับเต็ม · ภาษาไทย</p>
+    <h1>คู่มือการใช้งาน FFM NPI Ops</h1>
+    <p class="hero-lead">คู่มือทีละหน้าสำหรับ NPI engineer และผู้เกี่ยวข้อง ตั้งแต่เริ่มตั้งขอบเขต ไปจนถึงการเซ็น gate การอ่าน KPI และการกู้คืนข้อมูล</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#vdo-training"><span aria-hidden="true">▶</span> เล่น VDO ฝึกอบรม</a>
+      <a class="btn btn-ghost" href="README.html">เปิด README</a>
+    </div>
+    <ul class="hero-badges" aria-label="Summary"><li>ภาษาไทย</li><li>17 หน้าในแอป</li><li>9 gate มาตรฐาน</li><li>10 sections</li></ul>
+  </div>
+  <div class="hero-visual" aria-hidden="true">
+    <div class="mock-window">
+      <div class="mock-bar"><span></span><span></span><span></span><em>FFM NPI Ops</em></div>
+      <div class="mock-body">
+        <div class="mock-nav"><i></i><i></i><i></i><i class="active"></i><i></i><i></i></div>
+        <div class="mock-main">
+          <div class="mock-head"><b>KPI Results Summary</b><span>FY2026</span></div>
+          <div class="mock-kpis">
+            <div class="mock-kpi"><small>FPY</small><strong>98.4%</strong><span class="ok">On target</span></div>
+            <div class="mock-kpi"><small>FY</small><strong>99.2%</strong><span class="warn">Watch</span></div>
+            <div class="mock-kpi"><small>Efficiency</small><strong>92.1%</strong><span class="ok">On target</span></div>
+          </div>
+          <div class="mock-chart"><span style="height:35%"></span><span style="height:58%"></span><span style="height:46%"></span><span style="height:76%"></span><span style="height:68%"></span><span style="height:88%"></span><span style="height:80%"></span></div>
+          <div class="mock-gates"><i>G1</i><i>G2</i><i>G3</i><i class="on">G4</i><i>G5</i><i>G6</i><i>G7</i><i>G8</i><i>G9</i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+      <section class="vdo-panel" id="vdo-training" aria-labelledby="vdo-title">
+  <div class="vdo-intro">
+    <div>
+      <p class="eyebrow"><span class="rec-dot" aria-hidden="true"></span>VDO TRAINING</p>
+      <h2 id="vdo-title">ใช้งาน FFM NPI Ops ทีละขั้น</h2>
+      <p class="vdo-lead">วิดีโอสาธิตจากหน้าจอ 5 บท ครอบคลุมตั้งขอบเขต อ่าน KPI คิวงานเช้า การเซ็น gate และการดูแลข้อมูล เลือกบทเพื่อเล่นได้ทันที</p>
+    </div>
+    <div class="vdo-meta">
+      <span class="vdo-pill">▶ 5 บท</span>
+      <span class="vdo-pill">0:37</span>
+      <span class="vdo-pill">วิดีโอสาธิตจากหน้าจอ</span>
+    </div>
+  </div>
+  <div class="vdo-card has-video" data-vdo>
+    <div class="vdo-video-wrap">
+      <video class="vdo-real-video" id="vdo-video" controls playsinline preload="metadata" width="1280" height="720" aria-label="เริ่มจากขอบเขต · วิดีโอสาธิตจากหน้าจอ">
+        <source src="docs/assets/videos/training-scope.mp4" type="video/mp4">
+        <p>หากวิดีโอเล่นไม่ได้ ให้อ่านบทพูดด้านล่าง</p>
+      </video>
+    </div>
+    <div class="vdo-controls">
+      <button type="button" class="vdo-btn" data-vdo-prev aria-label="บทก่อนหน้า" title="บทก่อนหน้า" disabled>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16Z"/><path d="M5 19V5"/></svg>
+      </button>
+      <button type="button" class="vdo-btn" data-vdo-next aria-label="บทถัดไป" title="บทถัดไป">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/></svg>
+      </button>
+      <div class="vdo-now">
+        <span class="vdo-step" data-vdo-step>01 / 05</span>
+        <strong data-vdo-title>เริ่มจากขอบเขต</strong>
+        <span data-vdo-caption>ขอบเขตเป็นตัวกรองกลางที่ทุกหน้าใช้ร่วมกัน</span>
+      </div>
+    </div>
+    <div class="vdo-chapter-list" role="tablist" aria-label="บทฝึกอบรม"><button type="button" class="vdo-chapter" role="tab" aria-selected="true" data-vdo-chapter="0" data-video-src="docs/assets/videos/training-scope.mp4" data-vdo-title="เริ่มจากขอบเขต" data-vdo-caption="ขอบเขตเป็นตัวกรองกลางที่ทุกหน้าใช้ร่วมกัน"><span class="vdo-chapter-num">01</span><span class="vdo-chapter-title">เริ่มจากขอบเขต</span><span class="vdo-chapter-dur">0:06</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="1" data-video-src="docs/assets/videos/training-kpi-board.mp4" data-vdo-title="อ่านการ์ด KPI" data-vdo-caption="ใน Settings เลือกเปิด/ปิดการ์ด ตั้งเป้า และลากเรียงลำดับการ์ดได้"><span class="vdo-chapter-num">02</span><span class="vdo-chapter-title">อ่านการ์ด KPI</span><span class="vdo-chapter-dur">0:06</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="2" data-video-src="docs/assets/videos/training-daily-actions.mp4" data-vdo-title="คิวงานทุกเช้า" data-vdo-caption="คลิกลิงก์ในแต่ละรายการเพื่อไปแก้ที่หน้าต้นทาง"><span class="vdo-chapter-num">03</span><span class="vdo-chapter-title">คิวงานทุกเช้า</span><span class="vdo-chapter-dur">0:08</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="3" data-video-src="docs/assets/videos/training-gate-signoff.mp4" data-vdo-title="เซ็น gate ให้ครบ" data-vdo-caption="ชื่อผู้เซ็นมาจากบัญชี Google ของคุณ แก้หรือลบลายเซ็นของผู้อื่นไม่ได้"><span class="vdo-chapter-num">04</span><span class="vdo-chapter-title">เซ็น gate ให้ครบ</span><span class="vdo-chapter-dur">0:08</span></button><button type="button" class="vdo-chapter" role="tab" aria-selected="false" data-vdo-chapter="4" data-video-src="docs/assets/videos/training-recovery-backup.mp4" data-vdo-title="บันทึกและกู้คืนข้อมูล" data-vdo-caption="ก่อน restore ระบบเขียน snapshot ลง Drive เสมอ และบันทึกเป็น revision ใหม่"><span class="vdo-chapter-num">05</span><span class="vdo-chapter-title">บันทึกและกู้คืนข้อมูล</span><span class="vdo-chapter-dur">0:09</span></button></div>
+  </div>
+  <p class="vdo-fallback-note">หากวิดีโอเล่นไม่ได้ ให้อ่านบทพูดด้านล่าง</p>
+  <details class="vdo-transcript" id="vdo-transcript">
+    <summary>บทพูดและบันทึกแต่ละบท (สำรอง)</summary>
+    <ol class="transcript-list"><li><div class="transcript-head"><strong>01 · เริ่มจากขอบเขต</strong><span>0:06</span></div><p>ตั้ง Portfolio, Family, Model, Phase, Side และ Process ให้ตรงกับงานของคุณก่อนอ่านตัวเลขหรือออกรายงาน</p><p class="transcript-caption">ขอบเขตเป็นตัวกรองกลางที่ทุกหน้าใช้ร่วมกัน</p></li><li><div class="transcript-head"><strong>02 · อ่านการ์ด KPI</strong><span>0:06</span></div><p>เปิด Program Overview เพื่อดู FPY, Final Yield, Line Efficiency, Shipment to MIH, Customer Claims และ Annual Cost Saving คลิกการ์ดเพื่อเจาะลึก</p><p class="transcript-caption">ใน Settings เลือกเปิด/ปิดการ์ด ตั้งเป้า และลากเรียงลำดับการ์ดได้</p></li><li><div class="transcript-head"><strong>03 · คิวงานทุกเช้า</strong><span>0:08</span></div><p>เปิด Tasks &amp; AIL → My Actions เลือก Owner ของคุณ แล้วจัดการ Blocked gate → Owed signature → Overdue task ก่อน</p><p class="transcript-caption">คลิกลิงก์ในแต่ละรายการเพื่อไปแก้ที่หน้าต้นทาง</p></li><li><div class="transcript-head"><strong>04 · เซ็น gate ให้ครบ</strong><span>0:08</span></div><p>เปิด Gate Sign-Off เลือกโปรแกรมและ line ติ๊ก exit criteria แนบหลักฐาน Drive แล้วบันทึก decision ของตัวเอง เมื่อครบกด Approve &amp; Lock</p><p class="transcript-caption">ชื่อผู้เซ็นมาจากบัญชี Google ของคุณ แก้หรือลบลายเซ็นของผู้อื่นไม่ได้</p></li><li><div class="transcript-head"><strong>05 · บันทึกและกู้คืนข้อมูล</strong><span>0:09</span></div><p>ถ้ามีคนอื่นบันทึกก่อน ระบบจะปฏิเสธการบันทึกและเก็บสำเนาไว้ในเบราว์เซอร์ ใช้ State history หรือ Backup / Restore เมื่อต้องย้อนกลับ</p><p class="transcript-caption">ก่อน restore ระบบเขียน snapshot ลง Drive เสมอ และบันทึกเป็น revision ใหม่</p></li></ol>
+  </details>
+</section>
+      <p class="search-empty" id="search-empty" role="status" hidden></p>
+      <div class="doc-body">
+<p><strong>แอป:</strong> FFM NPI Ops — NMB-Minebea Thai Ltd. <strong>ผู้ใช้หลัก:</strong> NPI engineer ที่เดินโปรแกรมผ่าน 9 gate ของงาน FDB Fan Assembly <strong>ภาษาหน้าจอ:</strong> อังกฤษ คู่มือนี้ใช้คำศัพท์หน้าจอเป็นภาษาอังกฤษตามที่แอปแสดงจริง</p>
+<hr>
+<section class="doc-section" data-section="1-แอปนี้ทําอะไร">
+<h2 id="1-แอปนี้ทําอะไร">1. แอปนี้ทำอะไร</h2>
+<p>FFM NPI Ops เป็น “command center” เดียวสำหรับงาน NPI: โปรแกรม, งาน (Tasks/AIL), แผนสร้าง (Build Matrix), 9 gate, บันทึกการผลิต, Cpk, ค่าใช้จ่าย, ความคิดเห็นลูกค้า และรายงาน KPI อยู่ในที่เดียวและอัปเดตร่วมกัน ข้อมูลทั้งหมดเก็บใน Google Sheet ที่ชื่อ <code>_FFM_STATE_STORE</code> ส่วนแท็บที่อ่านง่าย เช่น <code>Projects</code>, <code>Tasks</code>, <code>ProductionRecords</code>, <code>MasterSpecs</code>, <code>CpkRecords</code>, <code>CostProjects</code>, <code>CustomerFeedback</code> เป็น “mirror” ที่สร้างขึ้นจากข้อมูลจริงตามต้องการ ไม่ใช่แหล่งข้อมูลหลัก</p>
+<p>เก้า gate คือ <code>G1 Preparing</code>, <code>G2 BBR</code>, <code>G3 BRR</code>, <code>G4 MBO &amp; OK2B</code>, <code>G5 Main Build</code>, <code>G6 Final Insp.</code>, <code>G7 Shipment</code>, <code>G8 FATP MIH</code>, <code>G9 PBR</code></p>
+<hr>
+</section>
+<section class="doc-section" data-section="2-เริ่มต้นใช้งาน">
+<h2 id="2-เริ่มต้นใช้งาน">2. เริ่มต้นใช้งาน</h2>
+<ol><li>เปิด Web App URL ที่ผู้ดูแลระบบให้มา</li><li>ลงชื่อเข้าใช้ด้วยบัญชี Google Workspace <strong>@minebea.co.th</strong> และอนุญาตสิทธิ์ที่ขอ (สเปรดชีต, อีเมล, Drive)</li><li>ถ้าเจอหน้า <strong>“Sign-in required”</strong> แปลว่า Google ไม่ได้ส่งอีเมลของคุณมา — มักเกิดจากบัญชีของคุณอยู่นอกโดเมน Minebea หรือไม่ได้ให้สิทธิ์เข้าถึงอีเมล ให้ลงชื่อใหม่แล้วกด <strong>“Reload FFM NPI Ops”</strong></li><li>ถ้าเปิดแล้วขึ้นว่าไม่สามารถเปิด Google Sheet ให้ขอ owner แชร์สเปรดชีต FFM NPI Ops ให้บัญชีของคุณในระดับ <strong>Editor</strong> แล้วรีโหลด</li></ol>
+<p><strong>ตัวตนคือหลักฐาน:</strong> ที่อยู่อีเมลจาก session ของ Google จะถูกประทับบนทุกครั้งที่บันทึกและทุกการเซ็น gate แอปไม่ให้พิมพ์ชื่อแทน และไม่ใช้ตัวตนของผู้ deploy แทนผู้ใช้</p>
+<hr>
+</section>
+<section class="doc-section" data-section="3-หน้าตาและตัวควบคุมทั่วไป">
+<h2 id="3-หน้าตาและตัวควบคุมทั่วไป">3. หน้าตาและตัวควบคุมทั่วไป</h2>
+<h3 id="แถบด้านซ้าย-sidebar">แถบด้านซ้าย (Sidebar)</h3>
+<p>มี 17 รายการ คลิกเพื่อเปลี่ยนหน้าได้เลย รวมถึง <code>Program Setup &amp; Products</code> (แสดงผลิตภัณฑ์เป็นการ์ดหรือตาราง) บางเมนูมีตัวเลขแสดงจำนวนงาน เช่น <code>My Actions</code>, <code>Tasks &amp; AIL</code>, <code>Gate Sign-Off</code>, <code>Projects &amp; Cost Saving</code>, <code>Customer Feedback</code>, <code>Data Quality</code>, <code>MIH Risk &amp; Capacity</code></p>
+<h3 id="แถบด้านบน-header">แถบด้านบน (Header)</h3>
+<ul><li><code>New Task</code>, <code>New Program</code> — สร้างรายการใหม่</li><li>ปุ่มสลับโหมดสีสว่าง/มืด (theme จำต่อ browser)</li><li>ปุ่มซิงก์: <strong>Save now to Google Sheet</strong>, <strong>Reload latest data from Google Sheet</strong>, <strong>State history</strong>, <strong>Change history</strong></li></ul>
+<h3 id="ตัวกรองขอบเขต-scope-filters">ตัวกรองขอบเขต (Scope filters)</h3>
+<p>ใช้กับเกือบทุกหน้า: <code>Portfolio</code> (All / NPI / MP), <code>Family</code>, <code>Model</code>, <code>Phase</code>, <code>Side</code>, <code>Process</code> และ <code>Reset</code> ควรตั้งขอบเขตก่อนอ่านตัวเลขหรือรายงานเสมอ</p>
+<hr>
+</section>
+<section class="doc-section" data-section="4-การบันทึกและความปลอดภัยของข้อมูล">
+<h2 id="4-การบันทึกและความปลอดภัยของข้อมูล">4. การบันทึกและความปลอดภัยของข้อมูล</h2>
+<ul><li><strong>Autosave:</strong> ทุกการแก้ไขจะบันทึกอัตโนมัติหลังหยุดพิมพ์ประมาณ 2.5 วินาที และจะ flush เมื่อปิด/ซ่อนแท็บ</li><li><strong>Revision:</strong> ทุกครั้งที่บันทึกจะมีเลข revision แอปตรวจสอบว่าข้อมูลในเครื่องตรงกับบน Sheet หรือไม่</li><li><strong>Save conflict:</strong> ถ้ามีคนอื่นบันทึกก่อน แอปจะไม่บันทึกทับ แต่จะแจ้งว่าบันทึกไม่สำเร็จพร้อม revision ล่าสุด แอปเก็บสำเนาการแก้ไขไว้ในเบราว์เซอร์นี้หนึ่งชุด เมื่อโหลดหน้าใหม่ สำเนาจะกลับมาบนหน้าจอโดยใช้ revision เดิม การบันทึกจะถูกปฏิเสธอีกครั้ง จะมีแถบแจ้งเตือนค้างไว้พร้อมเวลาที่เก็บสำเนา และปุ่ม <strong>Discard draft and reload latest data</strong> สำหรับทิ้งสำเนาแล้วโหลดข้อมูลล่าสุดจาก Google Sheet จากนั้นแก้ไขที่ต้องการอีกครั้ง การบันทึกสำเร็จจะลบสำเนานี้</li><li><strong>Reload:</strong> โหลดข้อมูลล่าสุดจาก Sheet <strong>และทิ้งการแก้ไขที่ยังไม่บันทึก</strong> รวมถึงสำเนาที่เก็บไว้ในเบราว์เซอร์ ใช้ด้วยความระวัง</li><li><strong>State history:</strong> เก็บ revision ก่อนหน้าได้ 5 revision เลือก revision เพื่อดูตัวอย่าง กด restore จะบันทึกกลับเป็น revision ใหม่โดยยังเก็บของเดิมไว้</li><li><strong>Change history:</strong> ทุกครั้งที่บันทึก ระบบจะเก็บสำเนาของรายการก่อนถูกแก้ไขหรือลบ เก็บได้ 10 สำเนาต่อรายการ รวมสูงสุด 5,000 รายการ เปิดได้จากปุ่ม <strong>History</strong> ท้ายแถวรายการ ปุ่ม <strong>Change history</strong> บน header หรือ <strong>Open change history</strong> ใน Settings หน้าต่างจะเทียบสำเนาเดิมกับรายการปัจจุบันทีละฟิลด์ก่อนยืนยัน <strong>Restore this copy</strong> การกู้คืนเป็นการบันทึกปกติ สำเนาปัจจุบันจึงถูกเก็บไว้และย้อนกลับได้ ครอบคลุม Programs, Tasks, Products, Master processes, Master specs, Production records, Cpk records, Cost initiatives, Customer feedback และ Internal FACA ส่วน sign-off records, settings, team roster และข้อมูลสนับสนุน (holidays, Gantt data) ไม่ได้เก็บใน Change history เจ้าของสเปรดชีตเห็นจำนวนสำเนาในชีตและกด <strong>Clear history</strong> เพื่อล้างสำเนาทั้งหมดได้</li><li><strong>Backup / Copy / Restore:</strong> ปุ่มใน sidebar ดาวน์โหลด JSON (<code>FFM_NPI_Ops_Backup_&lt;date&gt;.json</code>), คัดลอก JSON ที่มี revision กำกับ, หรือกู้คืนจากไฟล์ ก่อน restore แอปจะเขียน snapshot ลง Drive ก่อนเสมอ</li><li><strong>Daily backup:</strong> ระบบสำรองอัตโนมัติเวลา 01:30 ลงโฟลเดอร์ Drive <strong>“FFM NPI Ops State Backups”</strong> เก็บ 30 ไฟล์รายวันและ 10 pre-restore snapshot</li><li><strong>Mirror tabs:</strong> สร้างใหม่เมื่อบันทึกแบบ manual หรือกด refresh เท่านั้น ไม่สร้างบน autosave เลข revision และเวลาที่ rebuild ล่าสุดแสดงในเมนูของ Sheet</li></ul>
+<hr>
+</section>
+<section class="doc-section" data-section="5-คู่มือแต่ละหน้า">
+<h2 id="5-คู่มือแต่ละหน้า">5. คู่มือแต่ละหน้า</h2>
+<h3 id="51-program-overview">5.1 Program Overview</h3>
+<p>ชื่อหน้า: <em>FFM Program Overview &amp; Gate Dependency Matrix</em> สิ่งที่แสดง: <code>KPI Results Summary</code> (FPY, Final Yield, Line Efficiency, Customer Claims, Annual Cost Saving, Shipment to MIH พร้อมเป้าหมายและความสดของข้อมูล), ส่วน deep dive แบบ inline, สัดส่วน Cpk ≥ 1.33, <code>Active NPI Build Progress</code>, <code>Recent Production Records</code>, <code>Active Gate Tasks &amp; Escalations</code></p>
+<p><strong>วิธีใช้:</strong> ตั้ง scope → อ่าน KPI tile → คลิก tile ที่ผิดปกติเพื่อขยายรายละเอียด → ใช้ลิงก์ไปยัง <code>quality</code>, <code>production</code>, <code>cpk</code>, <code>tasks</code> → คลิกโปรแกรมเพื่อไปยัง gate ปัจจุบัน หรือคลิกงานเพื่อเปิด drawer</p>
+<h3 id="52-my-actions">5.2 My Actions</h3>
+<p>ชื่อหน้า: <em>My Actions — Every Owed Signature, Hold, Late Task, Stale Case &amp; Data Gap</em> คิวงานเรียงตามความรุนแรง แบ่งเป็น <code>All</code>, <code>Blocked gate</code>, <code>Owed signature</code>, <code>Overdue task</code>, <code>Stale case</code>, <code>Data gap</code> filter ตาม <code>Owner</code> ได้ แสดง <code>Open actions</code>, <code>Urgent</code>, <code>Past due</code>, <code>Oldest waiting</code> และระยะเวลาที่ค้าง</p>
+<p><strong>วิธีใช้:</strong> เลือก Owner → เลือกประเภท → อ่านความเร่งด่วน/อายุงาน → คลิก action link เพื่อไปยังต้นทาง ควรเช็กหน้านี้ก่อนเริ่มงานทุกวัน</p>
+<h3 id="53-build-plan-status">5.3 Build Plan &amp; Status</h3>
+<p>ชื่อหน้า: <em>Projects &amp; Multi-Vendor Split Build Matrix</em> การ์ดโปรแกรมแสดง model, phase, status, family, ช่วง MO, spec, manager, leader, PE, customer, ETD ด้านล่างเป็นตาราง <code>Multi-Vendor Split Build Matrix</code> แบบ Config × Side พร้อม APN/Rev, 7E Code, Vendor Split/DOE, ยอด shipment, additional, FATP MIH และ <code>Grand Total</code></p>
+<p><strong>ทำได้:</strong> แก้/ลบโปรแกรม, <code>Add Config / Side</code>, แก้/ลบแถว matrix, <code>Open Gate Sign-Off</code></p>
+<h3 id="54-program-setup-products">5.4 Program Setup &amp; Products</h3>
+<p>ชื่อหน้า: <em>Product Master</em> หน้านี้แสดงรายการผลิตภัณฑ์เท่านั้น มี <code>Add Product</code>, ช่องค้นหา <code>Search model or family...</code> และปุ่มสลับมุมมอง <code>Board</code> / <code>Table</code> (ค่าเริ่มต้นคือ <code>Board</code>)</p>
+<ul><li><code>Board</code> — แสดงสินค้าเป็นการ์ด พร้อมปุ่มแก้/ลบ</li><li><code>Table</code> — แสดงตารางคอลัมน์ Model / Family / Status / PL / PE / References / Weight / Actions พร้อมปุ่มแก้/ลบ</li><li><code>Add Product</code> — เพิ่มสินค้าใหม่ ฟอร์มนี้ไม่มีส่วน Initialize Program</li><li><code>Edit Product</code> — แก้ข้อมูลสินค้า สินค้าที่มีอยู่แล้วจะมีส่วน <code>Initialize Program</code> อยู่ด้านล่างของฟอร์ม ให้ตรวจ <code>Model Code *</code>, <code>Build Phase</code>, <code>Product Family</code>, <code>Fan Side</code>, <code>MO (SPP Range)</code>, <code>Customer / FATP</code>, <code>Program Leader</code>, <code>Lead Engineer</code> แล้วกด <code>Initialize Program</code></li></ul>
+<p>การค้นหามีผลกับทั้งมุมมอง <code>Board</code> และ <code>Table</code></p>
+<p><strong>ลำดับแนะนำ:</strong> กด <code>Add Product</code> เพื่อเพิ่มสินค้าและ PL/PE → เปิด <code>Edit Product</code> ของสินค้านั้น → กรอกฟอร์มและกด <code>Initialize Program</code> → ไปที่ <code>Build Plan &amp; Status</code> เพื่อเพิ่ม Config / Side</p>
+<h3 id="55-build-timeline-gantt">5.5 Build Timeline (Gantt)</h3>
+<p>ชื่อหน้า: <em>Build Timeline &amp; Milestone Gantt</em> แสดงแท่งขั้นตอน, แท่ง conversion, milestone PBR, เส้น Today และสีสถานะ <code>Approved</code>, <code>Conditional</code>, <code>In Review</code>, <code>Not signed off</code>, <code>Blocked</code></p>
+<p><strong>ควบคุม:</strong> <code>Today</code>, <code>Expand all</code> / <code>Collapse all</code>, <code>Side Sequence</code> (<code>LHS → Convert → RHS</code>, <code>RHS → Convert → LHS</code>, <code>By Build Readiness</code>), <code>Compact Config</code>, zoom <code>Weeks</code> / <code>Days</code></p>
+<p><strong>วิธีใช้:</strong> ลากแท่งเพื่อเลื่อนหรือลากขอบเพื่อปรับระยะ (กด Esc ยกเลิก, ความขัดแย้งของช่วงเวลาจะถูกปฏิเสธ) หรือเปิด <code>Edit Build Timeline · …</code> เพื่อกรอกวันที่ คลิกแท่ง/จุด milestone เพื่อเปิด gate dossier</p>
+<h3 id="56-tasks-ail">5.6 Tasks &amp; AIL</h3>
+<p>ชื่อหน้า: <em>FDB Fan Assembly Tasks &amp; AIL (Action Item List)</em> มีสองโหมด <code>List</code> และ <code>Kanban</code>, ช่องค้นหา <code>Search task ID, title, DRI...</code>, ตัวกรอง <code>All Process Steps</code>, <code>All Categories (AIL)</code>, ปุ่ม <code>Add Task</code>, <code>Open AIL</code> และ category chips</p>
+<p>สถานะ: <code>To Do</code>, <code>In Progress</code>, <code>Blocked</code>, <code>Done</code> หมวด AIL ที่ใช้บ่อย: <code>Yield and Scrap</code>, <code>Cost reduction</code>, <code>Customer feedback</code>, <code>DOE</code></p>
+<p>ใน Kanban เปลี่ยนสถานะได้จาก dropdown ของการ์ด คลิกงานเพื่อเปิด <code>TaskDetailDrawer</code> ซึ่งมี <code>Category (AIL)</code>, <code>Update Task Status</code>, <code>Engineering Activity Log</code>, <code>Linked NPI Gate</code> และ <code>Post</code> สำหรับบันทึกข้อความ</p>
+<h3 id="57-gate-sign-off">5.7 Gate Sign-Off</h3>
+<p>ชื่อหน้า: <em>Gate Pass Sign-Off Center (PEN-81-0002 Rev B)</em> แถบ KPI, เลือกโปรแกรม, การ์ด 9 gate, <code>Config × Side Scope</code>, <code>Gate Exit Criteria</code>, <code>Linked Gate Tasks</code>, <code>Cross-Functional Sign-Off</code>, <code>Gate Evidence · Google Drive</code>, <code>Gate Sign-Off Audit Trail</code>, <code>Portfolio Dependency Matrix</code></p>
+<p><strong>วิธีเซ็น:</strong></p>
+<ol><li>เลือกโปรแกรมและ gate ที่ต้องการ</li><li>เลือก line (<code>All</code> / <code>RHS</code> / <code>LHS</code> / config เฉพาะ)</li><li>ติ๊ก <code>Gate Exit Criteria</code> และผูกงานที่เกี่ยวข้อง</li><li>กด <code>Add Drive link</code> → <code>Attach link</code> เพื่อแนบหลักฐาน</li><li>แต่ละบทบาทกด <code>Sign Off</code> เลือก <code>Approved</code>, <code>Conditional</code> หรือ <code>Rejected</code> พร้อม remark แล้วกด <code>Record Sign-Off (n)</code></li><li>เมื่อครบ กด <code>Approve &amp; Lock</code></li></ol>
+<p>ชื่อผู้เซ็นมาจาก session Google เสมอ แก้หรือลบลายเซ็นของผู้อื่นไม่ได้</p>
+<h3 id="58-sign-off-ledger">5.8 Sign-off Ledger</h3>
+<p>ชื่อหน้า: <em>Gate Decision Ledger (SignOffLog) &amp; State Reconciliation</em> ตารางอ่านอย่างเดียวจาก <code>SignOffLog</code>: <code>When</code>, <code>Program</code>, <code>Line</code>, <code>Gate</code>, <code>Approver</code>, <code>Role</code>, <code>Decision</code>, <code>Remark</code>, <code>Rev</code> แสดงสถานะ reconciliation ว่า ledger ตรงกับ state ที่บันทึกหรือไม่ และรายการ decision ที่หายไป</p>
+<p><strong>ทำได้:</strong> <code>Refresh</code>, filter ตามโปรแกรม/การตัดสินใจ, ค้นหา approver/gate/remark, <code>Export CSV (n)</code>, <code>Open SignOffLog</code></p>
+<h3 id="59-cpk-master-specs">5.9 Cpk &amp; Master Specs</h3>
+<p>ชื่อหน้า: <em>Process Capability (Cpk) &amp; Master Specifications</em> มีสองแท็บ: <code>Station × Variable</code> (matrix CTQ × station) และ <code>Master Specifications (N)</code></p>
+<p><strong>Cpk Matrix:</strong> แถวคือ CTQ parameter คอลัมน์คือ model·phase·config·side แสดงค่าล่าสุดต่อคอลัมน์/spec คลิกเพื่อดู distribution หรือการอ่านนั้น สีสถานะคือ <code>Capable (Cpk &gt; 1.33)</code>, <code>Marginal (1.0 ≤ Cpk ≤ 1.33)</code>, <code>Incapable (Cpk &lt; 1.0)</code></p>
+<p><strong>Process Capability Chart (read-only):</strong> กราฟสร้างจาก <code>rawValues</code> ของ record เดียวที่ถูกเลือกเท่านั้น ห้ามแก้ mean/σ/n ใน modal และไม่มีการบันทึก telemetry จากกราฟ ก่อนรายงาน capability ระบบจะตรวจ distribution ก่อนเสมอ: ทดสอบความเป็น normal ด้วย Anderson–Darling (α = 0.05). ถ้าผ่านจะใช้สูตร Cpk ปกติ; ถ้าไม่ผ่านจะ fit ตัวเลือก <code>Lognormal/Weibull/Gamma/Exponential</code> (family ที่ต้องการค่าบวกจะถูกข้ามเมื่อมีค่า ≤ 0) แล้วเลือกตัวที่ A² ต่ำสุดและผ่าน critical value 5% จากนั้นรายงาน capability แบบ percentile (<code>Cpk_np/Cp_np/PPM</code>) ตาม fitted distribution. กราฟแสดง source file, Raw Data · Read-only, family/method, normality p หรือ fit A², sample size และหมายเหตุว่าไม่ได้ตรวจ SPC stability</p>
+<p><strong>Compare modal:</strong> <code>CpkDistributionCompareModal</code> ใช้ผล identification เดียวกันกับ matrix/share/family rollup และ chart แต่ละแถว จึงแสดงตัวเลขชุดเดียวกันและไม่ fallback เป็น mean/σ สำหรับแถวที่ไม่มีผล identification</p>
+<p><strong>No-result / ไม่ถูกนับ:</strong> <code>needs_raw_data</code> (อัปโหลดแบบ summary ไม่มี raw), <code>insufficient_data</code> (raw &lt; 30 ค่า) หรือ <code>no_fit</code> (ไม่มี distribution ที่ผ่าน) จะโชว์เหตุผลชัดเจนและ<strong>ไม่แสดง/ไม่นับ</strong>ค่า capability แถวเหล่านี้ถูกตัดออกจาก bucket <code>green/yellow/orange/provisional</code> และ matrix จะแสดงจำนวน/เหตุผลที่ถูกข้าม โดยไม่เพิ่ม bucket ใหม่</p>
+<p><strong>Master Spec:</strong> กด <code>Add Spec</code> / <code>Edit Master Specification</code> กรอก <code>Param Code *</code>, <code>Parameter Name *</code>, <code>Model</code>, <code>Station / Process</code>, <code>Unit</code>, <code>Spec Type</code>, <code>LSL</code>, <code>Nominal</code>, <code>USL</code>, <code>Limits effective from *</code>, <code>Limit revisions (N)</code>, <code>Limits confirmed — count capability</code>, <code>CTQ Parameter</code>, <code>Target Cpk</code> (ค่าเริ่มต้น 1.33), <code>Metrology / Gage</code>, <code>Control Plan Doc</code>, <code>Limit owner</code>, <code>Confirm by</code> แล้วกด <code>Save Master Spec</code> / <code>Update Spec</code></p>
+<p><strong>Master Spec import:</strong> ในแท็บ <code>Master Specifications (N)</code> กด <code>Import CSV / Excel</code> เพื่อเลือกไฟล์ <code>.csv</code>, <code>.tsv</code>, <code>.txt</code>, <code>.xlsx</code> หรือ <code>.xls</code> แล้วตรวจ preview ก่อนกด <code>Merge</code> (เพิ่ม/อัปเดต) หรือ <code>Replace all</code> (ลบเฉพาะ spec ของ model ที่มีในไฟล์) — การนำเข้าไม่ลบข้อมูล Cpk ที่วัดไปแล้ว</p>
+<p><strong>กฎ revision:</strong> ใช้ spec ล่าสุดที่มี effective date ≤ วันที่วัด; ข้อมูลที่บันทึกจะ freeze ขีดจำกัดที่ใช้ไว้; record เก่าที่ freeze แล้วขัดกับการแก้ภายหลังจะถูกปฏิเสธ; แก้เฉพาะ metadata จะไม่เพิ่ม revision; รายการวันเดียวกันที่ขัดแย้งกันจะถูกปฏิเสธ</p>
+<p><strong>กฎสำคัญ:</strong> <code>Provisional limits</code> เป็นค่าชั่วคราว แสดงแบบเป็นกลางและ<strong>ไม่นับรวม</strong>ใน <code>Cpk ≥ 1.33 share</code> หรือ family rollup. Cpk ปกติใช้สูตร min((mean−LSL)/(3σ),(USL−mean)/(3σ)) รองรับ spec ด้านเดียว, σ ขั้นต่ำ 0.00001 และประมาณ PPM แบบ normal; ส่วนข้อมูลที่ไม่ผ่าน normality จะใช้ <code>Cpk_np</code> จาก fitted distribution</p>
+<p><strong>นำเข้าข้อมูล:</strong> <code>Upload Excel / CSV</code> รองรับ <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>, <code>.tsv</code> เลือก <code>Merge / Upsert</code> (จับคู่ Model×Phase×Side×SpecId) หรือ <code>Replace Model×Phase</code> (แทนที่ทั้งหมดของคู่นั้น) มี <code>Drag &amp; drop Excel (.xlsx, .xls) or CSV file here</code>, <code>Browse Excel / CSV</code>, <code>Load Sample OMM Raw CSV (64 pcs)</code>, <code>Raw CSV Template</code>, <code>Summary Template</code>, <code>Pipeline Notices (N)</code>, <code>Unmapped Numeric Columns Detected (N)</code> ไฟล์ summary ต้องมี ParamCode+Mean+StdDev แต่จะได้สถานะ <code>needs_raw_data</code> สำหรับ capability chart/identification จนกว่าจะมี raw readings; ไฟล์ raw จะ group ตาม Model×Phase×Side×Config แล้วคำนวณ mean/SD แถวที่ไม่มีวันที่ใช้วันนี้ spec ที่สร้างอัตโนมัติเป็น provisional, target 1.33, effective วันนี้ กด <code>Update Cpk Dashboard (N Matched)</code> เพื่อบันทึก <code>Export CSV</code> ส่งออก Master Specs</p>
+<h3 id="510-projects-cost-saving">5.10 Projects &amp; Cost Saving</h3>
+<p>ชื่อหน้า: <em>FFM Projects &amp; Cost Saving Portfolio (VA/VE · Yield · HC)</em> มีแท็บ <code>Dashboard</code> และ <code>Projects (n)</code> Dashboard แสดงการใช้ budget, timeline 10 ขั้นตอน, ค่ามัธยฐาน, อายุโครงการ และ <code>Stalled — … days in one stage</code></p>
+<p><strong>เครื่องมือ:</strong> <code>Import CSV / Excel</code>, <code>Export CSV</code>, <code>New Initiative</code> ฟอร์มมี <code>New Cost Initiative / Automation Project</code> และ <code>Edit Cost Initiative (id)</code> บันทึกด้วย <code>Save Initiative</code> / <code>Update Initiative</code> ต้องกรอก title และ model ก่อนบันทึก</p>
+<ol start="2"><li>ใส่ <code>Sheet id or URL</code> (เว้นว่างเพื่อใช้สเปรดชีตของ workspace นี้) → <code>Read sheet</code></li><li>ตรวจ <code>Header mapping</code>, รายการ <code>New / Updated / Unchanged / Refused</code> และเหตุผลที่ปฏิเสธ</li><li>กด <code>Write N change(s)</code> — มีเฉพาะรายการเพิ่ม/อัปเดตที่ถูก merge เข้า workspace</li></ol>
+<p>Import แบบไฟล์จะให้เลือก <code>Merge (recommended)</code> หรือ <code>Replace all</code> ไฟล์ export ชื่อ <code>Cost_initiative_and_automation_Projects_Export.csv</code></p>
+<h3 id="511-customer-feedback">5.11 Customer Feedback</h3>
+<p>ชื่อหน้า: <em>FFM Customer Feedback, FA &amp; 8D FACA Tracker (Y2026)</em> KPI: <code>Feedback Cases (all dates)</code>, <code>Total NG Qty</code>, <code>Open Action Cases</code>, <code>Type Split (FA / FB / Claim)</code>, annual claim ceiling, <code>8D Closure Rate</code></p>
+<p>filter ตาม category/location, <code>All Types (FA / FB / Claim)</code>, <code>All / Open / Closed</code> หรือค้นหา FACA#, model, issue ปุ่ม <code>Import CSV / Excel</code>, <code>Export CSV</code>, <code>Log Feedback</code> คอลัมน์ <code>8D Progress (Click to Toggle)</code> กดเพื่อสลับ milestone</p>
+<p>ฟอร์ม <code>Log Customer Feedback / FACA Case</code> บังคับ <code>Location</code>, <code>Model</code>, <code>Issue Item</code> มีปุ่ม milestone 8D และสถานะ ส่งด้วย <code>Log Feedback</code> หรือ <code>Update Case</code></p>
+<h3 id="512-production-records">5.12 Production Records</h3>
+<p>ชื่อหน้า: <em>Production Records (Yield, UPH &amp; Efficiency)</em> แถบสรุป: <code>Total Input Qty</code>, <code>Calculated FPY</code>, <code>Calculated FY</code>, <code>Calculated Output UPH</code>, <code>Calculated Efficiency</code> ตัวกรอง <code>All Stations / Processes</code>, <code>Search defect, downtime, config...</code>, ปุ่ม <code>Master processes</code>, <code>Import CSV / Excel</code>, <code>Log Record</code></p>
+<p><strong>Master processes:</strong> กด <code>Master processes</code> เพื่อเปิดหน้าต่าง <code>Master Processes</code> ใช้จัดการรายการกระบวนการ:</p>
+<ul><li>เพิ่มกระบวนการ: กรอก <code>Process name</code> แล้วกด <code>Add</code></li><li>เปลี่ยนชื่อ: กดไอคอนดินสอ แก้ชื่อ แล้วกด <code>Save</code> หรือ <code>Cancel</code> การเปลี่ยนชื่อจะอัปเดตชื่อกระบวนการในบันทึกการผลิตเดิมและ Master Specs ที่ใช้ชื่อเดิมด้วย</li><li>ลบ: กดไอคอนถังขยะ ระบบไม่ให้ลบกระบวนการที่ถูกใช้ในบันทึกการผลิตหรือ Master Spec หรือกระบวนการสุดท้าย</li><li>ระบบไม่รับชื่อว่างหรือชื่อซ้ำ และแสดงจำนวนบันทึกที่ใช้แต่ละกระบวนการ</li><li>ลำดับกระบวนการในรายการนี้กำหนดลำดับแท็บในฟอร์มบันทึก รายการ <code>Station / Process</code> และตัวกรอง</li></ul>
+<p>ฟอร์ม <code>Log Production Record</code> / <code>Edit Production Record</code> กรอกส่วนหัว <code>Product *</code>, <code>Family</code>, <code>Phase</code>, <code>Date</code>, <code>Config</code>, <code>Side</code> จากนั้นฟอร์มจะแสดงหนึ่งแท็บต่อหนึ่งกระบวนการ (ตามลำดับ Master processes) คลิกแท็บเพื่อกรอก <code>Station / Process</code>, <code>Input Qty</code>, <code>Planned Time (hr)</code> และตาราง defect (<code>Defect Mode</code>, <code>Fallout (Initial)</code>, <code>Salvage (Recov.)</code>, <code>Net Reject</code>) กับ downtime (category, reason, minutes) ของกระบวนการนั้น แต่ละแท็บมี live preview <code>Calc. FPY</code>, <code>Calc. FY</code>, <code>Calc. UPH</code>, <code>Calc. Eff.</code> แท็บที่มีข้อผิดพลาดจะมีจุดสีแดง กด <code>Add process</code> เพื่อเพิ่มกระบวนการในบันทึกนี้ หรือกดปุ่มถังขยะในแท็บเพื่อลบออก (เหลืออย่างน้อยหนึ่งกระบวนการ) ถ้าจำนวน input ไม่ต่อเนื่องกัน ระบบจะแสดงคำเตือนพร้อมปุ่มเติมจำนวนที่คาดไว้ แถวที่ขยายจะเห็น <code>Defects Breakdown</code> และ <code>Downtime Events</code></p>
+<p>สูตร: fallout = ผลรวม initial reject; salvage ถูก clamp; net reject = fallout − salvage; FPY = (input − fallout)/input; FY = (input − fallout + salvage)/input; final good = input − net reject; UPH = final good / planned hours; efficiency = output UPH / input UPH <code>Total Production = Shipment Req. (FBU + Main + REL) + Additional Req. (MBO + IQC + OQC + DOE + Est. Loss)</code></p>
+<p>ข้อมูลที่ผิดจะถูกปฏิเสธ: วันที่ขาด/อยู่ในอนาคต, input หรือ planned hours ไม่มากกว่า 0, ปริมาณเป็นไปไม่ได้, และแถวซ้ำตาม date-model-config-side-station; downtime ติดลบจะถูกปรับเป็น 0 ตัวเลขเหล่านี้ไปใช้ใน Overview และ Reports</p>
+<h3 id="513-data-quality">5.13 Data Quality</h3>
+<p>ชื่อหน้า: <em>Data Quality Queue &amp; Source Provenance</em> คิวข้อมูลที่ขาด, ขัดกับกฎ หรือเก่า ชิปกรอง <code>All</code>, <code>Blocker</code>, <code>Inconsistent</code>, <code>Missing</code>, <code>Stale</code> แต่ละแถวแสดง severity, area, จำนวน (ถ้ามี), title, detail และ <code>Open {areaLabel}</code> เพื่อไปยังหน้าที่เป็นเจ้าของ</p>
+<p>พื้นที่ที่ตรวจ: <code>Production records</code>, <code>Cpk &amp; Master Specs</code>, <code>Programs</code>, <code>Gate sign-off</code>, <code>Tasks</code>, <code>Customer feedback</code>, <code>Product Master</code> ตัวอย่างกฎ: production row ไม่ถูกต้อง, model ไม่ได้ register, spec/task/dossier ไร้เจ้าของ, ขาด matrix หรือ owner, plan เป็นศูนย์, claim ไม่มี FACA number, Cpk ชี้ไป spec ที่หาย, แหล่งข้อมูลเก่าเกิน 30 วัน และวันที่อยู่ในอนาคต ใช้ลิงก์ <code>Fix data</code> จาก <code>My Actions</code> หรือ KPI tile เพื่อมาที่หน้านี้ ควรแก้ที่ต้นทางแล้วกลับมาตรวจอีกครั้ง</p>
+<h3 id="514-mih-risk-capacity">5.14 MIH Risk &amp; Capacity</h3>
+<p>ชื่อหน้า: <em>MIH Risk &amp; Capacity Forecast (Predicted Slip, Drivers &amp; Owner Load)</em> การ์ดสรุป: <code>MIH lines</code>, <code>At risk</code>, <code>Average predicted slip</code>, <code>Owners over capacity</code> ตาราง <code>Predicted MIH by line</code> แสดง <code>MIH line</code>, <code>Plan MIH</code>, <code>Predicted MIH</code>, <code>Slip</code>, <code>Risk</code>, <code>Drivers</code>, <code>Build</code>, <code>Next gate</code> และ <code>Actions</code> (<code>Gates</code> / <code>Tasks</code> / <code>Timeline</code>) ส่วน <code>Capacity forecast</code> ด้านล่างแสดงสถานะ over/tight/free</p>
+<p><strong>กฎการคำนวณ:</strong> ไม่นับ PBR; driver คือ <code>N gate(s) past plan</code>, <code>N task(s) late</code>, <code>Build behind the window</code>, <code>N gate(s) left</code> (จำกัด 45/10/30/30 วัน) และข้าม stage ที่เกิน 120 วัน ความเสี่ยง <code>Blocked</code> หรือ slip ≥ 14 วัน = high, <code>At Risk</code> หรือ slip ≥ 3 วัน = medium, ไม่มี plan date = unknown ภาระ owner คาดว่าจัดการได้ 8 รายการ/สัปดาห์ใน 4 สัปดาห์ โดยนับงานเปิดบวกกับลายเซ็น gate ที่ค้าง</p>
+<p><strong>วิธีใช้:</strong> ดูสายที่ slip สูง → เปิด <code>Gates</code>/<code>Tasks</code>/<code>Timeline</code> เพื่อหาต้นทาง → กลับมาที่ <code>My Actions</code> เพื่อสั่งการ</p>
+<h3 id="515-team-workload">5.15 Team &amp; Workload</h3>
+<p>ชื่อหน้า: <em>Team Members, Product Assignment &amp; Workload</em> KPI: <code>Team Members</code>, <code>Programs Covered</code>, <code>Open Workload</code>, <code>Email on File</code> workload คืองานที่เปิดอยู่ของคนนั้นบวกกับลายเซ็น gate ที่ค้าง</p>
+<ul><li>เฉพาะ owner ของสเปรดชีตกด <code>Add addresses</code> ได้ ใส่บรรทัด “Name, email” แล้ว <code>Apply addresses</code></li><li>งานที่ไม่มีคนรับจะอยู่ใน <code>Unassigned work</code> → <code>Assign to…</code></li><li>มี <code>Add member</code>, ค้นหา และ filter ตาม role/product</li><li>คลิกตัวเลขเพื่อเปิด <code>Open tasks</code> หรือ <code>Signatures owed</code>; คลิกสมาชิกเพื่อเปิด <code>TeamWorkloadDrawer</code></li></ul>
+<h3 id="516-reports-snapshots">5.16 Reports &amp; Snapshots</h3>
+<p>ชื่อหน้า: <em>Executive KPI Report &amp; Snapshot Analysis</em> <code>Report setup</code> มี <code>Select all</code>, <code>Clear</code>, <code>From</code>, <code>To</code> และ preset <code>TODAY</code>, <code>WTD</code>, <code>MTD</code>, <code>YTD</code>, <code>FY YTD</code>, <code>FY{fiscalYear}</code>, <code>Last 90 days</code>, <code>Last 12 months</code> ค่าเริ่มต้นคือปีงบประมาณปัจจุบัน (ขึ้นปีใหม่ในวันที่ 1 เมษายน) ถ้ากำหนด From หลัง To ระบบจะสลับลำดับให้เอง</p>
+<p>KPI หลักพร้อมเป้าหมาย: <code>First Pass Yield (FPY)</code> 98%, <code>Final Yield (FY)</code> 99.5%, <code>Line Efficiency</code> 90%, <code>Customer Claims</code> 5 เรื่อง, <code>Annual Cost Saving</code> 10 ล้านบาท, <code>Shipment to MIH Achieved</code> 100% แต่ละตัวเทียบกับช่วงก่อนหน้า</p>
+<p><code>Snapshot visualization &amp; analysis</code> แสดง actual, target, profile และสถานะ <code>No data</code> / <code>On target</code> / <code>Off target</code> <code>Scope deep dive</code> แสดง family mix, การเคลื่อนไหวเทียบช่วงก่อน, fallout Pareto, downtime, claims และ <code>Deep analysis summary</code> <code>Executive summary</code> สรุปประเด็นสำคัญและ watch list</p>
+<p>กด <code>Export report (3 pages)</code> เพื่อดาวน์โหลดไฟล์ <code>FFM-KPI-Report_&lt;from&gt;_to_&lt;to&gt;.html</code> <strong>หมายเหตุ: หน้านี้ไม่มี export CSV</strong> (CSV มีในหน้า Cpk, Cost และ Feedback)</p>
+<h3 id="517-settings">5.17 Settings</h3>
+<p>ชื่อหน้า: <em>Application Settings &amp; Data Tools</em></p>
+<ul><li>ข้อมูลระบบ: Web app, Version, Build, Data source, <strong>Signed in as</strong>, Sheet revision, Last saved</li><li><code>Scope defaults</code> — <code>All portfolios / NPI only / MP only</code> จะมีผล session ถัดไป</li><li><code>Gate approval matrix</code> — สองช่องสำหรับ roster ของแต่ละ gate ปล่อยว่างเพื่อใช้ค่าเริ่มต้น Engineering Manager + QA Manager; การเปลี่ยนจะแก้เฉพาะช่องที่ยังไม่เซ็น</li><li><code>Data &amp; maintenance</code> — <code>Save now</code>, <code>Reload</code> (ทิ้งการแก้ไขที่ยังไม่บันทึก), <code>Open history</code>, <code>Open change history</code></li><li><code>Theme</code> — <code>Switch to light/dark</code></li></ul>
+<p>ถ้าไม่ใช่ owner ของสเปรดชีต จะเห็นข้อความ <strong>“Read-only: these settings are shared by everyone…”</strong></p>
+<hr>
+</section>
+<section class="doc-section" data-section="6-เวิร์กโฟลว์แนะนํา">
+<h2 id="6-เวิร์กโฟลว์แนะนํา">6. เวิร์กโฟลว์แนะนำ</h2>
+<p><strong>ทุกเช้า (ทุกบทบาท):</strong> เปิด <code>My Actions</code> → เลือก Owner ของตัวเอง → จัดการ <code>Owed signature</code>, <code>Blocked gate</code>, <code>Overdue task</code> ก่อน</p>
+<p><strong>NPI engineer:</strong> <code>Program Setup &amp; Products</code> → <code>Add Product</code> หรือ <code>Edit Product</code> → <code>Initialize Program</code> → <code>Build Plan &amp; Status</code> (เพิ่ม Config/Side) → <code>Tasks &amp; AIL</code> → <code>Build Timeline</code> → <code>Gate Sign-Off</code> (แนบหลักฐานใน Drive + ให้แต่ละบทบาทเซ็น) → ตรวจ <code>Sign-off Ledger</code></p>
+<p><strong>Approver:</strong> <code>My Actions</code> → <code>Owed signature</code> → <code>Gate Sign-Off</code> → ติ๊ก exit criteria → เซ็นด้วย decision ของตัวเอง → ตรวจ <code>Sign-off Ledger</code></p>
+<p><strong>ผู้บริหาร:</strong> <code>Program Overview</code> → <code>Reports &amp; Snapshots</code> เลือก FY YTD → ดู <code>Customer Feedback</code> และ <code>Projects &amp; Cost Saving</code></p>
+<hr>
+</section>
+<section class="doc-section" data-section="7-สิทธิ์และความรับผิดชอบ">
+<h2 id="7-สิทธิ์และความรับผิดชอบ">7. สิทธิ์และความรับผิดชอบ</h2>
+<ul><li><strong>Owner ของสเปรดชีต:</strong> เปลี่ยน settings, roster, products และโปรแกรมได้ทั้งหมด</li><li><strong>ผู้ใช้ทั่วไป:</strong> ต้องมีชื่อใน roster ตรงกับอีเมล Google และต้องเป็นเจ้าของ model นั้นผ่าน roster products หรือ PL/PE ใน Product Master จึงแก้โปรแกรม/ product ได้</li><li><strong>ลายเซ็น:</strong> แก้หรือลบลายเซ็นของผู้อื่นไม่ได้ การบันทึกที่ไม่มีตัวตนจะถูกปฏิเสธ</li><li><strong>สเปรดชีต:</strong> ต้องได้รับแชร์เป็น Editor จาก owner มิฉะนั้นแอปเปิดข้อมูลไม่ได้</li></ul>
+<hr>
+</section>
+<section class="doc-section" data-section="8-เมนูใน-google-sheet-เมื่อเปิดสเปรดชีตโดยตรง">
+<h2 id="8-เมนูใน-google-sheet-เมื่อเปิดสเปรดชีตโดยตรง">8. เมนูใน Google Sheet (เมื่อเปิดสเปรดชีตโดยตรง)</h2>
+<p>เมนู <strong>FFM NPI Ops</strong> มี:</p>
+<ul><li><code>Open Web Application</code></li><li><code>Refresh Mirror Tabs…</code></li><li><code>Verify / Setup Database Tabs</code></li><li><code>Protect Managed Tabs (owner)</code></li><li><code>Daily State Backup</code> → <code>Install / repair the daily trigger</code>, <code>Back up now</code>, <code>Backup status</code></li></ul>
+<p>แท็บ <code>_FFM_STATE_STORE</code>, <code>_FFM_RECORD_HISTORY</code>, <code>AuditLog</code>, <code>SignOffLog</code> เป็นของแอป อย่าแก้ด้วยมือ (มี warning protection) แท็บ mirror ถูก rebuild จาก state จริง</p>
+<hr>
+</section>
+<section class="doc-section" data-section="9-คําศัพท์">
+<h2 id="9-คําศัพท์">9. คำศัพท์</h2>
+<div class="table-scroll"><table><thead><tr><th>คำ</th><th>ความหมาย</th></tr></thead><tbody><tr><td>Program</td><td>โปรแกรม NPI หนึ่งรายการ (model + phase + config/side)</td></tr><tr><td>Gate</td><td>ขั้นตอนอนุมัติ G1–G9</td></tr><tr><td>Config / Side</td><td>รุ่นการประกอบและด้านของ fan (LHS/RHS)</td></tr><tr><td>AIL</td><td>Action Item List รายการงานที่ต้องตาม</td></tr><tr><td>MIH</td><td>Material In-House การรับวัตถุจาก FATP</td></tr><tr><td>FPY / FY</td><td>First Pass Yield / Final Yield</td></tr><tr><td>Cpk</td><td>Process Capability Index ค่าความสามารถของกระบวนการ</td></tr><tr><td>Provisional limits</td><td>ขีดจำกัดชั่วคราวที่ยังใช้ตัดสิน Cpk ไม่ได้</td></tr><tr><td>Mirror tab</td><td>แท็บสรุปที่สร้างจาก state store</td></tr><tr><td>SignOffLog</td><td>บันทึกการตัดสินใจ gate แบบเพิ่มเติมเท่านั้น</td></tr></tbody></table></div>
+<hr>
+</section>
+<section class="doc-section" data-section="10-แก้ปัญหาที่พบบ่อย">
+<h2 id="10-แก้ปัญหาที่พบบ่อย">10. แก้ปัญหาที่พบบ่อย</h2>
+<div class="table-scroll"><table><thead><tr><th>อาการ</th><th>สาเหตุ/วิธีแก้</th></tr></thead><tbody><tr><td>ขึ้น <code>Sign-in required</code></td><td>ใช้บัญชีนอกโดเมน หรือไม่ได้ให้สิทธิ์อีเมล ลงชื่อใหม่ด้วย @minebea.co.th แล้ว reload</td></tr><tr><td>เปิดแล้วขึ้น error opening Sheet</td><td>ขอ owner แชร์สเปรดชีตเป็น Editor</td></tr><tr><td>บันทึกแล้วข้อมูลของอีกคนหาย</td><td>ถ้ามีคนบันทึกก่อน ระบบจะใช้ข้อมูลใน browser นี้ทับโดยอัตโนมัติ ให้กด <strong>Reload</strong> ก่อนแก้ถ้าต้องการรับข้อมูลล่าสุด</td></tr><tr><td>ตัวเลขใน mirror tab เก่า</td><td>เปิด Sheet → <code>FFM NPI Ops</code> → <code>Refresh Mirror Tabs…</code> หรือบันทึกแบบ manual</td></tr><tr><td>มีแถวหายหลังโหลด</td><td>อ่าน toast เตือนชื่อแถวที่ถูกปฏิเสธ จากนั้นแก้ข้อมูลต้นทาง</td></tr><tr><td>กด Restore ไม่ได้</td><td>กำลังซิงก์อยู่ ให้รอให้เสร็จก่อน</td></tr><tr><td>สี/theme ไม่ตรงกับระบบ</td><td>theme จำต่อ browser ให้ใช้ปุ่มสลับใน header หรือ Settings</td></tr></tbody></table></div>
+<hr>
+<p><em>คู่มือนี้เขียนจากโค้ดของแอป เวอร์ชันที่ record ไว้ใน <code>PRODUCT.md</code> และพฤติกรรมของ UI ณ ปัจจุบัน หากหน้าจอเปลี่ยน ควรปรับปรุงไฟล์นี้ให้ตรงกัน</em></p>
+</section>
+      </div>
+      <footer class="doc-footer">
+        <div>เอกสาร FFM NPI Ops · NMB-Minebea Thai Ltd.</div>
+        <div class="footer-links"><a href="README.html">README</a><a href="USER_GUIDE.html">User guide</a><a href="docs/SOP.html">SOP</a></div>
+      </footer>
+    </article>
+  </main>
+</div>
+<button type="button" class="back-to-top" id="back-to-top" aria-label="กลับขึ้นด้านบน" title="กลับขึ้นด้านบน">
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+</button>
+<script type="application/json" id="doc-i18n">{"skip":"ข้ามไปเนื้อหา","searchPlaceholder":"ค้นหาในเอกสารนี้…","searchHint":"กด / เพื่อค้นหา","searchStatus":"พบ {n} หัวข้อที่ตรงกัน","noResults":"ไม่พบหัวข้อที่ตรงกับ “{q}” ลองใช้คำที่สั้นลง","clearSearch":"ล้างการค้นหา","themeLabel":"สลับโหมดสว่างและมืด","printLabel":"พิมพ์เอกสารนี้","menuLabel":"สารบัญ","docsLabel":"เอกสาร","onThisPage":"ในหน้านี้","markdownSource":"ไฟล์ Markdown ต้นฉบับ","generated":"สร้างเมื่อ {date}","vdoEyebrow":"VDO TRAINING","vdoChapters":"บท","vdoVideoType":"วิดีโอสาธิตจากหน้าจอ","vdoTranscript":"บทพูดและบันทึกแต่ละบท (สำรอง)","vdoFallbackNote":"หากวิดีโอเล่นไม่ได้ ให้อ่านบทพูดด้านล่าง","vdoPrev":"บทก่อนหน้า","vdoNext":"บทถัดไป","vdoChapterList":"บทฝึกอบรม","copy":"คัดลอก","copied":"คัดลอกแล้ว","tocToggle":"เปิดหรือปิดสารบัญ","tocEmpty":"ไม่พบหัวข้อที่ตรงกัน","backToTop":"กลับขึ้นด้านบน","footerNote":"เอกสาร FFM NPI Ops · NMB-Minebea Thai Ltd."}</script>
+<script src="docs/assets/docs.js"></script>
+</body>
+</html>

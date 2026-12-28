@@ -311,6 +311,7 @@ function OverviewView({
   onLogInternalFaca,
   showKpiCards = true,
   disabledKpiCards = [],
+  kpiCardOrder = APP_SETTINGS_DEFAULTS.kpiCardOrder,
   overviewLayout = 'classic',
   kpiTargets = KPI_TARGETS
 }) {
@@ -664,19 +665,28 @@ function OverviewView({
     return kpiTiles.filter((tile) => !offIds.includes(tile.key));
   }, [kpiTiles, disabledKpiCards]);
 
-  // The board leads with the three worst signals; the rest stay one click away.
-  // Off-target first, then the smallest attainment percentage.
-  const orderedKpiTiles = useMemo(
-    () =>
-      [...activeKpiTiles].sort((a, b) => {
+  // Settings sets the card order (drag to arrange). Cards keep that order on the board.
+  const orderedKpiTiles = useMemo(() => {
+    const order = normalizeKpiCardOrder(kpiCardOrder);
+    const rank = new Map(order.map((id, index) => [id, index]));
+    return [...activeKpiTiles].sort(
+      (a, b) => (rank.has(a.key) ? rank.get(a.key) : 999) - (rank.has(b.key) ? rank.get(b.key) : 999)
+    );
+  }, [activeKpiTiles, kpiCardOrder]);
+
+  // The "Show 3 worst" toggle still picks the three weakest signals, then shows them in Settings order.
+  const visibleKpiTiles = useMemo(() => {
+    if (showAllKpis) return orderedKpiTiles;
+    const worst = [...activeKpiTiles]
+      .sort((a, b) => {
         const aOff = a.onTarget ? 0 : 1;
         const bOff = b.onTarget ? 0 : 1;
         if (aOff !== bOff) return bOff - aOff;
         return (a.barPct ?? 0) - (b.barPct ?? 0);
-      }),
-    [activeKpiTiles]
-  );
-  const visibleKpiTiles = showAllKpis ? orderedKpiTiles : orderedKpiTiles.slice(0, 3);
+      })
+      .slice(0, 3);
+    return orderedKpiTiles.filter((tile) => worst.some((item) => item.key === tile.key));
+  }, [showAllKpis, activeKpiTiles, orderedKpiTiles]);
 
   // Active NPI build progress: units actually run vs the planned build quantity.
   const buildProgress = useMemo(
