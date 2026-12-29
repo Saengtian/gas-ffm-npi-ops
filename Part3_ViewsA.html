@@ -3334,9 +3334,12 @@ function BuildTimelineGanttView({
   }, [allBuildRows, timelineGroups, appliedTaskPlanByProject]);
 
   const dayWidthPx = zoomLevel === 'month' ? 5 : zoomLevel === 'day' ? 28 : 14;
-  const chartWidthPx = timelineBounds.totalDays * dayWidthPx;
+  // One column per working day, so a bar's pixel length equals its working-day count.
+  const lastChartIso = addDaysIso(timelineBounds.minIso, timelineBounds.totalDays - 1);
+  const chartWidthPx = countWorkingDaysIso(timelineBounds.minIso, lastChartIso, holidays) * dayWidthPx;
 
-  const getOffsetPx = (iso) => diffDaysIso(timelineBounds.minIso, iso) * dayWidthPx;
+  const getOffsetPx = (iso) =>
+    Math.min(workingDayOffsetPx(timelineBounds.minIso, iso, holidays, dayWidthPx), chartWidthPx);
 
   // Sunday-indexed weekday letters for the Days header (reads M T W T F S S Mon–Sun).
   const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -3360,41 +3363,41 @@ function BuildTimelineGanttView({
     }
 
     let currentMonthKey = null;
+    let wIdx = 0;
     for (let i = 0; i < timelineBounds.totalDays; i++) {
       const iso = addDaysIso(timelineBounds.minIso, i);
+      // A non-working day takes no column, so the header and the bars agree.
+      if (!isWorkingDayIso(iso, holidayMap)) continue;
       const dt = parseIsoDate(iso);
       const mKey = `${dt.getUTCFullYear()}-${dt.getUTCMonth()}`;
       if (mKey !== currentMonthKey) {
         months.push({
           key: mKey,
           label: `${monthNames[dt.getUTCMonth()]} ${dt.getUTCFullYear()}`,
-          startIdx: i,
-          span: 1
+          startIdx: wIdx,
+          span: 0
         });
         currentMonthKey = mKey;
-      } else {
-        months[months.length - 1].span += 1;
       }
+      months[months.length - 1].span += 1;
 
       const dayOfWeek = dt.getUTCDay(); // 0=Sun, 1=Mon
-      if (dayOfWeek === 1 || i === 0) {
+      if (dayOfWeek === 1 || wIdx === 0) {
         weeks.push({
           iso,
-          idx: i,
+          idx: wIdx,
           label: `${monthNames[dt.getUTCMonth()]} ${dt.getUTCDate()}`
         });
       }
 
-      const type = holidayMap.get(iso);
       days.push({
         iso,
-        idx: i,
+        idx: wIdx,
         dayNum: dt.getUTCDate(),
         weekday: dayOfWeek,
-        marker: type === 'holiday' ? 'h' : isWorkingDayIso(iso, holidayMap) ? 'w' : '',
-        holidayName: holidayNames[iso] || '',
-        isWeekend: dayOfWeek === 0 || dayOfWeek === 6
+        holidayName: holidayNames[iso] || ''
       });
+      wIdx += 1;
     }
 
     return { months, weeks, days };
@@ -4081,8 +4084,6 @@ function BuildTimelineGanttView({
                           className={`absolute top-0 bottom-0 border-l border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center leading-tight cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                             d.iso === todayIso()
                               ? 'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300 font-bold'
-                              : !isWorkingDayIso(d.iso, holidayMap)
-                              ? 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
                               : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
@@ -4116,7 +4117,9 @@ function BuildTimelineGanttView({
                   .sort()
                   .slice(-1)[0];
                 const groupSpanDays =
-                  groupStartIso && groupEndIso ? Math.max(1, diffDaysIso(groupStartIso, groupEndIso) + 1) : 0;
+                  groupStartIso && groupEndIso
+                    ? Math.max(1, countWorkingDaysIso(groupStartIso, groupEndIso, holidays))
+                    : 0;
                 // Same applied plan as the day popup and dependency pickers.
                 const projRows = appliedTaskPlanByProject[project.id] || [];
                 const pathInfo = ganttCriticalPathInfo(projRows, ganttTaskMeta, project.id);
@@ -4871,8 +4874,6 @@ function BuildTimelineGanttView({
                           : null;
                       const durationDays =
                         !rowStartIso || !rowEndIso ? null : isMilestone ? 0 : countWorkingDaysIso(rowStartIso, rowEndIso, holidays);
-                      const spanCalendarDays =
-                        !rowStartIso || !rowEndIso ? null : isMilestone ? 0 : diffDaysIso(rowStartIso, rowEndIso) + 1;
                       const rowPath = pathInfo[taskRow.id] || {};
                       const rowFloatDays = rowPath.floatDays ?? null;
                       const isCritical = Boolean(rowPath.critical);
@@ -4922,7 +4923,7 @@ function BuildTimelineGanttView({
                       const leftPx = rowStartIso ? getOffsetPx(rowStartIso) : 0;
                       const widthPx = Math.max(
                         dayWidthPx,
-                        (spanCalendarDays || 0) * dayWidthPx
+                        (durationDays || 0) * dayWidthPx
                       );
                       const gateSegments = taskBarGateSegments(taskRow).filter(
                         (seg) => seg.startIso && seg.endIso
@@ -5290,15 +5291,7 @@ function BuildTimelineGanttView({
                                     className="absolute top-0 bottom-0 border-l border-slate-200 dark:border-slate-700 pointer-events-none"
                                   />
                                 ))
-                              : calendarTicks.days.map((d) =>
-                                  !isWorkingDayIso(d.iso, holidayMap) ? (
-                                    <div
-                                      key={d.iso}
-                                      style={{ left: `${d.idx * dayWidthPx}px`, width: `${dayWidthPx}px` }}
-                                      className="absolute top-0 bottom-0 bg-slate-100/50 dark:bg-slate-800/50 pointer-events-none"
-                                    />
-                                  ) : null
-                                )}
+                              : null}
 
                             {showBaseline && baselineBar ? (
                               <div
@@ -5306,7 +5299,7 @@ function BuildTimelineGanttView({
                                 title={`${tr('timeline.baseline')}: ${formatShortDate(baselineBar.startIso)} - ${formatShortDate(baselineBar.endIso)}`}
                                 style={{
                                   left: `${getOffsetPx(baselineBar.startIso)}px`,
-                                  width: `${Math.max(dayWidthPx, (diffDaysIso(baselineBar.startIso, baselineBar.endIso) + 1) * dayWidthPx)}px`
+                                  width: `${Math.max(dayWidthPx, countWorkingDaysIso(baselineBar.startIso, baselineBar.endIso, holidays) * dayWidthPx)}px`
                                 }}
                                 className="absolute top-[29px] h-1 rounded-sm bg-slate-300 dark:bg-slate-600 pointer-events-none"
                               />
@@ -5371,7 +5364,7 @@ function BuildTimelineGanttView({
                                     />
                                     {gateSegments.map((seg, segIdx) => {
                                       const segWidth =
-                                        (diffDaysIso(seg.startIso, seg.endIso) + 1) * dayWidthPx;
+                                        Math.max(1, countWorkingDaysIso(seg.startIso, seg.endIso, holidays)) * dayWidthPx;
                                       const segmentShort = seg.gateId === 'mbo' ? 'MBO' : gateShortLabel(seg.gate);
                                       return (
                                         <button

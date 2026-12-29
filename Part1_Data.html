@@ -5104,6 +5104,15 @@ function countWorkingDaysIso(startIso, endIso, holidays) {
 }
 
 /**
+ * Left offset of a date on the working-day chart. One column per working day,
+ * so a date on a weekend or holiday snaps forward to the next working column.
+ */
+function workingDayOffsetPx(minIso, iso, holidays, dayWidthPx) {
+  if (!iso || !minIso) return 0;
+  return countWorkingDaysIso(minIso, addDaysIso(iso, -1), holidays) * dayWidthPx;
+}
+
+/**
  * Move `iso` by `deltaDays` working days (negative walks back). Weekends and
  * calendar holidays are skipped, and a marked working weekend day counts.
  */
@@ -5754,7 +5763,12 @@ function formatMonthDay(iso) {
   return `${String(parts.month).padStart(2, '0')}/${String(parts.day).padStart(2, '0')}`;
 }
 
-const INITIAL_HOLIDAYS = [];
+// Copy of the live Holidays list in the FMEC sheet (_FFM_STATE_STORE, slice
+// "holidays"), so the local preview counts working days like the live app.
+const INITIAL_HOLIDAYS = [
+  { id: '2026-12-28-holiday', date: '2026-12-28', name: '', type: 'holiday' },
+  { id: '2026-12-29-holiday', date: '2026-12-29', name: '', type: 'holiday' }
+];
 
 function getDefaultScheduleForRow(project, row, holidays = []) {
   const mih = row?.fatpMih || project?.mihDate?.split('/')[0]?.trim() || '2026-12-24';

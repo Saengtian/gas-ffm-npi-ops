@@ -1032,4 +1032,56 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
   assert.ok(safeMove.announcements[0].startsWith('timeline.srBulkMoved:'));
 });
 
+check('working-day chart: bar width is the working-day count times the day width, and weekend ends snap to the right column', () => {
+  const scaleApi = new Function(
+    [
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'addDaysIso'),
+      extractFunction(dataSrc, 'holidayTypeMap'),
+      extractFunction(dataSrc, 'isWorkingDayIso'),
+      extractFunction(dataSrc, 'countWorkingDaysIso'),
+      extractFunction(dataSrc, 'workingDayOffsetPx'),
+      'return { countWorkingDaysIso, workingDayOffsetPx, isWorkingDayIso };'
+    ].join('\n')
+  )();
+  const { countWorkingDaysIso, workingDayOffsetPx, isWorkingDayIso } = scaleApi;
+  const holidays = [
+    { id: '2026-12-28-holiday', date: '2026-12-28', name: '', type: 'holiday' },
+    { id: '2026-12-29-holiday', date: '2026-12-29', name: '', type: 'holiday' }
+  ];
+  const MIN = '2026-11-15';
+  const DAY = 14;
+  const left = (iso) => workingDayOffsetPx(MIN, iso, holidays, DAY);
+
+  // The view sizes bars from durationDays, the same count the label shows.
+  assert.ok(ganttSrc.includes('(durationDays || 0) * dayWidthPx'), 'bar width must use the working-day count');
+  assert.ok(ganttSrc.includes('workingDayOffsetPx(timelineBounds.minIso'), 'bar offsets must use the working-day scale');
+
+  // Working-day span: width is count x day width, and the right edge lands on the end date column.
+  const spanDays = countWorkingDaysIso('2026-11-18', '2026-12-11', holidays);
+  assert.equal(spanDays, 18);
+  assert.equal(spanDays * DAY, 252);
+  assert.equal(left('2026-11-18') + spanDays * DAY, left('2026-12-11') + DAY);
+
+  // A weekend start (Sun Nov 22) snaps forward to Monday Nov 23.
+  assert.equal(left('2026-11-22'), left('2026-11-23'));
+  assert.equal(left('2026-11-28'), left('2026-11-30'));
+  // A range that starts on a Sunday still covers its working days.
+  const sundayStartDays = countWorkingDaysIso('2026-11-22', '2026-12-15', holidays);
+  assert.equal(sundayStartDays, 17);
+  assert.equal(left('2026-11-22') + sundayStartDays * DAY, left('2026-12-15') + DAY);
+
+  // A holiday snaps to the next working day (Dec 28 and Dec 29 are holidays).
+  assert.equal(left('2026-12-28'), left('2026-12-30'));
+  assert.equal(left('2026-12-29'), left('2026-12-30'));
+
+  // A weekend end (Sun Dec 13) snaps to Monday Dec 14. The bar ends where that column starts.
+  const sundayEndDays = countWorkingDaysIso('2026-11-30', '2026-12-13', holidays);
+  assert.equal(sundayEndDays, 10);
+  assert.equal(isWorkingDayIso('2026-12-13', holidays), false);
+  assert.equal(left('2026-12-13'), left('2026-12-14'));
+  assert.equal(left('2026-11-30') + sundayEndDays * DAY, left('2026-12-13'));
+});
+
 console.log(`\ntest-timeline-msproject-style: ${passed} checks passed`);
