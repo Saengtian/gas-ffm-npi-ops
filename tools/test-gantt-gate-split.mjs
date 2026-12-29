@@ -245,7 +245,8 @@ check('the Task details modal groups its dates under gate headings', () => {
 
 check('long task descriptions wrap instead of truncating', () => {
   const view = viewsSrc.slice(viewsSrc.indexOf('function BuildTimelineGanttView('));
-  assert.ok(view.includes('min-w-0 flex-1 whitespace-normal break-words text-left font-bold'), 'task description must wrap');
+  assert.ok(viewsSrc.includes("const TIMELINE_TASK_TEXT =\n  'min-w-0 flex-1 whitespace-normal break-words"), 'task description must wrap');
+  assert.ok(view.includes('TIMELINE_TASK_TEXT'), 'task names must use the shared wrap style');
   assert.ok(!view.includes('min-w-0 truncate text-left font-bold'), 'task description must not truncate');
 });
 
