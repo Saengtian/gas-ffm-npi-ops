@@ -3032,11 +3032,8 @@ function BuildTimelineGanttView({
   const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => {
     const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
     if (!nextStart || !endIso) return [nextStart, endIso];
-    // Count working days from start to end, both ends included. Keep that count from the new start.
-    let count = 0;
-    for (let day = startIso; day <= endIso; day = addDaysIso(day, 1)) {
-      if (isWorkingDayIso(day, holidays)) count += 1;
-    }
+    // Keep the same working-day count, counted from the new start.
+    const count = countWorkingDaysIso(startIso, endIso, holidays);
     const nextEnd = count > 0 ? shiftWorkingDaysIso(nextStart, count - 1, holidays) : shiftWorkingDaysIso(endIso, deltaDays, holidays);
     return [nextStart, nextEnd];
   };
@@ -5417,7 +5414,7 @@ function BuildTimelineGanttView({
                                     style={{ width: `${progressPct}%` }}
                                   />
                                   {taskRow.kind === 'task' || widthPx >= 56 ? (
-                                    <span className="relative z-10 min-w-0 truncate px-1">{rowLabel}</span>
+                                    <span className="relative z-10 min-w-0 truncate px-1">{durationDays === null ? rowLabel : `${rowLabel} · ${durationDays}d`}</span>
                                   ) : null}
                                 </button>
                                 )}
