@@ -3029,10 +3029,17 @@ function BuildTimelineGanttView({
   const taskRowLabel = (r) => (r.labelKey ? tr(r.labelKey) : r.label);
 
   // Shift a date span by working days, so holidays and weekends never change its length.
-  const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => [
-    shiftWorkingDaysIso(startIso, deltaDays, holidays),
-    shiftWorkingDaysIso(endIso, deltaDays, holidays)
-  ];
+  const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => {
+    const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
+    if (!nextStart || !endIso) return [nextStart, endIso];
+    // Count working days from start to end, both ends included. Keep that count from the new start.
+    let count = 0;
+    for (let day = startIso; day <= endIso; day = addDaysIso(day, 1)) {
+      if (isWorkingDayIso(day, holidays)) count += 1;
+    }
+    const nextEnd = count > 0 ? shiftWorkingDaysIso(nextStart, count - 1, holidays) : shiftWorkingDaysIso(endIso, deltaDays, holidays);
+    return [nextStart, nextEnd];
+  };
   // Shift a build-span schedule by the working-day move of its first date.
   const shiftBuildSpanByWorkingDays = (schedule, deltaDays) => {
     const anchor = schedule.mboStart || schedule.mainStart || schedule.etd || schedule.mih;

@@ -685,7 +685,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
       extractFunction(dataSrc, 'holidayTypeMap'),
       extractFunction(dataSrc, 'isWorkingDayIso'),
       extractFunction(dataSrc, 'shiftWorkingDaysIso'),
-      'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso };'
+      'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso, isWorkingDayIso };'
     ].join('\n')
   )();
   const start = viewsSrc.indexOf('const depRowMilestoneIso =');
@@ -693,14 +693,14 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   assert.ok(start !== -1 && end > start, 'bulk helper slice not found');
   const bulkSlice = viewsSrc.slice(start, end);
   const runBulk = (cfg) => new Function(
-    'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
+    'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'isWorkingDayIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
     'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
     'showToast', 'toastText', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
     'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
     'setBulkConflictKeys', 'useMemo', 'ganttBaseline', 'compareBaselineId', 'baselinePlanByProject', 'hasFrozenBaseline',
     bulkSlice + '\nreturn { bulkRowDates, applyBulkSelected, isBulkSelectableRow, bulkLinkConflictKeys };'
   )(
-    dataApi.shiftWorkingDaysIso, dataApi.addDaysIso, dataApi.diffDaysIso, cfg.holidays, cfg.projects,
+    dataApi.shiftWorkingDaysIso, dataApi.addDaysIso, dataApi.diffDaysIso, dataApi.isWorkingDayIso, cfg.holidays, cfg.projects,
     cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys, () => {},
     cfg.setSrAnnouncement, cfg.onBulkUpdateTaskDates, cfg.tr,
     () => {}, (key) => key, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}, () => {}, () => null,
@@ -730,6 +730,8 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   assert.equal(api.isBulkSelectableRow(rows[1]), true);
   assert.equal(api.isBulkSelectableRow(rows[3]), false);
   assert.deepEqual(api.bulkRowDates(rows[0], 'move', 1), ['2026-12-22', '2026-12-23'], 'move should skip the holiday and keep working-day length');
+  // Sun 27 to Wed 30 has 3 working days (Mon, Tue, Wed). Moving 1 day must keep all 3.
+  assert.deepEqual(api.bulkRowDates({ id: 'w1', kind: 'task', startIso: '2026-12-27', endIso: '2026-12-30' }, 'move', 1), ['2026-12-28', '2026-12-30'], 'weekend start should keep working-day length');
   assert.deepEqual(api.bulkRowDates(rows[1], 'move', 1), ['2026-12-22', '2026-12-22'], 'milestone move should land on the next working day');
   assert.equal(api.bulkRowDates(rows[1], 'resize', 1), null, 'milestone resize should be skipped');
   assert.deepEqual(api.bulkRowDates(rows[2], 'resize', 1), ['2026-12-18', '2026-12-23'], 'resize should move finish one working day');
@@ -872,7 +874,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
       extractFunction(dataSrc, 'stageMoveConflict'),
       extractFunction(dataSrc, 'shiftScheduleFields'),
       extractFunction(dataSrc, 'shiftScheduleBuildSpan'),
-      'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso, ganttLinkViolation, stageMoveConflict, shiftScheduleBuildSpan };'
+      'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso, isWorkingDayIso, ganttLinkViolation, stageMoveConflict, shiftScheduleBuildSpan };'
     ].join('\n')
   )();
   const start = viewsSrc.indexOf('const depRowMilestoneIso =');
@@ -886,14 +888,14 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
     let depWarns = 0;
     const scheduleOverrides = cfg.scheduleOverrides || {};
     const api = new Function(
-      'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
+      'shiftWorkingDaysIso', 'addDaysIso', 'diffDaysIso', 'isWorkingDayIso', 'holidays', 'projects', 'appliedTaskPlanByProject',
       'selectedTaskKeys', 'setSelectedTaskKeys', 'setSrAnnouncement', 'onBulkUpdateTaskDates', 'tr',
       'showToast', 'toastText', 'onDepWarn', 'ganttTaskMeta', 'ganttTaskMetaFor', 'ganttTaskPredecessorKeys',
       'ganttLinkViolation', 'stageMoveConflict', 'shiftScheduleBuildSpan', 'lineGateSchedule', 'scheduleOverrides',
       'setBulkConflictKeys', 'useMemo', 'ganttBaseline', 'compareBaselineId', 'baselinePlanByProject', 'hasFrozenBaseline',
       bulkSlice + '\nreturn { applyBulkSelected, bulkStageConflict, bulkLinkConflict };'
     )(
-      realApi.shiftWorkingDaysIso, realApi.addDaysIso, realApi.diffDaysIso, cfg.holidays || [],
+      realApi.shiftWorkingDaysIso, realApi.addDaysIso, realApi.diffDaysIso, realApi.isWorkingDayIso, cfg.holidays || [],
       cfg.projects || [{ id: 'p1' }], cfg.appliedTaskPlanByProject, cfg.selectedTaskKeys,
       () => {}, (text) => announcements.push(text), (updates) => calls.push(updates),
       (key, vars) => (vars && Object.keys(vars).length ? `${key}:${JSON.stringify(vars)}` : key),
