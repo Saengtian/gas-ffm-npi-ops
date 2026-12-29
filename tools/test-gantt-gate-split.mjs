@@ -70,7 +70,7 @@ check('a line bar is split into contiguous gate segments', () => {
     mih: '2026-12-20'
   };
   const segments = api.taskBarGateSegments({ kind: 'line', gateId: 'main', schedule });
-  assert.deepEqual(segments.map((s) => s.gateId), ['mbo', 'main', 'oqc', 'ship']);
+  assert.deepEqual(segments.map((s) => s.gateId), ['mbo', 'ok2b', 'main', 'oqc', 'ship']);
   assert.equal(segments[0].startIso, '2026-12-01');
   assert.equal(segments[segments.length - 1].endIso, '2026-12-14');
   for (let i = 1; i < segments.length; i += 1) {
@@ -78,7 +78,55 @@ check('a line bar is split into contiguous gate segments', () => {
     prevEnd.setUTCDate(prevEnd.getUTCDate() + 1);
     assert.equal(segments[i].startIso, prevEnd.toISOString().slice(0, 10), 'gate segments must not leave a gap');
   }
-  segments.forEach((s) => assert.ok(s.gate && s.gate.code, 'each segment names its gate'));
+  segments.forEach((s) => assert.ok(s.gate && s.gate.id && (s.gate.code || s.gate.short), 'each segment names its gate'));
+});
+
+check('FACA has its own segment and FACA label after OQC in the same bar', () => {
+  const schedule = {
+    mboStart: '2026-12-01', mboEnd: '2026-12-01',
+    ok2bStart: '2026-12-02', ok2bEnd: '2026-12-02',
+    mainStart: '2026-12-03', mainEnd: '2026-12-03',
+    oqcStart: '2026-12-04', oqcEnd: '2026-12-05',
+    facaStart: '2026-12-08', facaEnd: '2026-12-08',
+    dataStart: '2026-12-09', dataEnd: '2026-12-09',
+    ok2sStart: '2026-12-10', ok2sEnd: '2026-12-10'
+  };
+  const row = { kind: 'line', gateId: 'main', schedule, startIso: '2026-12-01', endIso: '2026-12-08' };
+  const segments = api.taskBarGateSegments(row);
+  assert.deepEqual(segments.map((s) => s.gateId), ['mbo', 'ok2b', 'main', 'oqc', 'faca']);
+  const ok2b = segments[1];
+  assert.equal(ok2b.gate.id, 'ok2b');
+  assert.equal(ok2b.gate.short, 'OK2B');
+  assert.deepEqual([ok2b.startIso, ok2b.endIso], ['2026-12-02', '2026-12-02']);
+  const faca = segments[segments.length - 1];
+  assert.equal(faca.gate.id, 'faca');
+  assert.equal(faca.gate.short, 'FACA');
+  assert.deepEqual([faca.startIso, faca.endIso], ['2026-12-08', '2026-12-08']);
+  assert.equal(segments[segments.length - 2].gateId, 'oqc');
+  const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
+  const view = viewsSrc.slice(viewStart);
+  assert.ok(dataSrc.includes("mbo: 'bg-sky-300"), 'MBO segment must be light blue');
+  for (const id of ['mbo', 'ok2b', 'main', 'oqc', 'faca']) {
+    assert.match(dataSrc, new RegExp(`\\b${id}: 'bg-`), `${id} segment must have its own colour`);
+  }
+  assert.ok(view.includes('TASK_SEGMENT_TONES[seg.gateId]'), 'segments must use the shared step colour map');
+  assert.ok(view.includes('relative h-4 flex shrink-0 min-w-0'), 'segments must sit side by side in the same row');
+  assert.ok(view.includes("seg.gateId === 'mbo' ? 'MBO' : gateShortLabel(seg.gate)"), 'step labels must not need a gate code');
+});
+
+check('legend explains the MBO-to-FACA step colours, not task status', () => {
+  assert.ok(!dataSrc.includes("'timeline.legendTitle': 'Bar colour · task status:'"), 'stale status-colour legend title remains');
+  for (const title of ['Step colour · MBO to FACA:', 'สีขั้นตอน · MBO ถึง FACA:', '工程色 · MBO〜FACA:']) {
+    assert.ok(dataSrc.includes(title), `legend title missing: ${title}`);
+  }
+  const start = viewsSrc.indexOf("tr('timeline.legendTitle')");
+  const legend = viewsSrc.slice(start, start + 1100);
+  assert.ok(start !== -1, 'legend title not found');
+  assert.ok(!legend.includes('GANTT_BAR_GROUPS'), 'legend still shows task-status groups');
+  assert.ok(legend.includes('TASK_SEGMENT_TONES[id]'), 'legend swatches must use the step colours');
+  for (const id of ['mbo', 'ok2b', 'main', 'oqc', 'faca']) {
+    assert.ok(legend.includes(`['${id}',`), `legend missing step ${id}`);
+  }
 });
 
 check('segment widths add up to the task span at month, week and day zoom', () => {
@@ -90,7 +138,7 @@ check('segment widths add up to the task span at month, week and day zoom', () =
   };
   const row = { kind: 'line', gateId: 'main', schedule, startIso: '2026-12-01', endIso: '2026-12-12' };
   const segments = api.taskBarGateSegments(row);
-  assert.deepEqual(segments.map((s) => s.gateId), ['mbo', 'main', 'oqc']);
+  assert.deepEqual(segments.map((s) => s.gateId), ['mbo', 'ok2b', 'main', 'oqc']);
   for (const dayWidth of [5, 14, 28]) {
     const spanDays = Math.round((Date.parse(row.endIso) - Date.parse(row.startIso)) / 86400000) + 1;
     const sum = segments.reduce(
@@ -169,8 +217,8 @@ check('gate headings and segment labels use translated gate names', () => {
   }
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
-  assert.ok(view.includes('gateShortLabel(seg.gate)'), 'segment tooltip must use the translated short name');
-  assert.ok(view.includes('? gateShortLabel(seg.gate)'), 'segment label must show the readable short gate name, never only the code');
+  assert.ok(view.includes('gateShortLabel(seg.gate)'), 'segment labels must use the translated short gate name');
+  assert.match(view, /seg\.gate\.code\s*\?/, 'segment tooltip must show the gate code only when present');
   assert.ok(view.includes('(diffDaysIso(seg.startIso, seg.endIso) + 1) * dayWidthPx'), 'segment widths must use exact day proportions');
   assert.ok(!view.includes('getOffsetPx(seg.endIso) + dayWidthPx - getOffsetPx(seg.startIso)'), 'segment widths must not be clamped past the bar span');
   assert.ok(!view.includes('${gate.code} · ${gate.short}'), 'raw gate short name still in gate heading');
@@ -190,9 +238,15 @@ check('the Task details modal groups its dates under gate headings', () => {
     assert.ok(modal.includes(`gateId: '${id}'`), `missing gate section ${id}`);
   }
   assert.match(modal, /NPI_GATES\.find\(\(g\) => g\.id === section\.gateId\)/, 'section headings must use the gate table');
-  for (const label of ['Preparation Start', 'BBR', 'BRR End', 'MBO & OK2B Start', 'Main Build Start', 'Final OQC Start', 'ETD Shipment', 'FATP MIH', 'PBR Target']) {
+  for (const label of ['Preparation Start', 'BBR', 'BRR End', 'MBO Start', 'MBO End', 'OK2B Start', 'OK2B End', 'Main Build Start', 'Final OQC Start', 'Final OQC End', 'FACA Start', 'FACA End', 'ETD Shipment', 'FATP MIH', 'PBR Target']) {
     assert.ok(modal.includes(`label: '${label}'`), `missing date field ${label}`);
   }
+});
+
+check('long task descriptions wrap instead of truncating', () => {
+  const view = viewsSrc.slice(viewsSrc.indexOf('function BuildTimelineGanttView('));
+  assert.ok(view.includes('min-w-0 flex-1 whitespace-normal break-words text-left font-bold'), 'task description must wrap');
+  assert.ok(!view.includes('min-w-0 truncate text-left font-bold'), 'task description must not truncate');
 });
 
 console.log(`\nGantt gate split: ${passed} checks passed.`);

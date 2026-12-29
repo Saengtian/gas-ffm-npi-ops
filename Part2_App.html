@@ -3246,8 +3246,8 @@ function App() {
   };
 
   // One-click realign of every saved line schedule onto the standard spacing
-  // (Preparation 45 days ending at BBR, BBR and BRR each a week before the
-  // next stage, PBR a week after Shipment). Lines without a saved override
+  // (Preparation 60 days ending at BBR, BBR and BRR each a week before the
+  // next stage, PBR a week after Data summary). Lines without a saved override
   // already follow it by default, so only stored overrides are rewritten —
   // and only when they actually deviate.
   const handleRealignSchedules = () => {
@@ -3267,7 +3267,7 @@ function App() {
     }
     setScheduleOverrides(next);
     showToast(
-      `Realigned ${realignedKeys.length} line schedule${realignedKeys.length === 1 ? '' : 's'} to the standard spacing (Preparation 45 days ending at BBR, BBR 1 week before BRR, BRR 1 week before MBO, PBR 1 week after Shipment).`,
+      `Realigned ${realignedKeys.length} line schedule${realignedKeys.length === 1 ? '' : 's'} to the standard spacing (Preparation 60 days ending at BBR, BBR 1 week before BRR, BRR 1 week before MBO, PBR 1 week after Data summary).`,
       'success'
     );
   };

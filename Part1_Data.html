@@ -4836,6 +4836,16 @@ const GANTT_STAGES = [
     startKey: 'oqcStart',
     endKey: 'oqcEnd',
     gateId: 'oqc'
+  },
+  {
+    id: 'faca',
+    label: 'FACA',
+    shortLabel: 'FACA',
+    glyph: '●',
+    edgeClass: 'bg-amber-600 dark:bg-amber-400',
+    startKey: 'facaStart',
+    endKey: 'facaEnd',
+    gateId: 'oqc'
   }
 ];
 
@@ -4852,7 +4862,6 @@ const GANTT_STAGES = [
 //   hover  — the hover pair added on top of `cell` (a badge is the cell without it)
 //   dashed / empty — a cell marking "not a real reading", hence the dashed border
 //   solid  — a filled Gantt bar: dark fill, white text
-//   swatch — the legend square that has to match a solid bar
 // Only the variants a tone is actually worn in are defined here; asking for one
 // that is not throws instead of emitting an empty class list.
 // ============================================================================
@@ -4862,8 +4871,7 @@ const STATUS_TONES = {
     cell: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
     hover: 'hover:bg-emerald-100 dark:hover:bg-emerald-900',
     solid:
-      'bg-emerald-700 text-white border-emerald-900 dark:bg-emerald-500 dark:text-emerald-950 dark:border-emerald-300',
-    swatch: 'bg-emerald-700 border-emerald-900 dark:bg-emerald-500 dark:border-emerald-300'
+      'bg-emerald-700 text-white border-emerald-900 dark:bg-emerald-500 dark:text-emerald-950 dark:border-emerald-300'
   },
   blue: {
     soft: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
@@ -4871,28 +4879,24 @@ const STATUS_TONES = {
   amber: {
     soft: 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
     solid:
-      'bg-amber-300 text-amber-950 border-amber-600 dark:bg-amber-400 dark:text-amber-950 dark:border-amber-200',
-    swatch: 'bg-amber-300 border-amber-600 dark:bg-amber-400 dark:border-amber-200'
+      'bg-amber-300 text-amber-950 border-amber-600 dark:bg-amber-400 dark:text-amber-950 dark:border-amber-200'
   },
   yellow: {
     cell: 'bg-yellow-50 dark:bg-yellow-950 text-yellow-900 dark:text-yellow-100 border-yellow-300 dark:border-yellow-700',
     hover: 'hover:bg-yellow-100 dark:hover:bg-yellow-900',
     solid:
-      'bg-yellow-300 text-yellow-950 border-yellow-600 dark:bg-yellow-400 dark:text-yellow-950 dark:border-yellow-200',
-    swatch: 'bg-yellow-300 border-yellow-600 dark:bg-yellow-400 dark:border-yellow-200'
+      'bg-yellow-300 text-yellow-950 border-yellow-600 dark:bg-yellow-400 dark:text-yellow-950 dark:border-yellow-200'
   },
   orange: {
     cell: 'bg-orange-50 dark:bg-orange-950 text-orange-900 dark:text-orange-100 border-orange-300 dark:border-orange-700',
     hover: 'hover:bg-orange-100 dark:hover:bg-orange-900',
     solid:
-      'bg-orange-300 text-orange-950 border-orange-600 dark:bg-orange-400 dark:text-orange-950 dark:border-orange-200',
-    swatch: 'bg-orange-300 border-orange-600 dark:bg-orange-400 dark:border-orange-200'
+      'bg-orange-300 text-orange-950 border-orange-600 dark:bg-orange-400 dark:text-orange-950 dark:border-orange-200'
   },
   rose: {
     soft: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
     solid:
-      'bg-rose-700 text-white border-rose-900 dark:bg-rose-400 dark:text-rose-950 dark:border-rose-300',
-    swatch: 'bg-rose-700 border-rose-900 dark:bg-rose-400 dark:border-rose-300'
+      'bg-rose-700 text-white border-rose-900 dark:bg-rose-400 dark:text-rose-950 dark:border-rose-300'
   },
   // A rejection has to read as heavier than a block: the gate is not waiting out a
   // hold that can clear, the work has to be redone and signed again. Light mode
@@ -4900,8 +4904,7 @@ const STATUS_TONES = {
   // two severities stay apart in both themes.
   roseDeep: {
     solid:
-      'bg-rose-600 text-white border-rose-900 dark:bg-rose-900 dark:text-rose-300 dark:border-rose-300',
-    swatch: 'bg-rose-600 border-rose-900 dark:bg-rose-900 dark:border-rose-300'
+      'bg-rose-600 text-white border-rose-900 dark:bg-rose-900 dark:text-rose-300 dark:border-rose-300'
   },
   // A known status that is simply quiet, one shade lighter than the neutral
   // fallback, so "Pending" and "no status at all" are not the same chip.
@@ -4924,8 +4927,7 @@ const STATUS_TONES = {
       'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 border-dashed',
     emptyHover: 'hover:bg-slate-100 dark:hover:bg-slate-800',
     solid:
-      'bg-slate-200 text-slate-800 border-slate-500 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-500',
-    swatch: 'bg-slate-200 border-slate-500 dark:bg-slate-700 dark:border-slate-500'
+      'bg-slate-200 text-slate-800 border-slate-500 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-500'
   }
 };
 
@@ -4938,26 +4940,23 @@ function statusToneClasses(toneKey, variant) {
   return tone[variant];
 }
 
-// A Gantt bar is coloured by its task status in three states, so a glance answers
-// "is this stage cleared to run?": Done (green) once a gate is Approved or
-// Conditional, Ongoing (yellow) while it is In Review, and Pending (gray) while
-// it is Not signed off, Blocked or Rejected. GANTT_BAR_GROUPS is that legend;
-// GANTT_GATE_TONES keeps one entry per gate status so
-// ganttStageGateDriver can still name the weakest line and compare severities
-// by list index (best to worst). Each text/background pair keeps the 11px bar
-// text readable in both themes.
+// Non-step task bars are coloured by task status in three states: Done (green)
+// once a gate is Approved or Conditional, Ongoing (yellow) while it is In Review,
+// and Pending (gray) while it is Not signed off, Blocked or Rejected.
+// GANTT_BAR_GROUPS groups those statuses; GANTT_GATE_TONES keeps one entry per
+// gate status so ganttStageGateDriver can name the weakest line and compare
+// severities by list index (best to worst). Each text/background pair keeps the
+// 11px bar text readable in both themes.
 //
 // Only statuses a line dossier can hold belong here. `Partial` is a programme rollup
-// and never reaches a bar (ganttStageGateDriver reads per-line dossiers), so a swatch
-// for it would be a colour no bar could ever show.
+// and never reaches a bar (ganttStageGateDriver reads per-line dossiers).
 const GANTT_BAR_GROUPS = [
   { group: 'Done', tone: 'emerald', statuses: ['Approved', 'Conditional'] },
   { group: 'Ongoing', tone: 'yellow', statuses: ['In Review'] },
   { group: 'Pending', tone: 'slate', statuses: ['Pending', 'Blocked', 'Rejected'] }
 ].map((entry) => ({
   ...entry,
-  barClass: statusToneClasses(entry.tone, 'solid'),
-  swatchClass: statusToneClasses(entry.tone, 'swatch')
+  barClass: statusToneClasses(entry.tone, 'solid')
 }));
 
 const GANTT_GATE_TONES = [
@@ -4973,8 +4972,7 @@ const GANTT_GATE_TONES = [
     ...entry,
     group: group.group,
     tone: group.tone,
-    barClass: group.barClass,
-    swatchClass: group.swatchClass
+    barClass: group.barClass
   };
 });
 
@@ -5265,8 +5263,8 @@ function applyGanttTaskOverrides(rows, metaMap, projectId) {
  * Main-task bars follow their subtasks: every dated parent row (a row whose
  * following rows run deeper, up to the next row at its depth or above) takes
  * the earliest subtask start and the latest subtask finish. Milestones use
- * their single date; milestone parents and parents without dated subtasks keep
- * their own dates. The input rows are not changed.
+ * their single date; line rows keep their own MBO-to-FACA span; parents
+ * without dated subtasks keep their own dates. The input rows are not changed.
  */
 function rollUpMainTaskDates(rows) {
   const list = Array.isArray(rows) ? rows : [];
@@ -5274,7 +5272,7 @@ function rollUpMainTaskDates(rows) {
   const validIso = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
   for (let index = out.length - 1; index >= 0; index -= 1) {
     const row = out[index];
-    if (!row || row.kind === 'milestone' || row.customMilestone) continue;
+    if (!row || row.kind === 'milestone' || row.kind === 'line' || row.customMilestone) continue;
     const depth = row.depth || 0;
     let startIso = null;
     let endIso = null;
@@ -5339,12 +5337,16 @@ function ganttScheduleWithDateOverride(row, schedule, startIso, endIso) {
     ...safeSchedule,
     mboStart: startIso,
     mboEnd: clampIso(safeSchedule.mboEnd, startIso, endIso),
+    ok2bStart: clampIso(safeSchedule.ok2bStart, startIso, endIso),
+    ok2bEnd: clampIso(safeSchedule.ok2bEnd, startIso, endIso),
     mainStart: clampIso(safeSchedule.mainStart, startIso, endIso),
     mainEnd: clampIso(safeSchedule.mainEnd, startIso, endIso),
     pct200Start: clampIso(safeSchedule.pct200Start, startIso, endIso),
     pct200End: clampIso(safeSchedule.pct200End, startIso, endIso),
     oqcStart: clampIso(safeSchedule.oqcStart, startIso, endIso),
-    oqcEnd: endIso
+    oqcEnd: endIso,
+    facaStart: clampIso(safeSchedule.facaStart, startIso, endIso),
+    facaEnd: clampIso(safeSchedule.facaEnd, startIso, endIso)
   };
 }
 
@@ -5743,107 +5745,137 @@ const INITIAL_HOLIDAYS = [];
 
 function getDefaultScheduleForRow(project, row, holidays = []) {
   const mih = row?.fatpMih || project?.mihDate?.split('/')[0]?.trim() || '2026-12-24';
+  // ETD to FATP MIH is a 5-day window inclusive of both dates.
   const etd = addDaysIso(mih, -4);
-  // The build chain counts back from ETD in working days: OK2S review takes the
-  // last two working days before shipment, then Data summary, OQC, 200%, Main
-  // build and MBO one working day at a time. Weekends and master-calendar
-  // holidays stretch the chain earlier; a marked working day pulls it later.
-  const back = (n) => walkBackWorkingDays(etd, n, holidays);
-  const ok2sEnd = back(1);
-  const ok2sStart = back(2);
-  const dataEnd = back(3);
-  const oqcEnd = back(4);
-  const oqcStart = back(5);
-  const pct200End = back(6);
-  const mainEnd = back(7);
-  const mboEnd = back(8);
-  const dataStart = dataEnd;
-  const pct200Start = pct200End;
-  const mainStart = mainEnd;
-  const mboStart = mboEnd;
-  // BBR and BRR are milestones after the preparation task, not part of it: BRR
-  // closes one week before MBO opens, BBR sits one week before BRR, and the
-  // 45-day preparation task runs up to BBR.
-  const brrEnd = addDaysIso(mboStart, -7);
+  // Walk back from ETD in working days: OK2S 1, Data summary 1, FACA 1,
+  // OQC 2, Main build 1, OK2B 1, MBO 1. Weekends and calendar holidays
+  // stretch the chain earlier; a marked working day pulls it later.
+  const day = (offset) => walkBackWorkingDays(etd, offset, holidays);
+  const ok2s = day(1);
+  const data = day(2);
+  const faca = day(3);
+  const oqcEnd = day(4);
+  const oqcStart = day(5);
+  const main = day(6);
+  const ok2b = day(7);
+  const mbo = day(8);
+  // BBR is one week before BRR; BRR is one week before MBO.
+  const brrEnd = addDaysIso(mbo, -7);
   const bbr = addDaysIso(brrEnd, -7);
-  const prepStart = addDaysIso(bbr, -45);
-  // PBR closes one week after shipment, not a fixed offset from MIH: the
-  // shipment-to-MIH transit length varies per line, the PBR week does not.
-  const pbr = addDaysIso(etd, 7);
-
+  // Preparation is 60 days inclusive, ending at BBR.
+  const prepStart = addDaysIso(bbr, -59);
   return {
     prepStart,
     bbr,
     brrEnd,
-    mboStart,
-    mboEnd,
-    mainStart,
-    mainEnd,
-    pct200Start,
-    pct200End,
+    mboStart: mbo,
+    mboEnd: mbo,
+    ok2bStart: ok2b,
+    ok2bEnd: ok2b,
+    mainStart: main,
+    mainEnd: main,
     oqcStart,
     oqcEnd,
-    dataStart,
-    dataEnd,
-    ok2sStart,
-    ok2sEnd,
+    facaStart: faca,
+    facaEnd: faca,
+    dataStart: data,
+    dataEnd: data,
+    ok2sStart: ok2s,
+    ok2sEnd: ok2s,
     etd,
     mih,
-    pbr
+    pbr: addDaysIso(data, 7)
   };
 }
 
 /**
- * The six build processes of one line, in flow order, as dated segments. A
- * schedule saved before the process fields existed has no pct200/data/ok2s
- * dates, so they are derived best-effort from the fields it does carry: 200%
- * is carved from the main build's last day when main spans at least two days,
- * Data summary sits right after OQC (never past ETD), and the OK2S review
- * fills what is left before ETD. Segments without a usable window drop out.
+ * The seven build processes of one line, in flow order, as dated segments: MBO,
+ * OK2B, Main build, OQC, FACA, Data summary and OK2S. Saved schedules from
+ * before OK2B map their old Main and 200% days (or carve the first Main day);
+ * missing FACA sits on the OQC finish, missing Data summary after it, and
+ * missing OK2S just before ETD. Segments without a usable window drop out.
  */
 function lineProcessSegments(schedule) {
   if (!schedule) return [];
   let {
-    mboStart, mboEnd, mainStart, mainEnd,
-    pct200Start, pct200End, oqcStart, oqcEnd,
+    mboStart, mboEnd, ok2bStart, ok2bEnd, mainStart, mainEnd,
+    pct200Start, pct200End, oqcStart, oqcEnd, facaStart, facaEnd,
     dataStart, dataEnd, ok2sStart, ok2sEnd, etd
   } = schedule;
-  if ((!pct200Start || !pct200End) && mainStart && mainEnd && diffDaysIso(mainStart, mainEnd) >= 1) {
-    pct200Start = mainEnd;
-    pct200End = mainEnd;
-    mainEnd = addDaysIso(mainEnd, -1);
+
+  if (!ok2bStart && !ok2bEnd) {
+    if (pct200Start || pct200End) {
+      // Old default: MBO, Main build, 200%, OQC. Main becomes OK2B and 200%
+      // becomes Main build.
+      ok2bStart = mainStart || mainEnd;
+      ok2bEnd = mainEnd || mainStart;
+      mainStart = pct200Start || pct200End;
+      mainEnd = pct200End || pct200Start;
+    } else if (mainStart && mainEnd && mainStart < mainEnd) {
+      ok2bStart = mainStart;
+      ok2bEnd = mainStart;
+      mainStart = addDaysIso(mainStart, 1);
+    }
   }
+
+  const pair = (start, end) => (start || end ? [start || end, end || start] : [null, null]);
+  [mboStart, mboEnd] = pair(mboStart, mboEnd);
+  [ok2bStart, ok2bEnd] = pair(ok2bStart, ok2bEnd);
+  [mainStart, mainEnd] = pair(mainStart, mainEnd);
+  [oqcStart, oqcEnd] = pair(oqcStart, oqcEnd);
+  if (!facaStart && !facaEnd) {
+    facaStart = facaEnd = oqcEnd || oqcStart;
+  } else {
+    [facaStart, facaEnd] = pair(facaStart, facaEnd);
+  }
+
   if (!dataStart && !dataEnd) {
-    const derived = oqcEnd ? addDaysIso(oqcEnd, 1) : null;
-    const capped = derived && etd ? [derived, addDaysIso(etd, -1)].sort()[0] : derived;
-    dataStart = capped;
-    dataEnd = capped;
-  } else if (!dataStart) {
-    dataStart = dataEnd;
-  } else if (!dataEnd) {
-    dataEnd = dataStart;
+    const afterOqc = facaEnd ? addDaysIso(facaEnd, 1) : null;
+    const beforeEtd = etd ? addDaysIso(etd, -1) : null;
+    dataStart = dataEnd = afterOqc && beforeEtd && afterOqc > beforeEtd ? beforeEtd : afterOqc;
   }
-  if ((!ok2sStart || !ok2sEnd) && dataEnd && etd) {
-    ok2sStart = addDaysIso(dataEnd, 1);
-    ok2sEnd = addDaysIso(etd, -1);
-  } else if (!ok2sStart) {
-    ok2sStart = ok2sEnd;
-  } else if (!ok2sEnd) {
-    ok2sEnd = ok2sStart;
+  [dataStart, dataEnd] = pair(dataStart, dataEnd);
+
+  if (!ok2sStart && !ok2sEnd) {
+    if (dataEnd && etd) {
+      const afterData = addDaysIso(dataEnd, 1);
+      const beforeEtd = addDaysIso(etd, -1);
+      ok2sStart = ok2sEnd = beforeEtd >= afterData ? beforeEtd : afterData;
+    }
+  } else {
+    [ok2sStart, ok2sEnd] = pair(ok2sStart, ok2sEnd);
   }
-  const seg = (key, startIso, endIso) => ({ key, startIso, endIso });
+
+  const valid = (startIso, endIso) =>
+    startIso && endIso && isoDateParts(startIso) && isoDateParts(endIso) && startIso <= endIso;
   return [
-    seg('mbo', mboStart, mboEnd),
-    seg('main', mainStart, mainEnd),
-    seg('pct200', pct200Start, pct200End),
-    seg('oqc', oqcStart, oqcEnd),
-    seg('data', dataStart, dataEnd),
-    seg('ok2s', ok2sStart, ok2sEnd)
-  ].filter((s) => s.startIso && s.endIso && isoDateParts(s.startIso) && isoDateParts(s.endIso) && s.startIso <= s.endIso);
+    ['mbo', mboStart, mboEnd],
+    ['ok2b', ok2bStart, ok2bEnd],
+    ['main', mainStart, mainEnd],
+    ['oqc', oqcStart, oqcEnd],
+    ['faca', facaStart, facaEnd],
+    ['data', dataStart, dataEnd],
+    ['ok2s', ok2sStart, ok2sEnd]
+  ]
+    .filter(([, startIso, endIso]) => valid(startIso, endIso))
+    .map(([key, startIso, endIso]) => ({ key, startIso, endIso }));
 }
 
 // Gates used for task bar colours. Custom parallel rows have their own entry.
 const TASK_GATE_CUSTOM = { id: 'custom', code: '', short: 'Parallel tasks', label: 'Parallel tasks' };
+// Step segments inside the line bar, not separate sign-off gates.
+const TASK_SEGMENT_GATES = {
+  ok2b: { id: 'ok2b', code: '', short: 'OK2B', label: 'OK2B' },
+  faca: { id: 'faca', code: '', short: 'FACA', label: 'FACA' }
+};
+// Each step from MBO to FACA has its own colour in the line bar.
+const TASK_SEGMENT_TONES = {
+  mbo: 'bg-sky-300 text-sky-950',
+  ok2b: 'bg-indigo-300 text-indigo-950',
+  main: 'bg-violet-300 text-violet-950',
+  oqc: 'bg-teal-300 text-teal-950',
+  faca: 'bg-amber-400 text-amber-950'
+};
 
 // Gate for one task-plan row. The phase header and its preparation tasks sit in
 // Preparing, the build summaries in MBO & OK2B, line workstreams in Main Build,
@@ -5858,7 +5890,7 @@ function taskRowGateId(row) {
 }
 
 function taskGateMeta(gateId) {
-  return NPI_GATES.find((g) => g.id === gateId) || TASK_GATE_CUSTOM;
+  return TASK_SEGMENT_GATES[gateId] || NPI_GATES.find((g) => g.id === gateId) || TASK_GATE_CUSTOM;
 }
 
 // Gate names shown in Build Plan & Status in the reader's language. The gate
@@ -5970,12 +6002,13 @@ function withDerivedBbr(schedule) {
 
 /**
  * A saved schedule re-spaced to the standard stage spacing: Preparation runs
- * 45 days ending at BBR, BBR sits one week before BRR, BRR one week before
- * MBO opens, and PBR one week after Shipment. MBO start and Shipment stay the
- * anchors — the dates the rest of the plan hangs off — so only the prep-side
- * milestones and PBR move. Lines without a saved override already follow this
- * spacing through `getDefaultScheduleForRow`; realigning brings saved
- * overrides (pre-BBR ones included) onto the same rule in one pass.
+ * 60 days ending at BBR, BBR sits one week before BRR, BRR one week before
+ * MBO opens, and PBR sits one week after the Data summary finish. MBO start
+ * and Shipment stay the anchors — the dates the rest of the plan hangs off —
+ * so only the prep-side milestones and PBR move. Lines without a saved
+ * override already follow this spacing through `getDefaultScheduleForRow`;
+ * realigning brings saved overrides (pre-BBR ones included) onto the same rule
+ * in one pass.
  */
 function realignScheduleToStandard(schedule) {
   if (!schedule) return schedule;
@@ -5984,24 +6017,34 @@ function realignScheduleToStandard(schedule) {
   if (brrEnd) {
     realigned.brrEnd = brrEnd;
     realigned.bbr = addDaysIso(brrEnd, -7);
-    realigned.prepStart = addDaysIso(realigned.bbr, -45);
+    realigned.prepStart = addDaysIso(realigned.bbr, -59);
   }
-  if (schedule.etd) realigned.pbr = addDaysIso(schedule.etd, 7);
+  const dataEnd =
+    schedule.dataEnd ||
+    schedule.dataStart ||
+    (schedule.oqcEnd ? addDaysIso(schedule.oqcEnd, 1) : null);
+  if (dataEnd) realigned.pbr = addDaysIso(dataEnd, 7);
   return realigned;
 }
 
 // The schedule dates the Gantt reads, in the order the timeline reads them.
-// ok2sEnd drives the OK2S milestone even though no bar draws it directly.
 const SCHEDULE_TIMELINE_FIELDS = [
   'prepStart',
   'bbr',
   'brrEnd',
   'mboStart',
   'mboEnd',
+  'ok2bStart',
+  'ok2bEnd',
   'mainStart',
   'mainEnd',
   'oqcStart',
   'oqcEnd',
+  'facaStart',
+  'facaEnd',
+  'dataStart',
+  'dataEnd',
+  'ok2sStart',
   'ok2sEnd',
   'etd',
   'mih',
@@ -6056,19 +6099,29 @@ function stageMoveConflict(schedule, stageId) {
   return null;
 }
 
-// Fields a bar drag moves: the build span only. prepStart/bbr/brrEnd stay
-// anchored so the prep window and BRR milestone never slide with the build.
+// Workstream dates move together on a hold shift. A bar drag moves the build
+// span too, including shipment and PBR; prepStart/bbr/brrEnd stay anchored.
+const GANTT_WORKSTREAM_FIELDS = [
+  'mboStart', 'mboEnd', 'ok2bStart', 'ok2bEnd', 'mainStart', 'mainEnd',
+  'oqcStart', 'oqcEnd', 'facaStart', 'facaEnd',
+  'dataStart', 'dataEnd', 'ok2sStart', 'ok2sEnd'
+];
 const GANTT_BUILD_SPAN_FIELDS = [
-  'mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr'
+  ...GANTT_WORKSTREAM_FIELDS,
+  'etd', 'mih', 'pbr'
 ];
 
-function shiftScheduleBuildSpan(schedule, deltaDays) {
+function shiftScheduleFields(schedule, fields, deltaDays) {
   const next = { ...(schedule || {}) };
   if (!deltaDays) return next;
-  GANTT_BUILD_SPAN_FIELDS.forEach((field) => {
+  fields.forEach((field) => {
     if (next[field]) next[field] = addDaysIso(next[field], deltaDays);
   });
   return next;
+}
+
+function shiftScheduleBuildSpan(schedule, deltaDays) {
+  return shiftScheduleFields(schedule, GANTT_BUILD_SPAN_FIELDS, deltaDays);
 }
 
 function getLineReadinessInfo(lineGates = {}) {
@@ -6151,24 +6204,7 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
       entry.manual
         ? entry.baseSchedule
         : entry.readiness.hasHold && sequenceMode === 'readiness'
-        ? (() => {
-            const shift4 = (iso) => (iso ? addDaysIso(iso, 4) : iso);
-            return {
-              ...entry.baseSchedule,
-              mboStart: shift4(entry.baseSchedule.mboStart),
-              mboEnd: shift4(entry.baseSchedule.mboEnd),
-              mainStart: shift4(entry.baseSchedule.mainStart),
-              mainEnd: shift4(entry.baseSchedule.mainEnd),
-              pct200Start: shift4(entry.baseSchedule.pct200Start),
-              pct200End: shift4(entry.baseSchedule.pct200End),
-              oqcStart: shift4(entry.baseSchedule.oqcStart),
-              oqcEnd: shift4(entry.baseSchedule.oqcEnd),
-              dataStart: shift4(entry.baseSchedule.dataStart),
-              dataEnd: shift4(entry.baseSchedule.dataEnd),
-              ok2sStart: shift4(entry.baseSchedule.ok2sStart),
-              ok2sEnd: shift4(entry.baseSchedule.ok2sEnd)
-            };
-          })()
+        ? shiftScheduleFields(entry.baseSchedule, GANTT_WORKSTREAM_FIELDS, 4)
         : entry.baseSchedule
     );
 
@@ -6198,53 +6234,36 @@ function buildSequencedGanttItems(project, visibleMatrix, projGateLines, schedul
 /**
  * The Model × phase main-task plan the Build Timeline draws. The per-line
  * schedules above still decide the dates; this folds one program's build items
- * into the team's task list: the preparation releases inside the preparation
- * window, then BBR and BRR milestones, the 1st and 2nd builds (config halves
- * in sequence order) — each with one row per line spanning MBO to OQC, six
- * flow task rows under each line, its own OK2S milestone and its ETD to MIH
- * shipment — then PBR.
+ * into the team's task list: the 60-day preparation window with its material
+ * and equipment tasks, then top-level BBR and BRR milestones, the 1st and 2nd builds
+ * (config halves in sequence order) — each with one row per config × side
+ * connecting MBO, OK2B, Main build, OQC and FACA, then one Data summary and
+ * OK2S row for the build before its ETD to MIH shipment — then PBR.
  * Percentages are fractions of the preparation window (prepStart..BBR) so the
- * release tasks overlap the way the work does.
+ * preparation tasks tile the window without sharing a day.
  */
 const MODEL_PHASE_PREP_TASKS = [
-  { id: 'release-build-matrix', label: 'Release Build matrix', startPct: 0, endPct: 20 },
-  { id: 'release-production-schedule', label: 'Release production requirement and build schedule', startPct: 10, endPct: 40 },
-  { id: 'release-dfm-dwg-bom', label: 'Release DFM/DWG/BOM', startPct: 20, endPct: 60 },
-  { id: 'sample-request', label: 'Sample Request sheet', startPct: 30, endPct: 70 },
-  { id: 'materials-order-delivery', label: 'Materials order and delivery for each parts', startPct: 40, endPct: 100 },
-  { id: 'equipment-prep-line-setup', label: 'Equipment preparation and line setup plan', startPct: 50, endPct: 100 }
+  { id: 'materials-order-delivery', label: 'Material order and delivery', weight: 60 },
+  { id: 'equipment-prep', label: 'Equipment preparation', weight: 40 }
 ];
 
-/** The startPct..endPct slice of a window, inclusive at both ends. */
-function modelPhaseWindowSlice(startIso, endIso, startPct, endPct) {
-  const totalDays = Math.max(1, diffDaysIso(startIso, endIso) + 1);
-  const startOff = Math.floor((totalDays * startPct) / 100);
-  let endOff = Math.floor((totalDays * endPct) / 100) - 1;
-  if (endOff < startOff) endOff = startOff;
-  if (endPct >= 100) endOff = totalDays - 1;
-  return { startIso: addDaysIso(startIso, startOff), endIso: addDaysIso(startIso, endOff) };
-}
-
 /**
- * The same window cut into consecutive, non-overlapping slices, one per task,
- * so neighbouring work never shares a day. Each task keeps the relative length
- * it has in the window (endPct - startPct), scaled to the whole window.
+ * Cut the preparation window into consecutive, non-overlapping slices, one per
+ * task, sized by each task's weight. Both ends of the window are inclusive.
  */
-function modelPhaseSequentialSlices(tasks, startIso, endIso) {
-  const weights = tasks.map((task) => Math.max(0, (task.endPct || 0) - (task.startPct || 0)));
-  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  const equalShare = totalWeight <= 0;
-  let cumulative = 0;
-  let previous = 0;
-  return tasks.map((task, index) => {
-    cumulative += equalShare ? 1 : weights[index];
-    const boundary = equalShare
-      ? Math.round(((index + 1) / tasks.length) * 100)
-      : Math.round((cumulative / totalWeight) * 100);
-    const endPct = index === tasks.length - 1 ? 100 : boundary;
-    const slice = modelPhaseWindowSlice(startIso, endIso, previous, endPct);
-    previous = endPct;
-    return slice;
+function modelPhasePrepSlices(startIso, endIso) {
+  const totalDays = Math.max(1, diffDaysIso(startIso, endIso) + 1);
+  const totalWeight = MODEL_PHASE_PREP_TASKS.reduce((sum, task) => sum + task.weight, 0) || 1;
+  let offset = 0;
+  return MODEL_PHASE_PREP_TASKS.map((task, index) => {
+    const last = index === MODEL_PHASE_PREP_TASKS.length - 1;
+    const days = last
+      ? Math.max(1, totalDays - offset)
+      : Math.max(1, Math.round((totalDays * task.weight) / totalWeight));
+    const startOff = Math.min(offset, totalDays - 1);
+    const endOff = Math.min(offset + days - 1, totalDays - 1);
+    offset += days;
+    return { startIso: addDaysIso(startIso, startOff), endIso: addDaysIso(startIso, endOff) };
   });
 }
 
@@ -6268,13 +6287,14 @@ function modelPhaseAggMax(items, pick) {
  * lines' earliest start to latest finish.
  */
 // Gate sections of one task bar. A line or build-summary bar runs through
-// MBO & OK2B, Main Build, Final Inspection and OK2S & Shipment, so it is cut
-// into contiguous gate segments; simpler rows keep one segment for their gate.
+// MBO & OK2B, Main Build, Final Inspection, FACA and OK2S & Shipment, so it is
+// cut into contiguous segments; simpler rows keep one segment for their gate.
 const TASK_BAR_SEGMENT_GATES = {
   mbo: 'mbo',
+  ok2b: 'ok2b',
   main: 'main',
-  pct200: 'main',
   oqc: 'oqc',
+  faca: 'faca',
   data: 'oqc',
   ok2s: 'ship'
 };
@@ -6360,7 +6380,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
   const brrEnd = modelPhaseAgg(builds, (i) => i.schedule.brrEnd);
   const maxPbr = modelPhaseAggMax(builds, (i) => i.schedule.pbr);
 
-  const prepSlices = modelPhaseSequentialSlices(MODEL_PHASE_PREP_TASKS, prepStart, bbr);
+  const prepSlices = modelPhasePrepSlices(prepStart, bbr);
 
   rows.push({
     id: `${project.id}-phase-prep`,
@@ -6369,7 +6389,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     labelKey: 'timeline.phasePreparation',
     depth: 0,
     startIso: prepStart,
-    endIso: brrEnd,
+    endIso: bbr,
     primaryLineKey: firstPrimary,
     rowKeys: allRowKeys,
     hasHold: false
@@ -6393,7 +6413,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     id: `${project.id}-bbr`,
     kind: 'milestone',
     label: 'BBR',
-    depth: 1,
+    depth: 0,
     milestoneIso: bbr,
     milestoneKind: 'BBR',
     lineKeys: allRowKeys,
@@ -6406,7 +6426,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     id: `${project.id}-brr`,
     kind: 'milestone',
     label: 'BRR',
-    depth: 1,
+    depth: 0,
     milestoneIso: brrEnd,
     milestoneKind: 'BRR',
     lineKeys: allRowKeys,
@@ -6430,66 +6450,29 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     const primaryLineKey = buildItemsInSet[0].primaryLineKey;
     const hasHold = buildItemsInSet.some((item) => item.hasHold);
 
-    // One row per line is the workstream (MBO through OQC) on a single bar,
-    // followed by its Data summary and OK2S review as separate task rows.
-    // Lines read side-major — RHS lines first, then LHS, config sequence
+    // One row per config × side connects MBO, OK2B, Main build, OQC and FACA
+    // in one bar. Lines read side-major — RHS lines first, then LHS, config
     // order within each side.
     const lineItems = [...buildItemsInSet].sort((a, b) => {
       const sideRank = (item) => (item.sideBadge === 'LHS' ? 1 : 0);
       if (sideRank(a) !== sideRank(b)) return sideRank(a) - sideRank(b);
       return configSet.indexOf(a.label) - configSet.indexOf(b.label);
     });
-    const lineDataEndOf = (item) => {
-      const dataStart = addDaysIso(item.schedule.oqcEnd, 1);
-      const candidates = [dataStart, item.schedule.etd ? addDaysIso(item.schedule.etd, -1) : null]
-        .filter(Boolean)
-        .sort();
-      return candidates.length ? candidates[candidates.length - 1] : dataStart;
-    };
-    const lineStepLabels = {
-      mbo: 'MBO/OK2B',
-      main: 'Main Build',
-      pct200: '200% Build',
-      oqc: 'OQC',
-      data: 'Data',
-      ok2s: 'OK2S'
-    };
-    const lineRows = lineItems.flatMap((item) => {
-      const lineRowId = `${project.id}_b${buildNo}_${item.label}_${item.sideBadge || 'RHS'}`;
-      const segments = lineProcessSegments(item.schedule);
-      const oqcEnd = (segments.find((seg) => seg.key === 'oqc') || {}).endIso || item.schedule.oqcEnd;
-      const lineRow = {
-        id: lineRowId,
-        kind: 'line',
-        label: item.primaryLineKey,
-        depth: 1,
-        buildNo,
-        startIso: item.schedule.mboStart || item.schedule.mainStart,
-        endIso: oqcEnd || item.schedule.ok2sEnd || lineDataEndOf(item),
-        gateId: 'main',
-        primaryLineKey: item.primaryLineKey,
-        rowKeys: item.rowKeys || [item.primaryLineKey],
-        schedule: item.schedule,
-        hasHold: Boolean(item.hasHold)
-      };
-      const stepRows = segments.map((seg) => ({
-        id: `${lineRowId}-${seg.key}`,
-        kind: 'task',
-        label: lineStepLabels[seg.key] || seg.key,
-        stepKey: seg.key,
-        gateId: TASK_BAR_SEGMENT_GATES[seg.key] || 'main',
-        depth: 2,
-        buildNo,
-        parentId: lineRowId,
-        startIso: seg.startIso,
-        endIso: seg.endIso,
-        primaryLineKey: item.primaryLineKey,
-        rowKeys: item.rowKeys || [item.primaryLineKey],
-        hasHold: Boolean(item.hasHold)
-      }));
-      return [lineRow, ...stepRows];
-    });
-    const buildDataEnd = lineRows.map((row) => row.endIso).filter(Boolean).sort().pop() || null;
+    const lineRows = lineItems.map((item) => ({
+      id: `${project.id}_b${buildNo}_${item.label}_${item.sideBadge || 'RHS'}`,
+      kind: 'line',
+      label: item.primaryLineKey,
+      depth: 1,
+      buildNo,
+      startIso: item.schedule.mboStart || item.schedule.mainStart,
+      endIso: item.schedule.facaEnd || item.schedule.oqcEnd,
+      gateId: 'main',
+      primaryLineKey: item.primaryLineKey,
+      rowKeys: item.rowKeys || [item.primaryLineKey],
+      schedule: item.schedule,
+      hasHold: Boolean(item.hasHold)
+    }));
+    const buildRowEnd = lineRows.map((row) => row.endIso).filter(Boolean).sort().pop() || null;
 
     rows.push({
       id: `${project.id}-build-${buildNo}`,
@@ -6499,7 +6482,7 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
       buildNo,
       configChips: configSet,
       startIso: modelPhaseAgg(buildItemsInSet, (i) => i.schedule.mboStart),
-      endIso: modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.mih) || buildDataEnd,
+      endIso: modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.mih) || buildRowEnd,
       gateId: 'mbo',
       primaryLineKey,
       rowKeys,
@@ -6508,27 +6491,41 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
     });
     lineRows.forEach((row) => rows.push(row));
 
-    // Each build signs off on its own: OK2S at its last OK2S-review finish,
-    // then its ETD to MIH shipment window.
-    rows.push({
-      id: `${project.id}_b${buildNo}_ok2s`,
-      kind: 'milestone',
-      label: 'OK2S',
-      depth: 1,
-      buildNo,
-      configChips: configSet,
-      milestoneIso: modelPhaseAggMax(buildItemsInSet, (i) => i.schedule.ok2sEnd || (i.schedule.oqcEnd ? addDaysIso(i.schedule.oqcEnd, 1) : null)),
-      milestoneKind: 'OK2S',
-      lineKeys: rowKeys,
-      gateId: 'ship',
-      primaryLineKey,
-      rowKeys,
-      hasHold
+    // Data summary and OK2S sit under the build, before its shipment row.
+    const buildSegments = buildItemsInSet.flatMap((item) => lineProcessSegments(item.schedule));
+    const buildStepRange = (key) => {
+      const segs = buildSegments.filter((seg) => seg.key === key);
+      if (!segs.length) return { startIso: null, endIso: null };
+      const starts = segs.map((seg) => seg.startIso).sort();
+      const ends = segs.map((seg) => seg.endIso).sort();
+      return { startIso: starts[0], endIso: ends[ends.length - 1] };
+    };
+    [
+      { key: 'data', label: 'Data summary', gateId: 'oqc' },
+      { key: 'ok2s', label: 'OK2S', gateId: 'ship' }
+    ].forEach((step) => {
+      const range = buildStepRange(step.key);
+      rows.push({
+        id: `${project.id}_b${buildNo}_${step.key}`,
+        kind: 'task',
+        label: step.label,
+        stepKey: step.key,
+        gateId: step.gateId,
+        depth: 1,
+        buildNo,
+        startIso: range.startIso,
+        endIso: range.endIso,
+        primaryLineKey,
+        rowKeys,
+        hasHold
+      });
     });
+
+    // Each build signs off on its own ETD to FATP MIH shipment window.
     rows.push({
       id: `${project.id}_b${buildNo}_shipment`,
       kind: 'shipment',
-      label: 'Shipment ETD - MIH',
+      label: 'Shipment ETD to FATP MIH',
       depth: 1,
       buildNo,
       configChips: configSet,
@@ -6561,13 +6558,11 @@ function buildModelPhaseTaskPlan(project, buildItems, customTasks) {
 
 /**
  * The fixed finish-to-start chain of one program's plan, as row-id links the
- * timeline draws as direction arrows: preparation task 1 -> task 2 -> ... ->
- * last preparation task -> BBR -> BRR -> first build, each line workstream ->
- * its flow task rows (MBO/OK2B, Main Build, 200% Build, OQC, Data, OK2S) ->
- * its build's OK2S -> that build's Shipment, and the last build's Shipment ->
- * PBR. Only links whose rows both
- * exist are returned, so a collapsed parent or a single-build program simply
- * yields fewer arrows.
+ * timeline draws as direction arrows: preparation task 1 -> task 2 -> BBR ->
+ * BRR -> first build, each config × side row (MBO through FACA in one bar) ->
+ * the build's Data summary -> OK2S -> Shipment, and the last build's Shipment
+ * -> PBR. Only links whose rows both exist are returned, so a collapsed parent
+ * or a single-build program simply yields fewer arrows.
  */
 function taskDependencyLinks(rows) {
   const list = rows || [];
@@ -6590,20 +6585,10 @@ function taskDependencyLinks(rows) {
   add(`${pid}-brr`, `${pid}-build-1`);
   let maxBuildNo = 0;
   list.forEach((row) => {
-    if (row.kind === 'line') {
-      const steps = list.filter((r) => r.kind === 'task' && r.parentId === row.id);
-      if (steps.length) {
-        add(row.id, steps[0].id);
-        for (let i = 1; i < steps.length; i += 1) add(steps[i - 1].id, steps[i].id);
-        add(steps[steps.length - 1].id, `${pid}_b${row.buildNo}_ok2s`);
-      } else {
-        add(row.id, `${pid}_b${row.buildNo}_ok2s`);
-      }
-    }
-    if (row.kind === 'milestone' && row.label === 'OK2S') {
-      add(row.id, `${pid}_b${row.buildNo}_shipment`);
-      maxBuildNo = Math.max(maxBuildNo, Number(row.buildNo) || 0);
-    }
+    if (row.kind === 'line') add(row.id, `${pid}_b${row.buildNo}_data`);
+    if (row.kind === 'task' && row.stepKey === 'data') add(row.id, `${pid}_b${row.buildNo}_ok2s`);
+    if (row.kind === 'task' && row.stepKey === 'ok2s') add(row.id, `${pid}_b${row.buildNo}_shipment`);
+    if (row.kind === 'shipment') maxBuildNo = Math.max(maxBuildNo, Number(row.buildNo) || 0);
   });
   if (maxBuildNo > 0) add(`${pid}_b${maxBuildNo}_shipment`, `${pid}-pbr`);
   return links;
@@ -14025,7 +14010,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.addProject': 'Add Project',
     'timeline.realign': 'Realign schedules',
     'timeline.realignHint': 'Apply the standard spacing to every saved line schedule',
-    'timeline.legendTitle': 'Bar colour · task status:',
+    'timeline.legendTitle': 'Step colour · MBO to FACA:',
     'timeline.legendShipment': 'Shipment → MIH',
     'timeline.emptyFilter': 'No tasks match the search or filter.',
     'timeline.overall': 'Overall',
@@ -15675,7 +15660,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.addProject': 'เพิ่มโปรเจกต์',
     'timeline.realign': 'จัดแนวตารางใหม่',
     'timeline.realignHint': 'ใช้ระยะห่างมาตรฐานกับทุกไลน์ที่บันทึกไว้',
-    'timeline.legendTitle': 'สีแท่ง · สถานะงาน:',
+    'timeline.legendTitle': 'สีขั้นตอน · MBO ถึง FACA:',
     'timeline.legendShipment': 'จัดส่ง → MIH',
     'timeline.emptyFilter': 'ไม่มีงานที่ตรงกับการค้นหาหรือตัวกรอง',
     'timeline.overall': 'ภาพรวม',
@@ -17325,7 +17310,7 @@ const LANGUAGE_MESSAGES = {
     'timeline.addProject': 'プロジェクトを追加',
     'timeline.realign': 'スケジュール再調整',
     'timeline.realignHint': '保存済みの全ラインに標準の間隔を適用',
-    'timeline.legendTitle': 'バーの色 · タスク状態:',
+    'timeline.legendTitle': '工程色 · MBO〜FACA:',
     'timeline.legendShipment': '出荷 → MIH',
     'timeline.emptyFilter': '検索またはフィルターに一致するタスクはありません。',
     'timeline.overall': '全体',

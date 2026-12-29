@@ -519,7 +519,9 @@ check('F2: warn dates derived per kind (milestone driving field, line span)', ()
 check('F3: connectors route around valid task bars and reach the successor', () => {
   assert.ok(part3Src.includes('const depArrowPath = ('), 'arrow router missing');
   assert.ok(part3Src.includes('rowBarBoxes'), 'arrow router has no bar obstacle list');
+  assert.ok(part3Src.includes('const depExitPad = (row) => (depRowIsMilestone(row) ? 12 : 44)'), 'router does not clear the finish-date label');
   const helper = part3Src.slice(part3Src.indexOf('const depArrowPath = ('), part3Src.indexOf('const depPaths ='));
+  assert.ok(helper.includes('depExitPad('), 'router does not use the finish-date label clearance');
   assert.ok(helper.includes('H ${xOut} V ${corridorY} H ${laneX} V ${y2} H ${x2}'), 'router path shape changed');
   assert.ok(helper.includes('merged'), 'router does not skip intermediate bar spans');
   assert.ok(part3Src.includes('group flex h-[37px] border-b'), 'row height must match the 37px arrow layout');

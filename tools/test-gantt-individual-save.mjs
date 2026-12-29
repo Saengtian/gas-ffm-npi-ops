@@ -148,11 +148,15 @@ check('the modal and save path use the individual field helpers', () => {
   assert.ok(click.includes("taskRow.kind === 'shipment'"), 'shipment bar click must open the task modal');
 });
 
-check('a build summary save keeps its stage name', () => {
+check('a build summary save keeps its build name in modal, CSV and screen reader labels', () => {
+  const labelStart = viewsSrc.indexOf('const taskRowLabel = (r) =>');
+  const labelBlock = viewsSrc.slice(labelStart, labelStart + 180);
+  assert.ok(labelStart !== -1, 'taskRowLabel not found');
+  assert.ok(!labelBlock.includes('configChips'), 'summary labels must not use config chips');
+  assert.ok(labelBlock.includes('r.label'), 'labels must use the row label');
   const openStart = viewsSrc.indexOf('const openTaskModal = (projectArg, taskRow) =>');
   const open = viewsSrc.slice(openStart, openStart + 3400);
-  assert.ok(open.includes("taskRow.kind === 'summary'"), 'summary label must not be replaced by config chips');
-  assert.ok(open.includes('taskRow.label || taskRowLabel(taskRow)'), 'summary modal must use the row label');
+  assert.ok(open.includes('label: taskRowLabel(taskRow)'), 'summary modal must use the shared task label');
 });
 
 check('OK2S edits are compared as a real schedule change', () => {

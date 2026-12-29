@@ -867,8 +867,10 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
       extractFunction(dataSrc, 'shiftWorkingDaysIso'),
       extractFunction(dataSrc, 'ganttLinkViolation'),
       sliceConst('GANTT_STAGES'),
+      sliceConst('GANTT_WORKSTREAM_FIELDS'),
       sliceConst('GANTT_BUILD_SPAN_FIELDS'),
       extractFunction(dataSrc, 'stageMoveConflict'),
+      extractFunction(dataSrc, 'shiftScheduleFields'),
       extractFunction(dataSrc, 'shiftScheduleBuildSpan'),
       'return { addDaysIso, diffDaysIso, shiftWorkingDaysIso, ganttLinkViolation, stageMoveConflict, shiftScheduleBuildSpan };'
     ].join('\n')

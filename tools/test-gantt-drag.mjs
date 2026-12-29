@@ -18,13 +18,21 @@ function check(label, fn) {
 
 check('shift helper moves only the build-span fields', () => {
   assert.ok(part1.includes('function shiftScheduleBuildSpan('), 'shift helper missing');
-  const fields = part1.slice(part1.indexOf('GANTT_BUILD_SPAN_FIELDS'));
-  const list = fields.slice(0, fields.indexOf(']'));
-  for (const f of ['mboStart', 'mboEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'ok2sEnd', 'etd', 'mih', 'pbr']) {
-    assert.ok(list.includes(`'${f}'`), `${f} not in build-span fields`);
+  const streamStart = part1.indexOf('const GANTT_WORKSTREAM_FIELDS =');
+  assert.ok(streamStart !== -1, 'workstream field list missing');
+  const streamList = part1.slice(streamStart, part1.indexOf('];', streamStart));
+  for (const f of ['mboStart', 'mboEnd', 'ok2bStart', 'ok2bEnd', 'mainStart', 'mainEnd', 'oqcStart', 'oqcEnd', 'facaStart', 'facaEnd', 'dataStart', 'dataEnd', 'ok2sStart', 'ok2sEnd']) {
+    assert.ok(streamList.includes(`'${f}'`), `${f} not in workstream fields`);
   }
-  assert.ok(!list.includes('prepStart') && !list.includes(`'bbr'`), 'prep anchors must not shift');
-  const helper = part1.slice(part1.indexOf('function shiftScheduleBuildSpan('));
+  assert.ok(!streamList.includes('prepStart') && !streamList.includes(`'bbr'`), 'prep anchors must not shift');
+  const buildStart = part1.indexOf('const GANTT_BUILD_SPAN_FIELDS =');
+  assert.ok(buildStart !== -1, 'build-span field list missing');
+  const buildList = part1.slice(buildStart, part1.indexOf('];', buildStart));
+  assert.ok(buildList.includes('...GANTT_WORKSTREAM_FIELDS'), 'build span must reuse workstream fields');
+  for (const f of ['etd', 'mih', 'pbr']) {
+    assert.ok(buildList.includes(`'${f}'`), `${f} not in build-span fields`);
+  }
+  const helper = part1.slice(part1.indexOf('function shiftScheduleFields('));
   assert.ok(helper.slice(0, helper.indexOf('\n}\n')).includes('addDaysIso('), 'helper does not shift via addDaysIso');
 });
 
@@ -76,11 +84,6 @@ check('milestone rows carry milestoneKind and contributing lineKeys', () => {
   const brrStart = part1.indexOf('id: `${project.id}-brr`');
   const brr = part1.slice(brrStart, brrStart + 700);
   assert.ok(brr.includes("milestoneKind: 'BRR'"), 'BRR milestoneKind missing');
-  const ok2sStart = part1.indexOf("label: 'OK2S'");
-  assert.ok(ok2sStart !== -1, 'OK2S milestone not found');
-  const ok2s = part1.slice(ok2sStart, ok2sStart + 700);
-  assert.ok(ok2s.includes("milestoneKind: 'OK2S'"), 'OK2S milestoneKind missing');
-  assert.ok(ok2s.includes('lineKeys: rowKeys'), 'OK2S lineKeys missing');
   const pbrStart = part1.indexOf('id: `${project.id}-pbr`');
   assert.ok(pbrStart !== -1, 'PBR milestone row not found');
   const pbr = part1.slice(pbrStart, pbrStart + 700);

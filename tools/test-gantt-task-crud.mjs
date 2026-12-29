@@ -108,6 +108,16 @@ check('main-task dates follow their subtasks', () => {
   assert.equal(rows[0].startIso, '2026-12-01', 'input rows are not changed');
 });
 
+check('a config x side line row keeps its MBO-to-FACA span when deeper rows exist', () => {
+  const rows = [
+    { id: 'L', kind: 'line', depth: 1, startIso: '2026-12-14', endIso: '2026-12-21' },
+    { id: 'F', kind: 'task', depth: 2, startIso: '2026-12-22', endIso: '2026-12-22' }
+  ];
+  const out = api.rollUpMainTaskDates(rows);
+  assert.equal(out[0].startIso, '2026-12-14', 'line row keeps its MBO start');
+  assert.equal(out[0].endIso, '2026-12-21', 'line row keeps its FACA end');
+});
+
 check('hidden subtasks do not stretch the main task', () => {
   const rows = [
     { id: 'P', kind: 'custom', depth: 0, label: 'Main', startIso: '2026-12-01', endIso: '2026-12-05' },

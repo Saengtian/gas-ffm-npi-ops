@@ -102,54 +102,67 @@ check('normalizeHolidays keeps valid unique entries and fills ids', () => {
 
 check('default schedule respaces the process chain back from ETD in working days', () => {
   // fatpMih 2026-12-27 -> etd 2026-12-23 (Wed). Working days before ETD:
-  // 22, 21, 18, 17, 16, 15, 14, 11 (19/20 are the weekend).
+  // 22, 21, 18, 17, 16, 15, 14 (19/20 are the weekend).
   const s = getDefaultScheduleForRow({ mihDate: '2026-12-27' }, {});
   assert.equal(s.etd, '2026-12-23');
-  assert.equal(s.ok2sStart, '2026-12-21');
+  assert.equal(s.mih, '2026-12-27');
+  assert.equal(s.ok2sStart, '2026-12-22');
   assert.equal(s.ok2sEnd, '2026-12-22');
-  assert.equal(s.dataStart, '2026-12-18');
-  assert.equal(s.dataEnd, '2026-12-18');
+  assert.equal(s.dataStart, '2026-12-21');
+  assert.equal(s.dataEnd, '2026-12-21');
+  assert.equal(s.facaStart, '2026-12-18');
+  assert.equal(s.facaEnd, '2026-12-18');
   assert.equal(s.oqcStart, '2026-12-16');
   assert.equal(s.oqcEnd, '2026-12-17');
-  assert.equal(s.pct200Start, '2026-12-15');
-  assert.equal(s.pct200End, '2026-12-15');
-  assert.equal(s.mainStart, '2026-12-14');
-  assert.equal(s.mainEnd, '2026-12-14');
+  assert.equal(s.mainStart, '2026-12-15');
+  assert.equal(s.mainEnd, '2026-12-15');
+  assert.equal(s.ok2bStart, '2026-12-14');
+  assert.equal(s.ok2bEnd, '2026-12-14');
   assert.equal(s.mboStart, '2026-12-11');
   assert.equal(s.mboEnd, '2026-12-11');
   // Milestones keep their calendar offsets from the chain head.
   assert.equal(s.brrEnd, '2026-12-04');
   assert.equal(s.bbr, '2026-11-27');
-  assert.equal(s.pbr, '2026-12-30');
+  assert.equal(s.prepStart, '2026-09-29');
+  assert.equal(s.pbr, '2026-12-28');
 });
 
 check('a holiday inside the chain stretches every earlier process', () => {
   const s = getDefaultScheduleForRow({ mihDate: '2026-12-27' }, {}, HOL_MON);
-  assert.equal(s.ok2sStart, '2026-12-18');
+  assert.equal(s.ok2sStart, '2026-12-22');
   assert.equal(s.ok2sEnd, '2026-12-22');
-  assert.equal(s.dataStart, '2026-12-17');
+  assert.equal(s.dataStart, '2026-12-18');
+  assert.equal(s.dataEnd, '2026-12-18');
+  assert.equal(s.facaStart, '2026-12-17');
+  assert.equal(s.facaEnd, '2026-12-17');
   assert.equal(s.oqcStart, '2026-12-15');
   assert.equal(s.oqcEnd, '2026-12-16');
-  assert.equal(s.pct200Start, '2026-12-14');
-  assert.equal(s.mainStart, '2026-12-11');
+  assert.equal(s.mainStart, '2026-12-14');
+  assert.equal(s.ok2bStart, '2026-12-11');
   assert.equal(s.mboStart, '2026-12-10');
 });
 
 check('a marked-working Saturday pulls the chain later', () => {
   const s = getDefaultScheduleForRow({ mihDate: '2026-12-27' }, {}, WORK_SAT);
-  assert.equal(s.dataStart, '2026-12-19');
+  assert.equal(s.ok2sStart, '2026-12-22');
+  assert.equal(s.dataStart, '2026-12-21');
+  assert.equal(s.facaStart, '2026-12-19');
   assert.equal(s.oqcStart, '2026-12-17');
   assert.equal(s.oqcEnd, '2026-12-18');
+  assert.equal(s.mainStart, '2026-12-16');
+  assert.equal(s.ok2bStart, '2026-12-15');
   assert.equal(s.mboStart, '2026-12-14');
 });
 
 check('segments read in process order from the new schedule fields', () => {
   const s = getDefaultScheduleForRow({ mihDate: '2026-12-27' }, {});
   const segs = lineProcessSegments(s);
-  assert.deepEqual(segs.map((x) => x.key), ['mbo', 'main', 'pct200', 'oqc', 'data', 'ok2s']);
+  assert.deepEqual(segs.map((x) => x.key), ['mbo', 'ok2b', 'main', 'oqc', 'faca', 'data', 'ok2s']);
   assert.deepEqual(segs[0], { key: 'mbo', startIso: '2026-12-11', endIso: '2026-12-11' });
+  assert.deepEqual(segs[1], { key: 'ok2b', startIso: '2026-12-14', endIso: '2026-12-14' });
   assert.deepEqual(segs[3], { key: 'oqc', startIso: '2026-12-16', endIso: '2026-12-17' });
-  assert.deepEqual(segs[5], { key: 'ok2s', startIso: '2026-12-21', endIso: '2026-12-22' });
+  assert.deepEqual(segs[4], { key: 'faca', startIso: '2026-12-18', endIso: '2026-12-18' });
+  assert.deepEqual(segs[6], { key: 'ok2s', startIso: '2026-12-22', endIso: '2026-12-22' });
 });
 
 check('segments fall back sensibly for a saved override without the new fields', () => {
@@ -161,10 +174,11 @@ check('segments fall back sensibly for a saved override without the new fields',
   };
   const segs = lineProcessSegments(legacy);
   const byKey = Object.fromEntries(segs.map((x) => [x.key, x]));
-  assert.deepEqual(byKey.pct200, { key: 'pct200', startIso: '2026-12-15', endIso: '2026-12-15' }, '200% carved from the main tail');
-  assert.equal(byKey.main.endIso, '2026-12-14', 'main gives up its last day');
+  assert.deepEqual(byKey.ok2b, { key: 'ok2b', startIso: '2026-12-10', endIso: '2026-12-10' }, 'OK2B carved from the main start');
+  assert.equal(byKey.main.startIso, '2026-12-11', 'main gives up its first day');
+  assert.deepEqual(byKey.faca, { key: 'faca', startIso: '2026-12-17', endIso: '2026-12-17' }, 'FACA falls on the OQC finish');
   assert.deepEqual(byKey.data, { key: 'data', startIso: '2026-12-18', endIso: '2026-12-18' });
-  assert.deepEqual(byKey.ok2s, { key: 'ok2s', startIso: '2026-12-19', endIso: '2026-12-22' });
+  assert.deepEqual(byKey.ok2s, { key: 'ok2s', startIso: '2026-12-22', endIso: '2026-12-22' });
   segs.forEach((x) => assert.ok(x.startIso <= x.endIso, `${x.key} start<=end`));
 });
 
@@ -194,30 +208,29 @@ const items = [
 ];
 const plan = buildModelPhaseTaskPlan(project, items, []);
 
-check('line workstream row spans MBO start to OQC finish with all flow task rows', () => {
+check('config x side row spans MBO start to FACA finish in one row with no child rows', () => {
   const line = plan.find((r) => r.kind === 'line' && r.buildNo === 1 && r.label === 'ME11-RHS');
   assert.ok(line, 'line row missing');
   assert.equal(line.startIso, '2026-12-11');
-  assert.equal(line.endIso, '2026-12-17');
-  const steps = plan.filter((r) => r.kind === 'task' && r.parentId === line.id);
-  assert.equal(steps.length, 6);
-  assert.deepEqual(steps.map((r) => r.stepKey), ['mbo', 'main', 'pct200', 'oqc', 'data', 'ok2s']);
-  assert.deepEqual(steps.map((r) => r.label), ['MBO/OK2B', 'Main Build', '200% Build', 'OQC', 'Data', 'OK2S']);
-  steps.forEach((r) => {
-    assert.equal(r.depth, 2);
-    assert.ok(r.startIso && r.endIso && r.startIso <= r.endIso, `${r.label} dates`);
-  });
-  const byKey = Object.fromEntries(steps.map((r) => [r.stepKey, r]));
-  assert.equal(byKey.mbo.startIso, '2026-12-11');
-  assert.equal(byKey.data.startIso, '2026-12-18');
-  assert.equal(byKey.ok2s.endIso, '2026-12-22');
+  assert.equal(line.endIso, '2026-12-18');
+  assert.equal(plan.filter((r) => r.kind === 'task' && r.parentId === line.id).length, 0);
+  const data = plan.find((r) => r.id === 'PRJ-XTEST_b1_data');
+  const ok2s = plan.find((r) => r.id === 'PRJ-XTEST_b1_ok2s');
+  assert.equal(data.startIso, '2026-12-21');
+  assert.equal(data.depth, 1);
+  assert.equal(ok2s.endIso, '2026-12-22');
+  assert.equal(ok2s.depth, 1);
 });
 
-check('per-build OK2S milestone sits at the last OK2S-review finish', () => {
-  const ok2s = plan.filter((r) => r.kind === 'milestone' && r.label === 'OK2S');
-  assert.equal(ok2s.length, 2);
-  const first = ok2s.find((r) => r.buildNo === 1);
-  assert.equal(first.milestoneIso, '2026-12-22');
+check('OK2S is one one-day task row per build before shipment, not a milestone', () => {
+  const ok2sMilestones = plan.filter((r) => r.kind === 'milestone' && r.label === 'OK2S');
+  assert.equal(ok2sMilestones.length, 0);
+  const ok2sSteps = plan.filter((r) => r.kind === 'task' && r.stepKey === 'ok2s');
+  assert.equal(ok2sSteps.length, 2);
+  const first = ok2sSteps.find((r) => r.buildNo === 1);
+  assert.equal(first.depth, 1);
+  assert.equal(first.startIso, '2026-12-22');
+  assert.equal(first.endIso, '2026-12-22');
 });
 
 check('dependency links follow the fixed finish-to-start chain', () => {
@@ -225,20 +238,17 @@ check('dependency links follow the fixed finish-to-start chain', () => {
   const has = (from, to) => links.some((l) => l.fromId === from && l.toId === to);
   assert.ok(has('PRJ-XTEST-bbr', 'PRJ-XTEST-brr'), 'BBR -> BRR');
   assert.ok(has('PRJ-XTEST-brr', 'PRJ-XTEST-build-1'), 'BRR -> 1st Build and Shipment');
-  assert.ok(has('PRJ-XTEST_b1_ME11_RHS', 'PRJ-XTEST_b1_ME11_RHS-mbo'), 'workstream -> MBO/OK2B');
-  assert.ok(has('PRJ-XTEST_b1_ME11_RHS-mbo', 'PRJ-XTEST_b1_ME11_RHS-main'), 'MBO/OK2B -> Main Build');
-  assert.ok(has('PRJ-XTEST_b1_ME11_RHS-data', 'PRJ-XTEST_b1_ME11_RHS-ok2s'), 'Data -> OK2S review');
-  assert.ok(has('PRJ-XTEST_b1_ME11_RHS-ok2s', 'PRJ-XTEST_b1_ok2s'), 'OK2S review -> build OK2S');
-  assert.ok(has('PRJ-XTEST_b1_ME11_LHS-ok2s', 'PRJ-XTEST_b1_ok2s'), 'OK2S review -> build OK2S');
-  assert.ok(!has('PRJ-XTEST_b1_ME11_RHS', 'PRJ-XTEST_b1_ok2s'), 'workstream must not skip the step rows');
+  assert.ok(has('PRJ-XTEST_b1_ME11_RHS', 'PRJ-XTEST_b1_data'), 'MBO-FACA row -> build Data summary');
+  assert.ok(has('PRJ-XTEST_b1_ME11_LHS', 'PRJ-XTEST_b1_data'), 'MBO-FACA row -> build Data summary');
+  assert.ok(has('PRJ-XTEST_b1_data', 'PRJ-XTEST_b1_ok2s'), 'Data summary -> OK2S');
   assert.ok(has('PRJ-XTEST_b1_ok2s', 'PRJ-XTEST_b1_shipment'), 'OK2S -> Shipment');
+  assert.ok(has('PRJ-XTEST_b2_ok2s', 'PRJ-XTEST_b2_shipment'), 'OK2S -> Shipment');
+  assert.ok(!has('PRJ-XTEST_b1_ME11_RHS', 'PRJ-XTEST_b1_shipment'), 'workstream must not skip the step rows');
   assert.ok(has('PRJ-XTEST_b2_shipment', 'PRJ-XTEST-pbr'), 'last Shipment -> PBR');
   assert.ok(!has('PRJ-XTEST_b1_shipment', 'PRJ-XTEST-build-2'), 'no invented build-to-build link');
   const prepTasks = plan.filter((r) => r.kind === 'task' && String(r.id).startsWith('PRJ-XTEST-prep-'));
-  assert.equal(prepTasks.length, 6, 'expected six preparation task rows');
-  for (let i = 1; i < prepTasks.length; i += 1) {
-    assert.ok(has(prepTasks[i - 1].id, prepTasks[i].id), `${prepTasks[i - 1].id} -> ${prepTasks[i].id}`);
-  }
+  assert.equal(prepTasks.length, 2, 'expected two preparation task rows');
+  assert.ok(has(prepTasks[0].id, prepTasks[1].id), 'Material order -> Equipment preparation');
   assert.ok(has(prepTasks[prepTasks.length - 1].id, 'PRJ-XTEST-bbr'), 'last preparation task -> BBR');
 });
 

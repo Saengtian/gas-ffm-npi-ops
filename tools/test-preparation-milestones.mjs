@@ -58,8 +58,8 @@ check('BBR sits one week before BRR', () => {
   assert.equal(diffDaysIso(schedule.bbr, schedule.brrEnd), 7);
 });
 
-check('Preparation is the 45-day task ending at BBR', () => {
-  assert.equal(diffDaysIso(schedule.prepStart, schedule.bbr), 45);
+check('Preparation is the 60-day task ending at BBR', () => {
+  assert.equal(diffDaysIso(schedule.prepStart, schedule.bbr) + 1, 60);
 });
 
 check('a legacy override without bbr gains it one week before its brrEnd', () => {
@@ -79,7 +79,7 @@ check('the prep stage bar is the Preparation task ending at BBR', () => {
   assert.match(dataSrc, /startKey: 'prepStart',\s*\n\s*endKey: 'bbr',/);
 });
 
-check('bbr is one of the twelve timeline fields', () => {
+check('bbr is in the timeline fields', () => {
   assert.match(dataSrc, /const SCHEDULE_TIMELINE_FIELDS = \[\s*\n\s*'prepStart',\s*\n\s*'bbr',/);
 });
 
@@ -103,17 +103,19 @@ check('realigning a legacy override restores the standard spacing', () => {
   const legacy = {
     prepStart: '2026-12-14', brrEnd: '2026-12-19', mboStart: '2026-12-20',
     mboEnd: '2026-12-26', mainStart: '2026-12-27', mainEnd: '2027-01-05',
-    oqcStart: '2027-01-06', oqcEnd: '2027-01-07', etd: '2026-12-24', mih: '2026-12-28', pbr: '2027-01-01'
+    oqcStart: '2027-01-06', oqcEnd: '2027-01-07',
+    dataStart: '2027-01-08', dataEnd: '2027-01-08',
+    etd: '2026-12-24', mih: '2026-12-28', pbr: '2027-01-01'
   };
   const standard = realignScheduleToStandard(withDerivedBbr(legacy));
   assert.equal(standard.brrEnd, '2026-12-13');
   assert.equal(standard.bbr, '2026-12-06');
-  assert.equal(standard.prepStart, '2026-10-22');
-  assert.equal(standard.pbr, '2026-12-31');
-  assert.equal(diffDaysIso(standard.prepStart, standard.bbr), 45);
+  assert.equal(standard.prepStart, '2026-10-08');
+  assert.equal(standard.pbr, '2027-01-15');
+  assert.equal(diffDaysIso(standard.prepStart, standard.bbr) + 1, 60);
   assert.equal(diffDaysIso(standard.bbr, standard.brrEnd), 7);
   assert.equal(diffDaysIso(standard.brrEnd, standard.mboStart), 7);
-  assert.equal(diffDaysIso(standard.etd, standard.pbr), 7);
+  assert.equal(diffDaysIso(standard.dataEnd, standard.pbr), 7);
   // Anchors and untouched stages stay exactly as saved.
   assert.equal(standard.mboStart, '2026-12-20');
   assert.equal(standard.etd, '2026-12-24');
@@ -129,10 +131,10 @@ check('an already-standard schedule realigns to itself', () => {
 });
 
 check('without an MBO start, BRR keeps its date and BBR derives from it', () => {
-  const noMbo = realignScheduleToStandard({ brrEnd: '2026-12-20', etd: '2026-12-24' });
+  const noMbo = realignScheduleToStandard({ brrEnd: '2026-12-20', etd: '2026-12-24', pbr: '2026-12-31' });
   assert.equal(noMbo.brrEnd, '2026-12-20');
   assert.equal(noMbo.bbr, '2026-12-13');
-  assert.equal(noMbo.pbr, '2026-12-31');
+  assert.equal(noMbo.pbr, '2026-12-31', 'PBR stays when no Data summary date exists');
   assert.equal(realignScheduleToStandard(null), null);
 });
 

@@ -232,20 +232,20 @@ check('badge classes are derived from the palette, not written out again', () =>
 
 // --- Gantt bars -------------------------------------------------------------
 
-check('Gantt: every entry reads its fill and swatch from the palette', () => {
+check('Gantt: every entry reads its fill from the palette', () => {
   for (const entry of GANTT_GATE_TONES) {
     const tone = STATUS_TONES[entry.tone];
     assert.ok(tone, `${entry.status} points at undefined tone "${entry.tone}"`);
     assert.equal(entry.barClass, tone.solid, `${entry.status} bar must be ${entry.tone}.solid`);
-    assert.equal(entry.swatchClass, tone.swatch, `${entry.status} swatch must be ${entry.tone}.swatch`);
+    assert.equal(entry.swatchClass, undefined, `${entry.status} must not keep an unused swatch class`);
   }
 });
 
-check('Gantt: bar colours collapse into Done (green), Ongoing (yellow), Pending (gray)', () => {
+check('Gantt: non-step bar colours collapse into Done (green), Ongoing (yellow), Pending (gray)', () => {
   assert.deepEqual(
     GANTT_BAR_GROUPS.map((g) => g.group),
     ['Done', 'Ongoing', 'Pending'],
-    'the legend reads the three task-status groups'
+    'status groups must cover the three non-step bar colours'
   );
   const byStatus = (status) => GANTT_GATE_TONES.find((entry) => entry.status === status);
   assert.equal(byStatus('Approved').barClass, STATUS_TONES.emerald.solid, 'Approved is Done green');
