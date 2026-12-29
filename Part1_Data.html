@@ -5094,6 +5094,19 @@ function normalizeGanttBaseline(raw) {
   return out;
 }
 
+/**
+ * Working days from `startIso` to `endIso`, both ends included. Uses the same
+ * rule as the move, so a weekend start counts only its working days.
+ */
+function countWorkingDaysIso(startIso, endIso, holidays) {
+  if (!startIso || !endIso || endIso < startIso) return 0;
+  let count = 0;
+  for (let day = startIso; day <= endIso; day = addDaysIso(day, 1)) {
+    if (isWorkingDayIso(day, holidays)) count += 1;
+  }
+  return count;
+}
+
 function shiftWorkingDaysIso(iso, deltaDays, holidays) {
   if (!iso || !deltaDays) return iso;
   const step = deltaDays > 0 ? 1 : -1;

@@ -4873,6 +4873,8 @@ function BuildTimelineGanttView({
                           ? baseRow
                           : null;
                       const durationDays =
+                        !rowStartIso || !rowEndIso ? null : isMilestone ? 0 : countWorkingDaysIso(rowStartIso, rowEndIso, holidays);
+                      const spanCalendarDays =
                         !rowStartIso || !rowEndIso ? null : isMilestone ? 0 : diffDaysIso(rowStartIso, rowEndIso) + 1;
                       const rowPath = pathInfo[taskRow.id] || {};
                       const rowFloatDays = rowPath.floatDays ?? null;
@@ -4923,7 +4925,7 @@ function BuildTimelineGanttView({
                       const leftPx = rowStartIso ? getOffsetPx(rowStartIso) : 0;
                       const widthPx = Math.max(
                         dayWidthPx,
-                        (durationDays || 0) * dayWidthPx
+                        (spanCalendarDays || 0) * dayWidthPx
                       );
                       const gateSegments = taskBarGateSegments(taskRow).filter(
                         (seg) => seg.startIso && seg.endIso

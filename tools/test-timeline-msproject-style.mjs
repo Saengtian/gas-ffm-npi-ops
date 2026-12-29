@@ -675,6 +675,27 @@ check('undo stack runs: undo restores task meta, custom tasks, overrides and bui
   assert.deepEqual(capped.state.scheduleOverrides, snap(5).scheduleOverrides, 'undo with empty stack should keep state');
 });
 
+check('timeline bar label counts working days, including a weekend start', () => {
+  const api = new Function(
+    [
+      extractFunction(dataSrc, 'parseIsoDate'),
+      extractFunction(dataSrc, 'addDaysIso'),
+      extractFunction(dataSrc, 'diffDaysIso'),
+      extractFunction(dataSrc, 'isoDateParts'),
+      extractFunction(dataSrc, 'holidayTypeMap'),
+      extractFunction(dataSrc, 'isWorkingDayIso'),
+      extractFunction(dataSrc, 'countWorkingDaysIso'),
+      'return { countWorkingDaysIso };'
+    ].join('\n')
+  )();
+  const holidays = [{ id: 'h1', date: '2026-12-28', name: '', type: 'holiday' }, { id: 'h2', date: '2026-12-29', name: '', type: 'holiday' }];
+  // Sun 27 to Wed 30: Mon, Tue, Wed are working days, so 3 (not 4 calendar days).
+  assert.equal(api.countWorkingDaysIso('2026-12-27', '2026-12-30', []), 3, 'weekend start counts only working days');
+  // Mon 21 is a holiday here, so Mon 21 to Fri 25 is 4 working days (not 5).
+  assert.equal(api.countWorkingDaysIso('2026-12-28', '2026-12-31', holidays), 2, 'holiday is not counted');
+  assert.equal(api.countWorkingDaysIso('2026-12-30', '2026-12-27', []), 0, 'reversed span counts 0');
+});
+
 check('bulk date helper moves and resizes rows by working days, preserves length and skips unselectable rows', () => {
   const dataApi = new Function(
     [
@@ -706,7 +727,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
     () => {}, (key) => key, () => {}, {}, () => ({}), () => [], () => false, () => null, (schedule) => schedule, () => null, {}, () => {}, () => null,
     {}, '', {}, false
   );
-  const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
+  const holidays = [{ id: 'h1', date: '2026-12-28', name: '', type: 'holiday' }, { id: 'h2', date: '2026-12-29', name: '', type: 'holiday' }];
   const rows = [
     { id: 't1', kind: 'task', label: 'Task 1', startIso: '2026-12-18', endIso: '2026-12-22' },
     { id: 'm1', kind: 'milestone', milestoneKind: 'PBR', milestoneIso: '2026-12-18', label: 'PBR' },
@@ -729,10 +750,10 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   assert.equal(api.isBulkSelectableRow(rows[0]), true);
   assert.equal(api.isBulkSelectableRow(rows[1]), true);
   assert.equal(api.isBulkSelectableRow(rows[3]), false);
-  assert.deepEqual(api.bulkRowDates(rows[0], 'move', 1), ['2026-12-22', '2026-12-23'], 'move should skip the holiday and keep working-day length');
-  // Sun 27 to Wed 30 has 3 working days (Mon, Tue, Wed). Moving 1 day must keep all 3.
-  assert.deepEqual(api.bulkRowDates({ id: 'w1', kind: 'task', startIso: '2026-12-27', endIso: '2026-12-30' }, 'move', 1), ['2026-12-28', '2026-12-30'], 'weekend start should keep working-day length');
-  assert.deepEqual(api.bulkRowDates(rows[1], 'move', 1), ['2026-12-22', '2026-12-22'], 'milestone move should land on the next working day');
+  assert.deepEqual(api.bulkRowDates(rows[0], 'move', 1), ['2026-12-21', '2026-12-23'], 'move should keep working-day length');
+  // Real holidays Dec 28 and 29: Sun 27 to Wed 30 has 1 working day (Wed 30). Moving 1 day lands on Wed 30.
+  assert.deepEqual(api.bulkRowDates({ id: 'w1', kind: 'task', startIso: '2026-12-27', endIso: '2026-12-30' }, 'move', 1), ['2026-12-30', '2026-12-30'], 'weekend start should keep working-day length');
+  assert.deepEqual(api.bulkRowDates(rows[1], 'move', 1), ['2026-12-21', '2026-12-21'], 'milestone move should land on the next working day');
   assert.equal(api.bulkRowDates(rows[1], 'resize', 1), null, 'milestone resize should be skipped');
   assert.deepEqual(api.bulkRowDates(rows[2], 'resize', 1), ['2026-12-18', '2026-12-23'], 'resize should move finish one working day');
   assert.equal(api.bulkRowDates({ id: 's1', kind: 'task', startIso: '2026-12-22', endIso: '2026-12-22' }, 'resize', -1), null, 'resize should not move finish before start');
@@ -741,7 +762,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   assert.deepEqual(calls[0].map((u) => u.rowId), ['t1', 'm1', 'c1']);
   assert.equal('customId' in calls[0][0], false);
   assert.equal(calls[0][2].customId, 'cust-1');
-  assert.deepEqual({ startIso: calls[0][0].startIso, endIso: calls[0][0].endIso }, { startIso: '2026-12-22', endIso: '2026-12-23' });
+  assert.deepEqual({ startIso: calls[0][0].startIso, endIso: calls[0][0].endIso }, { startIso: '2026-12-21', endIso: '2026-12-23' });
   assert.ok(announcements[0].startsWith('timeline.srBulkMoved:'));
   assert.deepEqual(JSON.parse(announcements[0].slice(announcements[0].indexOf(':') + 1)), { count: 3 });
 
@@ -911,7 +932,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
     );
     return { api, calls, announcements, toasts, depWarns: () => depWarns, scheduleOverrides };
   };
-  const holidays = [{ id: 'h1', date: '2026-12-21', name: 'Company day', type: 'holiday' }];
+  const holidays = [{ id: 'h1', date: '2026-12-28', name: '', type: 'holiday' }, { id: 'h2', date: '2026-12-29', name: '', type: 'holiday' }];
   const lineSchedule = {
     prepStart: '2026-12-01',
     bbr: '2026-12-10',
