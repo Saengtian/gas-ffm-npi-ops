@@ -2728,6 +2728,9 @@ function ProjectsMatrixView({
 // and the meta grid beside it. Each grid template lives in one place so the
 // header and every data row stay aligned.
 const TIMELINE_FROZEN_GRID = 'grid grid-cols-[14px_16px_24px_minmax(0,1fr)] items-center gap-1';
+// Task names wrap to two lines inside the fixed 37px row.
+const TIMELINE_TASK_TEXT =
+  'min-w-0 flex-1 whitespace-normal break-words font-bold leading-[13px] max-h-[26px] overflow-hidden text-slate-900 dark:text-slate-100';
 const TIMELINE_META_GRID = 'grid grid-cols-[34px_46px_46px_34px_24px_18px] items-center gap-1';
 
 /** CSV for the Gantt outline: one line per exported timeline row. */
@@ -3025,11 +3028,11 @@ function BuildTimelineGanttView({
 
   const taskRowLabel = (r) => (r.labelKey ? tr(r.labelKey) : r.label);
 
-  // Shift a date span by working days, keeping its calendar length.
-  const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => {
-    const nextStart = shiftWorkingDaysIso(startIso, deltaDays, holidays);
-    return [nextStart, addDaysIso(nextStart, diffDaysIso(startIso, endIso))];
-  };
+  // Shift a date span by working days. Both ends move the same number of working days, so holidays and weekends never add to the task length.
+  const shiftRangeByWorkingDays = (startIso, endIso, deltaDays) => [
+    shiftWorkingDaysIso(startIso, deltaDays, holidays),
+    shiftWorkingDaysIso(endIso, deltaDays, holidays)
+  ];
   // Shift a build-span schedule by the working-day move of its first date.
   const shiftBuildSpanByWorkingDays = (schedule, deltaDays) => {
     const anchor = schedule.mboStart || schedule.mainStart || schedule.etd || schedule.mih;
@@ -5095,12 +5098,12 @@ function BuildTimelineGanttView({
                                     type="button"
                                     onClick={() => openTaskModal(project, taskRow)}
                                     title={tr('ganttTask.title')}
-                                    className="min-w-0 flex-1 whitespace-normal break-words text-left font-bold leading-[13px] max-h-[26px] overflow-hidden text-slate-900 hover:text-indigo-700 hover:underline dark:text-slate-100 dark:hover:text-indigo-300"
+                                    className={`${TIMELINE_TASK_TEXT} text-left hover:text-indigo-700 hover:underline dark:hover:text-indigo-300`}
                                   >
                                     {rowLabel}
                                   </button>
                                 ) : (
-                                  <span className="min-w-0 flex-1 whitespace-normal break-words font-bold leading-[13px] max-h-[26px] overflow-hidden text-slate-900 dark:text-slate-100">{rowLabel}</span>
+                                  <span className={TIMELINE_TASK_TEXT}>{rowLabel}</span>
                                 )}
                                 {rowMeta.status && (
                                   <span className="px-1 py-px rounded text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">

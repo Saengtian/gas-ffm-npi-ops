@@ -729,7 +729,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   assert.equal(api.isBulkSelectableRow(rows[0]), true);
   assert.equal(api.isBulkSelectableRow(rows[1]), true);
   assert.equal(api.isBulkSelectableRow(rows[3]), false);
-  assert.deepEqual(api.bulkRowDates(rows[0], 'move', 1), ['2026-12-22', '2026-12-26'], 'move should skip the holiday and keep calendar length');
+  assert.deepEqual(api.bulkRowDates(rows[0], 'move', 1), ['2026-12-22', '2026-12-23'], 'move should skip the holiday and keep working-day length');
   assert.deepEqual(api.bulkRowDates(rows[1], 'move', 1), ['2026-12-22', '2026-12-22'], 'milestone move should land on the next working day');
   assert.equal(api.bulkRowDates(rows[1], 'resize', 1), null, 'milestone resize should be skipped');
   assert.deepEqual(api.bulkRowDates(rows[2], 'resize', 1), ['2026-12-18', '2026-12-23'], 'resize should move finish one working day');
@@ -739,7 +739,7 @@ check('bulk date helper moves and resizes rows by working days, preserves length
   assert.deepEqual(calls[0].map((u) => u.rowId), ['t1', 'm1', 'c1']);
   assert.equal('customId' in calls[0][0], false);
   assert.equal(calls[0][2].customId, 'cust-1');
-  assert.deepEqual({ startIso: calls[0][0].startIso, endIso: calls[0][0].endIso }, { startIso: '2026-12-22', endIso: '2026-12-26' });
+  assert.deepEqual({ startIso: calls[0][0].startIso, endIso: calls[0][0].endIso }, { startIso: '2026-12-22', endIso: '2026-12-23' });
   assert.ok(announcements[0].startsWith('timeline.srBulkMoved:'));
   assert.deepEqual(JSON.parse(announcements[0].slice(announcements[0].indexOf(':') + 1)), { count: 3 });
 
@@ -965,7 +965,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
     selectedTaskKeys: { 'p1::a': true, 'p1::c': true },
     ganttTaskMeta: meta
   });
-  linkMove.api.applyBulkSelected('move', 1);
+  linkMove.api.applyBulkSelected('move', 2);
   assert.equal(linkMove.calls.length, 0, 'dependency-breaking bulk move must not save any row');
   assert.equal(linkMove.depWarns(), 1, 'dependency-breaking bulk move should warn about the link');
   assert.equal(linkMove.toasts.length, 0);
@@ -989,7 +989,7 @@ check('bulk moves and resizes reject stage and dependency conflicts with a warni
     ganttTaskMeta: meta,
     onDepWarn: null
   });
-  linkFallback.api.applyBulkSelected('move', 1);
+  linkFallback.api.applyBulkSelected('move', 2);
   assert.equal(linkFallback.calls.length, 0);
   assert.deepEqual(linkFallback.toasts, [{ message: 'ganttTask.depWarn', tone: 'warning' }]);
 
