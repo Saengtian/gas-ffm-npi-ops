@@ -4207,10 +4207,11 @@ function BuildTimelineGanttView({
                     if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1]);
                     else merged.push([span[0], span[1]]);
                   });
-                  let laneX = Math.max(4, x2 - 8);
+                  let laneX = Math.max(0, x2 - 8);
                   for (let i = merged.length - 1; i >= 0 && laneX <= merged[i][1]; i -= 1) {
                     if (laneX >= merged[i][0]) laneX = merged[i][0] - 6;
                   }
+                  // A bar at the chart's left edge pushes the lane below zero; keep it on the chart.
                   laneX = Math.max(0, laneX);
                   return `M ${xStart} ${y1} H ${xOut} V ${corridorY} H ${laneX} V ${y2} H ${x2}`;
                 };
@@ -5363,10 +5364,6 @@ function BuildTimelineGanttView({
                                       const segWidth =
                                         (diffDaysIso(seg.startIso, seg.endIso) + 1) * dayWidthPx;
                                       const segmentShort = seg.gateId === 'mbo' ? 'MBO' : gateShortLabel(seg.gate);
-                                      const segmentName = seg.gate.code
-                                        ? `${seg.gate.code} ${segmentShort}`
-                                        : segmentShort;
-                                      const segmentTone = TASK_SEGMENT_TONES[seg.gateId] || '';
                                       return (
                                         <button
                                           key={`${taskRow.id}-${seg.gateId}-${segIdx}`}
@@ -5376,9 +5373,9 @@ function BuildTimelineGanttView({
                                             e.stopPropagation();
                                             handleBarClick();
                                           }}
-                                          title={`${project.model} · ${segmentName ? `${segmentName} · ` : ''}${rowLabel}: ${formatShortDate(seg.startIso)} - ${formatShortDate(seg.endIso)}`}
+                                          title={`${project.model} · ${seg.gate.code ? `${seg.gate.code} ` : ''}${segmentShort} · ${rowLabel}: ${formatShortDate(seg.startIso)} - ${formatShortDate(seg.endIso)}`}
                                           style={{ width: `${segWidth}px` }}
-                                          className={`relative z-20 flex h-full shrink-0 items-center justify-center overflow-hidden border-r border-black/15 px-0.5 text-[11px] font-bold last:border-r-0 ${segmentTone}`}
+                                          className={`relative z-20 flex h-full shrink-0 items-center justify-center overflow-hidden border-r border-black/15 px-0.5 text-[11px] font-bold last:border-r-0 ${TASK_SEGMENT_TONES[seg.gateId] || ''}`}
                                         >
                                           <span className="min-w-0 truncate">
                                             {segmentShort || rowLabel}
