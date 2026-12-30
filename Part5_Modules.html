@@ -4473,6 +4473,7 @@ const KPI_DEEP_DIVE_META = {
     titleEn: 'First Pass Yield (FPY)',
     target: KPI_TARGETS.fpy,
     targetText: `${KPI_TARGETS.fpy}%`,
+    throughputNoteKey: 'overview.kpi.throughputNote',
     paretoHeadingKey: 'deepDive.pareto.fpy'
   },
   fy: {
@@ -4481,6 +4482,7 @@ const KPI_DEEP_DIVE_META = {
     titleEn: 'Final Yield (FY)',
     target: KPI_TARGETS.fy,
     targetText: `${KPI_TARGETS.fy}%`,
+    throughputNoteKey: 'overview.kpi.throughputNote',
     paretoHeadingKey: 'deepDive.pareto.fy',
     paretoRate: { labelEn: 'NG (net)', labelKey: 'deepDive.rate.ngNet', unit: '%', scale: 100, digits: 2, formula: 'net reject ÷ input × 100' }
   },
@@ -4642,7 +4644,7 @@ function kpiVariantKey(record) {
 }
 
 function kpiEmptyAcc() {
-  return { input: 0, fallout: 0, salvage: 0, plannedHr: 0, downtimeMin: 0, runs: 0 };
+  return { input: 0, fallout: 0, salvage: 0, plannedHr: 0, downtimeMin: 0, runs: 0, records: [] };
 }
 
 function kpiAccumulate(acc, rec) {
@@ -4653,12 +4655,22 @@ function kpiAccumulate(acc, rec) {
   acc.plannedHr += m.plannedTimeHr;
   acc.downtimeMin += m.downtimeMin;
   acc.runs += 1;
+  // Keep the runs so FPY / FY can roll up station by station when the KPI is read.
+  acc.records.push(rec);
   return acc;
 }
 
-// Weighted KPI for a set of runs — computed by the same function that drives the
-// tiles, so the deep dive can never drift from the scorecard.
-function kpiMetricValue(acc, kpiKey) {
+// KPI for a set of runs — computed by the same helper that drives the tiles, so
+// the deep dive can never drift from the scorecard. FPY and FY are the throughput
+// yields from rollUpThroughput (station yields multiply in process order), not a
+// pooled record ratio.
+function kpiMetricValue(acc, kpiKey, stations) {
+  if (kpiKey === 'fpy' || kpiKey === 'fy') {
+    if (!acc.records.length) return 0;
+    const totals = rollUpThroughput(acc.records, '', '', { stations }).totals;
+    if (!totals.hasInput) return 0;
+    return kpiKey === 'fpy' ? totals.rty : totals.throughputFy;
+  }
   if (!(acc.input > 0)) return 0;
   const m = computeProductionMetrics({
     input: acc.input,
@@ -4738,12 +4750,12 @@ function kpiGrainRange(key, grain) {
 
 // The rows behind one trend point: the production runs the point was averaged from,
 // with each run's own value for the KPI being charted.
-function kpiRunDetail(records, kpiKey, meta) {
+function kpiRunDetail(records, kpiKey, meta, stations) {
   return {
     columns: ['deepDive.col.date', 'deepDive.col.model', 'deepDive.col.phase', 'deepDive.col.config', 'deepDive.col.station', 'deepDive.col.side', 'deepDive.col.input', 'deepDive.col.ng', meta.titleKey || 'deepDive.col.kpi'],
     rows: records.map((rec) => {
       const metrics = computeProductionMetrics(rec);
-      const value = kpiMetricValue(kpiAccumulate({ ...kpiEmptyAcc(), kpiKey }, rec), kpiKey);
+      const value = kpiMetricValue(kpiAccumulate(kpiEmptyAcc(), rec), kpiKey, stations);
       return [
         rec.date || '—',
         rec.model || '—',
@@ -4761,8 +4773,8 @@ function kpiRunDetail(records, kpiKey, meta) {
 
 // Production trend. Run order numbers the runs themselves, oldest first, so a busy
 // day cannot hide one bad run inside its daily average.
-function kpiRunTrend(records, kpiKey, grain, meta) {
-  const accumulate = (rec, existing) => kpiAccumulate(existing || { ...kpiEmptyAcc(), kpiKey }, rec);
+function kpiRunTrend(records, kpiKey, grain, meta, stations) {
+  const accumulate = (rec, existing) => kpiAccumulate(existing || kpiEmptyAcc(), rec);
   if (grain === 'run') {
     return [...records]
       .sort(
@@ -4774,13 +4786,13 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
         const acc = accumulate(rec);
         return {
           label: `#${index + 1}`,
-          value: kpiMetricValue(acc, kpiKey),
+          value: kpiMetricValue(acc, kpiKey, stations),
           meta: tr('deepDive.meta.runPoint', { date: formatShortDate(rec.date), input: acc.input.toLocaleString() }),
           metaEn: `${formatShortDate(rec.date)} · ${acc.input.toLocaleString()} pcs`,
           thin: acc.input < 500,
           range: { from: rec.date, to: rec.date },
           models: rec.model ? [rec.model] : [],
-          detail: kpiRunDetail([rec], kpiKey, meta)
+          detail: kpiRunDetail([rec], kpiKey, meta, stations)
         };
       });
   }
@@ -4788,13 +4800,13 @@ function kpiRunTrend(records, kpiKey, grain, meta) {
     const acc = runs.reduce((sum, rec) => accumulate(rec, sum), null);
     return {
       label,
-      value: kpiMetricValue(acc, kpiKey),
+      value: kpiMetricValue(acc, kpiKey, stations),
       meta: tr(acc.runs === 1 ? 'deepDive.meta.runsOne' : 'deepDive.meta.runs', { input: acc.input.toLocaleString(), runs: acc.runs }),
       metaEn: `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`,
       thin: acc.input < 500 || acc.runs <= 1,
       range: kpiGrainRange(key, grain),
       models: [...new Set(runs.map((rec) => rec.model).filter(Boolean))],
-      detail: kpiRunDetail(runs, kpiKey, meta)
+      detail: kpiRunDetail(runs, kpiKey, meta, stations)
     };
   });
 }
@@ -5036,7 +5048,7 @@ function facaExistingCases(cases, defectLabel) {
 // trend, variant histogram, Pareto — comes back from here, so the layout below has
 // no per-KPI conditionals and each family's logic sits in one place.
 const KPI_FAMILY_BUILDERS = {
-  quality({ records, rangedRecords, kpiKey, meta, rangeLabel, variantKey, trendGrain }) {
+  quality({ records, rangedRecords, kpiKey, meta, rangeLabel, variantKey, trendGrain, stations }) {
     const scope = variantKey ? rangedRecords.filter((rec) => kpiVariantKey(rec) === variantKey) : rangedRecords;
     // A loss rate needs its denominator from the same scope: NG over input,
     // downtime over planned time.
@@ -5052,7 +5064,6 @@ const KPI_FAMILY_BUILDERS = {
       source.forEach((rec) => {
         const key = keyOf(rec);
         const acc = map.get(key) || kpiEmptyAcc();
-        acc.kpiKey = kpiKey;
         map.set(key, kpiAccumulate(acc, rec));
       });
       return map;
@@ -5062,10 +5073,10 @@ const KPI_FAMILY_BUILDERS = {
       metaEn: `${acc.input.toLocaleString()} pcs · ${acc.runs} run${acc.runs === 1 ? '' : 's'}`
     });
 
-    const trend = kpiRunTrend(scope, kpiKey, trendGrain, meta);
+    const trend = kpiRunTrend(scope, kpiKey, trendGrain, meta, stations);
 
     const byVariant = [...groupBy(kpiVariantKey).entries()].map(([key, acc]) => {
-      const value = kpiMetricValue(acc, kpiKey);
+      const value = kpiMetricValue(acc, kpiKey, stations);
       return {
         key,
         label: key,
@@ -5170,7 +5181,7 @@ const KPI_FAMILY_BUILDERS = {
 
     const headlineSource = variantKey ? (records || []).filter((rec) => kpiVariantKey(rec) === variantKey) : records || [];
     const allRuns = headlineSource.reduce((acc, rec) => kpiAccumulate(acc, rec), kpiEmptyAcc());
-    const value = kpiMetricValue(allRuns, kpiKey);
+    const value = kpiMetricValue(allRuns, kpiKey, stations);
     return {
       headline: { value, text: `${value.toFixed(meta.digits)}${kpiDisplayUnit(meta)}` },
       scopeLabel: tr(scope.length === 1 ? 'deepDive.scope.runsOne' : 'deepDive.scope.runs', { runs: scope.length, range: rangeLabel }),
@@ -6130,7 +6141,8 @@ function buildKpiDeepDiveView({
   endIso,
   trendGrain = 'day',
   variantFilter,
-  targets = KPI_TARGETS
+  targets = KPI_TARGETS,
+  stations
 }) {
   const rangedRecords = (records || [])
     .filter((r) => r.date && kpiInRange(r.date, cutoffIso, endIso))
@@ -6150,7 +6162,8 @@ function buildKpiDeepDiveView({
       rangeLabel,
       trendGrain,
       variantKey,
-      targets
+      targets,
+      stations
     });
   const all = build(null);
   const variants = all.variant.slice();
@@ -6195,14 +6208,15 @@ const PRODUCTION_KPI_TABS = [
  * is behind the loss" without leaving the Overview. It is the only deep dive, so
  * the Overview and Production Records must always tell the same story through it.
  */
-/** Last open KPI deep-dive view, kept per browser so the same tab, variant and
- * grain come back the next time the Program Overview opens. */
+/** Last open KPI deep-dive view, kept per browser so the same variant, grain
+ * and compare mode come back the next time the Program Overview opens. The tab
+ * always starts on FPY unless a view link names another one. */
 const KPI_DEEP_DIVE_STORE_KEY = 'ffm-kpi-deep-dive';
 const KPI_DEEP_DIVE_DEFAULTS = { kpiKey: 'fpy', variantFilter: 'ALL', trendGrain: 'run', compareMode: 'off' };
 
 /**
- * Tab, variant and grain from a view link first, then from the last visit. Unknown
- * or missing values fall back to defaults.
+ * Tab from a view link first, then FPY. Variant, grain and compare mode come from
+ * the last visit. Unknown or missing values fall back to defaults.
  */
 function readKpiDeepDivePrefs(tabs) {
   const link = readKpiViewLink();
@@ -6211,7 +6225,7 @@ function readKpiDeepDivePrefs(tabs) {
     stored = JSON.parse(localStorage.getItem(KPI_DEEP_DIVE_STORE_KEY) || '{}') || {};
   } catch (e) {}
   const source = {
-    kpiKey: link.kpiKey || stored.kpiKey,
+    kpiKey: link.kpiKey,
     variantFilter: link.variantFilter || stored.variantFilter,
     trendGrain: link.trendGrain || stored.trendGrain,
     compareMode: stored.compareMode
@@ -6245,11 +6259,15 @@ function KpiDeepDiveSection({
   kpiTargets = KPI_TARGETS,
   overviewLayout = 'classic',
   scopeLinkParams,
+  masterProcesses = INITIAL_MASTER_PROCESSES,
   onOpenProductionRecords,
   onLogFaca = () => {},
   onLogInternalFaca = () => {}
 }) {
   const targets = useMemo(() => normalizeKpiTargets(kpiTargets), [kpiTargets]);
+  // The same process line the Throughput tab reads, so a renamed process cannot
+  // drop the KPI yields to zero.
+  const stations = useMemo(() => masterProcessNames(masterProcesses), [masterProcesses]);
   const [initialPrefs] = useState(() => readKpiDeepDivePrefs(kpiTabs));
   const [kpiKey, setKpiKey] = useState(initialPrefs.kpiKey);
   const [variantFilter, setVariantFilter] = useState(initialPrefs.variantFilter);
@@ -6287,6 +6305,9 @@ function KpiDeepDiveSection({
   }, [focusKpiKey, focusToken]);
   const meta = useMemo(() => kpiDeepDiveMetaWithTargets(kpiKey, targets), [kpiKey, targets]);
   const metaTitle = kpiDisplayTitle(meta);
+  // FPY and FY tile/deep-dive values are rolled up across processes; say so on the panel.
+  const throughputNote = meta.throughputNoteKey ? tr(meta.throughputNoteKey) : '';
+  const throughputTip = throughputNote ? tr('overview.kpi.throughputTip') : '';
   const cutoffIso = periodFrom || null;
   const endIso = periodTo || null;
   const rangeLabel =
@@ -6321,9 +6342,10 @@ function KpiDeepDiveSection({
         endIso,
         trendGrain,
         variantFilter,
-        targets
+        targets,
+        stations
       }),
-    [meta, kpiKey, records, claims, savingItems, scopedLines, gateRecords, cutoffIso, endIso, rangeLabel, trendGrain, variantFilter, targets]
+    [meta, kpiKey, records, claims, savingItems, scopedLines, gateRecords, cutoffIso, endIso, rangeLabel, trendGrain, variantFilter, targets, stations]
   );
 
   // Compare mode: the previous period is the equal-length window right before
@@ -6353,7 +6375,8 @@ function KpiDeepDiveSection({
       endIso: previousWindow.to,
       trendGrain,
       variantFilter,
-      targets
+      targets,
+      stations
     });
     const earlier = (previousView.trend || []).map((point) => point.value);
     if (earlier.length === 0) return null;
@@ -6362,7 +6385,7 @@ function KpiDeepDiveSection({
     return tail.length < view.trend.length
       ? new Array(view.trend.length - tail.length).fill(null).concat(tail)
       : tail;
-  }, [compareMode, previousWindow, meta, kpiKey, recordsWithoutPeriod, records, claims, savingItems, scopedLines, gateRecords, rangeLabel, trendGrain, variantFilter, targets, view.trend]);
+  }, [compareMode, previousWindow, meta, kpiKey, recordsWithoutPeriod, records, claims, savingItems, scopedLines, gateRecords, rangeLabel, trendGrain, variantFilter, targets, stations, view.trend]);
 
   // A restored variant belongs to one KPI: drop it once on first load when no
   // real row matches (only the synthetic placeholder row). Later choices stay,
@@ -6520,6 +6543,7 @@ function KpiDeepDiveSection({
         <div className="hidden print:block">
           <div className="text-sm font-bold text-slate-900">{tr('deepDive.printTitle', { title: metaTitle })}</div>
           <div className="text-[11px] text-slate-500">{scopeLabel}</div>
+          {throughputNote && <div className="text-[11px] text-slate-500">{throughputNote}</div>}
         </div>
         <section className={chartCard}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -6642,6 +6666,7 @@ function KpiDeepDiveSection({
           )}
         </section>
 
+        {/* grid-cols-1 keeps the implicit track shrinkable: without it the auto
             track sized to the rows' min-content and pushed 58px past the card.
             The diagnostics block joins the row as a third column when the tab has
             one: stacked below the two lists it added 388px, which is what pushed
@@ -6717,6 +6742,11 @@ function KpiDeepDiveSection({
               </span>
             )}
           </p>
+          {throughputNote && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5" title={throughputTip}>
+              {throughputNote}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="text-right">

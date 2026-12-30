@@ -313,10 +313,13 @@ function OverviewView({
   disabledKpiCards = [],
   kpiCardOrder = APP_SETTINGS_DEFAULTS.kpiCardOrder,
   overviewLayout = 'classic',
-  kpiTargets = KPI_TARGETS
+  kpiTargets = KPI_TARGETS,
+  masterProcesses = INITIAL_MASTER_PROCESSES
 }) {
   const t = useTranslate();
   const targets = kpiTargets || KPI_TARGETS;
+  // The same process line the Throughput tab reads, so the FPY / FY roll-up matches it.
+  const stations = useMemo(() => masterProcessNames(masterProcesses), [masterProcesses]);
   const runsText = (n) => (n === 1 ? t('overview.runsOne') : t('overview.runsMany', { n }));
   const blockedOrHighTasks = useMemo(
     () => tasks.filter((t) => t.status !== 'Done').slice(0, 5),
@@ -363,6 +366,7 @@ function OverviewView({
     focusToken: deepDiveFocus.token,
     kpiTargets: targets,
     overviewLayout: kpiLayout,
+    masterProcesses,
     onOpenProductionRecords,
     scopeLinkParams,
     onLogFaca,
@@ -411,8 +415,12 @@ function OverviewView({
 
     const netReject = Math.max(0, fallout - salvage);
     const finalGood = Math.max(0, totalInput - netReject);
-    const fpy = totalInput > 0 ? ((totalInput - fallout) / totalInput) * 100 : 0;
-    const fy = totalInput > 0 ? Math.min(100, ((totalInput - fallout + salvage) / totalInput) * 100) : 0;
+    // FPY and FY are the throughput yields: station counts are pooled first and
+    // the station yields multiply in process order, the same roll-up the
+    // Throughput tab uses for its total row.
+    const throughput = rollUpThroughput(records, '', '', { stations }).totals;
+    const fpy = throughput.hasInput ? throughput.rty : 0;
+    const fy = throughput.hasInput ? throughput.throughputFy : 0;
     const uph = plannedHr > 0 ? finalGood / plannedHr : 0;
     const runTimeHr = Math.max(0, plannedHr - downtimeMin / 60);
     const inputUph = runTimeHr > 0 ? totalInput / runTimeHr : 0;
@@ -431,7 +439,7 @@ function OverviewView({
       uph,
       efficiency
     };
-  }, [records]);
+  }, [records, stations]);
 
   // Provenance for the scorecard: what each tile's source looks like right now, so
   // a number nobody has refreshed since September cannot pass for current.
@@ -484,7 +492,7 @@ function OverviewView({
 
     // mode 'max' = at-or-above target is good, 'min' = at-or-below target is good.
     const build = (key, label, value, target, opts = {}) => {
-      const { unit = '', digits = 1, mode = 'max', format, targetFormat, footnote, trust = null } = opts;
+      const { unit = '', digits = 1, mode = 'max', format, targetFormat, footnote, tooltip = null, trust = null } = opts;
       const fmt = format || ((v) => `${v.toFixed(digits)}${unit}`);
       const onTarget = mode === 'max' ? value >= target : value <= target;
       const headroom = mode === 'max' ? value - target : target - value;
@@ -515,6 +523,7 @@ function OverviewView({
           return 'flat';
         })(),
         footnote,
+        tooltip,
         trust
       };
     };
@@ -527,8 +536,9 @@ function OverviewView({
       (records || []).forEach((r) => {
         const d = r.date;
         if (!d) return;
-        if (!byDay[d]) byDay[d] = { input: 0, fallout: 0, salvage: 0, plannedHr: 0, uptimeHr: 0, claims: 0 };
+        if (!byDay[d]) byDay[d] = { input: 0, fallout: 0, salvage: 0, plannedHr: 0, uptimeHr: 0, claims: 0, records: [] };
         const b = byDay[d];
+        b.records.push(r);
         b.input += Math.max(0, Number(r.input) || 0);
         const m = computeProductionMetrics(r);
         b.fallout += m.fallout || 0;
@@ -540,15 +550,12 @@ function OverviewView({
       const dates = Object.keys(byDay).sort().slice(-trendDays);
       const valueOf = {
         fpy: (d) => {
-          const b = byDay[d];
-          const ti = b.input;
-          return ti > 0 ? ((ti - b.fallout) / ti) * 100 : null;
+          const rolled = rollUpThroughput(byDay[d].records, '', '', { stations }).totals;
+          return rolled.hasInput ? rolled.rty : null;
         },
         fy: (d) => {
-          const b = byDay[d];
-          const ti = b.input;
-          const ng = ti - Math.max(0, b.fallout - b.salvage);
-          return ti > 0 ? Math.min(100, (ng / ti) * 100) : null;
+          const rolled = rollUpThroughput(byDay[d].records, '', '', { stations }).totals;
+          return rolled.hasInput ? rolled.throughputFy : null;
         },
         eff: (d) => {
           const b = byDay[d];
@@ -626,12 +633,14 @@ function OverviewView({
     return [
       build('fpy', t('overview.kpi.fpy'), kpiResults.fpy, targets.fpy, {
         unit: '%',
-        footnote: t('overview.kpi.runsScope', { n: kpiResults.runs }),
+        footnote: `${t('overview.kpi.runsScope', { n: kpiResults.runs })} · ${t('overview.kpi.throughputNote')}`,
+        tooltip: t('overview.kpi.throughputTip'),
         trust: dataTrust.fpy
       }),
       build('fy', t('overview.kpi.fy'), kpiResults.fy, targets.fy, {
         unit: '%',
-        footnote: t('overview.kpi.unitsInput', { n: kpiResults.totalInput.toLocaleString() }),
+        footnote: `${t('overview.kpi.unitsInput', { n: kpiResults.totalInput.toLocaleString() })} · ${t('overview.kpi.throughputNote')}`,
+        tooltip: t('overview.kpi.throughputTip'),
         trust: dataTrust.fy
       }),
       build('eff', t('overview.kpi.eff'), kpiResults.efficiency, targets.efficiency, {
@@ -657,7 +666,7 @@ function OverviewView({
       }),
       mihTile
     ];
-  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust, t, targets]);
+  }, [records, kpiResults, costProjects, customerFeedback, projects, gateRecords, globalSide, dataTrust, t, targets, stations]);
 
   // Cards switched off in Settings stay out of the board; the deep dive keeps every KPI.
   const activeKpiTiles = useMemo(() => {
@@ -882,7 +891,7 @@ function OverviewView({
                   )}
                 </div>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate" title={tile.footnote}>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate" title={tile.tooltip || tile.footnote}>
                 {t('common.target')} {tile.targetText}{tile.footnote ? ` · ${tile.footnote}` : ''}
               </div>
               {tile.trust && (
@@ -7883,6 +7892,7 @@ function ProductionRecordsView({
         periodTo={periodTo}
         kpiTabs={PRODUCTION_KPI_TABS}
         kpiTargets={targets}
+        masterProcesses={masterProcesses}
         onLogFaca={onLogFaca}
         onLogInternalFaca={onLogInternalFaca}
         onOpenProductionRecords={onOpenProductionRecords}
