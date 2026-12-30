@@ -77,7 +77,16 @@ const MEASURE = `(async () => {
     (span) => /bg-rose-500/.test(span.className) && /today/i.test(span.textContent.trim())
   );
   const badgeRect = badge ? badge.getBoundingClientRect() : null;
+  const markerRect = badge ? badge.parentElement.getBoundingClientRect() : null;
   const headerRow = sc.querySelector('.flex.border-b');
+  const outlineCells = [...sc.querySelectorAll('div')].filter(
+    (el) =>
+      el.className.includes('w-[280px]') &&
+      el.classList.contains('sticky') &&
+      el.classList.contains('left-0')
+  );
+  const outlineHead = outlineCells.find((el) => el.className.includes('py-2.5'));
+  const outlineRow = outlineCells.find((el) => el.className.includes('h-9'));
   const headerMeta = [...sc.querySelectorAll('div')].find(
     (el) => el.className.includes('w-[132px] xl:w-[240px]') && el.className.includes('py-2.5')
   );
@@ -112,10 +121,17 @@ const MEASURE = `(async () => {
     vw: window.innerWidth,
     scrollLeft: Math.round(sc.scrollLeft),
     scrollTop: Math.round(sc.scrollTop),
+    scrollerLeft: Math.round(scRect.left),
     todayVisible:
       Boolean(badgeRect) &&
-      badgeRect.left >= scRect.left + 280 - 1 &&
+      badgeRect.left >= scRect.left + (window.innerWidth >= 640 ? 280 - 1 : 0) &&
       badgeRect.right <= scRect.right + 1,
+    todayMargin: markerRect ? Math.round(markerRect.left - scRect.left) : null,
+    outline: {
+      headPosition: outlineHead ? getComputedStyle(outlineHead).position : null,
+      rowPosition: outlineRow ? getComputedStyle(outlineRow).position : null,
+      rowLeft: outlineRow ? Math.round(outlineRow.getBoundingClientRect().left) : null
+    },
     headerText: text(headerRow),
     meta: headerMeta
       ? {
@@ -178,13 +194,17 @@ try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${server.address().port}/`;
 
-    try {
+    const openAt = async (width, height) => {
+      await browser.setViewport(width, height);
       await browser.navigate(url);
       const mounted = await browser.evaluate(MOUNT);
       if (mounted?.error) throw new Error(mounted.error);
       if (mounted?.errors?.length) throw new Error(`console errors: ${mounted.errors.join(' | ')}`);
+      return browser.evaluate(MEASURE);
+    };
 
-      const opened = await browser.evaluate(MEASURE);
+    try {
+      const opened = await openAt(1024, 900);
       test('the gantt board opens on Today at 1024 px', () => {
         assert.equal(opened.vw, 1024);
         assert.ok(opened.scrollLeft > 0, 'the board did not scroll to Today on first open');
@@ -233,6 +253,37 @@ try {
           assert.equal(row.width, 240, 'a task meta cell is not 240 px wide');
           assert.equal(row.fullDisplay, 'block', 'the full meta grid is not shown in a row');
           assert.equal(row.compactDisplay, 'none', 'the compact Dates cell is still shown in a row');
+        }
+      });
+
+      const openedPhone = await openAt(390, 844);
+      test('the gantt board opens on Today at 390 px with the 16 px margin and unpinned outline', () => {
+        assert.equal(openedPhone.vw, 390);
+        assert.ok(openedPhone.scrollLeft > 0, 'the board did not scroll to Today on first open');
+        assert.ok(openedPhone.todayVisible, 'the Today marker is not visible at phone width');
+        assert.equal(openedPhone.todayMargin, 16, 'Today is not 16 px from the left edge');
+        assert.equal(openedPhone.scrollTop, 0, 'the board scrolled vertically on first open');
+        assert.equal(openedPhone.outline.headPosition, 'static', 'the outline header is still pinned');
+        assert.equal(openedPhone.outline.rowPosition, 'static', 'the outline row cell is still pinned');
+        assert.ok(openedPhone.outline.rowLeft < openedPhone.scrollerLeft, 'the outline row stays fixed on screen');
+      });
+
+      await browser.evaluate(SCROLL_LEFT);
+      const compactPhone = await browser.evaluate(MEASURE);
+      test('the meta still collapses to the Dates cell at 390 px', () => {
+        assert.ok(compactPhone.meta, 'the header meta cell was not rendered');
+        assert.equal(compactPhone.meta.width, 132, 'the 390 px meta cell is not 132 px');
+        assert.equal(compactPhone.meta.compactDisplay, 'block', 'the Dates header label is not shown');
+        assert.equal(compactPhone.meta.compactText, 'Dates');
+        assert.equal(compactPhone.meta.fullDisplay, 'none', 'the full meta grid is still shown');
+        assert.ok(compactPhone.headerText.includes('Dates'), 'the header does not show Dates');
+        assert.ok(!compactPhone.headerText.includes('Duration'), 'the 390 px header still shows Duration');
+        assert.ok(compactPhone.rowMeta.length > 0, 'no task meta cells were rendered');
+        for (const row of compactPhone.rowMeta) {
+          assert.equal(row.width, 132, 'a task meta cell is not 132 px wide');
+          assert.equal(row.compactDisplay, 'flex', 'the compact Dates cell is not shown in a row');
+          assert.ok(row.compactFits, 'row Dates text is clipped');
+          assert.ok(/[A-Z][a-z]{2} \d+ – [A-Z][a-z]{2} \d+/.test(row.compactText || ''), `row Dates text missing: ${row.compactText}`);
         }
       });
     } finally {
