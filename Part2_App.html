@@ -6526,11 +6526,28 @@ function App() {
       return undefined;
     }
     const syncCount = () => {
-      setScopeLayout((prev) => {
-        if (!prev || prev.signature !== scopeContentSignature || prev.breakpoint !== breakpoint) return prev;
-        const count = fitCount(prev.widths);
-        return prev.count === count ? prev : { ...prev, count };
+      if (
+        !scopeLayout ||
+        scopeLayout.signature !== scopeContentSignature ||
+        scopeLayout.breakpoint !== breakpoint
+      ) {
+        return;
+      }
+      // Widths measured while the row was hidden or before the labels settled
+      // are stale, so measure the mounted controls again instead of trusting them.
+      const widthsStale = scopeControlItems.some((item, index) => {
+        const el = scopeControlRefs.current[item.key];
+        if (!el || index >= scopeLayout.widths.length) return false;
+        const live = el.getBoundingClientRect().width;
+        return live > 0 && Math.abs(live - scopeLayout.widths[index]) > 0.5;
       });
+      if (widthsStale) {
+        // Reset the layout so every control mounts and the next pass measures them.
+        setScopeLayout(null);
+        return;
+      }
+      const count = fitCount(scopeLayout.widths);
+      if (scopeLayout.count !== count) setScopeLayout({ ...scopeLayout, count });
     };
     syncCount();
     if (typeof ResizeObserver === 'undefined') return undefined;
@@ -7191,6 +7208,7 @@ function App() {
                       overviewLayoutFromLink || appSettings.overviewLayout || APP_SETTINGS_DEFAULTS.overviewLayout
                     }
                     kpiTargets={appSettings.kpiTargets || KPI_TARGETS}
+                    masterProcesses={masterProcesses}
                   />
                 );
 
