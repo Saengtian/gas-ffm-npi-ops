@@ -1,0 +1,247 @@
+/**
+ * Rendered checks for the Gantt board layout:
+ *
+ *  - at 1024 px the board opens on Today, right of the pinned 280 px outline;
+ *  - below xl the meta columns collapse to one 132 px Dates cell that shows
+ *    on screen and keeps every row date on one line;
+ *  - resizing to 1280 px brings the full 240 px meta columns back.
+ *
+ * Mounts the real App through the harness so CSS breakpoints and the
+ * matchMedia-driven layout are checked together. Fails loudly when no
+ * Chromium is installed.
+ */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+
+import { buildHarness } from './lib/dialog-harness.mjs';
+import { startBrowser } from './lib/headless.mjs';
+
+const FIND_SCROLLER = `
+  const chart = document.querySelector('[data-gantt-chart]');
+  let sc = chart && chart.parentElement;
+  while (sc && !(sc.scrollWidth > sc.clientWidth && sc.className.includes('overflow-auto'))) {
+    sc = sc.parentElement;
+  }
+  if (!sc) return { error: 'the timeline scroller was not rendered' };
+`;
+
+const MOUNT = `(async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const waitFor = async (check, tries = 60) => {
+    for (let i = 0; i < tries; i += 1) {
+      if (check()) return true;
+      await sleep(100);
+    }
+    return false;
+  };
+  window.__FFM_DEMO__ = { runsPerVariant: 1, readingsPerSpec: 1, seed: 11 };
+  try { localStorage.clear(); } catch (error) {}
+  const FFM = window.__FFM;
+  FFM.errors.length = 0;
+  FFM.mount('App', {});
+  const tr = FFM.tr;
+
+  let nav = null;
+  const hasNav = await waitFor(() => {
+    nav = [...document.querySelectorAll('nav button')].find(
+      (button) => button.textContent.indexOf(tr('nav.projects')) >= 0
+    );
+    return Boolean(nav);
+  });
+  if (!hasNav) return { error: 'the Build Plan & Status nav item was not rendered' };
+  nav.click();
+
+  let tab = null;
+  const hasTab = await waitFor(() => {
+    tab = [...document.querySelectorAll('[role="tab"]')].find(
+      (button) => button.textContent.indexOf(tr('nav.timeline')) >= 0
+    );
+    return Boolean(tab);
+  });
+  if (!hasTab) return { error: 'the Build Timeline tab was not rendered' };
+  tab.click();
+
+  const hasChart = await waitFor(() => Boolean(document.querySelector('[data-gantt-chart]')));
+  if (!hasChart) return { error: 'the timeline rows were not rendered' };
+  ${FIND_SCROLLER}
+  await waitFor(() => sc.scrollLeft > 0);
+  await sleep(300);
+  return { errors: FFM.errors.slice(0, 3) };
+})()`;
+
+const MEASURE = `(async () => {
+  ${FIND_SCROLLER}
+  const text = (el) => (el ? el.innerText.replace(/\\s+/g, ' ').trim() : null);
+  const scRect = sc.getBoundingClientRect();
+  const badge = [...document.querySelectorAll('span')].find(
+    (span) => /bg-rose-500/.test(span.className) && /today/i.test(span.textContent.trim())
+  );
+  const badgeRect = badge ? badge.getBoundingClientRect() : null;
+  const headerRow = sc.querySelector('.flex.border-b');
+  const headerMeta = [...sc.querySelectorAll('div')].find(
+    (el) => el.className.includes('w-[132px] xl:w-[240px]') && el.className.includes('py-2.5')
+  );
+  const child = (parent, cls) =>
+    parent ? [...parent.children].find((el) => el.classList.contains(cls)) : null;
+  const compactHead = child(headerMeta, 'xl:hidden');
+  const fullHead = child(headerMeta, 'xl:block');
+  const rowMeta = [...sc.querySelectorAll('div')]
+    .filter(
+      (el) =>
+        el.className.includes('w-[132px] xl:w-[240px]') &&
+        el.className.includes('h-9') &&
+        child(el, 'xl:hidden') &&
+        child(el, 'xl:block')
+    )
+    .map((cell) => {
+      const compact = child(cell, 'xl:hidden');
+      const full = child(cell, 'xl:block');
+      const compactSpan = compact.querySelector('span');
+      const rect = cell.getBoundingClientRect();
+      return {
+        width: Math.round(rect.width),
+        inScroller: rect.left >= scRect.left - 1 && rect.right <= scRect.right + 1,
+        compactText: text(compact),
+        compactDisplay: getComputedStyle(compact).display,
+        compactFits: compactSpan.scrollWidth <= compactSpan.clientWidth + 1,
+        fullDisplay: getComputedStyle(full).display
+      };
+    });
+  const headRect = headerMeta ? headerMeta.getBoundingClientRect() : null;
+  return {
+    vw: window.innerWidth,
+    scrollLeft: Math.round(sc.scrollLeft),
+    scrollTop: Math.round(sc.scrollTop),
+    todayVisible:
+      Boolean(badgeRect) &&
+      badgeRect.left >= scRect.left + 280 - 1 &&
+      badgeRect.right <= scRect.right + 1,
+    headerText: text(headerRow),
+    meta: headerMeta
+      ? {
+          width: Math.round(headRect.width),
+          inScroller: headRect.left >= scRect.left - 1 && headRect.right <= scRect.right + 1,
+          compactDisplay: compactHead ? getComputedStyle(compactHead).display : null,
+          compactText: text(compactHead),
+          fullDisplay: fullHead ? getComputedStyle(fullHead).display : null
+        }
+      : null,
+    rowMeta
+  };
+})()`;
+
+const SCROLL_LEFT = `(async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  ${FIND_SCROLLER}
+  sc.scrollLeft = 0;
+  await sleep(200);
+  return Math.round(sc.scrollLeft);
+})()`;
+
+const WAIT_FULL = `(async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  ${FIND_SCROLLER}
+  for (let i = 0; i < 30; i += 1) {
+    const headerMeta = [...sc.querySelectorAll('div')].find(
+      (el) => el.className.includes('w-[132px] xl:w-[240px]') && el.className.includes('py-2.5')
+    );
+    if (headerMeta && Math.round(headerMeta.getBoundingClientRect().width) === 240) return true;
+    await sleep(100);
+  }
+  return false;
+})()`;
+
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`PASS ${name}`);
+  } catch (error) {
+    console.error(`FAIL ${name}: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+const browser = await startBrowser({ width: 1024, height: 900 }).catch((error) => {
+  console.error(`FAIL rendered Gantt layout: ${error.message}`);
+  process.exitCode = 1;
+  return null;
+});
+
+try {
+  if (browser) {
+    await browser.setColorScheme('light');
+    const harness = await buildHarness(['App']);
+    const server = createServer((request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end(harness);
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/`;
+
+    try {
+      await browser.navigate(url);
+      const mounted = await browser.evaluate(MOUNT);
+      if (mounted?.error) throw new Error(mounted.error);
+      if (mounted?.errors?.length) throw new Error(`console errors: ${mounted.errors.join(' | ')}`);
+
+      const opened = await browser.evaluate(MEASURE);
+      test('the gantt board opens on Today at 1024 px', () => {
+        assert.equal(opened.vw, 1024);
+        assert.ok(opened.scrollLeft > 0, 'the board did not scroll to Today on first open');
+        assert.ok(opened.todayVisible, 'the Today marker is not visible right of the pinned outline');
+        assert.equal(opened.scrollTop, 0, 'the board scrolled vertically on first open');
+      });
+
+      await browser.evaluate(SCROLL_LEFT);
+      const compact = await browser.evaluate(MEASURE);
+      test('the meta columns collapse to the Dates cell at 1024 px', () => {
+        assert.ok(compact.meta, 'the header meta cell was not rendered');
+        assert.equal(compact.meta.width, 132, 'the 1024 px meta cell is not 132 px');
+        assert.equal(compact.meta.compactDisplay, 'block', 'the Dates header label is not shown');
+        assert.equal(compact.meta.compactText, 'Dates');
+        assert.equal(compact.meta.fullDisplay, 'none', 'the full meta grid is still shown');
+        assert.ok(compact.meta.inScroller, 'the Dates header is not inside the scroller');
+        assert.ok(compact.headerText.includes('Dates'), 'the header does not show Dates');
+        assert.ok(!compact.headerText.includes('Duration'), 'the 1024 px header still shows Duration');
+        assert.ok(compact.rowMeta.length > 0, 'no task meta cells were rendered');
+        for (const row of compact.rowMeta) {
+          assert.equal(row.width, 132, 'a task meta cell is not 132 px wide');
+          assert.equal(row.compactDisplay, 'flex', 'the compact Dates cell is not shown in a row');
+          assert.ok(row.inScroller, 'a Dates row cell is outside the scroller');
+          assert.ok(row.compactFits, 'row Dates text is clipped');
+          assert.ok(/[A-Z][a-z]{2} \d+ – [A-Z][a-z]{2} \d+/.test(row.compactText || ''), `row Dates text missing: ${row.compactText}`);
+        }
+      });
+
+      await browser.setViewport(1280, 900);
+      const updated = await browser.evaluate(WAIT_FULL);
+      const full = await browser.evaluate(MEASURE);
+      test('the full meta columns return at 1280 px', () => {
+        assert.ok(updated, 'the layout did not switch to the xl meta columns');
+        assert.equal(full.vw, 1280);
+        assert.ok(full.meta, 'the header meta cell was not rendered');
+        assert.equal(full.meta.width, 240, 'the 1280 px meta cell is not 240 px');
+        assert.equal(full.meta.compactDisplay, 'none', 'the Dates header label is still shown');
+        assert.equal(full.meta.fullDisplay, 'block', 'the full meta grid is not shown');
+        assert.ok(full.meta.inScroller, 'the full meta header is not inside the scroller');
+        for (const label of ['Duration', 'Start', 'Finish', 'Float', '%']) {
+          assert.ok(full.headerText.includes(label), `the 1280 px header is missing ${label}`);
+        }
+        assert.ok(!full.headerText.includes('Dates'), 'the 1280 px header still shows Dates');
+        assert.ok(full.rowMeta.length > 0, 'no task meta cells were rendered');
+        for (const row of full.rowMeta) {
+          assert.equal(row.width, 240, 'a task meta cell is not 240 px wide');
+          assert.equal(row.fullDisplay, 'block', 'the full meta grid is not shown in a row');
+          assert.equal(row.compactDisplay, 'none', 'the compact Dates cell is still shown in a row');
+        }
+      });
+    } finally {
+      server.close();
+    }
+  }
+} catch (error) {
+  console.error(`FAIL rendered Gantt layout: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  if (browser) browser.close();
+}

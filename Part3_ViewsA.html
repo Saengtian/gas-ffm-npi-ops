@@ -11,6 +11,10 @@ const HTTPS_PREFIX = "https:" + "/".repeat(2);
 // (ID/task 280px + meta 240px). Dependency drawing measures the live chart
 // element first and uses this value only as a fallback.
 const GANTT_CHART_LEFT_PX = 520;
+// The outline stops being pinned below the sm breakpoint; below xl the meta
+// strip collapses to one Dates cell.
+const GANTT_OUTLINE_W = 280;
+const GANTT_META_COMPACT_W = 132;
 
 // Home / landing page inside the app: a short guide to the workspace with one
 // card per main view. Overview stays the screen the app opens on. The cards
@@ -2789,6 +2793,16 @@ function BuildTimelineGanttView({
   onOutlineFilterChange
 }) {
   const [zoomLevel, setZoomLevel] = useState('week'); // 'month' | 'week' | 'day'
+  // Below xl the meta strip collapses to one Dates cell, so the chart offset and
+  // the Today landing follow the width that is really on screen.
+  const [isXlLayout, setIsXlLayout] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1280px)');
+    const sync = () => setIsXlLayout(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   const [outlineSearch, setOutlineSearchState] = useState(persistedOutlineSearch);
   const [outlineFilter, setOutlineFilterState] = useState(persistedOutlineFilter); // 'all' | 'critical' | 'inProgress' | 'atRisk'
   const setOutlineSearch = (next) => {
@@ -3480,16 +3494,43 @@ function BuildTimelineGanttView({
 
   const todayOffsetPx = getOffsetPx(todayIso());
   const showTodayLine = todayOffsetPx >= 0 && todayOffsetPx <= chartWidthPx;
+  const chartLeftPx = isXlLayout ? GANTT_CHART_LEFT_PX : GANTT_OUTLINE_W + GANTT_META_COMPACT_W;
 
-  // On first open, bring today into view instead of the earliest plan date.
+  // Jump the board so a date sits just right of the pinned outline, clamped to
+  // the chart ends. Shared by the first open, the Today button and the date jumps.
+  const scrollBoardToIso = (iso) => {
+    const el = boardScrollRef.current;
+    if (!el) return null;
+    const compact = window.innerWidth < 640;
+    const stickyPx = compact ? 0 : GANTT_OUTLINE_W;
+    const padPx = compact ? 16 : 24;
+    const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+    const target = Math.max(
+      0,
+      Math.min(maxLeft, chartLeftPx + getOffsetPx(iso) - stickyPx - padPx)
+    );
+    el.scrollLeft = target;
+    return target;
+  };
+
+  // On first open, wait for the board to have rows and a real width, then land on
+  // Today once. Later data refreshes and row changes leave the user's scroll alone.
   const didInitialScrollRef = useRef(false);
   useEffect(() => {
-    if (didInitialScrollRef.current || !showTodayLine) return;
-    const el = boardScrollRef.current;
-    if (!el) return;
-    didInitialScrollRef.current = true;
-    el.scrollTo({ left: Math.max(0, todayOffsetPx - 120) });
-  }, [showTodayLine, todayOffsetPx]);
+    if (didInitialScrollRef.current || !showTodayLine) return undefined;
+    const attempt = () => {
+      if (didInitialScrollRef.current) return;
+      const el = boardScrollRef.current;
+      if (!el || el.scrollWidth <= el.clientWidth) return;
+      if (scrollBoardToIso(todayIso()) === null) return;
+      didInitialScrollRef.current = true;
+    };
+    attempt();
+    if (didInitialScrollRef.current) return undefined;
+    // Timers, not animation frames: a background tab can pause animation frames.
+    const timers = [60, 200, 500].map((delay) => window.setTimeout(attempt, delay));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [showTodayLine, todayOffsetPx, isXlLayout, zoomLevel, projects.length]);
 
   if (projects.length === 0) {
     return (
@@ -3502,88 +3543,63 @@ function BuildTimelineGanttView({
   return (
     <div className="space-y-5">
       <div className="sr-only" role="status" aria-live="polite">{srAnnouncement}</div>
-      {/* Timeline KPI Summary Strip (compact) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiSequence')}</div>
-          <div className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
-            {tr('timeline.sequenceReadinessLong')}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {formatShortDate(timelineBounds.minIso)} – {formatShortDate(timelineBounds.maxIso)} ·{' '}
-            {tr('timeline.kpiRuns', { count: summaryStats.totalRows })}
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiNextMih')}</div>
+      {/* Compact timeline summary strip */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-semibold text-slate-500 dark:text-slate-400">{tr('timeline.kpiSequence')}:</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-100">{tr('timeline.sequenceReadinessLong')}</span>
+        </span>
+        <span className="tabular-nums text-slate-500 dark:text-slate-400">
+          {formatShortDate(timelineBounds.minIso)} – {formatShortDate(timelineBounds.maxIso)} ·{' '}
+          {tr('timeline.kpiRuns', { count: summaryStats.totalRows })}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-semibold text-slate-500 dark:text-slate-400">{tr('timeline.kpiNextMih')}:</span>
           {summaryStats.nextMih ? (
-            <>
-              <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                {formatShortDate(summaryStats.nextMih.mih)}{' '}
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {tr('timeline.kpiDaysLeft', { days: summaryStats.nextMih.daysLeft })}
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {summaryStats.nextMih.model} · {summaryStats.nextMih.config}
-              </div>
-            </>
-          ) : (
-            <div className="text-sm font-bold text-slate-500 dark:text-slate-400">—</div>
-          )}
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiConversions')}</div>
-          <div className="text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums leading-none">
-            {totalConversions}{' '}
-            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-              {tr('timeline.kpiChangeover', { days: totalConversions * 2 })}
+            <span className="font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              {formatShortDate(summaryStats.nextMih.mih)}{' '}
+              {tr('timeline.kpiDaysLeft', { days: summaryStats.nextMih.daysLeft })}
+              <span className="font-normal text-slate-500 dark:text-slate-400"> · {summaryStats.nextMih.model} · {summaryStats.nextMih.config}</span>
             </span>
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {tr('timeline.kpiConversionNote')}
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-0.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('timeline.kpiHolds')}</div>
-          <div
-            className={`text-lg font-bold tabular-nums leading-none ${
+          ) : (
+            <span className="font-semibold text-slate-500 dark:text-slate-400">—</span>
+          )}
+        </span>
+        <span className="inline-flex items-center gap-1.5" title={tr('timeline.kpiConversionNote')}>
+          <span className="font-semibold text-slate-500 dark:text-slate-400">{tr('timeline.kpiConversions')}:</span>
+          <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+            {totalConversions} {tr('timeline.kpiChangeover', { days: totalConversions * 2 })}
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-semibold text-slate-500 dark:text-slate-400">{tr('timeline.kpiHolds')}:</span>
+          <span
+            className={`font-semibold tabular-nums ${
               summaryStats.heldCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {summaryStats.heldCount}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
             {summaryStats.heldCount > 0
               ? tr('timeline.kpiHoldsSome')
               : tr('timeline.kpiHoldsClear')}
-          </div>
-        </div>
+          </span>
+        </span>
       </div>
 
       {/* Interactive Gantt Board */}
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Toolbar: View Mode + Zoom */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              title={tr('timeline.toolbarHint')}
-              className="hidden md:flex min-w-0 items-center text-[11px] text-slate-500 dark:text-slate-400"
-            >
-              <span className="truncate">{tr('timeline.toolbarHint')}</span>
-            </div>
+        <div className="px-3 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => {
-                  const el = boardScrollRef.current;
-                  if (el) el.scrollTo({ left: Math.max(0, todayOffsetPx - 120), behavior: 'smooth' });
-                }}
+                onClick={() => scrollBoardToIso(todayIso())}
+                disabled={!showTodayLine}
                 title={tr('timeline.todayHint')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100 dark:hover:bg-rose-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
               >
                 <Calendar className="w-3.5 h-3.5" />
                 <span>{tr('ui.today')}</span>
@@ -3594,9 +3610,7 @@ function BuildTimelineGanttView({
                 aria-label={tr('timeline.jumpDate')}
                 title={tr('timeline.jumpDateHint')}
                 onChange={(e) => {
-                  if (!e.target.value) return;
-                  const el = boardScrollRef.current;
-                  if (el) el.scrollTo({ left: Math.max(0, getOffsetPx(e.target.value) - 120), behavior: 'smooth' });
+                  if (e.target.value) scrollBoardToIso(e.target.value);
                 }}
                 className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
@@ -3604,10 +3618,7 @@ function BuildTimelineGanttView({
               {ganttBaseline && ganttBaseline.savedAt ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    const el = boardScrollRef.current;
-                    if (el) el.scrollTo({ left: Math.max(0, getOffsetPx(ganttBaseline.savedAt) - 120), behavior: 'smooth' });
-                  }}
+                  onClick={() => scrollBoardToIso(ganttBaseline.savedAt)}
                   title={tr('timeline.jumpBaseline')}
                   className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
@@ -3615,6 +3626,15 @@ function BuildTimelineGanttView({
                 </button>
               ) : null}
 
+              <details className="relative">
+                <summary
+                  title={tr('timeline.more')}
+                  className="list-none cursor-pointer select-none inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors [&::-webkit-details-marker]:hidden"
+                >
+                  {tr('timeline.more')}
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </summary>
+                <div className="absolute right-0 top-full mt-1 z-50 w-[min(92vw,560px)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-xl flex flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => onUndoGantt && onUndoGantt()}
@@ -3745,6 +3765,8 @@ function BuildTimelineGanttView({
                   </>
                 )}
               </button>
+                </div>
+              </details>
 
               <div
                 role="group"
@@ -3918,18 +3940,16 @@ function BuildTimelineGanttView({
               {tr('timeline.legendTitle')}
             </span>
             {[
-              ['mbo', 'MBO'],
-              ['ok2b', 'OK2B'],
-              ['main', gateShortLabel(NPI_GATES.find((g) => g.id === 'main'))],
-              ['oqc', gateShortLabel(NPI_GATES.find((g) => g.id === 'oqc'))],
-              ['faca', 'FACA']
-            ].map(([id, label]) => (
+              ['status.Approved', ganttGateTone('Approved').barClass],
+              ['status.InReview', ganttGateTone('In Review').barClass],
+              ['status.Pending', ganttGateTone('Pending').barClass]
+            ].map(([labelKey, toneClass]) => (
               <span
-                key={id}
+                key={labelKey}
                 className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium"
               >
-                <span className={`w-3 h-2.5 rounded-xs border border-black/20 ${TASK_SEGMENT_TONES[id]}`} />
-                <span>{label}</span>
+                <span className={`w-3 h-2.5 rounded-xs border border-black/20 ${toneClass}`} />
+                <span>{tr(labelKey)}</span>
               </span>
             ))}
             <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
@@ -4038,7 +4058,7 @@ function BuildTimelineGanttView({
         )}
         {outlineHasMatch && (
         <div className="overflow-auto max-h-[70vh]" ref={boardScrollRef}>
-          <div style={{ minWidth: `${GANTT_CHART_LEFT_PX + chartWidthPx}px` }}>
+          <div style={{ minWidth: `${chartLeftPx + chartWidthPx}px` }}>
             {/* Calendar Header */}
             <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 sticky top-0 z-30">
               <div className="w-[280px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800 sticky left-0 z-40 max-sm:!static">
@@ -4051,17 +4071,22 @@ function BuildTimelineGanttView({
                   <span>{tr('timeline.outline.task')}</span>
                 </div>
               </div>
-              <div className="w-[240px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800">
-                <div
-                  className={`${TIMELINE_META_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
-                >
-                  <span className="whitespace-nowrap text-right">{tr('timeline.outline.duration')}</span>
-                  <span className="whitespace-nowrap text-right">{tr('timeline.outline.start')}</span>
-                  <span className="whitespace-nowrap text-right">{tr('timeline.outline.finish')}</span>
-                  <span className="whitespace-nowrap text-right">{tr('timeline.outline.float')}</span>
-                  <span className="text-right">{tr('timeline.outline.pct')}</span>
-                  <span />
+              <div className="w-[132px] xl:w-[240px] shrink-0 px-2 py-2.5 border-r border-slate-200 dark:border-slate-800 flex items-center bg-slate-50 dark:bg-slate-800">
+                <div className="hidden xl:block w-full">
+                  <div
+                    className={`${TIMELINE_META_GRID} w-full text-[11px] font-semibold text-slate-500 dark:text-slate-400`}
+                  >
+                    <span className="whitespace-nowrap text-right">{tr('timeline.outline.duration')}</span>
+                    <span className="whitespace-nowrap text-right">{tr('timeline.outline.start')}</span>
+                    <span className="whitespace-nowrap text-right">{tr('timeline.outline.finish')}</span>
+                    <span className="whitespace-nowrap text-right">{tr('timeline.outline.float')}</span>
+                    <span className="text-right">{tr('timeline.outline.pct')}</span>
+                    <span />
+                  </div>
                 </div>
+                <span className="xl:hidden w-full truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {tr('timeline.outline.dates')}
+                </span>
               </div>
 
               <div className="relative flex-1" style={{ width: `${chartWidthPx}px` }}>
@@ -4664,7 +4689,7 @@ function BuildTimelineGanttView({
                   if (!canvas) return null;
                   const rect = canvas.getBoundingClientRect();
                   const chart = e.currentTarget.closest('[data-gantt-chart]');
-                  const chartLeft = chart ? chart.getBoundingClientRect().left : rect.left + GANTT_CHART_LEFT_PX;
+                  const chartLeft = chart ? chart.getBoundingClientRect().left : rect.left + chartLeftPx;
                   return { x: e.clientX - chartLeft, y: e.clientY - rect.top };
                 };
                 // Eligible targets for one source row: structural predecessor
@@ -4847,7 +4872,7 @@ function BuildTimelineGanttView({
                       </div>
                       <StatusBadge status={project.status} />
                     </div>
-                    <div className="w-[240px] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-800/95" />
+                    <div className="w-[132px] xl:w-[240px] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-800/95" />
                     <div
                       className="relative flex-1 px-3 pt-2 pb-3 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2"
                       style={{ width: `${chartWidthPx}px` }}
@@ -4929,23 +4954,39 @@ function BuildTimelineGanttView({
                         ganttLinkViolation(depRowStartOf(taskRow), depRowEndOf(badgePred))
                       );
 
-                      // Task bars take their colour from progress: Done (100%) is
-                      // green, Ongoing (some progress left) is yellow, and a task
-                      // that has not started is grey. A task marked Done is green
-                      // even when its progress is not 100%, and a task marked
-                      // In Progress is yellow even when its progress is 0%.
+                      // Bar fill follows the gate sign-off state: Approved or Conditional
+                      // is Done green, In Review is Ongoing yellow, anything unsigned is
+                      // Pending grey. A custom parallel row has no gate, so its own
+                      // progress state decides the fill.
+                      const rowGateKeys = taskRow.rowKeys?.length
+                        ? taskRow.rowKeys
+                        : taskRow.lineKeys?.length
+                        ? taskRow.lineKeys
+                        : taskRow.primaryLineKey
+                        ? [taskRow.primaryLineKey]
+                        : [];
+                      const rowGateId = taskRow.gateId || taskRowGateId(taskRow);
+                      // The OK2B and FACA step segments read the MBO and OQC dossiers.
+                      const segmentBarClass = (gateId) => {
+                        const dossierGateId =
+                          gateId === 'ok2b' ? 'mbo' : gateId === 'faca' ? 'oqc' : gateId;
+                        return ganttStageGateDriver(rowGateLines, rowGateKeys, dossierGateId).tone.barClass;
+                      };
                       const isDone = progressPct >= 100 || rowMeta.status === 'Done';
                       const isInProgress = rowMeta.status === 'In Progress';
-                      let barClass = isDone
-                        ? STATUS_TONES.emerald.solid
-                        : progressPct > 0 || isInProgress
-                        ? STATUS_TONES.yellow.solid
-                        : STATUS_TONES.slate.solid;
-                      if (taskRow.kind === 'shipment' && !isDone && !isInProgress) {
+                      let barClass;
+                      if (taskRow.kind === 'custom') {
+                        barClass = isDone
+                          ? STATUS_TONES.emerald.solid
+                          : progressPct > 0 || isInProgress
+                          ? STATUS_TONES.yellow.solid
+                          : STATUS_TONES.slate.solid;
+                        barClass += ' border-dashed';
+                      } else if (taskRow.kind === 'shipment') {
                         const shipGate = ganttStageGateDriver(rowGateLines, taskRow.rowKeys, 'ship');
                         barClass = shipGate.tone.barClass;
-                      } else if (taskRow.kind === 'custom') {
-                        barClass += ' border-dashed';
+                      } else {
+                        barClass = ganttStageGateDriver(rowGateLines, rowGateKeys, rowGateId).tone.barClass;
                       }
                       if (isCritical) barClass += ' ring-2 ring-rose-500 dark:ring-rose-400';
 
@@ -5209,7 +5250,8 @@ function BuildTimelineGanttView({
                               </div>
                             </div>
                           </div>
-                          <div className="w-[240px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 flex items-center bg-transparent overflow-hidden">
+                          <div className="w-[132px] xl:w-[240px] h-9 shrink-0 px-2 border-r border-slate-200 dark:border-slate-800 flex items-center bg-transparent overflow-hidden">
+                            <div className="hidden xl:block w-full">
                             <div className={`${TIMELINE_META_GRID} w-full min-w-0 text-[11px] text-slate-600 dark:text-slate-300`}>
                               <span className="tabular-nums text-right text-slate-600 dark:text-slate-400">
                                 {durationDays === null ? '—' : `${durationDays}d`}
@@ -5289,6 +5331,19 @@ function BuildTimelineGanttView({
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
                                 ) : null}
+                              </span>
+                            </div>
+                            </div>
+                            <div className="flex xl:hidden w-full min-w-0 items-center justify-between gap-1 text-[11px] text-slate-600 dark:text-slate-300">
+                              <span
+                                className="truncate tabular-nums"
+                                title={
+                                  baseRow && (baseRow.startIso || baseRow.endIso)
+                                    ? `${tr('timeline.outline.variance')}: ${formatShortDate(baseRow.startIso)} – ${formatShortDate(baseRow.endIso)}`
+                                    : undefined
+                                }
+                              >
+                                {formatShortDate(rowStartIso)} – {formatShortDate(rowEndIso)}
                               </span>
                             </div>
                           </div>
@@ -5406,7 +5461,7 @@ function BuildTimelineGanttView({
                                           }}
                                           title={`${project.model} · ${seg.gate.code ? `${seg.gate.code} ` : ''}${segmentShort} · ${rowLabel}: ${formatShortDate(seg.startIso)} - ${formatShortDate(seg.endIso)}`}
                                           style={{ width: `${segWidth}px` }}
-                                          className={`relative z-20 flex h-full shrink-0 items-center justify-center overflow-hidden border-r border-black/15 px-0.5 text-[11px] font-bold last:border-r-0 ${TASK_SEGMENT_TONES[seg.gateId] || ''}`}
+                                          className={`relative z-20 flex h-full shrink-0 items-center justify-center overflow-hidden border-r !border-r-slate-900/25 dark:!border-r-white/25 px-0.5 text-[11px] font-bold last:border-r-0 ${segmentBarClass(seg.gateId)}`}
                                         >
                                           <span className="min-w-0 truncate">
                                             {segmentShort || rowLabel}
@@ -5576,7 +5631,7 @@ function BuildTimelineGanttView({
                       data-testid="gantt-dep-links"
                       aria-hidden="true"
                       className="absolute top-0 pointer-events-none overflow-visible"
-                      style={{ left: `${GANTT_CHART_LEFT_PX}px`, zIndex: 5 }}
+                      style={{ left: `${chartLeftPx}px`, zIndex: 5 }}
                       width={chartWidthPx}
                       height={depSvgHeight}
                       viewBox={`0 0 ${chartWidthPx} ${depSvgHeight}`}
@@ -5683,7 +5738,7 @@ function BuildTimelineGanttView({
                           setSelectedDepLink(null);
                         }}
                         className="absolute z-10 -translate-x-1/2 -translate-y-1/2 h-6 w-6 rounded-full bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-600 text-rose-600 dark:text-rose-300 text-sm font-bold leading-none shadow hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
-                        style={{ left: `${GANTT_CHART_LEFT_PX + selectedMetaLink.labelX}px`, top: `${selectedMetaLink.labelY}px` }}
+                        style={{ left: `${chartLeftPx + selectedMetaLink.labelX}px`, top: `${selectedMetaLink.labelY}px` }}
                       >
                         ×
                       </button>

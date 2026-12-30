@@ -105,27 +105,31 @@ check('FACA has its own segment and FACA label after OQC in the same bar', () =>
   assert.equal(segments[segments.length - 2].gateId, 'oqc');
   const viewStart = viewsSrc.indexOf('function BuildTimelineGanttView(');
   const view = viewsSrc.slice(viewStart);
-  assert.ok(dataSrc.includes("mbo: 'bg-sky-300"), 'MBO segment must be light blue');
-  for (const id of ['mbo', 'ok2b', 'main', 'oqc', 'faca']) {
-    assert.match(dataSrc, new RegExp(`\\b${id}: 'bg-`), `${id} segment must have its own colour`);
-  }
-  assert.ok(view.includes('TASK_SEGMENT_TONES[seg.gateId]'), 'segments must use the shared step colour map');
+  assert.ok(!dataSrc.includes('TASK_SEGMENT_TONES'), 'the per-step colour map must be gone');
+  assert.ok(view.includes('segmentBarClass(seg.gateId)'), 'segments must take the gate sign-off fill');
+  assert.ok(
+    view.includes('ganttStageGateDriver(rowGateLines, rowGateKeys, dossierGateId).tone.barClass'),
+    'bar fill must read the gate state'
+  );
+  assert.ok(
+    view.includes('border-r !border-r-slate-900/25 dark:!border-r-white/25'),
+    'step dividers must be neutral and win over the segment tone border'
+  );
   assert.ok(view.includes('relative h-4 flex shrink-0 min-w-0'), 'segments must sit side by side in the same row');
   assert.ok(view.includes("seg.gateId === 'mbo' ? 'MBO' : gateShortLabel(seg.gate)"), 'step labels must not need a gate code');
 });
 
-check('legend explains the MBO-to-FACA step colours, not task status', () => {
+check('legend explains the gate sign-off bar fill, not step colours', () => {
   assert.ok(!dataSrc.includes("'timeline.legendTitle': 'Bar colour · task status:'"), 'stale status-colour legend title remains');
-  for (const title of ['Step colour · MBO to FACA:', 'สีขั้นตอน · MBO ถึง FACA:', '工程色 · MBO〜FACA:']) {
+  for (const title of ['Bar fill · gate sign-off:', 'สีแท่ง · การลงนามเกต:', 'バーの塗り · ゲート署名:']) {
     assert.ok(dataSrc.includes(title), `legend title missing: ${title}`);
   }
   const start = viewsSrc.indexOf("tr('timeline.legendTitle')");
   const legend = viewsSrc.slice(start, start + 1100);
   assert.ok(start !== -1, 'legend title not found');
-  assert.ok(!legend.includes('GANTT_BAR_GROUPS'), 'legend still shows task-status groups');
-  assert.ok(legend.includes('TASK_SEGMENT_TONES[id]'), 'legend swatches must use the step colours');
-  for (const id of ['mbo', 'ok2b', 'main', 'oqc', 'faca']) {
-    assert.ok(legend.includes(`['${id}',`), `legend missing step ${id}`);
+  assert.ok(!legend.includes('TASK_SEGMENT_TONES'), 'legend still shows step colours');
+  for (const key of ['status.Approved', 'status.InReview', 'status.Pending']) {
+    assert.ok(legend.includes(`'${key}'`), `legend missing gate state ${key}`);
   }
 });
 

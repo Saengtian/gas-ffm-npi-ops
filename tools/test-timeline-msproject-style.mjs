@@ -200,7 +200,6 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
     'timeline.conversions',
     'timeline.zoomMonths',
     'timeline.zoomLabel',
-    'timeline.toolbarHint',
     'timeline.emptyScope',
     'timeline.overall',
     'timeline.tasks.addParallel',
@@ -218,29 +217,33 @@ check('every new timeline key exists in English, Thai and Japanese', () => {
   }
 });
 
-check('task bars are green at 100% or Done status, yellow while ongoing, grey before start', () => {
-  assert.ok(ganttSrc.includes('progressPct >= 100'), 'no 100% threshold for the Done colour');
+check('bars fill by gate sign-off state and custom rows follow progress', () => {
+  assert.ok(
+    ganttSrc.includes('ganttStageGateDriver(rowGateLines, rowGateKeys, rowGateId).tone.barClass'),
+    'bars do not fill by gate state'
+  );
+  assert.ok(ganttSrc.includes('segmentBarClass(seg.gateId)'), 'step segments do not fill by gate state');
+  assert.ok(ganttSrc.includes('progressPct >= 100'), 'no 100% threshold for the custom Done colour');
   assert.ok(ganttSrc.includes("rowMeta.status === 'Done'"), 'Done task status is not green');
-  assert.ok(ganttSrc.includes('STATUS_TONES.emerald.solid'), 'Done bar is not green');
-  assert.ok(ganttSrc.includes('progressPct > 0'), 'no ongoing threshold for the yellow colour');
+  assert.ok(ganttSrc.includes('STATUS_TONES.emerald.solid'), 'custom Done bar is not green');
+  assert.ok(ganttSrc.includes('progressPct > 0'), 'no ongoing threshold for the custom yellow colour');
   assert.ok(ganttSrc.includes("rowMeta.status === 'In Progress'"), 'In Progress task status is not yellow');
   assert.ok(ganttSrc.includes('progressPct > 0 || isInProgress'), 'In Progress is not included in the yellow rule');
-  assert.ok(ganttSrc.includes('STATUS_TONES.yellow.solid'), 'Ongoing bar is not yellow');
-  assert.ok(ganttSrc.includes('STATUS_TONES.slate.solid'), 'Pending bar is not grey');
+  assert.ok(ganttSrc.includes('STATUS_TONES.yellow.solid'), 'custom Ongoing bar is not yellow');
+  assert.ok(ganttSrc.includes('STATUS_TONES.slate.solid'), 'custom Pending bar is not grey');
   assert.ok(ganttSrc.includes("barClass += ' border-dashed'"), 'custom bars lost their dashed border');
 });
 
-check('Today button scrolls the board to the today column', () => {
-  const scrollStart = ganttSrc.indexOf('boardScrollRef.current');
-  assert.ok(scrollStart !== -1, 'today scroll target not found');
-  const win = ganttSrc.slice(scrollStart, scrollStart + 400);
-  assert.ok(win.includes('todayOffsetPx - 120'), 'today button does not scroll to the today offset');
+check('Today button and first open land on the today column', () => {
+  assert.ok(ganttSrc.includes('scrollBoardToIso(todayIso())'), 'today button does not use the shared today scroll');
   assert.ok(ganttSrc.includes("tr('ui.today')"), 'today button label missing');
   const autoScrollStart = ganttSrc.indexOf('didInitialScrollRef');
   assert.ok(
-    autoScrollStart !== -1 && ganttSrc.slice(autoScrollStart, autoScrollStart + 450).includes('todayOffsetPx - 120'),
-    'board does not scroll to today on first open'
+    autoScrollStart !== -1 &&
+      ganttSrc.slice(autoScrollStart, autoScrollStart + 1600).includes('scrollBoardToIso(todayIso())'),
+    'board does not land on today on first open'
   );
+  assert.ok(ganttSrc.includes('scrollBoardToIso = (iso) =>'), 'shared today scroll helper missing');
 });
 
 check('task bars keep their date width and clip labels at every zoom', () => {
@@ -318,7 +321,7 @@ check('outline auto-opens matched programs, jumps to a date, moves by keyboard, 
     'collapsed programs do not auto-open while a filter is active'
   );
   assert.ok(ganttSrc.includes("tr('timeline.jumpDate')"), 'jump-to-date input is missing');
-  assert.ok(ganttSrc.includes('getOffsetPx(e.target.value) - 120'), 'jump-to-date does not scroll to the chosen date');
+  assert.ok(ganttSrc.includes('scrollBoardToIso(e.target.value)'), 'jump-to-date does not scroll to the chosen date');
   assert.ok(ganttSrc.includes('handleBarKeyDown'), 'keyboard bar handler is missing');
   assert.ok(ganttSrc.includes("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'"), 'arrow keys are not handled');
   assert.ok(ganttSrc.includes('e.shiftKey') && ganttSrc.includes('e.altKey'), 'keyboard resize keys are missing');
@@ -509,7 +512,7 @@ check('keyboard and drag moves announce results, auto-scroll near edges, jump to
   assert.ok(moveWin.includes('const edge = 60'), 'drag auto-scroll edge zone is missing');
   assert.ok(moveWin.includes('board.scrollLeft += step') && moveWin.includes('gesture.startX -= step'), 'drag auto-scroll does not keep the drag offset aligned');
   assert.ok(ganttSrc.includes("tr('timeline.jumpBaseline')"), 'baseline jump button is missing');
-  assert.ok(ganttSrc.includes('getOffsetPx(ganttBaseline.savedAt) - 120'), 'baseline jump does not scroll to the saved date');
+  assert.ok(ganttSrc.includes('scrollBoardToIso(ganttBaseline.savedAt)'), 'baseline jump does not scroll to the saved date');
   assert.ok(ganttSrc.includes("tr('timeline.outline.variance')"), 'variance title is missing');
   assert.ok(ganttSrc.includes('diffDaysIso(baseRow.endIso, rowEndIso)'), 'variance does not compare finish dates');
   assert.ok(ganttSrc.includes("tr('timeline.varianceLate'") && ganttSrc.includes("tr('timeline.varianceEarly'"), 'variance labels are missing');
