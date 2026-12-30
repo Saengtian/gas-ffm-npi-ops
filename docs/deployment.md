@@ -7,9 +7,13 @@ redeploy and a single place to change if the ID ever moves.
 | | |
 |---|---|
 | Deployment ID | `AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA` |
-| Version | `@196` (as of 2026-12-28, build `819538a`) |
+| Version | `@200` (as of 2026-12-30, build `b2f2126`) |
 | Web app URL | `https://script.google.com/a/macros/minebea.co.th/s/AKfycbxVcU94Ld55YkUVtx7DKpastwl0opPgE4cp3puP1WoSAs3_X3Ore_q37ymwuigVWaRQYA/exec` |
 | Apps Script project | `1P6bU0XMzVJUglNiq5CmfUgiIQ7qQizjYlDhmiFcKH41jAreRiB1dYMME` |
+
+`@200` is release @200: **Preview holidays from the sheet, working-day axis note, day popup skipped dates, one-line scope bar and latest-record form defaults**. The local preview reads the `holidays` slice from `_FFM_STATE_STORE` at build time. The Build Timeline legend notes that the axis counts working days only, and the day popup lists the weekend and holiday dates the axis skips. The global scope bar is always one line with the More... menu. New-entry forms (Production Records, Tasks, Cost Saving, Customer Feedback, Internal FACA) start from the record updated most recently. Deployed from commit `80ab5b6` (version 200, live deployment updated to 200, build `b2f2126`).
+
+`@198` is release @198: **Build Timeline counts working days**. The Build Timeline bar label, tooltip, bar width and date axis all count working days: both ends of a span count, Saturday and Sunday do not, and the Holidays list sets the rest. The chart has one column per working day, so a bar length equals its day count. Deployed from commit `c6ccb35` (clasp pushed, then the live deployment was updated to version 198, build `c6ccb35`). The local preview also reads its Holidays list from the live `_FFM_STATE_STORE` slice `holidays` at build time.
 
 `@196` is release @196: **GitHub Pages documentation**. The rich HTML docs (`README.html`, `USER_GUIDE.html`, `docs/SOP.html`) are hosted on GitHub Pages at `https://saengtian.github.io/gas-ffm-npi-ops/`. The in-app Help and Home documentation links open those pages instead of Google Docs. The inlined Apps Script doc pages and the `?doc=` route are removed, so the Apps Script project is small enough to push again. Deployed from commit `31d1021` (clasp created version 196 and updated the live deployment to 196; the deployment serves build `819538a`).
 
