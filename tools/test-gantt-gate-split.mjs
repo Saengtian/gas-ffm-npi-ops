@@ -219,7 +219,7 @@ check('gate headings and segment labels use translated gate names', () => {
   const view = viewsSrc.slice(viewStart);
   assert.ok(view.includes('gateShortLabel(seg.gate)'), 'segment labels must use the translated short gate name');
   assert.match(view, /seg\.gate\.code\s*\?/, 'segment tooltip must show the gate code only when present');
-  assert.ok(view.includes('(diffDaysIso(seg.startIso, seg.endIso) + 1) * dayWidthPx'), 'segment widths must use exact day proportions');
+  assert.ok(view.includes('Math.max(1, countWorkingDaysIso(seg.startIso, seg.endIso, holidays)) * dayWidthPx'), 'segment widths must count working days');
   assert.ok(!view.includes('getOffsetPx(seg.endIso) + dayWidthPx - getOffsetPx(seg.startIso)'), 'segment widths must not be clamped past the bar span');
   assert.ok(!view.includes('${gate.code} · ${gate.short}'), 'raw gate short name still in gate heading');
   assert.ok(!view.includes('${compactGate.code} · ${compactGate.label}'), 'raw gate label still in compact tag');
