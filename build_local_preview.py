@@ -11,7 +11,8 @@ The app detects the absence of window.google.script.run and runs in
 The Holidays list is not a fixture: this script reads the live "holidays" slice
 from _FFM_STATE_STORE in the FMEC sheet (through tools/read-state-slice.mjs) and
 injects it as window.__FFM_PREVIEW_HOLIDAYS__, so the preview counts working
-days like the live app.
+days like the live app. The stamp records a digest of that list, so the drift
+test catches a preview whose Holidays no longer match its stamp.
 """
 import hashlib
 import json
@@ -69,27 +70,11 @@ def sheet_holidays():
     return holidays
 
 
-def preview_holidays():
-    """The Holidays list to embed, or a clear stop when the sheet cannot be read.
-
-    FFM_PREVIEW_HOLIDAYS_JSON is an explicit escape hatch for a machine whose
-    Google sign-in cannot use the Sheets API. It is never a silent fallback:
-    the build prints a warning when it is used.
-    """
-    override = os.environ.get("FFM_PREVIEW_HOLIDAYS_JSON", "").strip()
-    if override:
-        print("WARNING: holidays come from FFM_PREVIEW_HOLIDAYS_JSON, not from the live sheet.")
-        holidays = json.loads(override)
-        if not isinstance(holidays, list):
-            raise SystemExit("FFM_PREVIEW_HOLIDAYS_JSON must be a JSON list.")
-        return holidays
-    return sheet_holidays()
-
-
 # Embedded in the preview as window.__FFM_PREVIEW_HOLIDAYS__; Part1_Data reads it
 # as INITIAL_HOLIDAYS. "<" is escaped so the text cannot close the <script> tag.
-holidays = preview_holidays()
+holidays = sheet_holidays()
 holidays_json = json.dumps(holidays, ensure_ascii=False).replace("<", "\\u003c")
+holidays_digest = hashlib.sha256(holidays_json.encode("utf-8")).hexdigest()
 
 
 # SheetJS is ~486 KB minified; embed it once in the local preview so the
@@ -121,6 +106,7 @@ stamp = (
     f" sheetjs={digest('SheetJs.html')}"
     f" logo={digest('Logo.html')}"
     f" bundle={digest('Bundle.html')}"
+    f" holidays={holidays_digest}"
     f" template={digest(SELF)}"
     " -->"
 )

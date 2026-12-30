@@ -7779,6 +7779,7 @@ function App() {
       {(newMasterSpecModalOpen || editingMasterSpec) && (
         <MasterSpecModal
           initialSpec={editingMasterSpec}
+          specs={masterSpecs}
           modelOptions={masterSpecModelOptions}
           onClose={() => {
             setNewMasterSpecModalOpen(false);
@@ -7881,6 +7882,7 @@ function App() {
         >
           <div className="w-full max-w-3xl my-10" onClick={(e) => e.stopPropagation()}>
             <NewProjectForm
+              projects={projects}
               onClose={() => setNewProjectModalOpen(false)}
               onSubmit={(form) => {
                 handleCreateProject(form);

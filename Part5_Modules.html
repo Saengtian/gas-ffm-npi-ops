@@ -7676,14 +7676,21 @@ function TeamMemberModal({ member, members, projects = [], onClose, onSubmit }) 
     programChoices.some((choice) => normalizeProductKey(choice) === normalizeProductKey(product));
 
   const [form, setForm] = useState(() => {
-    const products = (member?.products || []).map(String);
-    const external = (member?.externalProducts || []).map(String);
+    // A new member starts from the member updated most recently: same role,
+    // manager and product assignments, with a blank name and email.
+    const recent = member ? {} : latestUpdatedEntry(members) || {};
+    const source = member || recent;
+    const products = (source.products || []).map(String);
+    const external = (source.externalProducts || []).map(String);
+    const recentManager = (members || []).some((entry) => entry && entry.id === recent.reportsTo)
+      ? recent.reportsTo
+      : '';
     // An outside entry that names a live program is a program assignment;
     // promoting it on open keeps one string from sitting in both states.
     return {
       name: member?.name || '',
-      role: member?.role || TEAM_ROLES[0],
-      reportsTo: member?.reportsTo || '',
+      role: member?.role || recent.role || TEAM_ROLES[0],
+      reportsTo: member ? member.reportsTo || '' : recentManager,
       email: member?.email || '',
       products: Array.from(new Set([...products, ...external.filter(namesProgram)])),
       externalProducts: external.filter((product) => !namesProgram(product))
@@ -8104,7 +8111,15 @@ function ProductMasterView({ products = [], usageByModel = {}, members = [], can
   ];
 
   const openNew = () => {
-    setForm(EMPTY_PRODUCT_FORM);
+    // Start from the product updated most recently: same family and owners, with
+    // a blank model and the description fields left for the new product.
+    const recent = latestUpdatedEntry(products) || {};
+    setForm({
+      ...EMPTY_PRODUCT_FORM,
+      familyGroup: recent.familyGroup || MODEL_FAMILY_ORDER[0],
+      pl: recent.pl || '',
+      pe: recent.pe || ''
+    });
     setError('');
     setEditing({ id: null });
   };

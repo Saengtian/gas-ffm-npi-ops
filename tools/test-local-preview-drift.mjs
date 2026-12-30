@@ -7,10 +7,11 @@
  * SheetJs.html, the bundle — or the builder itself — and regenerating nothing
  * leaves a preview that renders an older app.
  *
- * build_local_preview.py stamps the preview with a sha256 of everything it read,
- * including its own source, so this recomputes those four hashes and compares.
- * The stamp is the authoritative check; the containment assertions below it
- * prove the sources really were inlined rather than merely recorded.
+ * build_local_preview.py stamps the preview with a sha256 of everything it built
+ * from (including its own source) and of the Holidays list it read from the live
+ * sheet, so this recomputes those hashes and compares. The stamp is the
+ * authoritative check; the containment assertions below it prove the sources
+ * really were inlined rather than merely recorded.
  *
  * Line endings are normalised to LF on both sides: Python writes the preview with
  * CRLF on Windows while the sources are LF, and a CRLF checkout must hash the
@@ -59,6 +60,33 @@ for (const [key, file] of [
   );
   console.log(`PASS LocalPreview.html was built from the current ${file}`);
 }
+
+// The Holidays list lives in the preview, not in a source file: the stamp records a
+// digest of the exact JSON text, so an edited list no longer matches its stamp.
+const embeddedHolidays = preview.match(/window\.__FFM_PREVIEW_HOLIDAYS__ = ([^\n]*);/);
+assert.ok(
+  embeddedHolidays,
+  'LocalPreview.html carries no Holidays list; regenerate it: npm run preview'
+);
+const holidaysJson = embeddedHolidays[1];
+let holidaysList = null;
+try {
+  holidaysList = JSON.parse(holidaysJson);
+} catch (error) {
+  assert.fail(`LocalPreview.html embeds an unreadable Holidays list: ${error.message}`);
+}
+assert.ok(Array.isArray(holidaysList), 'LocalPreview.html embeds a Holidays value that is not a list');
+assert.ok(
+  recorded.holidays,
+  'LocalPreview.html carries no Holidays digest in its stamp; regenerate it: npm run preview'
+);
+assert.equal(
+  recorded.holidays,
+  createHash('sha256').update(holidaysJson, 'utf8').digest('hex'),
+  'LocalPreview.html is stale: the Holidays digest in its stamp does not match the embedded list.\n' +
+    'Regenerate and commit it: npm run preview'
+);
+console.log(`PASS LocalPreview.html records the Holidays list (${holidaysList.length} entries) in its stamp`);
 
 for (const [label, text] of [
   ['Bundle.html', read('Bundle.html')],

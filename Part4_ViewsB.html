@@ -1623,7 +1623,7 @@ function CpkReadingModal({ initialRecord = null, specs = [], defaults = {}, onCl
   );
 }
 
-function MasterSpecModal({ initialSpec = null, onClose, onSubmit, onDelete, onToggleCpk, modelOptions = [] }) {
+function MasterSpecModal({ initialSpec = null, specs = [], onClose, onSubmit, onDelete, onToggleCpk, modelOptions = [] }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialSpec);
   const [form, setForm] = useState(() => {
@@ -1651,24 +1651,28 @@ function MasterSpecModal({ initialSpec = null, onClose, onSubmit, onDelete, onTo
         samplingPlan: initialSpec.samplingPlan || ''
       };
     }
+    // Start from the specification updated most recently for the fields that
+    // usually repeat; the code, name and limits stay the new parameter's own.
+    const recent = latestUpdatedEntry(specs) || {};
+    const defaultLimits = normalizeSpecLimits(recent.specType || 'two-sided', 9.7, 10.36);
     return {
       code: 'COV_HT',
       name: 'Cover Height Outlet',
-      model: '',
-      station: 'Final Inspection (OQC)',
-      unit: 'mm',
-      specType: 'two-sided',
-      lsl: 9.7,
-      nominal: 10.0,
-      usl: 10.36,
-      ctq: true,
-      limitsConfirmed: true,
-      limitsOwner: '',
-      limitsDueDate: '',
-      cpkTarget: 1.33,
-      metrology: 'Height Gauge / OMM',
-      docRef: 'SPC-OQC-02 Rev.A',
-      samplingPlan: '32 pcs / Lot'
+      model: recent.model || '',
+      station: recent.station || 'Final Inspection (OQC)',
+      unit: recent.unit || 'mm',
+      specType: defaultLimits.specType,
+      lsl: defaultLimits.lsl === null ? '' : defaultLimits.lsl,
+      nominal: defaultLimits.specType === 'lower' ? '' : 10.0,
+      usl: defaultLimits.usl === null ? '' : defaultLimits.usl,
+      ctq: recent.ctq !== false,
+      limitsConfirmed: recent.limitsProvisional === undefined ? true : recent.limitsProvisional !== true,
+      limitsOwner: recent.limitsOwner || '',
+      limitsDueDate: recent.limitsDueDate || '',
+      cpkTarget: recent.cpkTarget ?? 1.33,
+      metrology: recent.metrology || 'Height Gauge / OMM',
+      docRef: recent.docRef || 'SPC-OQC-02 Rev.A',
+      samplingPlan: recent.samplingPlan || '32 pcs / Lot'
     };
   });
 
@@ -2181,23 +2185,25 @@ function TaskDetailDrawer({ task, project, gate, onClose, onUpdateStatus, onUpda
   );
 }
 
-function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = false, initial = null }) {
+function NewProjectForm({ onClose, onSubmit, cancelLabel = 'Cancel', embedded = false, initial = null, projects = [] }) {
   const [form, setForm] = useState(() => {
     const seed = initial && typeof initial === 'object' ? initial : {};
-    const model = seed.model || ACTIVE_NPI_MODELS[0];
-    const familyGroup = seed.familyGroup || 'MB14"';
+    // Start from the program updated most recently when adding a program.
+    const recent = initial ? {} : latestUpdatedEntry(projects) || {};
+    const model = seed.model || recent.model || ACTIVE_NPI_MODELS[0];
+    const familyGroup = seed.familyGroup || recent.familyGroup || 'MB14"';
     return {
       model,
       familyGroup,
-      family: seed.family || `${familyGroup} FDB Fan Module`,
-      phase: canonicalProgramPhase(model, seed.phase || 'EVT'),
-      side: seed.side || 'RHS & LHS',
-      moRange: seed.moRange || 'SPP0880–SPP0885',
-      customer: seed.customer || 'QSMC',
-      leader: seed.leader || 'Saengtian N.',
-      owner: seed.owner || 'Patcharapong J.',
-      etdDate: seed.etdDate || '2027-03-25',
-      mihDate: seed.mihDate || '2027-03-29'
+      family: seed.family || recent.family || `${familyGroup} FDB Fan Module`,
+      phase: canonicalProgramPhase(model, seed.phase || recent.phase || 'EVT'),
+      side: seed.side || recent.side || 'RHS & LHS',
+      moRange: seed.moRange || recent.moRange || 'SPP0880–SPP0885',
+      customer: seed.customer || recent.customer || 'QSMC',
+      leader: seed.leader || recent.leader || 'Saengtian N.',
+      owner: seed.owner || recent.owner || 'Patcharapong J.',
+      etdDate: seed.etdDate || recent.etdDate || '2027-03-25',
+      mihDate: seed.mihDate || recent.mihDate || '2027-03-29'
     };
   });
   // Embedded in the Edit Product modal: the product form above owns the model
@@ -2724,6 +2730,10 @@ function BuildMatrixRowModal({ project, initialRow = null, signatureBlockers = [
   // first click and the dialog asks once before it fires.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const availableSides = getSideList(project?.side || 'RHS & LHS');
+  // A new line starts from the line updated most recently, so the same side,
+  // vendors and timing numbers are ready for the next config.
+  const recent = initialRow ? {} : latestUpdatedEntry(project?.buildMatrix) || {};
+  const recentSide = availableSides.includes(recent.side) ? recent.side : availableSides[0] || 'RHS';
   const [form, setForm] = useState(() =>
     initialRow
       ? {
@@ -2750,22 +2760,22 @@ function BuildMatrixRowModal({ project, initialRow = null, signatureBlockers = [
         }
       : {
           config: nextBuildMatrixConfig(project),
-          side: availableSides[0] || 'RHS',
-          apnRev: '610-00873-03 / Rev.02',
-          code7E: `7E-${project?.model || 'X4151'}R-15`,
-          vendors: '',
-          parts: {},
-          fbu: 100,
-          main: 400,
-          rel: 57,
-          mbo: 30,
-          iqc: 15,
-          ipqc: 15,
-          ort: 20,
-          estYieldLoss: 25,
+          side: recentSide,
+          apnRev: recent.apnRev || '610-00873-03 / Rev.02',
+          code7E: recent.code7E || `7E-${project?.model || 'X4151'}R-15`,
+          vendors: recent.vendors || '',
+          parts: normalizeBuildMatrixParts(recent.parts, recent.vendors),
+          fbu: recent.fbu ?? 100,
+          main: recent.main ?? 400,
+          rel: recent.rel ?? 57,
+          mbo: recent.mbo ?? 30,
+          iqc: recent.iqc ?? 15,
+          ipqc: recent.ipqc ?? recent.oqc ?? 15,
+          ort: recent.ort ?? recent.doe ?? 20,
+          estYieldLoss: recent.estYieldLoss ?? 25,
           actualShip: '',
           actualShipDate: '',
-          fatpMih: project?.mihDate?.split('/')[0]?.trim() || '2027-01-15'
+          fatpMih: recent.fatpMih || project?.mihDate?.split('/')[0]?.trim() || '2027-01-15'
         }
   );
 
