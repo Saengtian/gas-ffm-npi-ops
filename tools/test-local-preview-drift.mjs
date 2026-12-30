@@ -69,17 +69,8 @@ assert.ok(
   'LocalPreview.html carries no Holidays list; regenerate it: npm run preview'
 );
 const holidaysJson = embeddedHolidays[1];
-let holidaysList = null;
-try {
-  holidaysList = JSON.parse(holidaysJson);
-} catch (error) {
-  assert.fail(`LocalPreview.html embeds an unreadable Holidays list: ${error.message}`);
-}
+const holidaysList = JSON.parse(holidaysJson);
 assert.ok(Array.isArray(holidaysList), 'LocalPreview.html embeds a Holidays value that is not a list');
-assert.ok(
-  recorded.holidays,
-  'LocalPreview.html carries no Holidays digest in its stamp; regenerate it: npm run preview'
-);
 assert.equal(
   recorded.holidays,
   createHash('sha256').update(holidaysJson, 'utf8').digest('hex'),
