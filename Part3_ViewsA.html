@@ -3492,8 +3492,16 @@ function BuildTimelineGanttView({
     triggerCsvDownload(`FFM-Gantt_${todayIso()}.csv`, ganttTimelineCsv(exportRows));
   };
 
-  const todayOffsetPx = getOffsetPx(todayIso());
-  const showTodayLine = todayOffsetPx >= 0 && todayOffsetPx <= chartWidthPx;
+  const todayDate = todayIso();
+  const todayInRange = todayDate >= timelineBounds.minIso && todayDate <= lastChartIso;
+  const showTodayLine = todayInRange;
+  const todayOffsetPx = getOffsetPx(todayDate);
+  // When Today is outside the plan range, open on the nearest plan date instead.
+  const initialScrollIso = todayInRange
+    ? todayDate
+    : todayDate < timelineBounds.minIso
+    ? timelineBounds.minIso
+    : lastChartIso;
   const chartLeftPx = isXlLayout ? GANTT_CHART_LEFT_PX : GANTT_OUTLINE_W + GANTT_META_COMPACT_W;
 
   // Jump the board so a date sits just right of the pinned outline, clamped to
@@ -3514,15 +3522,16 @@ function BuildTimelineGanttView({
   };
 
   // On first open, wait for the board to have rows and a real width, then land on
-  // Today once. Later data refreshes and row changes leave the user's scroll alone.
+  // Today (or the nearest plan date) once. Later data refreshes and row changes
+  // leave the user's scroll alone.
   const didInitialScrollRef = useRef(false);
   useEffect(() => {
-    if (didInitialScrollRef.current || !showTodayLine) return undefined;
+    if (didInitialScrollRef.current) return undefined;
     const attempt = () => {
       if (didInitialScrollRef.current) return;
       const el = boardScrollRef.current;
       if (!el || el.scrollWidth <= el.clientWidth) return;
-      if (scrollBoardToIso(todayIso()) === null) return;
+      if (scrollBoardToIso(initialScrollIso) === null) return;
       didInitialScrollRef.current = true;
     };
     attempt();
@@ -3530,7 +3539,7 @@ function BuildTimelineGanttView({
     // Timers, not animation frames: a background tab can pause animation frames.
     const timers = [60, 200, 500].map((delay) => window.setTimeout(attempt, delay));
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [showTodayLine, todayOffsetPx, isXlLayout, zoomLevel, projects.length]);
+  }, [initialScrollIso, todayOffsetPx, isXlLayout, zoomLevel, projects.length]);
 
   if (projects.length === 0) {
     return (

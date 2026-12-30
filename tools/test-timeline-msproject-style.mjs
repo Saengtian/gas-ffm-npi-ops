@@ -240,9 +240,11 @@ check('Today button and first open land on the today column', () => {
   const autoScrollStart = ganttSrc.indexOf('didInitialScrollRef');
   assert.ok(
     autoScrollStart !== -1 &&
-      ganttSrc.slice(autoScrollStart, autoScrollStart + 1600).includes('scrollBoardToIso(todayIso())'),
-    'board does not land on today on first open'
+      ganttSrc.slice(autoScrollStart, autoScrollStart + 1600).includes('scrollBoardToIso(initialScrollIso)'),
+    'board does not land on today or the nearest plan date on first open'
   );
+  assert.ok(ganttSrc.includes('const todayInRange ='), 'Today range check missing');
+  assert.ok(ganttSrc.includes('todayDate < timelineBounds.minIso'), 'nearest plan date fallback missing');
   assert.ok(ganttSrc.includes('scrollBoardToIso = (iso) =>'), 'shared today scroll helper missing');
 });
 
