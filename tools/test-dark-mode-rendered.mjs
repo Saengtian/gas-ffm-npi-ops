@@ -89,6 +89,14 @@ const SCOPE_PROBE = `(async () => {
   await sleep(500);
 ${HELPERS}
 
+  // The row measures its controls after the first paint, then mounts More...
+  for (let i = 0; i < 25; i += 1) {
+    const barNow = document.querySelector('#global-scope-controls');
+    const moreNow = barNow && barNow.querySelector('button[aria-controls="global-scope-more"]');
+    if (moreNow || (barNow && barNow.scrollWidth <= barNow.clientWidth)) break;
+    await sleep(100);
+  }
+
   const bar = document.querySelector('#global-scope-controls');
   if (!bar) return { error: 'the scope bar was not rendered', console: FFM.errors.slice(0, 2) };
   const row = bar.firstElementChild;
