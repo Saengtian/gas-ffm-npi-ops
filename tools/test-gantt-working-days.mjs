@@ -285,11 +285,12 @@ check('no calendar editor strings remain in any locale', () => {
   }
 });
 
-check('Days header shows weekday letter and w/h marker per day', () => {
+check('Days header shows weekday letters for working days only', () => {
   assert.ok(part3Src.includes("const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']"), 'no Sunday-indexed weekday letters');
   assert.ok(part3Src.includes('WEEKDAY_LETTERS[d.weekday]'), 'day cell does not render the weekday letter');
-  assert.ok(part3Src.includes("type === 'holiday' ? 'h'"), 'holiday marker is not holiday-first');
-  assert.ok(part3Src.includes("? 'w' : ''"), 'working marker missing');
+  assert.ok(part3Src.includes('if (!isWorkingDayIso(iso, holidayMap)) continue;'), 'calendar ticks do not skip non-working days');
+  assert.ok(!part3Src.includes("type === 'holiday' ? 'h'"), 'a holiday marker came back although holidays have no column');
+  assert.ok(!part3Src.includes("? 'w' : ''"), 'a working marker came back although every column is a working day');
   assert.ok(part3Src.includes('[timelineBounds, holidayMap]'), 'ticks do not recompute when holidays change');
   assert.ok(part3Src.includes('holidayName'), 'no holiday-name tooltip lookup');
   assert.ok(part3Src.includes('title={'), 'day cell has no tooltip');
