@@ -3403,6 +3403,18 @@ function BuildTimelineGanttView({
     return { months, weeks, days };
   }, [timelineBounds, holidayMap]);
 
+  // Days the axis does not draw (weekends and holidays), listed in the day popup
+  // so a reader can still see which dates the axis skips and open them.
+  const skippedDays = useMemo(() => {
+    const list = [];
+    for (let i = 0; i < timelineBounds.totalDays; i++) {
+      const iso = addDaysIso(timelineBounds.minIso, i);
+      if (isWorkingDayIso(iso, holidayMap)) continue;
+      list.push({ iso, reason: dayStatusText(iso) });
+    }
+    return list;
+  }, [timelineBounds, holidays, holidayMap]);
+
   // Summary KPIs
   const summaryStats = useMemo(() => {
     const upcomingMihs = allBuildRows
@@ -3997,6 +4009,14 @@ function BuildTimelineGanttView({
                 {tr('timeline.compareSummary', baselineCompareSummary)}
               </span>
             )}
+            <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
+            <span
+              data-testid="timeline-axis-note"
+              title={tr('timeline.axisHint')}
+              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium"
+            >
+              <span>{tr('timeline.axisNote')}</span>
+            </span>
           </div>
 
         </div>
@@ -5841,6 +5861,34 @@ function BuildTimelineGanttView({
                         <span className="font-semibold text-slate-900 dark:text-slate-100">{task.model}</span>
                         {' · '}{task.label}
                         {task.detail && <span className="text-slate-400 dark:text-slate-500"> — {task.detail}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div data-testid="day-skipped-list">
+                <h4 className="mb-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {tr('day.skippedTitle', { count: skippedDays.length })}
+                </h4>
+                <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">{tr('day.skippedHint')}</p>
+                {skippedDays.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{tr('day.noSkipped')}</p>
+                ) : (
+                  <ul className="max-h-40 overflow-y-auto rounded-lg border border-slate-100 divide-y divide-slate-100 dark:border-slate-800 dark:divide-slate-800">
+                    {skippedDays.map((d) => (
+                      <li key={d.iso}>
+                        <button
+                          type="button"
+                          onClick={() => openDayModal(d.iso)}
+                          aria-current={d.iso === dayModal.iso ? 'date' : undefined}
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800 ${
+                            d.iso === dayModal.iso ? 'bg-slate-50 dark:bg-slate-800' : ''
+                          }`}
+                        >
+                          <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">{d.iso}</span>
+                          <span className="text-slate-500 dark:text-slate-400 truncate">{d.reason}</span>
+                        </button>
                       </li>
                     ))}
                   </ul>

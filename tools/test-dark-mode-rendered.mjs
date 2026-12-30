@@ -89,15 +89,6 @@ const SCOPE_PROBE = `(async () => {
   await sleep(500);
 ${HELPERS}
 
-  const toggle = [...document.querySelectorAll('button[aria-controls="global-scope-controls"]')].find(
-    (button) => button.offsetParent !== null
-  );
-  if (!toggle) return { error: 'no visible scope toggle', console: FFM.errors.slice(0, 2) };
-  if (toggle.getAttribute('aria-expanded') === 'false') {
-    toggle.click();
-    await sleep(350);
-  }
-
   const bar = document.querySelector('#global-scope-controls');
   if (!bar) return { error: 'the scope bar was not rendered', console: FFM.errors.slice(0, 2) };
   const row = bar.firstElementChild;
@@ -261,7 +252,7 @@ try {
 
         test(`the dark scope bar fits and stays legible at ${width}px`, () => {
           assertDark(scope, `scope ${width}px`);
-          assert.notEqual(scope.display, 'none', 'the scope bar stayed collapsed after the toggle');
+          assert.notEqual(scope.display, 'none', 'the scope bar is not shown');
           assert.ok(scope.filters > 0, 'no scope filter buttons rendered');
           assert.ok(scope.barOverflow <= 0, `the scope bar overflows by ${scope.barOverflow}px`);
           assert.ok(scope.rowOverflow <= 0, `the scope filter row overflows by ${scope.rowOverflow}px`);

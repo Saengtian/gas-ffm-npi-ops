@@ -1,14 +1,11 @@
 /**
- * Rendered counterpart to the markup-only checks: nothing else covers the
- * scope bar, so this mounts the real <App/> from the compiled sources at a
- * phone width and exercises the one control that exists only below `sm`.
+ * Rendered check for the global scope bar: it is always shown as one line,
+ * and the controls that do not fit sit in the More... menu.
  *
- * The mobile scope behaviour is a live state gate — the filters are in the DOM
- * either way, and CSS alone decides whether they show. Reading the source could
- * not prove that clicking the toggle actually flips `aria-expanded` and makes
- * the filter buttons appear, so this runs in a real headless Chromium.
- *
- * Fails loudly when no Chromium is installed., when no Chromium is installed.
+ * Mounts the real <App/> from the compiled sources at a phone width and at
+ * `sm` and up. The layout is measured in a real headless Chromium, so the
+ * row height, the More... menu and horizontal overflow are checked as they
+ * render. Fails loudly when no Chromium is installed.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -16,10 +13,10 @@ import { createServer } from 'node:http';
 import { buildHarness } from './lib/dialog-harness.mjs';
 import { startBrowser } from './lib/headless.mjs';
 
-// Below Tailwind's `sm` breakpoint (640px), where the scope bar collapses.
+// Below Tailwind's `sm` breakpoint (640px), where the row only fits a few controls.
 const VIEWPORT = { width: 390, height: 844 };
 
-// `sm` and up, where the filter groups must wrap rather than scroll sideways.
+// `sm` and up, where the row must still keep every control on one line.
 const WIDE_WIDTHS = [640, 768, 1024, 1280];
 
 const PROBE = `(async () => {
@@ -29,33 +26,42 @@ const PROBE = `(async () => {
 
   FFM.mount('App', {});
   await sleep(400);
+  // The row measures its controls after the first paint, then mounts More...
+  for (let i = 0; i < 20 && !document.querySelector('#global-scope-more, button[aria-controls="global-scope-more"]'); i += 1) {
+    await sleep(100);
+  }
 
   const bar = document.querySelector('#global-scope-controls');
   if (!bar) return { error: 'the scope bar was not rendered', console: FFM.errors.slice(0, 2) };
 
-  const toggle = document.querySelector('button[aria-controls="global-scope-controls"]');
-  if (!toggle) return { error: 'the scope toggle was not rendered', console: FFM.errors.slice(0, 2) };
-
-  const initialDisplay = getComputedStyle(bar).display;
-  const initialExpanded = toggle.getAttribute('aria-expanded');
-
-  toggle.click();
-  await sleep(300);
-
-  const opened = document.querySelector('button[aria-controls="global-scope-controls"]');
-  const openDisplay = getComputedStyle(document.querySelector('#global-scope-controls')).display;
-  const openExpanded = opened ? opened.getAttribute('aria-expanded') : null;
-  const filters = document.querySelectorAll('#global-scope-controls button[aria-pressed]').length;
-
-  // A second click must close the same gate again.
-  const toggleAgain = document.querySelector('button[aria-controls="global-scope-controls"]');
-  toggleAgain.click();
-  await sleep(300);
-  const closedDisplay = getComputedStyle(document.querySelector('#global-scope-controls')).display;
-  const closedExpanded = toggleAgain.getAttribute('aria-expanded');
-
+  const hasToggle = Boolean(document.querySelector('button[aria-controls="global-scope-controls"]'));
+  const row = bar.firstElementChild;
+  const more = bar.querySelector('button[aria-controls="global-scope-more"]');
+  const result = {
+    display: getComputedStyle(bar).display,
+    hasToggle,
+    filters: bar.querySelectorAll('button[aria-pressed]').length,
+    rowHeight: row ? Math.round(row.getBoundingClientRect().height) : null,
+    moreVisible: Boolean(more),
+    moreExpanded: false,
+    moreMenuOpen: false,
+    moreMenuControls: 0,
+    moreClosed: false,
+    console: FFM.errors.slice(0, 2)
+  };
+  if (more) {
+    more.click();
+    await sleep(200);
+    const menu = document.getElementById('global-scope-more');
+    result.moreExpanded = more.getAttribute('aria-expanded') === 'true';
+    result.moreMenuOpen = Boolean(menu && menu.offsetParent !== null);
+    result.moreMenuControls = menu ? menu.querySelectorAll('select, input, button').length : 0;
+    more.click();
+    await sleep(200);
+    result.moreClosed = more.getAttribute('aria-expanded') === 'false';
+  }
   FFM.unmount();
-  return { initialDisplay, initialExpanded, openDisplay, openExpanded, filters, closedDisplay, closedExpanded, console: FFM.errors.slice(0, 2) };
+  return result;
 })()`;
 
 const OVERFLOW_PROBE = `(async () => {
@@ -65,14 +71,6 @@ const OVERFLOW_PROBE = `(async () => {
 
   FFM.mount('App', {});
   await sleep(400);
-
-  const toggle = [...document.querySelectorAll('button[aria-controls="global-scope-controls"]')].find(
-    (button) => button.offsetParent !== null
-  );
-  if (!toggle) return { error: 'no visible scope toggle', console: FFM.errors.slice(0, 2) };
-
-  toggle.click();
-  await sleep(300);
 
   const bar = document.querySelector('#global-scope-controls');
   const row = bar ? bar.firstElementChild : null;
@@ -136,32 +134,26 @@ try {
       if (measured?.error) throw new Error(measured.error);
       if (measured.console?.length) throw new Error(`console errors: ${measured.console.join(' | ')}`);
 
-      test('the scope filters start collapsed on a phone width', () => {
-        assert.equal(measured.initialDisplay, 'none', `#global-scope-controls rendered with display:${measured.initialDisplay}`);
-        assert.equal(measured.initialExpanded, 'false', `toggle reported aria-expanded=${measured.initialExpanded}`);
+      test('the scope bar is always shown on a phone width', () => {
+        assert.notEqual(measured.display, 'none', `#global-scope-controls rendered with display:${measured.display}`);
+        assert.equal(measured.hasToggle, false, 'a collapse toggle is still in the scope bar');
+        assert.ok(measured.filters > 0, 'no button[aria-pressed] rendered inside #global-scope-controls');
       });
 
-      test('clicking the toggle expands the scope bar', () => {
-        assert.equal(measured.openExpanded, 'true', `toggle reported aria-expanded=${measured.openExpanded} after the click`);
-        assert.notEqual(measured.openDisplay, 'none', 'the filters stayed display:none after the toggle');
+      test('the scope row stays one line and moves overflow into More...', () => {
+        assert.ok(measured.rowHeight <= 44, `the scope row is ${measured.rowHeight}px tall, expected one line`);
+        assert.equal(measured.moreVisible, true, 'narrow widths move overflow controls into More...');
+        assert.equal(measured.moreExpanded, true, 'More... opens its menu');
+        assert.equal(measured.moreMenuOpen, true, 'the More... menu is visible');
+        assert.ok(measured.moreMenuControls > 0, 'the More... menu contains the overflow controls');
+        assert.equal(measured.moreClosed, true, 'a second click closes the More... menu');
       });
 
-      test('the expanded scope bar contains filter buttons', () => {
-        assert.ok(measured.filters > 0, 'no button[aria-pressed] appeared inside #global-scope-controls');
-      });
-
-      test('clicking the toggle again collapses the scope bar', () => {
-        assert.equal(measured.closedExpanded, 'false', `toggle reported aria-expanded=${measured.closedExpanded} after the second click`);
-        assert.equal(measured.closedDisplay, 'none', `#global-scope-controls rendered with display:${measured.closedDisplay} after the second click`);
-      });
-
-      // The expanded phone bar must also fit after the filter data loads.
-      // This is the case the stale width-cache bug broke.
       const narrow = await browser.evaluate(OVERFLOW_PROBE);
       if (narrow?.error) throw new Error(`at 390px: ${narrow.error}`);
       if (narrow.console?.length) throw new Error(`at 390px console errors: ${narrow.console.join(' | ')}`);
 
-      test('the expanded scope bar does not overflow at 390px', () => {
+      test('the scope bar does not overflow at 390px', () => {
         assert.ok(narrow.innerWidth >= 380, `the emulated viewport stayed at ${narrow.innerWidth}px`);
         assert.ok(narrow.docOverflow <= 0, `the page overflows horizontally by ${narrow.docOverflow}px`);
         assert.ok(narrow.barOverflow <= 0, `#global-scope-controls overflows by ${narrow.barOverflow}px`);
@@ -169,8 +161,6 @@ try {
         assert.equal(narrow.moreVisible, true, 'narrow widths move overflow controls into More...');
       });
 
-      // At `sm` and up the filter groups must wrap onto another line rather
-      // than hiding the overflow behind a horizontal scrollbar.
       for (const width of WIDE_WIDTHS) {
         await browser.setViewport(width, 900);
         const wide = await browser.evaluate(OVERFLOW_PROBE);
@@ -187,7 +177,7 @@ try {
           assert.equal(wide.moreExpanded, true, 'More... opens its menu');
           assert.equal(wide.moreMenuOpen, true, 'the More... menu is visible');
           assert.ok(wide.moreMenuControls > 0, 'the More... menu contains the overflow controls');
-          assert.ok(wide.filters > 0, 'the filters did not render when opened');
+          assert.ok(wide.filters > 0, 'the filters did not render');
         });
       }
     } finally {

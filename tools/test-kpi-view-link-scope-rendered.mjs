@@ -31,19 +31,12 @@ const HELPERS = String.raw`
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const waitForApp = async () => {
     for (let i = 0; i < 80; i += 1) {
-      if (document.querySelector('aside') && document.querySelector('header button[aria-controls="global-scope-controls"]')) return;
+      if (document.querySelector('aside') && document.querySelector('header #global-scope-controls')) return;
       await sleep(150);
     }
     throw new Error('the app did not render');
   };
   const openScope = async () => {
-    const toggle = [...document.querySelectorAll('header button[aria-controls="global-scope-controls"]')].find(
-      (button) => button.getBoundingClientRect().width > 0
-    );
-    if (toggle && toggle.getAttribute('aria-expanded') === 'false') {
-      toggle.click();
-      await sleep(450);
-    }
     for (let i = 0; i < 5; i += 1) {
       if (document.querySelector('select[aria-label="Model filter"]') && document.querySelector('input[aria-label="Period from"]')) return;
       const more = [...document.querySelectorAll('header button')].find((button) => /^more/i.test(button.textContent.trim()));

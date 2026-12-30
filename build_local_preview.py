@@ -7,9 +7,17 @@ single file that runs from any static file server.
 
 The app detects the absence of window.google.script.run and runs in
 "local preview" mode against the INITIAL_* fixtures in Part1_Data.html.
+
+The Holidays list is not a fixture: this script reads the live "holidays" slice
+from _FFM_STATE_STORE in the FMEC sheet (through tools/read-state-slice.mjs) and
+injects it as window.__FFM_PREVIEW_HOLIDAYS__, so the preview counts working
+days like the live app.
 """
 import hashlib
+import json
 import os
+import re
+import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SELF = "build_local_preview.py"
@@ -30,10 +38,63 @@ def digest(name):
     return hashlib.sha256(read(name).replace("\r\n", "\n").encode("utf-8")).hexdigest()
 
 
+def sheet_holidays():
+    """Read the live Holidays list from _FFM_STATE_STORE, so the preview matches the app.
+
+    tools/read-state-slice.mjs reassembles the "holidays" slice with the same
+    clasp sign-in as `npm run test:sheet-copy`. The build stops when the list
+    cannot be read, so the preview never silently keeps an old list.
+    """
+    script = os.path.join(HERE, "tools", "read-state-slice.mjs")
+    try:
+        done = subprocess.run(
+            ["node", script, "holidays"],
+            cwd=HERE,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        raise SystemExit("Cannot read the Holidays slice from the sheet: node is not available (%s)" % exc)
+    if done.returncode != 0:
+        raise SystemExit(
+            "Cannot read the Holidays slice from the sheet:\n" + (done.stderr or done.stdout).strip()
+        )
+    try:
+        holidays = json.loads(done.stdout)
+    except ValueError as exc:
+        raise SystemExit("The Holidays slice from the sheet is not valid JSON (%s)" % exc)
+    if not isinstance(holidays, list):
+        raise SystemExit("The Holidays slice from the sheet is not a list.")
+    return holidays
+
+
+def preview_holidays():
+    """The Holidays list to embed, or a clear stop when the sheet cannot be read.
+
+    FFM_PREVIEW_HOLIDAYS_JSON is an explicit escape hatch for a machine whose
+    Google sign-in cannot use the Sheets API. It is never a silent fallback:
+    the build prints a warning when it is used.
+    """
+    override = os.environ.get("FFM_PREVIEW_HOLIDAYS_JSON", "").strip()
+    if override:
+        print("WARNING: holidays come from FFM_PREVIEW_HOLIDAYS_JSON, not from the live sheet.")
+        holidays = json.loads(override)
+        if not isinstance(holidays, list):
+            raise SystemExit("FFM_PREVIEW_HOLIDAYS_JSON must be a JSON list.")
+        return holidays
+    return sheet_holidays()
+
+
+# Embedded in the preview as window.__FFM_PREVIEW_HOLIDAYS__; Part1_Data reads it
+# as INITIAL_HOLIDAYS. "<" is escaped so the text cannot close the <script> tag.
+holidays = preview_holidays()
+holidays_json = json.dumps(holidays, ensure_ascii=False).replace("<", "\\u003c")
+
+
 # SheetJS is ~486 KB minified; embed it once in the local preview so the
 # client-side loadSheetJsLib() can find window.XLSX without needing the GAS bridge.
 sheetjs_html = read("SheetJs.html")
-import re
 m = re.search(r"<script[^>]*>([\s\S]*)</script>", sheetjs_html, flags=re.IGNORECASE | re.DOTALL)
 sheetjs_source = m.group(1) if m else ""
 
@@ -115,11 +176,14 @@ html = f"""{stamp}
     html.dark {{ color-scheme: dark; }}
     html.dark, html.dark body, html.dark #root {{ background-color: #020617; }}
     .ffm-splash {{
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center; justify-content: center;
       min-height: 100vh; padding: 24px; background-color: #0f172a; color: #f8fafc; gap: 14px;
     }}
     .ffm-spinner {{
-      width: 36px; height: 36px; border: 3px solid rgba(148,163,184,.25);
+      width: 36px; height: 36px;
+      border: 3px solid rgba(148,163,184,.25);
       border-top-color: #38bdf8; border-radius: 9999px; animation: ffm-spin .8s linear infinite;
     }}
     @keyframes ffm-spin {{ to {{ transform: rotate(360deg); }} }}
@@ -140,6 +204,10 @@ html = f"""{stamp}
       <div style="font-size:12px;color:#94a3b8;">Local preview — not connected to Google Sheets.</div>
     </div>
   </div>
+  <script>
+    // Live Holidays list from _FFM_STATE_STORE, read by build_local_preview.py.
+    window.__FFM_PREVIEW_HOLIDAYS__ = {holidays_json};
+  </script>
   {bundle}
 </body>
 </html>
@@ -150,3 +218,4 @@ with open(out, "w", encoding="utf-8") as fh:
     fh.write(html)
 
 print("Wrote", out, "(%d bytes)" % os.path.getsize(out))
+print("Holidays from _FFM_STATE_STORE:", len(holidays), "entries")

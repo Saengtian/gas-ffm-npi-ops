@@ -54,8 +54,8 @@ The scope bar filters nearly every view. Set it before reading any number:
 - **Period** (from–to) and quick presets (TODAY, WTD, MTD, YTD, FY YTD, …)
 - **Reset** — clears the global filters
 
-Below the `sm` breakpoint the bar collapses behind one **Scope** toggle; above
-it the filter groups wrap onto multiple lines rather than scrolling sideways.
+The bar always stays as one line. At any width, the controls that do not fit
+move into the **More...** menu next to the visible filters.
 
 ### Saving, history and backup
 
@@ -238,8 +238,8 @@ sources and rebuild the stylesheet; do not add them to the page shells.
 `npm test` runs every `tools/test-*.mjs` through `tools/run-tests.mjs`. The suite
 mixes source-level checks (parsing, Cpk math, language tables, permissions) with
 rendered checks that drive headless Chromium through the DevTools protocol:
-dialog fit, the scope bar's mobile expand/collapse and its no-overflow behaviour
-at 640/768/1024/1280px. Rendered tests skip loudly when no Chrome or Edge is
+dialog fit, the scope bar's single line with the More... menu and its
+no-overflow behaviour at 390/640/768/1024/1280px. Rendered tests skip loudly when no Chrome or Edge is
 installed.
 
 `npm run test:sheet-copy` runs save, state and change history, a Cpk upload and

@@ -102,13 +102,6 @@ const PROBE = `(async () => {
   await sleep(500);
 
   const scopeSelect = (name) => document.querySelector('select[aria-label="' + name + ' filter"]');
-  const toggle = [...document.querySelectorAll('header button[aria-controls="global-scope-controls"]')].find(
-    (button) => button.getBoundingClientRect().width > 0
-  );
-  if (toggle && toggle.getAttribute('aria-expanded') === 'false') {
-    toggle.click();
-    await sleep(200);
-  }
   for (let i = 0; i < 10 && !scopeSelect('Model'); i += 1) {
     const more = [...document.querySelectorAll('header button')].find((button) => /^more/i.test(button.textContent.trim()));
     if (more && more.getAttribute('aria-expanded') !== 'true') more.click();

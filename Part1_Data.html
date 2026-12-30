@@ -5155,6 +5155,30 @@ function walkBackWorkingDays(iso, count, holidays) {
  * A persisted calendar cleaned for use: only real dates with a real type,
  * one entry per date (the first wins), ids filled where missing, oldest first.
  */
+// The entry changed most recently: the largest updatedAt / loggedAt stamp, or
+// the last entry in the list when no entry carries a stamp. New-entry forms
+// start from its values, so the user does not pick the same line, owner or
+// category again on every entry.
+function latestUpdatedEntry(list, fields = ['updatedAt', 'loggedAt', 'savedAt', 'createdAt']) {
+  if (!Array.isArray(list)) return null;
+  let best = null;
+  let bestStamp = '';
+  list.forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    let stamp = '';
+    fields.forEach((field) => {
+      const value = entry[field];
+      if (typeof value === 'string' && value > stamp) stamp = value;
+    });
+    // A later entry wins a tie, which keeps list order as the fallback.
+    if (!best || stamp >= bestStamp) {
+      best = entry;
+      bestStamp = stamp;
+    }
+  });
+  return best;
+}
+
 function normalizeHolidays(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -5763,12 +5787,16 @@ function formatMonthDay(iso) {
   return `${String(parts.month).padStart(2, '0')}/${String(parts.day).padStart(2, '0')}`;
 }
 
-// Copy of the live Holidays list in the FMEC sheet (_FFM_STATE_STORE, slice
-// "holidays"), so the local preview counts working days like the live app.
-const INITIAL_HOLIDAYS = [
-  { id: '2026-12-28-holiday', date: '2026-12-28', name: '', type: 'holiday' },
-  { id: '2026-12-29-holiday', date: '2026-12-29', name: '', type: 'holiday' }
-];
+// Local preview: build_local_preview.py reads the live "holidays" slice from
+// _FFM_STATE_STORE and injects window.__FFM_PREVIEW_HOLIDAYS__, so the preview
+// counts working days like the live app. The literal below is only the
+// fallback for the deployed app until the sheet state loads.
+const INITIAL_HOLIDAYS = (typeof window !== 'undefined' && Array.isArray(window.__FFM_PREVIEW_HOLIDAYS__))
+  ? normalizeHolidays(window.__FFM_PREVIEW_HOLIDAYS__)
+  : [
+      { id: '2026-12-28-holiday', date: '2026-12-28', name: '', type: 'holiday' },
+      { id: '2026-12-29-holiday', date: '2026-12-29', name: '', type: 'holiday' }
+    ];
 
 function getDefaultScheduleForRow(project, row, holidays = []) {
   const mih = row?.fatpMih || project?.mihDate?.split('/')[0]?.trim() || '2026-12-24';
@@ -14045,6 +14073,8 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomLabel': 'Zoom',
     'timeline.zoomWeeks': 'Weeks',
     'timeline.zoomDays': 'Days',
+    'timeline.axisNote': 'Axis: working days only',
+    'timeline.axisHint': 'The timeline axis shows working days only. Weekends and holidays have no column, so a bar length equals its working-day count.',
     'timeline.conversions': 'Conversions',
     'timeline.tasks.addParallel': 'Add parallel task',
     'timeline.tasks.addMilestone': 'Add milestone',
@@ -14934,6 +14964,9 @@ const LANGUAGE_MESSAGES = {
     'day.noTasks': 'No tasks are scheduled on this date.',
     'day.currentStatus': 'Currently',
     'day.weekendOff': 'Weekend — off by default',
+    'day.skippedTitle': 'Weekend and holiday dates ({count})',
+    'day.skippedHint': 'The timeline axis has no column for these dates. Click a date to open it.',
+    'day.noSkipped': 'No weekend or holiday dates in this range.',
     'ui.now': 'Now',
     'ui.total': 'Total',
     'ui.none': 'None',
@@ -15695,6 +15728,8 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomLabel': 'ซูม',
     'timeline.zoomWeeks': 'สัปดาห์',
     'timeline.zoomDays': 'วัน',
+    'timeline.axisNote': 'แกน: วันทำงานเท่านั้น',
+    'timeline.axisHint': 'แกนเวลาแสดงเฉพาะวันทำงาน เสาร์ อาทิตย์ และวันหยุดไม่มีคอลัมน์ ความยาวแท่งจึงเท่ากับจำนวนวันทำงาน',
     'timeline.conversions': 'การเปลี่ยนไลน์',
     'timeline.tasks.addParallel': 'เพิ่มงานขนาน',
     'timeline.tasks.addMilestone': 'เพิ่มเหตุการณ์สำคัญ',
@@ -16584,6 +16619,9 @@ const LANGUAGE_MESSAGES = {
     'day.noTasks': 'ไม่มีงานที่กำหนดในวันที่นี้',
     'day.currentStatus': 'ปัจจุบัน',
     'day.weekendOff': 'วันหยุดสุดสัปดาห์ — โดยค่าเริ่มต้นหยุด',
+    'day.skippedTitle': 'วันเสาร์ อาทิตย์ และวันหยุด ({count})',
+    'day.skippedHint': 'แกนเวลาไม่มีคอลัมน์สำหรับวันที่เหล่านี้ คลิกวันที่เพื่อเปิด',
+    'day.noSkipped': 'ไม่มีวันหยุดสุดสัปดาห์หรือวันหยุดในช่วงนี้',
     'ui.now': 'ตอนนี้',
     'ui.total': 'รวม',
     'ui.none': 'ไม่มี',
@@ -17345,6 +17383,8 @@ const LANGUAGE_MESSAGES = {
     'timeline.zoomLabel': 'ズーム',
     'timeline.zoomWeeks': '週',
     'timeline.zoomDays': '日',
+    'timeline.axisNote': '目盛り: 稼働日のみ',
+    'timeline.axisHint': 'タイムラインの目盛りは稼働日のみです。土日と休日は列がないため、バーの長さは稼働日数と同じです。',
     'timeline.conversions': 'ライン変換',
     'timeline.tasks.addParallel': '並行タスクを追加',
     'timeline.tasks.addMilestone': 'マイルストーンを追加',
@@ -18234,6 +18274,9 @@ const LANGUAGE_MESSAGES = {
     'day.noTasks': 'この日に予定されたタスクはありません。',
     'day.currentStatus': '現在の状態',
     'day.weekendOff': '週末 — デフォルト休み',
+    'day.skippedTitle': '土日と休日 ({count})',
+    'day.skippedHint': 'タイムラインの目盛りには、これらの日の列がありません。日付をクリックすると開きます。',
+    'day.noSkipped': 'この範囲に週末や休日の日付はありません。',
     'ui.now': '現在',
     'ui.total': '合計',
     'ui.none': 'なし',

@@ -344,7 +344,7 @@ function ScopeFilterSelect({
 
 /**
  * How many scope controls fit in the single scope row before the More... button.
- * `fixedWidth` is the Scope toggle and live counters (desktop only); `moreWidth`
+ * `fixedWidth` is the Scope label and live counters (desktop only); `moreWidth`
  * is the measured More... button, or a fallback before it is mounted.
  */
 function fitScopeControlCount(widths, available, fixedWidth, moreWidth) {
@@ -793,7 +793,6 @@ function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Scope bar: one collapsible single row with overflow controls under More.
-  const [scopeFiltersOpen, setScopeFiltersOpen] = useState(false);
   const [scopeMoreOpen, setScopeMoreOpen] = useState(false);
   // Control widths measured for the current filters; null until the first measure.
   const [scopeLayout, setScopeLayout] = useState(null);
@@ -6498,16 +6497,10 @@ function App() {
   const visibleScopeItems = scopeControlItems.slice(0, visibleScopeCount);
   const hiddenScopeItems = scopeControlItems.slice(visibleScopeCount);
 
-  useEffect(() => {
-    if (!scopeMoreOpen) return;
-    if (scopeFiltersOpen && hiddenScopeItems.length > 0) return;
-    setScopeMoreOpen(false);
-  }, [scopeFiltersOpen, scopeMoreOpen, hiddenScopeItems.length]);
-
   // Keep the scope bar to one row: measure every control, keep the ones that
   // fit, and move the rest into the More... menu.
   useEffect(() => {
-    if (!scopeFiltersOpen || activeView === 'home') return undefined;
+    if (activeView === 'home') return undefined;
     const row = scopeRowRef.current;
     if (!row) return undefined;
     const breakpoint = window.innerWidth >= 640 ? 'sm' : 'xs';
@@ -6547,7 +6540,7 @@ function App() {
     });
     observer.observe(row);
     return () => observer.disconnect();
-  }, [scopeFiltersOpen, scopeContentSignature, scopeLayout, activeView]);
+  }, [scopeContentSignature, scopeLayout, activeView]);
 
   // Gate Sign-Off is a Build Plan & Status tab now, so the dossier workspace is
   // built here once and handed to the tab. The empty-scope guard stays with it.
@@ -6992,52 +6985,17 @@ function App() {
               The Home page shows no scoped data, so it hides the bar there. */}
           {activeView !== 'home' && (
           <div className="px-4 lg:px-6 py-1.5 bg-slate-50/90 dark:bg-slate-800/90 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
-            {/* One collapsed Scope control on small screens; all filters remain on sm+. */}
-            <div className="sm:hidden flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setScopeFiltersOpen((open) => !open)}
-                aria-expanded={scopeFiltersOpen}
-                aria-controls="global-scope-controls"
-                style={{ minHeight: 44 }}
-                className="flex-1 flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-left"
-              >
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  {t('shell.scope')}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                  {scopedProjects.length} {t('shell.programsShort')} · {globalStats.activeLineCount} {t('shell.linesShort')}
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${scopeFiltersOpen ? 'rotate-180' : ''}`} />
-                </span>
-              </button>
-              {isGlobalFilterActive && (
-                <button
-                  type="button"
-                  onClick={handleResetGlobalFilters}
-                  style={{ minHeight: 44 }}
-                  className="px-3 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 text-[11px] font-semibold text-rose-700 dark:text-rose-300"
-                >{tr('ui.reset')}</button>
-              )}
-            </div>
+            {/* The scope row is always shown: one line, and the rest sits in More... */}
             <div
               id="global-scope-controls"
-              className={`${scopeFiltersOpen ? 'flex' : 'hidden'} relative flex-col sm:flex`}
+              className="relative flex flex-col"
             >
               <div ref={scopeRowRef} className="flex w-full min-w-0 flex-nowrap items-center gap-1">
                 <div ref={scopeFixedRef} className="hidden shrink-0 items-center gap-1 sm:flex">
-                  <button
-                    type="button"
-                    onClick={() => setScopeFiltersOpen((open) => !open)}
-                    aria-expanded={scopeFiltersOpen}
-                    aria-controls="global-scope-controls"
-                    title={scopeFiltersOpen ? 'Collapse scope filters' : 'Expand scope filters'}
-                    className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:inline-flex"
-                  >
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                     <span>{t('shell.scope')}</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${scopeFiltersOpen ? 'rotate-180' : ''}`} />
-                  </button>
+                  </span>
                   <div className="ml-1 flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                     <span>
                       <strong className="text-slate-800 dark:text-slate-200">{scopedProjects.length}</strong>{' '}
@@ -7053,7 +7011,7 @@ function App() {
                     </span>
                   </div>
                 </div>
-                {scopeFiltersOpen && visibleScopeItems.map((item) => (
+                {visibleScopeItems.map((item) => (
                   <div
                     key={item.key}
                     ref={(el) => {
@@ -7065,7 +7023,7 @@ function App() {
                     {item.node}
                   </div>
                 ))}
-                {scopeFiltersOpen && hiddenScopeItems.length > 0 && (
+                {hiddenScopeItems.length > 0 && (
                   <button
                     ref={scopeMoreButtonRef}
                     type="button"
@@ -7080,7 +7038,7 @@ function App() {
                   </button>
                 )}
               </div>
-              {scopeFiltersOpen && scopeMoreOpen && hiddenScopeItems.length > 0 && (
+              {scopeMoreOpen && hiddenScopeItems.length > 0 && (
                 <div
                   ref={scopeMoreMenuRef}
                   id="global-scope-more"
@@ -7652,6 +7610,7 @@ function App() {
         <NewTaskModal
           projects={projects}
           members={teamMembers}
+          tasks={tasks}
           onClose={() => setNewTaskModalOpen(false)}
           onSubmit={handleCreateTask}
         />
@@ -7877,6 +7836,7 @@ function App() {
       {(newCostModalOpen || editingCostProject) && (
         <CostSavingModal
           initialItem={editingCostProject}
+          items={costProjects}
           defaultModel={globalModel !== 'ALL' ? globalModel : selectedProject?.model || 'X4151'}
           defaultFamily={globalFamily !== 'ALL' ? globalFamily : 'MB14"'}
           defaultPhase={globalPhase !== 'ALL' && globalPhase !== NPI_PHASE_FILTER ? globalPhase : 'EVT'}
@@ -7901,6 +7861,7 @@ function App() {
       {(newFeedbackModalOpen || editingFeedback) && (
         <CustomerFeedbackModal
           initialItem={editingFeedback}
+          items={customerFeedback}
           prefill={feedbackPrefill}
           defaultModel={globalModel !== 'ALL' ? globalModel : 'X3082'}
           onClose={() => {
@@ -7943,6 +7904,7 @@ function App() {
       {(newInternalFacaModalOpen || editingInternalFaca) && (
         <InternalFacaModal
           initialItem={editingInternalFaca}
+          cases={internalFaca}
           prefill={internalFacaPrefill}
           suggestedId={nextInternalFacaId(internalFaca, todayIso())}
           defaultModel={globalModel !== 'ALL' ? globalModel : 'X3082'}

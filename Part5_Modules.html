@@ -1116,6 +1116,7 @@ function CostSavingView({
 
 function CostSavingModal({
   initialItem = null,
+  items = [],
   defaultModel,
   defaultFamily,
   defaultPhase,
@@ -1124,28 +1125,30 @@ function CostSavingModal({
 }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialItem);
+  // Start from the cost project updated most recently.
+  const recent = isEditing ? {} : latestUpdatedEntry(items) || {};
   const [form, setForm] = useState(() =>
     initialItem
       ? { ...initialItem, finalGate: costFinalGateOf(initialItem.finalGate), stageDueDates: sanitizeCostStageDueDates(initialItem.stageDueDates) }
       : {
           title: '',
-          model: defaultModel || 'X4151',
-          familyGroup: defaultFamily || 'MB14"',
-          phase: defaultPhase || 'EVT',
-          side: 'RHS & LHS',
-          category: COST_SAVING_CATEGORIES[1],
-          vendor: 'ICON',
+          model: recent.model || defaultModel || 'X4151',
+          familyGroup: recent.familyGroup || defaultFamily || 'MB14"',
+          phase: recent.phase || defaultPhase || 'EVT',
+          side: recent.side || 'RHS & LHS',
+          category: recent.category || COST_SAVING_CATEGORIES[1],
+          vendor: recent.vendor || 'ICON',
           hcReduction: 2,
           budgetThb: 1140000,
           quotedCostThb: 850000,
           annualMaterialSavingThb: 0,
           feasibility: 'Pending',
           finalGate: 'Pending',
-          stage: 'DFM',
+          stage: recent.stage || 'DFM',
           fyTarget: `FY${currentFiscalYear()}`,
           dueDate: '',
           stageDueDates: {},
-          owner: 'Touchakorn',
+          owner: recent.owner || 'Touchakorn',
           notes: ''
         }
   );
@@ -2391,34 +2394,36 @@ function CustomerFeedbackView({
   );
 }
 
-function InternalFacaModal({ initialItem = null, prefill = null, suggestedId = '', defaultModel, onClose, onSubmit }) {
+function InternalFacaModal({ initialItem = null, prefill = null, cases = [], suggestedId = '', defaultModel, onClose, onSubmit }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialItem);
   const [error, setError] = useState('');
   const [form, setForm] = useState(() => {
     const seed = initialItem || prefill || {};
+    // Start from the case updated most recently for the fields left empty.
+    const recent = isEditing ? {} : latestUpdatedEntry(cases) || {};
     return {
       facaId: seed.facaId || suggestedId || '',
       dateOpened: seed.dateOpened || todayIso(),
-      model: seed.model || defaultModel || 'X3082',
+      model: seed.model || recent.model || defaultModel || 'X3082',
       failure: seed.failure || '',
-      severity: seed.severity || 'Major',
-      riskLevel: seed.riskLevel || 'Medium',
+      severity: seed.severity || recent.severity || 'Major',
+      riskLevel: seed.riskLevel || recent.riskLevel || 'Medium',
       riskNote: seed.riskNote || '',
       containment: seed.containment || '',
       rootCause: seed.rootCause || '',
       action: seed.action || '',
-      responsibility: seed.responsibility || '',
+      responsibility: seed.responsibility || recent.responsibility || '',
       status: seed.status || 'Open',
       dueDate: seed.dueDate || '',
       closedDate: seed.closedDate || '',
       driveLink: seed.driveLink || '',
       verification: seed.verification || '',
       linkedFeedbackId: seed.linkedFeedbackId || '',
-      station: seed.station || '',
-      phase: seed.phase || '',
-      config: seed.config || '',
-      side: seed.side || '',
+      station: seed.station || recent.station || '',
+      phase: seed.phase || recent.phase || '',
+      config: seed.config || recent.config || '',
+      side: seed.side || recent.side || '',
       sourceRecordIds: Array.isArray(seed.sourceRecordIds) ? seed.sourceRecordIds : [],
       firstSeen: seed.firstSeen || '',
       lastSeen: seed.lastSeen || '',
@@ -2768,29 +2773,32 @@ function DeleteInternalFacaModal({ item, onClose, onConfirm }) {
   );
 }
 
-function CustomerFeedbackModal({ initialItem = null, defaultModel, prefill = null, onClose, onSubmit }) {
+function CustomerFeedbackModal({ initialItem = null, items = [], defaultModel, prefill = null, onClose, onSubmit }) {
   useModalA11y(onClose);
   const isEditing = Boolean(initialItem);
+  // Start from the feedback updated most recently.
+  const recent = isEditing ? {} : latestUpdatedEntry(items) || {};
+  const recentModel = recent.model || defaultModel || 'X3082';
   const [form, setForm] = useState(() =>
     initialItem
       ? { ...initialItem, eightD: { ...(initialItem.eightD || {}) } }
       : {
-          location: 'QSMC',
+          location: recent.location || 'QSMC',
           feedbackDate: todayIso(),
           facaNo: '',
-          severity: 'Major',
-          model: defaultModel || 'X3082',
-          familyGroup: inferFamilyFromModel(defaultModel || 'X3082'),
+          severity: recent.severity || 'Major',
+          model: recentModel,
+          familyGroup: recent.familyGroup || inferFamilyFromModel(recentModel),
           dateCode: '2647',
           build: 'NPI',
-          phase: 'EVT',
-          buildConfig: 'EVT',
-          side: 'RHS & LHS',
-          issueCategory: 'Function',
+          phase: recent.phase || 'EVT',
+          buildConfig: recent.buildConfig || 'EVT',
+          side: recent.side || 'RHS & LHS',
+          issueCategory: recent.issueCategory || 'Function',
           issueItem: '',
           ngQty: 1,
           rtvDate: '',
-          category: 'FA',
+          category: recent.category || 'FA',
           eightD: { d1d3: 'Open', d4: 'Open', d5: 'Open', d6: 'Open', d7: 'Open', d8: 'Open' },
           nmbStatus: 'Open',
           customerStatus: 'Open',
