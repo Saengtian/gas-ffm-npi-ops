@@ -126,6 +126,27 @@ const PROBE = `(async () => {
   await waitFor(() => sc.scrollLeft > 0);
   await sleep(500);
 
+  const readToday = () => {
+    const button = [...document.querySelectorAll('button')].find(
+      (entry) => entry.getAttribute('title') === tr('timeline.todayHint')
+    );
+    const badge = [...document.querySelectorAll('span')].find(
+      (span) => /bg-rose-500/.test(span.className) && /today/i.test(span.textContent.trim())
+    );
+    const badgeRect = badge ? badge.getBoundingClientRect() : null;
+    const scRect = sc.getBoundingClientRect();
+    return {
+      buttonFound: Boolean(button),
+      enabled: Boolean(button && !button.disabled),
+      badgePresent: Boolean(badge),
+      columns: sc.querySelectorAll('[class*="bg-rose-500/10"]').length,
+      badgeContentLeft: badgeRect ? Math.round(badgeRect.left - scRect.left + sc.scrollLeft) : null,
+      badgeVisible:
+        Boolean(badgeRect) &&
+        badgeRect.left >= scRect.left + 280 - 1 &&
+        badgeRect.right <= scRect.right + 1
+    };
+  };
   const initialLeft = sc.scrollLeft;
   const maxLeft = Math.max(0, sc.scrollWidth - sc.clientWidth);
   const maxTop = Math.max(0, sc.scrollHeight - sc.clientHeight);
@@ -190,11 +211,26 @@ const PROBE = `(async () => {
   if (!reloadButton) return { error: 'the Reload button was not rendered', errors: FFM.errors.slice(0, 3) };
   if (!didSave) return { error: 'the Sync click did not send a workspace payload', errors: FFM.errors.slice(0, 3) };
   await waitFor(() => !reloadButton.disabled);
+  const todayBeforeReload = readToday();
   const loadsBefore = fake.loads;
   reloadButton.click();
   const didReload = await waitFor(() => fake.loads > loadsBefore);
   await sleep(600);
   const refreshed = { left: sc.scrollLeft, top: sc.scrollTop, rows: rowCount() };
+  const todayAfterReload = readToday();
+
+  // The Today button must still jump to the position the board opened on.
+  const todayJumpButton = [...document.querySelectorAll('button')].find(
+    (button) => button.getAttribute('title') === tr('timeline.todayHint')
+  );
+  let todayJumpLeft = null;
+  let todayJumpVisible = null;
+  if (todayJumpButton && !todayJumpButton.disabled) {
+    todayJumpButton.click();
+    await sleep(400);
+    todayJumpLeft = Math.round(sc.scrollLeft);
+    todayJumpVisible = readToday().badgeVisible;
+  }
 
   return {
     errors: FFM.errors.slice(0, 3),
@@ -207,7 +243,11 @@ const PROBE = `(async () => {
     before,
     collapsed,
     expanded,
-    refreshed
+    refreshed,
+    todayBeforeReload,
+    todayAfterReload,
+    todayJumpLeft,
+    todayJumpVisible
   };
 })()`;
 
@@ -264,6 +304,30 @@ try {
         assert.equal(result.refreshed.rows, result.before.rows, 'the refreshed row list changed');
         assert.ok(Math.abs(result.refreshed.left - result.before.left) <= 1, `scrollLeft moved from ${result.before.left} to ${result.refreshed.left}`);
         assert.ok(Math.abs(result.refreshed.top - result.before.top) <= 1, `scrollTop moved from ${result.before.top} to ${result.refreshed.top}`);
+      });
+
+      test('reloading the workspace data keeps the Today button and marker correct', () => {
+        assert.ok(result.didSave && result.didReload, 'the data refresh did not run');
+        for (const [phase, today] of [['before', result.todayBeforeReload], ['after', result.todayAfterReload]]) {
+          assert.equal(today.enabled, true, `the Today button is missing or disabled ${phase} the reload`);
+          assert.equal(today.badgePresent, true, `the Today badge is missing ${phase} the reload`);
+          assert.ok(today.columns > 0, `the Today column highlight is missing ${phase} the reload`);
+        }
+        assert.equal(result.todayAfterReload.columns, result.todayBeforeReload.columns, 'the Today column highlight count changed after the reload');
+        assert.ok(
+          Math.abs(result.todayAfterReload.badgeContentLeft - result.todayBeforeReload.badgeContentLeft) <= 1,
+          `the Today marker moved from ${result.todayBeforeReload.badgeContentLeft} px to ${result.todayAfterReload.badgeContentLeft} px in the chart`
+        );
+      });
+
+      test('the Today button still lands on Today after the workspace data reload', () => {
+        assert.equal(result.todayAfterReload.enabled, true, 'the Today button is not enabled after the reload');
+        assert.ok(result.todayJumpLeft !== null, 'the Today button did not scroll the board');
+        assert.ok(
+          Math.abs(result.todayJumpLeft - result.initialLeft) <= 1,
+          `the Today button landed at ${result.todayJumpLeft} px, expected ${result.initialLeft} px`
+        );
+        assert.equal(result.todayJumpVisible, true, 'the Today marker is not visible after the Today jump');
       });
     } finally {
       server.close();
