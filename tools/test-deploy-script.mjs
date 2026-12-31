@@ -28,4 +28,11 @@ assert.ok(scopeAt >= 0, 'the Google scope preflight is missing from deploy.sh');
 assert.ok(copyAt >= 0, 'the Sheet copy test call is missing from deploy.sh');
 assert.ok(scopeAt < copyAt, 'the Google scope preflight must run before the Sheet copy test');
 
+const listAt = src.indexOf('Checking deployment list...');
+const unexpectedAt = src.indexOf('extra deployments exist beyond @HEAD and the live deployment.');
+const undeployAt = src.indexOf('clasp undeploy $id');
+assert.ok(listAt >= 0, 'the deployment list preflight is missing from deploy.sh');
+assert.ok(unexpectedAt > listAt, 'the deployment list preflight does not fail on extra deployments');
+assert.ok(undeployAt > unexpectedAt, 'the deployment list preflight does not print the clasp undeploy command');
+
 console.log('deploy script checks passed');

@@ -246,6 +246,7 @@ DEPLOYMENTS_PREFLIGHT="$(clasp deployments 2>&1)" || {
 }
 echo "$DEPLOYMENTS_PREFLIGHT"
 UNEXPECTED=0
+UNEXPECTED_IDS=""
 while IFS= read -r line; do
   case "$line" in
     "- "*)
@@ -254,13 +255,18 @@ while IFS= read -r line; do
       [ -z "$id" ] && continue
       [ "$id" = "$DEPLOY_ID" ] && continue
       [ "$id" = "$HEAD_DEPLOY_ID" ] && continue
-      echo "  unexpected: $id" >&2
+      echo "  unexpected deployment: $id" >&2
       UNEXPECTED=1
+      UNEXPECTED_IDS="$UNEXPECTED_IDS $id"
       ;;
   esac
 done <<< "$DEPLOYMENTS_PREFLIGHT"
 if [ "$UNEXPECTED" -ne 0 ]; then
-  echo "ERROR: prune unexpected deployments before deploying." >&2
+  echo "ERROR: extra deployments exist beyond @HEAD and the live deployment." >&2
+  echo "Remove them before deploying:" >&2
+  for id in $UNEXPECTED_IDS; do
+    echo "  clasp undeploy $id" >&2
+  done
   exit 1
 fi
 echo "✓ deployment list contains only @HEAD and the live deployment"

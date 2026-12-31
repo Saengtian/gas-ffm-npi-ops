@@ -63,8 +63,13 @@ export function preflightScopes(rest, options = {}) {
 
 /** The guide printed when the credentials cannot call Sheets or Drive. */
 export const SCOPE_HELP =
-  'Give clasp the Sheets and Drive scopes once, then run the test again:\n' +
-  '  clasp login --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"';
+  'Google blocks the Sheets and Drive scopes on the built-in clasp sign-in client.\n' +
+  'Sign in once with a Desktop OAuth client from a Google Cloud project in your organization:\n' +
+  '  1. Enable the Google Sheets API, Google Drive API and Apps Script API in the project.\n' +
+  '  2. Set the OAuth consent screen to Internal and create an OAuth client ID of type Desktop app.\n' +
+  '  3. Download the client JSON and run:\n' +
+  '     clasp login --creds <client_secret.json> --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"\n' +
+  '  4. Sign in as the Sheet owner, then run: node tools/check-google-scopes.mjs';
 
 function redactError(error) {
   const text = String(error && error.message ? error.message : error || '');

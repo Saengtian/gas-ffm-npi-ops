@@ -244,8 +244,17 @@ installed.
 
 `npm run test:sheet-copy` runs save, state and change history, a Cpk upload and
 clear history against a temporary copy of the live Google Sheet, then deletes the
-copy. It uses clasp credentials; add the Sheets and Drive scopes once with
-`clasp login --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"`.
+copy. It uses clasp credentials. Google blocks the Sheets and Drive scopes on the
+built-in clasp sign-in client, so sign in once with a Desktop OAuth client from a
+Google Cloud project in your organization (enable the Sheets, Drive and Apps
+Script APIs). Download the client JSON and run:
+
+```sh
+clasp login --creds client_secret.json --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"
+```
+
+Sign in as the Sheet owner, then check the grant with
+`node tools/check-google-scopes.mjs`.
 `tools/deploy.sh` runs this check before a production deploy.
 
 Order after any source change: `npm run build` → `npm run preview` → `npm test`.

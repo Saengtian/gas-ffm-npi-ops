@@ -12,8 +12,10 @@
  *   2. FFM_SHEET_COPY_REFRESH_TOKEN + FFM_SHEET_COPY_CLIENT_ID + FFM_SHEET_COPY_CLIENT_SECRET
  *   3. clasp credentials in ~/.clasprc.json (or FFM_SHEET_COPY_CLASPRC)
  *
- * With clasp, add the scopes once:
- *   clasp login --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"
+ * Google blocks the Sheets and Drive scopes on the built-in clasp sign-in client.
+ * Sign in once with a Desktop OAuth client from a Google Cloud project in your
+ * organization and add the scopes:
+ *   clasp login --creds <client_secret.json> --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"
  *
  * This is a manual pre-deploy check, not part of `npm test`.
  */
@@ -44,8 +46,10 @@ function usage() {
 Copies the live Google Sheet, runs save, state history, change history, Cpk
 upload and clear history on the copy, then deletes the copy.
 
-Uses clasp credentials by default. Add the Sheets and Drive scopes once:
-  clasp login --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"
+Uses clasp credentials by default. Google blocks the Sheets and Drive scopes on
+the built-in clasp sign-in client. Sign in once with a Desktop OAuth client from
+a Google Cloud project in your organization and add the scopes:
+  clasp login --creds <client_secret.json> --extra-scopes "https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/drive"
 
 Or set FFM_SHEET_COPY_ACCESS_TOKEN to a short-lived token with those scopes.`);
 }
