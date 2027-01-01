@@ -4,17 +4,18 @@
  * The project has no browser dependency in package.json — jsdom is not here and
  * would not lay anything out anyway — so the only way to measure a dialog is a
  * real browser. This module finds an installed Chrome or Edge, starts it headless
- * with a throwaway profile, speaks the DevTools protocol over the WebSocket in
- * Node 22, and hands back `navigate`, `evaluate`, viewport and colour-scheme
- * controls.
+ * with a throwaway profile by default, speaks the DevTools protocol over the
+ * WebSocket in Node 22, and hands back `navigate`, `evaluate`, viewport and
+ * colour-scheme controls.
  *
- * Nothing is written inside the project: the profile lives in the system temp
- * folder and is removed on close.
+ * Nothing is written inside the project. The default profile lives in the system
+ * temp folder and is removed on close; callers can pass a persistent `profileDir`
+ * to reuse a browser sign-in.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const LOCAL_BROWSERS = [
   process.env.FFM_CHROME,
@@ -82,11 +83,17 @@ const NO_BROWSER_MESSAGE =
   'no Chrome or Edge found on this machine; install Chrome or Edge, or set FFM_CHROME, to run rendered tests';
 
 /** One launch attempt. The caller retries transient DevTools startup failures. */
-async function launchBrowser({ width = 1280, height = 360 }) {
+async function launchBrowser({ width = 1280, height = 360, profileDir = null }) {
   const executable = findBrowser();
   if (!executable) throw new Error(NO_BROWSER_MESSAGE);
 
-  const profile = mkdtempSync(join(tmpdir(), 'ffm-dialog-'));
+  const persistentProfile = Boolean(profileDir);
+  const profile = persistentProfile ? resolve(profileDir) : mkdtempSync(join(tmpdir(), 'ffm-dialog-'));
+  if (persistentProfile) mkdirSync(profile, { recursive: true });
+  const portFile = join(profile, 'DevToolsActivePort');
+  // A reused profile can hold the last run's port file; remove it first so the
+  // driver does not try to connect to a stale port.
+  try { rmSync(portFile, { force: true }); } catch (error) { /* not there yet */ }
   const child = spawn(
     executable,
     [
@@ -95,6 +102,7 @@ async function launchBrowser({ width = 1280, height = 360 }) {
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--no-default-browser-check',
+      '--disable-session-crashed-bubble',
       '--disable-extensions',
       '--disable-gpu',
       '--hide-scrollbars',
@@ -113,11 +121,12 @@ async function launchBrowser({ width = 1280, height = 360 }) {
   const cleanup = () => {
     try { socket?.close(); } catch (e) { /* already gone */ }
     try { child.kill(); } catch (e) { /* already gone */ }
-    try { rmSync(profile, { recursive: true, force: true }); } catch (e) { /* temp folder */ }
+    if (!persistentProfile) {
+      try { rmSync(profile, { recursive: true, force: true }); } catch (e) { /* temp folder */ }
+    }
   };
 
   try {
-    const portFile = join(profile, 'DevToolsActivePort');
     let port = null;
     let path = null;
     const deadline = Date.now() + DEVTOOLS_PORT_WAIT_MS;
@@ -201,7 +210,9 @@ async function launchBrowser({ width = 1280, height = 360 }) {
  * Starts a headless browser sized to `width` x `height` (the viewport the fit
  * rules are written for). Fails with a clear message when no browser is
  * installed, so a rendered check can never report a false pass by skipping.
- * A transient DevTools port or WebSocket failure is retried on a fresh profile.
+ * A transient DevTools port or WebSocket failure is retried up to 3 times.
+ * Pass `profileDir` to reuse a persistent Chrome profile; that folder is left
+ * on disk when the browser closes so a sign-in can be reused.
  */
 export async function startBrowser(options = {}) {
   if (!findBrowser()) throw new Error(NO_BROWSER_MESSAGE);

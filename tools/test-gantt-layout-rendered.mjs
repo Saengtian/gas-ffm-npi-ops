@@ -25,6 +25,8 @@ const FIND_SCROLLER = `
   if (!sc) return { error: 'the timeline scroller was not rendered' };
 `;
 
+const PINNED_TODAY = '2026-12-31T04:00:00.000Z';
+
 const MOUNT = `(async () => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const waitFor = async (check, tries = 60) => {
@@ -49,6 +51,19 @@ const MOUNT = `(async () => {
     return Boolean(nav);
   });
   if (!hasNav) return { error: 'the Build Plan & Status nav item was not rendered' };
+
+  // The demo workspace is built on mount with the real date. Pin Today only
+  // now, so the layout checks stay in range after the plan ends on 30 Jan 2027.
+  const RealDate = window.Date;
+  const fixedMs = RealDate.parse('${PINNED_TODAY}');
+  class FakeDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(fixedMs);
+      else super(...args);
+    }
+    static now() { return fixedMs; }
+  }
+  window.Date = FakeDate;
   nav.click();
 
   let tab = null;

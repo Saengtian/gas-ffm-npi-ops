@@ -10,6 +10,7 @@
     "docs": "node tools/build-docs.mjs",
     "predeploy": "node tools/predeploy-check.mjs",
     "test": "node tools/run-tests.mjs",
+    "check:live-gantt": "node tools/live-gantt-check.mjs",
     "test:sheet-copy": "node tools/sheet-copy-test.mjs",
     "prepare": "node tools/install-hooks.mjs",
     "hooks:install": "node tools/install-hooks.mjs",
